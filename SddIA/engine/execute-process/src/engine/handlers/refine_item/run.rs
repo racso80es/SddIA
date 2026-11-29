@@ -286,6 +286,8 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     let item_path = ws.join("item.md");
     let brief_path = ws.join("brief.json");
     let reentry = item_path.is_file();
+    let tracker_type_labels =
+        project_binding::tracker_dor_type_labels_for_slug(repo, &bound.slug).ok();
 
     let (canonical, snap, initial_updated_at) = if reentry {
         let raw = fs::read_to_string(&item_path).map_err(|e| e.to_string())?;
@@ -330,10 +332,12 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             &snap,
             &bound.slug,
             tracker_cfg.as_ref(),
+            tracker_type_labels.as_ref(),
         )?;
         fs::write(&item_path, &canonical).map_err(|e| e.to_string())?;
         let (fm, _) = parse_properties(&canonical)?;
-        let item_type = item_type_from_fm(&fm, &snap.labels);
+        let item_type =
+            item_type_from_fm(&fm, &snap.labels, tracker_type_labels.as_ref());
         let brief = json!({
             "item_type": item_type,
             "tracker_ref": snap.identifier,
@@ -348,7 +352,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     };
 
     let (fm, body) = parse_properties(&canonical)?;
-    let item_type = item_type_from_fm(&fm, &snap.labels);
+    let item_type = item_type_from_fm(&fm, &snap.labels, tracker_type_labels.as_ref());
     let mut tracker_ref = fm_str(&fm, "tracker_ref");
     if remote {
         match resolve_remote_tracker_ref(tracker_ref.as_deref(), &snap.identifier) {

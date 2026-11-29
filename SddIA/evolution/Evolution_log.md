@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `180fd223-be78-47d0-a5fe-384e86fbeeb1` | 2026-11-29 | AUT-139: refine-item resolve_item_type (tracker.labels, bug-fix) y DoR section_body H3 | CANONICO | `SddIA/evolution/180fd223-be78-47d0-a5fe-384e86fbeeb1.md` |
 | `b146acce-e001-446d-9f0b-f3e8a2b16c4d` | 2026-11-29 | AUT-146: accept-pr SKIP_HOOKS en merge, idempotencia Merged, gate CI remoto y ReviewCiGreen real | CANONICO | `SddIA/evolution/b146acce-e001-446d-9f0b-f3e8a2b16c4d.md` |
 | `7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf` | 2026-11-29 | AUT-147: persist_ref refactor, diff_seal acotado, skill git-manager y snapshot sin fuga .SddIA | CANONICO | `SddIA/evolution/7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf.md` |
 | `c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30` | 2026-11-29 | AUT-130: Gate suite pre-PR bloqueante en DCC (F-DCC-PR-BEFORE-SUITE-GREEN) | CANONICO | `SddIA/evolution/c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30.md` |
