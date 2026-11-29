@@ -1,13 +1,13 @@
 ---
 feature_name: aut-146-accept-pr-post-merge-ci-gate
-created: "2026-11-29"
+created: 2026-11-29
 process: bug-fix
 branch: fix/aut-146-accept-pr-post-merge-ci-gate
 branch_name: fix/aut-146-accept-pr-post-merge-ci-gate
 persist_ref: docs/fixes/aut-146-accept-pr-post-merge-ci-gate
 pbi_ref: AUT-146
 tracker_ref: AUT-146
-execution_id: "ad56a8ea-d7f4-46b6-a6aa-0ec6c3f0a605"
+execution_id: ad56a8ea-d7f4-46b6-a6aa-0ec6c3f0a605
 global: APTO
 checks:
   ac1_skip_hooks_merge: APTO
@@ -19,7 +19,9 @@ checks:
   ac7_entity_manager_contracts: APTO
 git_evidence_source: skill:git-manager
 validated_base_sha: 7e850dd2066ea4f4ca030949b0701ced3c592de2
-validated_head_sha: b4664783ae0ecc8e8fda7c4c320557c2a9c03124
+validated_head_sha: e61add491d44ae7aeae3a91cb661fb0262d96f46
+validated_tree_sha: 928f01575cba6265bc361672360c7a036fb6a4f3
+diff_digest: sha256:572d088094e13b97647d6fce43d58caa7b443496b6244661fd4192187e55238f
 ---
 
 # Validación — AUT-146
