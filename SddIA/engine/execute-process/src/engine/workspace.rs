@@ -34,6 +34,15 @@ pub fn resolve_documentation_fixes_path(_repo: &Path, cfg: &Value) -> String {
         .unwrap_or_else(|| format!("{}/fixes", documentation_root(cfg)))
 }
 
+pub fn resolve_documentation_refactors_path(_repo: &Path, cfg: &Value) -> String {
+    cfg.get("paths")
+        .and_then(|p| p.get("refactorPath"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().trim_end_matches('/').replace('\\', "/"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/refactors", documentation_root(cfg)))
+}
+
 pub fn resolve_workspaces_root(repo: &Path, cfg: &Value) -> PathBuf {
     if let Some(root) = cfg
         .get("paths")

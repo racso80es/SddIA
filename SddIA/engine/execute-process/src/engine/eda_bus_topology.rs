@@ -2,6 +2,7 @@
 
 use super::workspace::{
     load_paths_config, resolve_documentation_features_path, resolve_documentation_fixes_path,
+    resolve_documentation_refactors_path,
 };
 use chrono::Utc;
 use regex::Regex;
@@ -559,6 +560,7 @@ pub fn infer_persist_ref_from_branch(repo: &Path, branch: &str) -> Option<String
     let cfg = load_paths_config(repo).ok()?;
     let features_prefix = resolve_documentation_features_path(repo, &cfg);
     let fixes_prefix = resolve_documentation_fixes_path(repo, &cfg);
+    let refactors_prefix = resolve_documentation_refactors_path(repo, &cfg);
     let b = branch.trim();
     let mut candidates = Vec::new();
     if let Some(slug) = b.strip_prefix("feat/") {
@@ -567,8 +569,10 @@ pub fn infer_persist_ref_from_branch(repo: &Path, branch: &str) -> Option<String
             candidates.push(format!("{features_prefix}/{}", &caps["base"]));
         }
     } else if let Some(slug) = b.strip_prefix("refactor/") {
+        candidates.push(format!("{refactors_prefix}/{slug}"));
         candidates.push(format!("{features_prefix}/{slug}"));
         if let Some(caps) = BRANCH_NUMERIC_SUFFIX_RE.captures(slug) {
+            candidates.push(format!("{refactors_prefix}/{}", &caps["base"]));
             candidates.push(format!("{features_prefix}/{}", &caps["base"]));
         }
     } else if let Some(slug) = b.strip_prefix("fix/") {
@@ -1343,6 +1347,24 @@ mod tests {
         assert_eq!(
             infer_persist_ref_from_branch(repo, "fix/beta").as_deref(),
             Some("docs/fixes/beta")
+        );
+    }
+
+    #[test]
+    fn aut147_refactor_prefers_refactors_dir_over_features() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"directories":{"documentation":"docs"},"paths":{"featurePath":"docs/features","fixPath":"docs/fixes","refactorPath":"docs/refactors"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join("docs/refactors/x")).unwrap();
+        fs::create_dir_all(repo.join("docs/features/x")).unwrap();
+        assert_eq!(
+            infer_persist_ref_from_branch(repo, "refactor/x").as_deref(),
+            Some("docs/refactors/x")
         );
     }
 

@@ -1,6 +1,6 @@
 ---
 contrato_version: "1.1.1"
-universe_total: 161
+universe_total: 162
 source_audit: docs/audits/evolution/2026-08-11.md
 migration_manifest: docs/features/evolution-history-normalization/migration-manifest.json
 ---
@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf` | 2026-11-29 | AUT-147: persist_ref refactor, diff_seal acotado, skill git-manager y snapshot sin fuga .SddIA | CANONICO | `SddIA/evolution/7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf.md` |
 | `c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30` | 2026-11-29 | AUT-130: Gate suite pre-PR bloqueante en DCC (F-DCC-PR-BEFORE-SUITE-GREEN) | CANONICO | `SddIA/evolution/c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30.md` |
 | `c9d4bfe5-d3be-4c36-b8af-ec0c114e9ec8` | 2026-11-28 | AUT-129: build_cycle_payload + persist_ref para tracker_ref en PrOpened (DCC) | CANONICO | `SddIA/evolution/c9d4bfe5-d3be-4c36-b8af-ec0c114e9ec8.md` |
 | `885d1dee-3d46-4e5c-a435-6aaac51b4909` | 2026-11-28 | AUT-133: remediacion genoma anti-anemia a violation_count 0 y migracion UUID v4 | CANONICO | `SddIA/evolution/885d1dee-3d46-4e5c-a435-6aaac51b4909.md` |

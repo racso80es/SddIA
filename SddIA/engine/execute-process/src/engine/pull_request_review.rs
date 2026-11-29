@@ -540,25 +540,37 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
     if let Some(url) = str_field(inputs, "pr_url") {
         child["pr_url"] = json!(url);
     }
-    if let Some(p) = str_field(inputs, "persist_ref") {
-        child["persist_ref"] = json!(p);
-    }
+    let resolved_persist = str_field(inputs, "persist_ref")
+        .or_else(|| str_field(state, "persist_ref"))
+        .or_else(|| super::eda_bus_topology::infer_persist_ref_from_branch(repo, &branch));
+    let Some(persist) = resolved_persist else {
+        if let Some(obj) = state.as_object_mut() {
+            obj.insert("accept_pr_handoff".into(), json!(false));
+            obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+            obj.insert("friction_id".into(), json!("persist_ref_unresolved"));
+        }
+        return Ok(json!({
+            "status": "blocked",
+            "handler": "ppr-handoff-accept-pr",
+            "friction_id": "persist_ref_unresolved",
+            "accept_pr_handoff": false,
+            "accept_pr_handoff_status": "blocked",
+            "message": "persist_ref no resoluble desde inputs, state ni infer_persist_ref_from_branch; diff_seal no barre el árbol",
+        }));
+    };
+    child["persist_ref"] = json!(persist.clone());
     if truthy_flag(inputs, "merge_already_done") || truthy_flag(state, "merge_already_done") {
         child["merge_already_done"] = json!(true);
     }
 
-    // AC-3 (AUT-134): limpiar mutaciones locales de persist_ref tras apto_coherence y qa-attestation,
-    // antes de invocar accept-pr (evita que `git checkout main` en Fusión Soberana aborte por worktree sucio).
-    let pre_handoff_restore = if let Some(p) =
-        str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref"))
-    {
-        let rep = restore_persist_ref_worktree(repo, &p)?;
+    // AC-3 (AUT-134) + AUT-147: limpiar mutaciones locales del persist_ref resuelto
+    // antes de invocar accept-pr. El sobre de Fase 7 siempre lleva el restore.
+    let pre_handoff_restore = {
+        let rep = restore_persist_ref_worktree(repo, &persist)?;
         if let Some(obj) = state.as_object_mut() {
             obj.insert("pre_handoff_worktree_restore".into(), rep.clone());
         }
-        Some(rep)
-    } else {
-        None
+        rep
     };
 
     match invoke_orchestrator::invoke_process(repo, "accept-pr", &child) {
@@ -569,17 +581,15 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
                 obj.insert("accept_pr_handoff_status".into(), json!("consumed"));
                 obj.insert("accept_pr".into(), data.clone());
             }
-            let mut out = json!({
+            Ok(json!({
                 "status": "executed",
                 "handler": "ppr-handoff-accept-pr",
                 "accept_pr_handoff": true,
                 "accept_pr_handoff_status": "consumed",
                 "accept_pr": data,
-            });
-            if let Some(rep) = pre_handoff_restore {
-                out["pre_handoff_worktree_restore"] = rep;
-            }
-            Ok(out)
+                "persist_ref": persist,
+                "pre_handoff_worktree_restore": pre_handoff_restore,
+            }))
         }
         Err(e) if is_accept_pr_block_err(&e) => {
             if let Some(obj) = state.as_object_mut() {
@@ -593,6 +603,8 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
                 "accept_pr_handoff": false,
                 "accept_pr_handoff_status": "blocked",
                 "block_reason": e,
+                "persist_ref": persist,
+                "pre_handoff_worktree_restore": pre_handoff_restore,
             }))
         }
         Err(e) => {
@@ -608,6 +620,8 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
                 "accept_pr_handoff": false,
                 "accept_pr_handoff_status": "blocked",
                 "block_reason": e,
+                "persist_ref": persist,
+                "pre_handoff_worktree_restore": pre_handoff_restore,
             }))
         }
     }
@@ -649,6 +663,55 @@ mod tests {
     fn resolve_pr_branch_falls_back_to_branch_name() {
         let v = json!({"branch_name": "fix/x"});
         assert_eq!(resolve_pr_branch(&v).as_deref(), Some("fix/x"));
+    }
+
+    #[test]
+    fn aut147_handoff_blocks_when_persist_ref_unresolved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut state = json!({"verdict": "aprobado"});
+        let inputs = json!({"pr_branch": "refactor/no-such-slug", "author": "test"});
+        let out = handoff_accept_pr(tmp.path(), &inputs, &mut state).unwrap();
+        assert_eq!(out["friction_id"], "persist_ref_unresolved");
+        assert_eq!(out["status"], "blocked");
+        assert!(out.get("accept_pr").is_none());
+        assert!(out.get("pre_handoff_worktree_restore").is_none());
+    }
+
+    #[test]
+    fn aut147_handoff_infers_refactor_persist_and_records_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"directories":{"documentation":"docs"},"paths":{"refactorPath":"docs/refactors","featurePath":"docs/features","fixPath":"docs/fixes"}}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(repo.join("docs/refactors/x")).unwrap();
+        std::fs::write(repo.join("docs/refactors/x/spec.md"), "# x\n").unwrap();
+        let run = |args: &[&str]| {
+            let st = std::process::Command::new("git")
+                .args(args)
+                .current_dir(repo)
+                .status()
+                .unwrap();
+            assert!(st.success(), "{args:?}");
+        };
+        run(&["init", "-q"]);
+        run(&["config", "user.email", "t@t"]);
+        run(&["config", "user.name", "t"]);
+        run(&["add", "."]);
+        run(&["commit", "-qm", "init"]);
+        run(&["checkout", "-qb", "refactor/x"]);
+        let mut state = json!({"verdict": "aprobado"});
+        let inputs = json!({"pr_branch": "refactor/x", "author": "test"});
+        let out = handoff_accept_pr(repo, &inputs, &mut state).unwrap();
+        assert_eq!(out["persist_ref"], "docs/refactors/x");
+        assert_eq!(
+            out["pre_handoff_worktree_restore"]["persist_ref"],
+            "docs/refactors/x"
+        );
+        assert_eq!(out["pre_handoff_worktree_restore"]["status"], "executed");
     }
 
     #[test]

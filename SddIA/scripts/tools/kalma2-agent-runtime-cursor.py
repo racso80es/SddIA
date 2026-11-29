@@ -442,7 +442,6 @@ def _transcript_indicates_git_manager(text: str) -> bool:
     markers = (
         "git-manager",
         "skill:git-manager",
-        "--tool git-manager",
         "operation_type",
     )
     if not any(m in low for m in markers):
@@ -691,24 +690,48 @@ def _handoff_best_formal_evidence(repo: Path, persist: str) -> tuple[bool, str |
     return False, None
 
 
+def _git_manager_elf(core_repo: Path) -> Path | None:
+    """Cápsula skill resuelta por cumulo.paths.json → compiled_capsules (release primero)."""
+    cumulo = core_repo / "SddIA" / "core" / "cumulo.paths.json"
+    if not cumulo.is_file():
+        return None
+    try:
+        data = json.loads(cumulo.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    cc = data.get("compiled_capsules") or {}
+    native = str(cc.get("native_root") or "").strip().strip("/")
+    if not native:
+        return None
+    profiles = cc.get("profiles") or ["release", "debug"]
+    if not isinstance(profiles, list):
+        profiles = ["release", "debug"]
+    ordered = [p for p in profiles if p == "release"] + [p for p in profiles if p != "release"]
+    for profile in ordered:
+        elf = core_repo / native / str(profile) / "git-manager"
+        if elf.is_file() and os.access(elf, os.X_OK):
+            return elf
+    return None
+
+
 def _invoke_git_manager_status(
     core_repo: Path,
     repository_path: Path | None = None,
 ) -> tuple[bool, str, str]:
-    """Subprocess prótesis: ./sddia-run.sh --tool git-manager (no Shell IDE)."""
+    """Subprocess prótesis: cápsula nativa skill:git-manager (nunca --tool)."""
     git_root = (repository_path or core_repo).resolve()
     payload = {
         "operation_type": "status",
         "repository_path": str(git_root),
         "operation_payload_json": {},
     }
-    script = core_repo / "sddia-run.sh"
-    if not script.is_file():
-        return False, "", "sddia-run.sh ausente"
+    elf = _git_manager_elf(core_repo)
+    if elf is None:
+        return False, "", "git-manager ELF ausente (compiled_capsules)"
     timeout = int(os.environ.get("SDDIA_EVIDENCE_TIMEOUT_SECS", "90") or "90")
     try:
         proc = subprocess.run(
-            [str(script), "--tool", "git-manager"],
+            [str(elf)],
             input=json.dumps(payload).encode("utf-8"),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -967,7 +990,7 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
         "",
         "Reglas:",
         "- Git solo vía skill:git-manager del ecosistema (no bypass raw destructivo).",
-        "- Evidencia git: preferir `./sddia-run.sh --tool git-manager` (JSON stdin) o evidencia ya materializada por handler nativo PPR; no depender del Shell IDE.",
+        "- Evidencia git: cápsula nativa skill:git-manager (SddIA/target/release/git-manager, JSON stdin) o evidencia ya materializada por handler nativo PPR; no invocar git-manager como tool.",
         "- KM / docs/todos/: materializar semillas Kaizen solo como agent:cumulo (Cosecha Kaizen) o vía event Kaizen_Alert_Required; Tekton/Argos NO escriben TODOs bajo docs/todos/.",
         "- No inventes éxito: si no puedes materializar, dilo explícitamente.",
         "",

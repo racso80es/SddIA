@@ -278,6 +278,31 @@ fn should_omit_from_snapshot(path: &str, pbi_ref: Option<&str>) -> bool {
     should_preserve_untracked_todos(path, pbi_ref) || snapshot_path_is_ignored_vault(path)
 }
 
+/// Instancia local `.SddIA/**` (no el starter-kit). AUT-147: ni untracked ni M/A.
+fn snapshot_path_is_instance_vault(path: &str) -> bool {
+    let n = path
+        .trim_start_matches("./")
+        .trim_end_matches('/')
+        .replace('\\', "/");
+    n == ".SddIA" || n.starts_with(".SddIA/")
+}
+
+fn porcelain_xy(line: &str) -> String {
+    if line.starts_with("?? ") {
+        return "??".to_string();
+    }
+    if line.len() >= 2 {
+        return line[..2].to_string();
+    }
+    String::new()
+}
+
+/// Borrado explícito (`D` / ` D` / `DD`). `M`/`A`/`??` no cuentan.
+fn porcelain_is_explicit_delete(xy: &str) -> bool {
+    let flags: String = xy.chars().filter(|c| !c.is_whitespace()).collect();
+    !flags.is_empty() && flags.chars().all(|c| c == 'D')
+}
+
 fn porcelain_untracked_paths(git_stdout: &str) -> HashSet<String> {
     let mut set = HashSet::new();
     for line in git_stdout.lines() {
@@ -290,15 +315,42 @@ fn porcelain_untracked_paths(git_stdout: &str) -> HashSet<String> {
     set
 }
 
+fn porcelain_status_by_path(porcelain: &str) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    for line in porcelain.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let xy = porcelain_xy(line);
+        for path in parse_porcelain_paths(line) {
+            map.insert(path, xy.clone());
+        }
+    }
+    map
+}
+
+fn snapshot_keeps_instance_vault_path(path: &str, xy: Option<&str>) -> bool {
+    if !snapshot_path_is_instance_vault(path) {
+        return true;
+    }
+    xy.is_some_and(porcelain_is_explicit_delete)
+}
+
 fn filter_snapshot_commit_files(
     files: Vec<String>,
     porcelain: &str,
     pbi_ref: Option<&str>,
 ) -> Vec<String> {
     let untracked = porcelain_untracked_paths(porcelain);
+    let status = porcelain_status_by_path(porcelain);
     files
         .into_iter()
-        .filter(|p| !untracked.contains(p) || !should_omit_from_snapshot(p, pbi_ref))
+        .filter(|p| {
+            if !snapshot_keeps_instance_vault_path(p, status.get(p).map(String::as_str)) {
+                return false;
+            }
+            !untracked.contains(p) || !should_omit_from_snapshot(p, pbi_ref)
+        })
         .collect()
 }
 
@@ -349,12 +401,15 @@ fn porcelain_excluding_preserved_untracked_todos(porcelain: &str, pbi_ref: Optio
     porcelain
         .lines()
         .filter(|line| {
-            if let Some(rest) = line.strip_prefix("?? ") {
-                if let Some(path) = parse_porcelain_paths(&format!("?? {rest}")).first() {
-                    if should_omit_from_snapshot(path, pbi_ref) {
-                        return false;
-                    }
-                }
+            let paths = parse_porcelain_paths(line);
+            let Some(path) = paths.first() else {
+                return true;
+            };
+            if !snapshot_keeps_instance_vault_path(path, Some(&porcelain_xy(line))) {
+                return false;
+            }
+            if line.starts_with("?? ") && should_omit_from_snapshot(path, pbi_ref) {
+                return false;
             }
             true
         })
@@ -1944,6 +1999,32 @@ mod delivery_close_kaizen_tests {
         let remaining = porcelain_excluding_preserved_untracked_todos(porcelain, None);
         assert!(remaining.contains("docs/features/x/plan.md"));
         assert!(!remaining.contains("starter-kit"));
+    }
+
+    #[test]
+    fn aut147_snapshot_drops_instance_vault_mutations_keeps_deletes() {
+        let porcelain = concat!(
+            " M .SddIA/lab-linear-store.json\n",
+            "M  .SddIA/observability/map-snapshot.json\n",
+            "?? .SddIA/state/forge-pbi/nuevo.json\n",
+            "D  .SddIA/state/forge-pbi/1e6db2e7.json\n",
+            " M docs/features/x/plan.md\n",
+        );
+        let all = parse_porcelain_paths(porcelain);
+        let files = filter_snapshot_commit_files(all, porcelain, None);
+        assert_eq!(
+            files,
+            vec![
+                ".SddIA/state/forge-pbi/1e6db2e7.json".to_string(),
+                "docs/features/x/plan.md".to_string(),
+            ]
+        );
+        let remaining = porcelain_excluding_preserved_untracked_todos(porcelain, None);
+        assert!(!remaining.contains("lab-linear-store"));
+        assert!(!remaining.contains("map-snapshot"));
+        assert!(!remaining.contains("nuevo.json"));
+        assert!(remaining.contains("1e6db2e7.json"));
+        assert!(remaining.contains("docs/features/x/plan.md"));
     }
 
     #[test]

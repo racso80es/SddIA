@@ -13,7 +13,7 @@ capabilities:
   - "git-branching"
   - "git-commit"
   - "git-sync-remote"
-hash_signature: "sha256:3dff3f79f19d7c7489350f4f374805664a63613cfcb70f1f7db09703ce93bd05"
+hash_signature: "sha256:896317fb9ca4d5479773a4928a6f58119bb31e9b60315be5064802c3c2ce8930"
 inputs:
   - "operation_type": "Enum congelado (minúsculas): status | checkout | commit | push | pull | fetch | branch_list | get_last_commit | merge | delete_branch | diff_name_only | commit_summary. SSOT: normative_documents.skill_io_git_manager_frozen v1.2.0 en cumulo.paths.json. Homónimo remote: string (push/pull/fetch) ≠ boolean (delete_branch)."
   - "repository_path": "string; ruta absoluta del repositorio Git, resuelta previamente por Cúmulo (sin path traversal)."
@@ -37,7 +37,7 @@ Motor unificado y ciego para interacciones **exclusivas** con el binario nativo 
 ## Interfaz de entrada y salida
 Cápsula nativa **`git-manager`** resuelta vía `cumulo.paths.json` → `compiled_capsules` → `SddIA/target/{release|debug}/git-manager` (preferente WASM en `compiled_capsules.wasm_root`). Un único objeto JSON por **stdin**; respuesta JSON en **stdout** (`success`, `exitCode`, `data`, `error` si fallo).
 
-Invocación orientativa: `./sddia-run.sh --tool git-manager`
+Invocación: cápsula nativa `skill:git-manager` en `SddIA/target/release/git-manager` (JSON stdin).
 
 Invocación directa (tras `cargo build -p git-manager`): `SddIA/target/debug/git-manager`
 
