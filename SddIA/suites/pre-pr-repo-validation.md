@@ -18,4 +18,4 @@ Descriptor catalogado de la suite local obligatoria en `delivery-close-cycle` (A
 
 ## Estrategia
 
-`verify-tools-index`, `verify-process-integrity` (sddia-qa) y `cargo test -p execute-process --lib delivery_close::`; paridad declarada con job `sddia-index-integrity` del workflow `sddia-index-qa.yml`.
+Pasos deterministas del job CI `sddia-index-integrity` (verify-tools-index, verify-process-integrity, verify-compiled-capsules, gate-event-manager-port, gate-eda-unit-no-real-backend, gate-env-dotenv-shell-hazard, test-vault-literal-dotenv-load.sh) más `cargo test -p execute-process --lib delivery_close::`. El paso CI «EventManagerPort contract» (cargo test event_manager / redb) y `cargo test --lib` completo de execute-process quedan fuera del gate DCC (supeditados a entorno CI / ítem AUT-148 por tres fallos --lib ajenos a delivery_close::).

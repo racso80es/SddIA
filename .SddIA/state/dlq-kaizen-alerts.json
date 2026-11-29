@@ -1,13 +1,6 @@
 {
   "schema": "dlq-kaizen-alerts/1.0",
   "signatures": {
-    "26a363ef32734a75af9953ab33f4183910c4c99e5722a383e84e180f9c6e46cb": {
-      "alerted_at": "2026-11-29T05:58:14.099680195+00:00",
-      "error_trace": "storage error: storage error: redb open: Database already open. Cannot acquire lock.",
-      "event_type": "HU_Refined",
-      "first_event_id": "eb178895-8a21-4374-9e47-fbb4aaf508ea",
-      "subscriber_id": "tekton.tracker-stamp"
-    },
     "4740a4a99b5d27e0088c62d2eaced92f77abdaaab1d4ce25e4cd53d59c82391e": {
       "alerted_at": "2026-11-26T17:43:54.997973419+00:00",
       "error_trace": "storage error: storage error: redb open: Database already open. Cannot acquire lock.",

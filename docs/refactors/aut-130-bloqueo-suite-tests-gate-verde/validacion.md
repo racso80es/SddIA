@@ -18,7 +18,7 @@ diff_digest: sha256:985e4d7451e561519ca4295011c0c7d5f09ff2a380f1653b47fae1c45ec0
 
 | AC | Veredicto |
 | --- | --- |
-| KA-SUITE-1 | APTO — script SSOT documentado con paridad sddia-index-integrity |
+| KA-SUITE-1 | APTO — script SSOT alinea paso verify/gates de job sddia-index-integrity; delivery_close:: local; cargo test --lib completo supeditado AUT-148 (3 fallos ajenos) |
 | KA-SUITE-2 | APTO — test `dcc_suite_red_skips_publicacion_remota` |
 | KA-SUITE-3 | APTO — gate ejecuta script en verde en implementación |
 | KA-SUITE-4 | APTO — tests `pre_pr_suite` en execute-process |
