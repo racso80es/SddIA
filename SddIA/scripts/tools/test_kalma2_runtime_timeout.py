@@ -203,6 +203,28 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
             self.assertEqual(ev["GIT_EVIDENCE_VIA_GIT_MANAGER"], "APTO")
             self.assertEqual(ev["TECH_FORMAL_EXECUTE_PROCESS"], "APTO")
 
+    def test_aut147_prompt_and_native_skill_evidence(self) -> None:
+        doc = {
+            "process_name": "bug-fix",
+            "phase_name": "Verificación",
+            "agents": ["argos"],
+            "persist_ref": "docs/fixes/x",
+        }
+        prompt = self.rt.build_prompt(doc, None)
+        self.assertNotIn("--tool git-manager", prompt)
+        self.assertIn("skill:git-manager", prompt)
+        elf = self.rt._git_manager_elf(ROOT)
+        self.assertIsNotNone(elf)
+        self.assertTrue(str(elf).endswith("/git-manager"))
+        with tempfile.TemporaryDirectory() as pilot:
+            persist = str(Path(pilot) / "docs/fixes/aut147")
+            Path(persist).mkdir(parents=True)
+            ev = self.rt.materialize_runtime_evidence(ROOT, persist, doc)
+        self.assertEqual(ev["GIT_EVIDENCE_VIA_GIT_MANAGER"], "APTO")
+        notes = str(ev.get("notes") or "")
+        self.assertNotIn("CapsuleKindMismatch", notes)
+        self.assertNotIn("--tool", notes)
+
 
 if __name__ == "__main__":
     sys.exit(0 if unittest.main(verbosity=2) else 1)

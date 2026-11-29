@@ -451,9 +451,19 @@ pub fn validate_for_accept_pr_merge(
     }
     // Con persist_ref del ciclo no se barre el árbol: un fixture APTO sin sello
     // abortaba la fusión de cualquier rama (AUT-53).
+    // Sin persist_ref, el barrido queda acotado a persist_refs tocados por
+    // target...source (AUT-147): un legado APTO sin sello fuera del diff no aborta.
     if to_check.is_empty() {
+        let base = merge_base_for_ci(repo, &head, target_branch)?;
+        let touched: std::collections::HashSet<String> =
+            persist_refs_touched_in_range(repo, &base, &head)?
+                .into_iter()
+                .collect();
         for p in list_persist_refs_with_validacion(repo, &head)? {
             if persist_ref_is_lab_fixture(&p) {
+                continue;
+            }
+            if !touched.contains(&p) {
                 continue;
             }
             to_check.push(p);
@@ -1218,6 +1228,64 @@ mod tests {
             .current_dir(repo)
             .status()
             .unwrap();
+    }
+
+    #[test]
+    fn aut147_unscoped_sweep_ignores_legacy_apto_outside_diff() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(repo)
+            .status()
+            .expect("init");
+        for key in [("user.email", "t@t"), ("user.name", "t")] {
+            Command::new("git")
+                .args(["config", key.0, key.1])
+                .current_dir(repo)
+                .status()
+                .ok();
+        }
+        fs::create_dir_all(repo.join("docs/features/legacy")).unwrap();
+        fs::write(
+            repo.join("docs/features/legacy/validacion.md"),
+            "---\nglobal: APTO\n---\n\n# legado sin sello\n",
+        )
+        .unwrap();
+        fs::write(repo.join("code.txt"), "v1\n").unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "base"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["checkout", "-qb", "feat/ap"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        fs::write(repo.join("code.txt"), "v2\n").unwrap();
+        Command::new("git")
+            .args(["add", "code.txt"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "code"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        validate_for_accept_pr_merge(repo, "feat/ap", "main", None)
+            .expect("legado APTO sin sello fuera del diff no debe bloquear");
     }
 
     #[test]
