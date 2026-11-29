@@ -19,9 +19,9 @@ checks:
   ac7_entity_manager_contracts: APTO
 git_evidence_source: skill:git-manager
 validated_base_sha: 7e850dd2066ea4f4ca030949b0701ced3c592de2
-validated_head_sha: 5994165a3cf69fe315e4a6503495c6d17db3e1f5
-validated_tree_sha: 4c0bdb4eca1693c1bfad9a88e9d0ef773abd50cf
-diff_digest: sha256:ad0577747588d0aabc1f0561e63bc2f3cacd383db47b5a0e2d21f8cd340862f3
+validated_head_sha: e23d8951426e17c1968a828cc79235f6af366261
+validated_tree_sha: 224376d01759fca59407b14df329033e67a12bd1
+diff_digest: sha256:2d47c25b87445839547b7711608ab9e23e1aaa35ee8b6e5171ad6b40d30710fe
 ---
 
 # Validación — AUT-146
