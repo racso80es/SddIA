@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30` | 2026-11-29 | AUT-130: Gate suite pre-PR bloqueante en DCC (F-DCC-PR-BEFORE-SUITE-GREEN) | CANONICO | `SddIA/evolution/c3a91e04-7b2d-4f58-9a16-8e0d5c4b7a30.md` |
 | `c9d4bfe5-d3be-4c36-b8af-ec0c114e9ec8` | 2026-11-28 | AUT-129: build_cycle_payload + persist_ref para tracker_ref en PrOpened (DCC) | CANONICO | `SddIA/evolution/c9d4bfe5-d3be-4c36-b8af-ec0c114e9ec8.md` |
 | `885d1dee-3d46-4e5c-a435-6aaac51b4909` | 2026-11-28 | AUT-133: remediacion genoma anti-anemia a violation_count 0 y migracion UUID v4 | CANONICO | `SddIA/evolution/885d1dee-3d46-4e5c-a435-6aaac51b4909.md` |
 | `9f67afce-39f1-4103-979a-cb5a78360bfb` | 2026-11-28 | AUT-144: entity_uuid_migrate en forjas process/event/agent/skill/suite + tests regresión | CANONICO | `SddIA/evolution/9f67afce-39f1-4103-979a-cb5a78360bfb.md` |

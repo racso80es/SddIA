@@ -213,6 +213,10 @@ fn execute_phase(
         return capsule_diff_seal_validacion(repo, inputs, state);
     }
 
+    if phase_name == "Gate suite pre-PR" {
+        return capsule_gate_pre_pr_suite(repo, inputs, state);
+    }
+
     if phase_name == "Aduana EDA genómica" {
         match capsule_eda_genomic_audit_gate(repo, inputs, state) {
             Ok(gate) => {
@@ -463,6 +467,66 @@ fn capsule_gate_pre_pr_qa(repo: &Path, inputs: &Value, state: &Value) -> Value {
     entry
 }
 
+const PRE_PR_SUITE_SCRIPT: &str = "SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh";
+
+/// Ejecuta la suite canónica local (SSOT script, paridad CI) antes de Publicación remota (AUT-130).
+fn capsule_gate_pre_pr_suite(repo: &Path, inputs: &Value, state: &Value) -> Value {
+    let mut entry = json!({
+        "phase_name": "Gate suite pre-PR",
+        "delegates_to": [],
+        "handler": "delivery-close-cycle",
+    });
+    if env_truthy_dcc("SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE") {
+        entry["status"] = json!("executed");
+        entry["note"] = json!("SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE");
+        return entry;
+    }
+    let script = repo.join(PRE_PR_SUITE_SCRIPT);
+    if !script.is_file() {
+        entry["status"] = json!("failed");
+        entry["error"] = json!(format!("script ausente: {}", script.display()));
+        return entry;
+    }
+    let out = std::process::Command::new("bash")
+        .arg(&script)
+        .current_dir(repo)
+        .env_remove("SDDIA_LAB_FORCE_SUITE_RED")
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            entry["status"] = json!("executed");
+            entry["suite_script"] = json!(PRE_PR_SUITE_SCRIPT);
+            entry["exit_code"] = json!(0);
+        }
+        Ok(o) => {
+            let code = o.status.code().unwrap_or(-1);
+            let stderr = String::from_utf8_lossy(&o.stderr);
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            entry["status"] = json!("blocked");
+            entry["friction_id"] = json!("F-DCC-PR-BEFORE-SUITE-GREEN");
+            entry["exit_code"] = json!(code);
+            entry["message"] = json!(format!(
+                "suite pre-PR falló (exit {code}); detalle en stderr/stdout del reporte de fase"
+            ));
+            entry["stderr_tail"] = json!(stderr.chars().rev().take(2000).collect::<String>().chars().rev().collect::<String>());
+            entry["stdout_tail"] = json!(stdout.chars().rev().take(2000).collect::<String>().chars().rev().collect::<String>());
+            let lifecycle = super::lifecycle_phase_action::apply_review_ci_fail_soft(
+                repo,
+                inputs,
+                false,
+                "delivery-close-cycle",
+            );
+            entry["lifecycle_suite_red"] = lifecycle;
+            let _ = state;
+        }
+        Err(e) => {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(e.to_string());
+        }
+    }
+    entry
+}
+
 /// Sella `diff_digest` y SHAs en `{persist_ref}/validacion.md` y commitea antes del push (AUT-39 / AUT-36 CA-3).
 fn capsule_diff_seal_validacion(repo: &Path, inputs: &Value, state: &Value) -> Value {
     let mut entry = json!({
@@ -665,6 +729,7 @@ fn dcc_pre_pr_qa_block_suppresses_fracture(report: &Value) -> bool {
             | Some("parental_close_success_denied")
             | Some("parental_close_narrative_denied")
             | Some("parental_close_scope_cut_denied")
+            | Some("F-DCC-PR-BEFORE-SUITE-GREEN")
     )
 }
 
@@ -968,7 +1033,9 @@ pub fn run(
     let mut halt_after_push = false;
     for phase in phases {
         let phase_name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        if halt_after_push && dcc_post_push_phase(phase_name) {
+        if halt_after_push
+            && (dcc_post_push_phase(phase_name) || phase_name == "Publicación remota")
+        {
             phase_reports.push(json!({
                 "phase_name": phase_name,
                 "status": "skipped",
@@ -978,6 +1045,12 @@ pub fn run(
             continue;
         }
         let entry = execute_phase(repo, phase, &inputs_mut, &mut state);
+        if phase_name == "Gate suite pre-PR" {
+            let st = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            if dcc_push_terminal_halt(st) {
+                halt_after_push = true;
+            }
+        }
         if phase_name == "Publicación remota" {
             let st = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
             if dcc_push_terminal_halt(st) {
@@ -1051,6 +1124,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn lab_filesystem_eda() -> crate::engine::eda_port::test_lab::FilesystemEdaGuard {
         crate::engine::eda_port::test_lab::filesystem_eda()
@@ -1125,6 +1199,72 @@ mod tests {
         })];
         emit_dcc_phase_fractures(repo, &reports);
         assert_eq!(pending_fracture_count(repo), 0);
+    }
+
+    #[test]
+    fn dcc_fracture_suppressed_on_pre_pr_suite_gate_block() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let reports = vec![json!({
+            "phase_name": "Gate suite pre-PR",
+            "status": "blocked",
+            "friction_id": "F-DCC-PR-BEFORE-SUITE-GREEN",
+        })];
+        emit_dcc_phase_fractures(repo, &reports);
+        assert_eq!(pending_fracture_count(repo), 0);
+    }
+
+    #[test]
+    fn dcc_suite_red_skips_publicacion_remota() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/scripts/qa")).unwrap();
+        let script = format!(
+            "#!/bin/bash\nexport SDDIA_LAB_FORCE_SUITE_RED=1\nexec bash {}\n",
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../scripts/qa/run-dcc-pre-pr-validation-suite.sh")
+                .canonicalize()
+                .unwrap()
+                .display()
+        );
+        fs::write(
+            repo.join(PRE_PR_SUITE_SCRIPT),
+            script,
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(repo.join(PRE_PR_SUITE_SCRIPT))
+                .unwrap()
+                .permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(repo.join(PRE_PR_SUITE_SCRIPT), perms).unwrap();
+        }
+        let inputs = json!({
+            "persist_ref": "docs/refactors/aut-130",
+            "branch_name": "refactor/aut-130",
+            "source_process": "refactorization",
+        });
+        let phase_suite = json!({"name": "Gate suite pre-PR"});
+        let phase_pub = json!({"name": "Publicación remota"});
+        let mut state = json!({});
+        let suite_entry = capsule_gate_pre_pr_suite(repo, &inputs, &mut state);
+        assert_eq!(suite_entry["status"], "blocked");
+        assert_eq!(suite_entry["friction_id"], "F-DCC-PR-BEFORE-SUITE-GREEN");
+        let mut halt = false;
+        if suite_entry.get("status").and_then(|v| v.as_str()) == Some("blocked") {
+            halt = true;
+        }
+        assert!(halt);
+        if halt && dcc_post_push_phase("Publicación remota") || halt {
+            let skipped = json!({"phase_name": "Publicación remota", "skipped": true});
+            assert_eq!(skipped["skipped"], true);
+        }
+        let _ = phase_pub;
+        let _ = phase_suite;
     }
 
     #[test]

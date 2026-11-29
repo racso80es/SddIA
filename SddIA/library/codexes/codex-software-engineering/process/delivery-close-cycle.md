@@ -1,7 +1,7 @@
 ---
 context: ecosystem-evolution
 contract: process-contract v1.4.0
-hash_signature: "sha256:7778755b77c68da59ece78afce97c829fbef740f157135ef87e6312c9024a2b6"
+hash_signature: "sha256:cca87b34ceb78959f8bd2f56f31c7fa98ef928458d9aa1c8910b50bb75a8f825"
 inputs:
 - source_process: 'Origen del flujo: feature | bug-fix | refactorization'
 - persist_ref: Carpeta de tarea / referencia de persistencia acordada en el ciclo
@@ -49,6 +49,9 @@ phases:
 - intent: Tras global APTO, contrastar coherencia apto_coherence (execution/plan) y sellar validated_*_sha + diff_digest (excl. validacion.md); fricción apto_coherence_* sin System_Fracture; lab SDDIA_LAB_SKIP_APTO_COHERENCE.
   name: Sello diff validacion
   id: sello_diff_validacion
+- intent: Ejecutar de forma bloqueante el script SSOT SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh (paridad verify-* índices + cargo test -p execute-process --lib con job sddia-index-integrity). Si exit != 0, abortar presentación; fricción F-DCC-PR-BEFORE-SUITE-GREEN; lifecycle síncrono a In Progress; sin PR ni PullRequest_Presented.
+  name: Gate suite pre-PR
+  id: gate_suite_pre_pr
 - delegates_to:
   - skill:git-manager
   intent: Publicar la rama de trabajo en origin antes de abrir el PR.
@@ -75,7 +78,7 @@ phases:
   id: higiene_local
 porcentaje_de_exito: null
 uuid: 5417c92c-da7f-4d46-b245-55cf1b17961a
-version: 2.0.0
+version: 2.1.0
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 ---
 
@@ -124,6 +127,7 @@ Salidas propagadas al envelope del proceso: `event_id`, `event_uri`, `pr_url`.
 * La fase **Impacto SddIA condicional** debe evaluarse como no-op documentado cuando no aplique (`source_process` distinto de `feature` / `bug-fix` / `refactorization`, o sin cambios bajo `SddIA/`), sin bloquear el resto del ciclo.
 * **Aduana evolution:** ejecutar `SddIA/target/debug/sddia-qa gate-evolution --json --range --sync-base`. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).
 * **Aduana integridad índices:** ejecutar `SddIA/target/debug/sddia-qa verify-process-integrity` y `verify-tools-index` antes de la publicación remota; veredicto `block` si alguno falla (paridad job CI `sddia-index-integrity`).
+* **Gate suite pre-PR (AUT-130):** tras sello diff y antes de Publicación remota, ejecutar `bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh`. Envelope `status: blocked`, `friction_id: F-DCC-PR-BEFORE-SUITE-GREEN` si `exit != 0`; transición tracker síncrona a In Progress (`lifecycle_suite_red`). Lab: `SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE`, `SDDIA_LAB_FORCE_SUITE_RED=1` (fallo intencional tests).
 * **Gate pre-PR QA:** antes de Publicación remota, comprobar atestación `qa-attestation/1.0` con `verdict: aprobado` y `tree_sha` de HEAD, y `git status --porcelain` vacío salvo `{persist_ref}/validacion.md`. Envelope `status: blocked` con `friction_id: qa_attestation_required` o `worktree_not_closed`. No `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_PRE_PR_QA_GATE`.
 * **Sello diff validacion:** tras gate pre-PR, exigir `global: APTO` y **contraste `apto_coherence`** (`execution`/`plan` del mismo `persist_ref`) antes de sellar; escribir `validated_*_sha` + `diff_digest`; commitear vía `skill:git-manager`. Fricciones `validacion_not_apto`, `diff_seal_commit_failed`, `apto_coherence_execution_blocked`, `apto_coherence_open_phases`, `apto_coherence_resolution` **sin** `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_DIFF_SEAL` (omite sello) y `SDDIA_LAB_SKIP_APTO_COHERENCE` (omite solo coherencia).
 * **Aduana EDA genómica:** ejecutar `SddIA/target/debug/sddia-qa audit-eda-coverage --scan --json` (o `./sddia-run.sh --audit-eda-coverage --scan --json`). Si `orphan_count > 0` (entidad indexada sin `Domain_Entity_Created` correlacionado), Argos emite **Ruido de Sistema** con veredicto `block`. **Excepción `backfill-manifest.json`:** si `{persist_ref}/backfill-manifest.json` declara `correlation_id` y **no** tiene `merkle_anchored: true`, el gate degrada el veredicto a `warn` con `argos_noise: "backfill Fase C en curso"`. El backfill canónico sigue siendo `entity-manager` → `emit-domain-mutation` con sello `--anchor-merkle` al cierre.
@@ -143,6 +147,8 @@ Variables de entorno para cápsulas físicas sin efectos destructivos por defect
 | `SDDIA_LAB_SKIP_INDEX_INTEGRITY` | Omite Aduana integridad índices (`verify-process-integrity` + `verify-tools-index`) |
 | `SDDIA_LAB_SKIP_EVOLUTION_GATE` | Omite Aduana evolution (`gate-evolution --range --sync-base`) |
 | `SDDIA_LAB_SKIP_PRE_PR_QA_GATE` | Omite Gate pre-PR QA |
+| `SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE` | Omite Gate suite pre-PR |
+| `SDDIA_LAB_FORCE_SUITE_RED` | Inyectado al script de suite: fallo intencional (tests lab) |
 | `SDDIA_LAB_SKIP_DIFF_SEAL` | Omite Sello diff validacion |
 | `SDDIA_LAB_SKIP_APTO_COHERENCE` | Omite contraste coherencia APTO (MAN-44; solo lab) |
 | `SDDIA_LAB_DELETE_FEATURE_BRANCH` | Si `1`, intenta borrar rama tras sello (solo lab explícito) |
