@@ -9,9 +9,9 @@ global: APTO
 branch: refactor/aut-130-bloqueo-suite-tests-gate-verde
 execution_id: a40e6147-f3df-4b27-81f5-b0200f497462
 validated_base_sha: 543dea1be2b3744ce83b4de573ae5159f8262cda
-validated_head_sha: fed2cb1dff1513f4fb96dcdab7802ea43ab78fe6
-validated_tree_sha: 6e70bfc5e0772fc4d281dee1da61e6fc3a12bf62
-diff_digest: sha256:1b46bfd002cc6fd608c300393a6b9d188941bfcc8158a2215741bc7e088f413b
+validated_head_sha: e783901a964c1a4ff51acff5072474bdc8359f3e
+validated_tree_sha: e3e545dcd179fa7af81c9a0c92084b88807ff43b
+diff_digest: sha256:b785b37c191ca0427de36cdc9be3f4320149516d71c782c821c1384bd7eb3eef
 ---
 
 # Validación — AUT-130
