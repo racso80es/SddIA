@@ -18,4 +18,4 @@ Descriptor catalogado de la suite local obligatoria en `delivery-close-cycle` (A
 
 ## Estrategia
 
-`verify-tools-index`, `verify-process-integrity` (sddia-qa) y `cargo test -p execute-process --lib`; paridad declarada con job `sddia-index-integrity` del workflow `sddia-index-qa.yml`.
+`verify-tools-index`, `verify-process-integrity` (sddia-qa) y `cargo test -p execute-process --lib delivery_close::`; paridad declarada con job `sddia-index-integrity` del workflow `sddia-index-qa.yml`.

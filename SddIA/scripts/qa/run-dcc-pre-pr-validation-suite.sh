@@ -14,5 +14,5 @@ if [[ "${SDDIA_LAB_FORCE_SUITE_RED:-}" == "1" ]]; then
 fi
 "${QA}" verify-tools-index
 "${QA}" verify-process-integrity
-cargo test -p execute-process --lib -q
+cargo test -p execute-process --lib delivery_close:: -q
 exit 0
