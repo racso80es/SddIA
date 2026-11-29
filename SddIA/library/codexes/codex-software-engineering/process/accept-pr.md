@@ -46,7 +46,7 @@ phases:
   id: sincronizacion_y_limpieza
 porcentaje_de_exito: null
 uuid: bd81c878-5e1c-4fe5-b204-85c9136d8bc7
-version: 2.0.0
+version: 2.1.0
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 ---
 
@@ -67,6 +67,9 @@ Tekton presenta a **Argos** la rama `source_branch`, diff y normas activas (`pr-
 **Aduana PPR (MAN-45 / KZ-2):** antes de «Fusión Soberana», el motor exige atestación `qa-attestation/1.0` con `verdict: aprobado`, `issuer_process: pull-request-review` (emitida por `try_write_from_ppr`), `tree_sha` igual al de `source_branch` (pre-merge) y `qa_profile: full` cuando `delta_class` es `active`. `PullRequest_Presented` es solo trazabilidad/`orphan_merge` y **no** habilita fusión. `skipped-ppr-dedupe` **no** cuenta como aprobación. Fallo → `abortado` con `friction_id` (`qa_attestation_required` | `qa_attestation_tree_mismatch` | `qa_attestation_profile_blocked` | `qa_attestation_issuer_invalid` | `qa_attestation_dedupe_not_approval`); **sin** `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_PPR_ATTESTATION_ACCEPT`.
 
 ## Fase 2 — Fusión Soberana
+
+**AUT-146 (anti-reentrada y CI remoto):** Antes del merge, si hay PR resoluble (`pr_url` o `gh pr view` por rama), consultar `statusCheckRollup`; checks `IN_PROGRESS`/`QUEUED`/`PENDING` o conclusión fallida → fase `blocked` sin merge (`friction_id` + lista). Sin PR resoluble → fail-closed (`remote_pr_unresolvable`). El merge soberano ejecuta `git merge` con `SDDIA_SKIP_HOOKS=1` (misma política save/restore que el push). Idempotencia: si ya existe `PullRequest_Merged` para `source_branch` + `merge_commit_hash`, el sello se omite (`merged_already_sealed`). `ReviewCiGreen` deriva de `remote_ci_green` real (prohibido `ci_green: true` fijo). Lab: `SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE`.
+
 
 Antes del merge, si `{persist_ref}/validacion.md` exige sello (`global: APTO` o campos `validated_*` / `diff_digest`), `accept-pr` recalcula el digest (misma exclusión de `validacion.md` que DCC AUT-39) y aborta con `diff_seal_mismatch` si no coincide. Lab: `SDDIA_LAB_SKIP_DIFF_SEAL_ACCEPT` o `SDDIA_LAB_SKIP_DIFF_SEAL`.
 

@@ -1,30 +1,31 @@
 ---
-uuid: "f9d6ad5c-6f7a-49f6-89fb-60d6119776b4"
-name: "sddia-evolution-register"
-version: "1.0.1"
-contract: "skills-contract v1.4.0"
-context: "ecosystem-evolution"
 capabilities:
-  - "evolution-verdict"
-  - "evolution-record-compute"
-hash_signature: "sha256:52215e87c70cffdf84821a43dd3ceb2e7c9e05111714e9262d3f3f94ef2b52bb"
+- evolution-verdict
+- evolution-record-compute
+context: ecosystem-evolution
+contract: skills-contract v1.4.0
+hash_signature: sha256:52215e87c70cffdf84821a43dd3ceb2e7c9e05111714e9262d3f3f94ef2b52bb
 inputs:
-  - "operation": "verdict | alta | modificacion | baja | rehash"
-  - "diff": "object inyectado por CLI nativo (paths+status); obligatorio en verdict. La cápsula no calcula Git."
-  - "registry": "snapshot JSON records+index inyectado; obligatorio en verdict"
-  - "id_cambio": "UUID v4; opcional en alta"
-  - "fecha": "ISO; obligatoria en mutaciones; cápsula no inventa"
-  - "descripcion_breve": "string"
-  - "relacionado": "string[]"
-  - "dry_run": "bool"
+- operation: verdict | alta | modificacion | baja | rehash
+- diff: object inyectado por CLI nativo (paths+status); obligatorio en verdict. La cápsula no calcula Git.
+- registry: snapshot JSON records+index inyectado; obligatorio en verdict
+- id_cambio: UUID v4; opcional en alta
+- fecha: ISO; obligatoria en mutaciones; cápsula no inventa
+- descripcion_breve: string
+- relacionado: string[]
+- dry_run: bool
+name: sddia-evolution-register
 outputs:
-  - "success": "boolean"
-  - "exitCode": "integer; 0 iff success"
-  - "reason_codes": "string[]"
-  - "findings": "array {path, reason_code, detail}"
-  - "detail": "markdown propuesto (mutaciones); persistencia host"
-  - "index": "índice propuesto (mutaciones)"
-  - "hash_integrity": "sha256:..."
+- success: boolean
+- exitCode: integer; 0 iff success
+- reason_codes: string[]
+- findings: array {path, reason_code, detail}
+- detail: markdown propuesto (mutaciones); persistencia host
+- index: índice propuesto (mutaciones)
+- hash_integrity: sha256:...
+source_sha256: sha256:6d646bb7d3647b04db8987214f7a28c04b986f6d24d75f5c10ee6ee1231d0ce9
+uuid: f9d6ad5c-6f7a-49f6-89fb-60d6119776b4
+version: 1.0.1
 ---
 
 # Skill: sddia-evolution-register

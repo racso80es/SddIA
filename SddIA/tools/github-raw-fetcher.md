@@ -1,21 +1,22 @@
 ---
-uuid: "66daf19f-217a-4874-b417-99e5be2571f3"
+capabilities:
+- github-raw-fetcher
+- asset-fetch
+- capsule-json-io
+context: system-operations
+contract: tools-contract
+deprecation_pivot: tool:iota-ipfs-fetcher (fase DLT)
+hash_signature: sha256:4c7d8119cdf8d23c86e53409c6b9215bb6f409b4b83f22331544d35b2931cce5
 id: github-raw-fetcher
 name: github-raw-fetcher
-version: "1.0.0"
-type: tool
-contract: tools-contract
-context: system-operations
-hash_signature: "sha256:4c7d8119cdf8d23c86e53409c6b9215bb6f409b4b83f22331544d35b2931cce5"
-capabilities:
-  - "github-raw-fetcher"
-  - "asset-fetch"
-  - "capsule-json-io"
 provides_capability:
-  - id: asset:fetch
-    contract: asset.fetch
-    version: "1.0.0"
-deprecation_pivot: "tool:iota-ipfs-fetcher (fase DLT)"
+- contract: asset.fetch
+  id: asset:fetch
+  version: 1.0.0
+source_sha256: sha256:c6db73ecdfa93b4b4dfe710ff3aa9a7b4147fc371f393c4e26195addf44dccca
+type: tool
+uuid: 66daf19f-217a-4874-b417-99e5be2571f3
+version: 1.0.0
 ---
 
 # Tool — `github-raw-fetcher`

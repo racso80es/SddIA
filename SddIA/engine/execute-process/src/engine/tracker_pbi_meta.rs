@@ -106,6 +106,33 @@ pub(crate) fn presented_in_store(repo: &Path, branch: &str) -> bool {
     })
 }
 
+/// `PullRequest_Merged` en store para `source_branch` + `merge_commit_hash` (AUT-146 AC-2).
+pub(crate) fn merged_in_store(repo: &Path, source_branch: &str, merge_hash: &str) -> bool {
+    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
+        return false;
+    };
+    for ecst in rows {
+        if ecst.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Merged") {
+            continue;
+        }
+        let Some(payload) = ecst.get("payload") else {
+            continue;
+        };
+        let branch_ok = payload
+            .get("source_branch")
+            .and_then(|v| v.as_str())
+            == Some(source_branch);
+        let hash_ok = payload
+            .get("merge_commit_hash")
+            .and_then(|v| v.as_str())
+            == Some(merge_hash);
+        if branch_ok && hash_ok {
+            return true;
+        }
+    }
+    false
+}
+
 fn tracker_ref_in_store(repo: &Path, branch: &str) -> Option<String> {
     let mut found = None;
     visit_presented_in_store(repo, |event| {

@@ -1,7 +1,7 @@
 ---
 uuid: 6d59f23b-df29-4be5-9bb9-29cede3474b9
 name: pull-request-review
-version: 2.3.0
+version: 2.4.0
 contract: process-contract v1.4.0
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 context:
@@ -114,6 +114,8 @@ Prefijos monitorizados por defecto: `SddIA/core/`, `SddIA/process/`, `SddIA/scri
 * **Deuda menor:** Cúmulo inyecta TODO en `docs/todos/` (`[ARQUITECTURA]` o `[OPERATIVO]`); flujo continúa.
 
 ## Materialización (Fase 4 TODO)
+
+**AUT-146:** Antes del handoff, consultar checks del PR remoto (`statusCheckRollup`); pendientes/fallidos o PR no resoluble → `accept_pr_handoff_status: blocked` sin invocar `accept-pr`.
 
 **Prohibido** merge directo vía `git-manager` en esta aduana. Tras `verdict: aprobado`, la fase **Handoff materialización** invoca **`accept-pr`** con `source_branch` = `pr_branch` y `correlation_id` heredado.
 

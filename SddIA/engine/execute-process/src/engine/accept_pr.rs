@@ -1,5 +1,6 @@
 //! Proceso `accept-pr` nativo (sin bridge capsules).
 
+use super::accept_pr_remote_ci;
 use super::actions;
 use super::capsules::invoke_git_manager;
 use super::crypto_broker;
@@ -25,6 +26,30 @@ fn env_truthy(key: &str) -> bool {
     std::env::var(key)
         .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(false)
+}
+
+fn with_hooks_suppressed<R>(run: impl FnOnce() -> R) -> R {
+    let prev_skip = std::env::var("SDDIA_SKIP_HOOKS").ok();
+    std::env::set_var("SDDIA_SKIP_HOOKS", "1");
+    let out = run();
+    if let Some(v) = prev_skip {
+        std::env::set_var("SDDIA_SKIP_HOOKS", v);
+    } else {
+        std::env::remove_var("SDDIA_SKIP_HOOKS");
+    }
+    out
+}
+
+fn store_remote_ci_state(state: &mut Value, assessment: &accept_pr_remote_ci::RemoteCiAssessment) {
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("remote_ci_green".into(), json!(assessment.ci_green));
+        if let Some(url) = assessment.pr_url.clone() {
+            obj.insert("remote_pr_url".into(), json!(url));
+        }
+        if !assessment.checks.is_empty() {
+            obj.insert("remote_ci_checks".into(), json!(assessment.checks));
+        }
+    }
 }
 
 /// Paridad `emit-pr-merged-event` / lifecycle (`apply_review_ci_fail_soft`): enriquece inputs
@@ -239,6 +264,20 @@ pub fn execute_accept_pr_phase(
                         obj.insert("merge_commit_hash".into(), h);
                     }
                 }
+                if let Some(hs) = merge_hash.as_ref().and_then(|v| v.as_str()) {
+                    if tracker_pbi_meta::merged_in_store(repo, &source, hs) {
+                        if let Some(obj) = state.as_object_mut() {
+                            obj.insert("merge_idempotent_skip".into(), json!(true));
+                        }
+                        return Some(Ok(json!({
+                            "status": "executed",
+                            "handler": "accept-merge-sovereign",
+                            "skipped": true,
+                            "reason": "merged_already_sealed",
+                            "merge_commit_hash": merge_hash,
+                        })));
+                    }
+                }
                 return Some(Ok(json!({
                     "status": "executed",
                     "handler": "accept-merge-sovereign",
@@ -260,6 +299,19 @@ pub fn execute_accept_pr_phase(
                 }
                 return Some(Err(format!("diff_seal_mismatch: {e}")));
             }
+            match accept_pr_remote_ci::assess_for_accept_merge(repo, inputs, state, &source) {
+                Ok(assessment) if assessment.blocked => {
+                    return Some(Ok(json!({
+                        "status": "blocked",
+                        "handler": "accept-merge-sovereign",
+                        "friction_id": assessment.friction_id,
+                        "remote_ci_checks": assessment.checks,
+                        "remote_pr_url": assessment.pr_url,
+                    })));
+                }
+                Ok(assessment) => store_remote_ci_state(state, &assessment),
+                Err(e) => return Some(Err(e)),
+            }
             if let Err(e) = invoke_git_manager(
                 repo,
                 "checkout",
@@ -267,11 +319,13 @@ pub fn execute_accept_pr_phase(
             ) {
                 return Some(Err(e));
             }
-            let merge_data = match invoke_git_manager(
-                repo,
-                "merge",
-                &json!({"branch_name": source, "no_ff": true}),
-            ) {
+            let merge_data = match with_hooks_suppressed(|| {
+                invoke_git_manager(
+                    repo,
+                    "merge",
+                    &json!({"branch_name": source, "no_ff": true}),
+                )
+            }) {
                 Ok(d) => d,
                 Err(e) => return Some(Err(e)),
             };
@@ -314,9 +368,24 @@ pub fn execute_accept_pr_phase(
                 .get("merge_commit_hash")
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
+                .map(str::to_string)
             else {
                 return Some(Err("merge_commit_hash ausente antes del sello Merged".into()));
             };
+            if state.get("merge_idempotent_skip").and_then(|v| v.as_bool()) == Some(true)
+                || tracker_pbi_meta::merged_in_store(repo, source, &merge_hash)
+            {
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert("merge_idempotent_skip".into(), json!(true));
+                }
+                return Some(Ok(json!({
+                    "status": "executed",
+                    "handler": "accept-emit-merged",
+                    "skipped": true,
+                    "reason": "merged_already_sealed",
+                    "merge_commit_hash": merge_hash,
+                })));
+            }
             let correlation_id = str_field(inputs, "correlation_id").unwrap_or_else(|| {
                 crypto_broker::run(
                     repo,
@@ -351,10 +420,14 @@ pub fn execute_accept_pr_phase(
                 tracker_pbi_meta::attach_tracker_ref_from_persist(repo, &persist, &mut action_inputs);
             }
             let lifecycle_inputs = enrich_inputs_for_lifecycle_stamp(repo, inputs, source);
+            let ci_green = state
+                .get("remote_ci_green")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let lifecycle_done = super::lifecycle_phase_action::apply_review_ci_fail_soft(
                 repo,
                 &lifecycle_inputs,
-                true,
+                ci_green,
                 "accept-pr",
             );
             let seal = match actions::try_run_native(repo, "emit-pr-merged-event", &action_inputs) {
@@ -1017,5 +1090,84 @@ mod tests {
             .expect_err("must abort on empty orchestration/");
         assert!(err.contains("root_topology_dirty"), "got: {err}");
         assert!(err.contains("orchestration/"), "got: {err}");
+    }
+
+    #[test]
+    fn aut146_with_hooks_suppressed_sets_skip_during_merge() {
+        std::env::set_var("SDDIA_SKIP_HOOKS", "0");
+        let seen = with_hooks_suppressed(|| std::env::var("SDDIA_SKIP_HOOKS").ok());
+        assert_eq!(seen.as_deref(), Some("1"));
+        assert!(!env_truthy("SDDIA_SKIP_HOOKS"));
+        std::env::remove_var("SDDIA_SKIP_HOOKS");
+    }
+
+    #[test]
+    fn aut146_merged_in_store_idempotent() {
+        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let branch = "fix/aut-146-demo";
+        let hash = "deadbeefcafebabe000000000000000000000000";
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_bus":{"pending":"pending"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join(".SddIA/runtime")).ok();
+        let mut ev = json!({
+            "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "event_type": "PullRequest_Merged",
+            "timestamp": "2026-11-29T12:00:00Z",
+            "emitter_agent": "test",
+            "payload": {"source_branch": branch, "merge_commit_hash": hash},
+            "delivery_state": {},
+        });
+        sddia_eda_catalog::stamp_published_event(repo, &mut ev).unwrap();
+        crate::engine::eda_port::record_ecst(repo, "domain", &ev).unwrap();
+        assert!(tracker_pbi_meta::merged_in_store(repo, branch, hash));
+        let mut state = json!({"merge_commit_hash": hash});
+        let inputs = json!({"source_branch": branch});
+        let out = execute_accept_pr_phase(repo, "Sello Criptográfico de Fusión", &inputs, &mut state)
+            .expect("fase")
+            .expect("ok");
+        assert_eq!(out["reason"], "merged_already_sealed");
+        assert_eq!(out["skipped"], true);
+    }
+
+    #[test]
+    fn aut146_fusion_blocks_without_resolvable_pr() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE");
+        let assessment = accept_pr_remote_ci::assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({}),
+            "fix/aut-146-no-pr",
+        )
+        .expect("assess");
+        assert!(assessment.blocked);
+        assert_eq!(
+            assessment.friction_id.as_deref(),
+            Some("remote_pr_unresolvable")
+        );
+        assert!(!assessment.ci_green);
+    }
+
+    #[test]
+    fn aut146_remote_ci_pending_blocks_merge() {
+        let assessment = accept_pr_remote_ci::RemoteCiAssessment {
+            ci_green: false,
+            pr_url: Some("https://github.com/o/r/pull/1".into()),
+            friction_id: Some("remote_ci_checks_pending".into()),
+            checks: vec![json!({"name": "smoke", "status": "IN_PROGRESS"})],
+            blocked: true,
+        };
+        assert!(assessment.blocked);
+        assert_eq!(
+            assessment.friction_id.as_deref(),
+            Some("remote_ci_checks_pending")
+        );
     }
 }

@@ -1,22 +1,23 @@
 ---
-uuid: "31fce110-1622-489c-a816-112849e22adb"
-name: "event-bus-audit"
-version: "1.2.1"
-contract: "tools-contract v1.2.0"
-domain_origin: "SddIA"
-context: "quality-assurance"
 capabilities:
-  - "event_bus_audit"
-provides:
-  - id: "qa:probe"
-    contract: "qa.probe"
-    version: "1.0.0"
+- event_bus_audit
+context: quality-assurance
+contract: tools-contract v1.2.0
+domain_origin: SddIA
+hash_signature: sha256:1403075c9258460171d5059ca9551fce4796f91c2e2fedea7f7c9f222085f457
+implementation_path_ref: SddIA/tools/event-bus-audit
+name: event-bus-audit
 outputs:
-  - "success": "boolean"
-  - "exitCode": "integer"
-  - "error": "string; diagnóstico si aplica"
-hash_signature: "sha256:1403075c9258460171d5059ca9551fce4796f91c2e2fedea7f7c9f222085f457"
-implementation_path_ref: "SddIA/tools/event-bus-audit"
+- success: boolean
+- exitCode: integer
+- error: string; diagnóstico si aplica
+provides:
+- contract: qa.probe
+  id: qa:probe
+  version: 1.0.0
+source_sha256: sha256:078e676e7d0d1b89d7dcfa00e395e735584262381ea08604cc074f4629e8cfb7
+uuid: 31fce110-1622-489c-a816-112849e22adb
+version: 1.2.1
 ---
 
 # event-bus-audit

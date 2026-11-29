@@ -1,23 +1,24 @@
 ---
-uuid: "5171f316-d417-4e4d-99ee-884b8008bb01"
-name: "linear-bridge-watcher"
-version: "1.0.0"
-contract: "daemons-contract v1.0.0"
-context: "tracker-operations"
-hash_signature: "sha256:ce80a2052b7dfc19c47b9e08f9009d39b671c81f686022906f4db29eeb1b95b1"
 capabilities:
-  - "linear-tracker-poll"
-  - "eda-bus-inject"
+- linear-tracker-poll
+- eda-bus-inject
+context: tracker-operations
+contract: daemons-contract v1.0.0
 execution:
-  entrypoint: "SddIA/daemons/linear-bridge-watcher.sh"
-  runtime: "native-rust"
+  entrypoint: SddIA/daemons/linear-bridge-watcher.sh
   heartbeat_interval_seconds: 60
-jurisdiction: "Aislada — Ceguera Lógica. Solo inyecta eventos físicos en el bus"
+  runtime: native-rust
+hash_signature: sha256:ce80a2052b7dfc19c47b9e08f9009d39b671c81f686022906f4db29eeb1b95b1
+jurisdiction: Aislada — Ceguera Lógica. Solo inyecta eventos físicos en el bus
+name: linear-bridge-watcher
+source_sha256: sha256:a5db1a28b222c4f9ef90fbf14ad9b2dd7d6ef1ac695ddbe66179be31919ce5c9
 telemetry_provided: true
 telemetry_schema:
-  - "uptime_seconds"
-  - "pid"
-  - "status"
+- uptime_seconds
+- pid
+- status
+uuid: 5171f316-d417-4e4d-99ee-884b8008bb01
+version: 1.0.0
 ---
 
 # linear-bridge-watcher
