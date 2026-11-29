@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-11-22T19:13:26.647115331+00:00",
+  "compiled_at": "2026-11-29T05:57:24.339353926+00:00",
   "compiler": "compile-ecosystem-map-snapshot",
   "families": {
     "daemon": [
@@ -47,6 +47,16 @@
       },
       {
         "family": "skill",
+        "id": "filesystem-manager",
+        "uuid": "55068db1-128e-4385-9b66-84b47f34d8f2"
+      },
+      {
+        "family": "skill",
+        "id": "cryptography-manager",
+        "uuid": "f2fb2857-39cf-4d40-b8b9-8e99f1caa7d0"
+      },
+      {
+        "family": "skill",
         "id": "git-manager",
         "uuid": "4dac18fc-4cd1-4aa4-bdc3-faeb3bf762fc"
       },
@@ -74,6 +84,11 @@
         "family": "skill",
         "id": "agenda-manager",
         "uuid": "feb7314d-b86d-4653-a876-507c824ec9e2"
+      },
+      {
+        "family": "skill",
+        "id": "user-preference-store",
+        "uuid": "2fa83fc2-9897-498a-bda8-4eb155212a0d"
       },
       {
         "family": "skill",
@@ -114,8 +129,8 @@
       },
       {
         "family": "tool",
-        "id": "thought-graph-access",
-        "uuid": "e61d4096-b610-4eaf-a6f6-823153a30a6b"
+        "id": "lancedb-memory-adapter",
+        "uuid": "7a4e91c2-3b5d-4f8a-9c1e-6d2f8b0a4c71"
       },
       {
         "family": "tool",
