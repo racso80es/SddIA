@@ -1,24 +1,23 @@
 ---
+uuid: "f2fb2857-39cf-4d40-b8b9-8e99f1caa7d0"
+name: "cryptography-manager"
+version: "1.0.0"
+contract: "skills-contract v1.1.0"
+context: "quality-assurance"
 capabilities:
-- sha256-generation
-- hash-validation
-- uuid-generation
-context: quality-assurance
-contract: skills-contract v1.1.0
-hash_signature: sha256:51bd92cda57dac0c2f44c0b3bd80016f342bfebbe56f7aabf1077906ba7d95be
+  - "sha256-generation"
+  - "hash-validation"
+  - "uuid-generation"
+hash_signature: "sha256:51bd92cda57dac0c2f44c0b3bd80016f342bfebbe56f7aabf1077906ba7d95be"
 inputs:
-- operation: 'Enum: [GENERATE_SHA256, VALIDATE_HASH, GENERATE_UUID]'
-- target_type: 'Enum: [STRING, FILE_PATH]; omitido o ignorado cuando operation es GENERATE_UUID'
-- target_payload: 'STRING: cadena a hashear (GENERATE_SHA256+STRING) o ruta relativa al workspace (GENERATE_SHA256+FILE_PATH). VALIDATE_HASH: objeto JSON {"expected_sha256":"<hex64>","subject":"..."} si target_type es STRING, o {"expected_sha256":"<hex64>","path":"..."} si es FILE_PATH. GENERATE_UUID: null o cadena vacía.'
-name: cryptography-manager
+  - "operation": "Enum: [GENERATE_SHA256, VALIDATE_HASH, GENERATE_UUID]"
+  - "target_type": "Enum: [STRING, FILE_PATH]; omitido o ignorado cuando operation es GENERATE_UUID"
+  - "target_payload": "STRING: cadena a hashear (GENERATE_SHA256+STRING) o ruta relativa al workspace (GENERATE_SHA256+FILE_PATH). VALIDATE_HASH: objeto JSON {\"expected_sha256\":\"<hex64>\",\"subject\":\"...\"} si target_type es STRING, o {\"expected_sha256\":\"<hex64>\",\"path\":\"...\"} si es FILE_PATH. GENERATE_UUID: null o cadena vacía."
 outputs:
-- success: boolean
-- exitCode: 0 éxito, 1 error
-- data: 'objeto con `result`: digest hex64 (GENERATE_SHA256), boolean (VALIDATE_HASH) o UUID v4 en minúsculas (GENERATE_UUID)'
-- error: cadena de diagnóstico si success es false
-source_sha256: sha256:c76576defced57287d53a0e0191d24217d365c97e3ba52ae4784bf5ba7629e1d
-uuid: f2fb2857-39cf-4d40-b8b9-8e99f1caa7d0
-version: 1.0.0
+  - "success": "boolean"
+  - "exitCode": "0 éxito, 1 error"
+  - "data": "objeto con `result`: digest hex64 (GENERATE_SHA256), boolean (VALIDATE_HASH) o UUID v4 en minúsculas (GENERATE_UUID)"
+  - "error": "cadena de diagnóstico si success es false"
 ---
 
 # Skill: cryptography-manager (cápsula física)

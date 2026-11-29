@@ -1,20 +1,19 @@
 ---
+uuid: "b2c4e6f8-1a3d-4e5b-9c7d-8e1f2a3b4c5d"
+name: "markdown-table-editor"
+version: "1.0.0"
+contract: "tools-contract v1.2.0"
+contract_ref: "SddIA/tools/tools-contract.md"
+domain_origin: "SddIA"
+context: "ecosystem-evolution"
 capabilities:
-- markdown-table-parse
-- markdown-table-row-upsert
-- markdown-table-row-delete
-- markdown-table-persist
-- capsule-json-io
-context: ecosystem-evolution
-contract: tools-contract v1.2.0
-contract_ref: SddIA/tools/tools-contract.md
-domain_origin: SddIA
-hash_signature: sha256:b9a5fda4b4025e6815b3babdb71dc0431a97e1829e5b6a62a6d6a040901373d8
-implementation_path_ref: SddIA/tools/markdown-table-editor
-name: markdown-table-editor
-source_sha256: sha256:3609e898cad85e1708293b52a64135edab4aa87f150fd929e39034dc09ddc4c0
-uuid: b2c4e6f8-1a3d-4e5b-9c7d-8e1f2a3b4c5d
-version: 1.0.0
+  - "markdown-table-parse"
+  - "markdown-table-row-upsert"
+  - "markdown-table-row-delete"
+  - "markdown-table-persist"
+  - "capsule-json-io"
+implementation_path_ref: "SddIA/tools/markdown-table-editor"
+hash_signature: "sha256:b9a5fda4b4025e6815b3babdb71dc0431a97e1829e5b6a62a6d6a040901373d8"
 ---
 
 # markdown-table-editor

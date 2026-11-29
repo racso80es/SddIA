@@ -1,19 +1,18 @@
 ---
+uuid: "e8f9a0b1-c2d3-4e4f-a5b6-c7d8e9f0a1b2"
+name: "sddia-workspace-server"
+version: "1.0.0"
+contract: "tools-contract v1.6.0"
+domain_origin: "SddIA"
+context: "filesystem-ops"
+io_mode: "mcp-stdio"
 capabilities:
-- workspace-mcp-stdio
-- project-resources
-- capsule-adapters
-context: filesystem-ops
-contract: tools-contract v1.6.0
-domain_origin: SddIA
-hash_signature: sha256:31743ae97db8ebdc4a06c03cb7a8f6808884e7ae26014276d5a2a6e9b5241af3
-implementation_path_ref: SddIA/tools/sddia-workspace-server
-io_mode: mcp-stdio
-name: sddia-workspace-server
-source_sha256: sha256:7aa4048e780c99eac0269b8cd3e351a9e2a8cc21ca96cc5558e4cdd49e4c5ac7
+  - "workspace-mcp-stdio"
+  - "project-resources"
+  - "capsule-adapters"
+implementation_path_ref: "SddIA/tools/sddia-workspace-server"
 telemetry_provided: false
-uuid: e8f9a0b1-c2d3-4e4f-a5b6-c7d8e9f0a1b2
-version: 1.0.0
+hash_signature: "sha256:31743ae97db8ebdc4a06c03cb7a8f6808884e7ae26014276d5a2a6e9b5241af3"
 ---
 
 # sddia-workspace-server

@@ -1,28 +1,27 @@
 ---
+uuid: "c8e1f4a2-6b3d-4f9e-a1c0-2d7e8f9a0b1c"
+name: "bus-operator"
+version: "1.1.0"
+contract: "skills-contract v1.1.0"
+context: "ecosystem-evolution"
 capabilities:
-- eda-subscription-lookup
-- event-bus-transit
-- receipt-suffix-mutation
-- delegate-markdown-table-editor
-context: ecosystem-evolution
-contract: skills-contract v1.1.0
-hash_signature: sha256:b26293e4f77a89dc28836a3d4cb429bd45bdc552e2c739703b24a551c8586de0
-inputs:
-- operation: 'string; enum: resolve_subscribers | transit_payload | apply_receipt | sync_entity_index'
-- operation_payload: object; forma estricta según operation
-name: bus-operator
-outputs:
-- success: boolean
-- exitCode: integer
-- result: object; payload delegado de la tool invocada
-- error: string; diagnóstico en fallo
+  - "eda-subscription-lookup"
+  - "event-bus-transit"
+  - "receipt-suffix-mutation"
+  - "delegate-markdown-table-editor"
 provides:
-- contract: bus.route
-  id: bus:route
-  version: 1.0.0
-source_sha256: sha256:2806d0be3eb894e412384d00ce10e420634123d2c44073afb24835fadf8493c5
-uuid: c8e1f4a2-6b3d-4f9e-a1c0-2d7e8f9a0b1c
-version: 1.1.0
+  - id: "bus:route"
+    contract: "bus.route"
+    version: "1.0.0"
+hash_signature: "sha256:b26293e4f77a89dc28836a3d4cb429bd45bdc552e2c739703b24a551c8586de0"
+inputs:
+  - "operation": "string; enum: resolve_subscribers | transit_payload | apply_receipt | sync_entity_index"
+  - "operation_payload": "object; forma estricta según operation"
+outputs:
+  - "success": "boolean"
+  - "exitCode": "integer"
+  - "result": "object; payload delegado de la tool invocada"
+  - "error": "string; diagnóstico en fallo"
 ---
 
 # Skill: bus-operator

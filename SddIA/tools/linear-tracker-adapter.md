@@ -1,27 +1,26 @@
 ---
+uuid: "8f3c2a1b-9d4e-4f5a-b6c7-1234567890ab"
+name: "linear-tracker-adapter"
+version: "1.1.1"
+contract: "tools-contract v1.6.0"
+contract_ref: "SddIA/tools/tools-contract.md"
+domain_origin: "SddIA"
+context: "tracker-operations"
 capabilities:
-- linear_tracker_adapter
-- capsule-json-io
-context: tracker-operations
-contract: tools-contract v1.6.0
-contract_ref: SddIA/tools/tools-contract.md
-domain_origin: SddIA
-hash_signature: sha256:ab0a97e997668f0c2404b8eb8468441202d9bfcd0852281dc90da8948b3495a8
-implementation_path_ref: SddIA/tools/linear-tracker-adapter
-io_mode: capsule-json-io
-name: linear-tracker-adapter
+  - "linear_tracker_adapter"
+  - "capsule-json-io"
+io_mode: "capsule-json-io"
+implementation_path_ref: "SddIA/tools/linear-tracker-adapter"
+hash_signature: "sha256:ab0a97e997668f0c2404b8eb8468441202d9bfcd0852281dc90da8948b3495a8"
 outputs:
-- success: boolean
-- exitCode: integer
-- message: string
-- result: object
+  - success: boolean
+  - exitCode: integer
+  - message: string
+  - result: object
 provides:
-- contract: tracker.lifecycle
-  id: tracker:lifecycle
-  version: 1.0.0
-source_sha256: sha256:f4f34e36e18e2fba61c0b13f2b5c03dcbcb102dc860bbbc5d8369cdb34ddb08f
-uuid: 8f3c2a1b-9d4e-4f5a-b6c7-1234567890ab
-version: 1.1.1
+  - id: tracker:lifecycle
+    contract: tracker.lifecycle
+    version: 1.0.0
 ---
 
 # linear-tracker-adapter

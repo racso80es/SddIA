@@ -8,10 +8,10 @@ execution:
   entrypoint: SddIA/daemons/event-watcher.sh
   heartbeat_interval_seconds: 30
   runtime: native-rust
-hash_signature: sha256:d34f832bc1315f4dd5d4b601b8fb490d9ebe6ef687d32a1eaddddc4a0661169e
+hash_signature: "sha256:d34f832bc1315f4dd5d4b601b8fb490d9ebe6ef687d32a1eaddddc4a0661169e"
 jurisdiction: Aislada — Ceguera Lógica. Reclama pending y fractal vía EventManagerPort. Side-channel latidos en .SddIA/daemons/state/heartbeats/ sin fila ECST. No abre el ECST en el claim.
 name: event-watcher
-source_sha256: sha256:bac5e7d6b482df712aedda56f8c76987ab838520b21cf55e3f756b47b55491ce
+source_sha256: sha256:2c5d89976b9227cfcc73501788c6daeb0adb220e4099d8ae1d47ccae2f8783f4
 telemetry_provided: true
 telemetry_schema:
 - uptime_seconds

@@ -1,23 +1,22 @@
 ---
+uuid: "89a10029-d4bd-4abc-bb08-ff59f6faf17f"
+name: "telegram-watcher"
+version: "1.1.0"
+contract: "daemons-contract v1.0.0"
+context: "peripheral-sensing"
+hash_signature: "sha256:abdf0b15a38dbb0c869ad508ba9d64f3360cfeae04b492abb443c6530b755d30"
 capabilities:
-- telegram-long-poll
-context: peripheral-sensing
-contract: daemons-contract v1.0.0
+  - "telegram-long-poll"
 execution:
-  entrypoint: SddIA/daemons/telegram-watcher.sh
+  entrypoint: "SddIA/daemons/telegram-watcher.sh"
+  runtime: "native-rust"
   heartbeat_interval_seconds: 30
-  runtime: native-rust
-hash_signature: sha256:abdf0b15a38dbb0c869ad508ba9d64f3360cfeae04b492abb443c6530b755d30
-jurisdiction: Aislada — Ceguera Lógica. Solo inyecta eventos físicos en el bus
-name: telegram-watcher
-source_sha256: sha256:7b6e62c32a54027d4aad649270eee76ffbc4494973b4e41904b61078849fb955
+jurisdiction: "Aislada — Ceguera Lógica. Solo inyecta eventos físicos en el bus"
 telemetry_provided: true
 telemetry_schema:
-- uptime_seconds
-- pid
-- status
-uuid: 89a10029-d4bd-4abc-bb08-ff59f6faf17f
-version: 1.1.0
+  - "uptime_seconds"
+  - "pid"
+  - "status"
 ---
 
 # telegram-watcher

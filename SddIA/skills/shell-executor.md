@@ -1,24 +1,23 @@
 ---
+uuid: "93d23720-d79a-412f-a85d-ab9b2d9862bd"
+name: "shell-executor"
+version: "1.0.0"
+contract: "skills-contract v1.1.0"
+context: "system-operations"
 capabilities:
-- execute-external-binary
-- orchestrator-bridge
-context: system-operations
-contract: skills-contract v1.1.0
-hash_signature: sha256:26186ed7178123f51fa56f78157f07ebf0b2c4a78fc1ce02d0c2878804c1a8db
+  - "execute-external-binary"
+  - "orchestrator-bridge"
+hash_signature: "sha256:26186ed7178123f51fa56f78157f07ebf0b2c4a78fc1ce02d0c2878804c1a8db"
 inputs:
-- executable: 'string; ejecutable permitido; validación por whitelist de Cerbero. Invariante anti-git: prohibido `git` / `git.exe` (por nombre o basename de ruta resuelta).'
-- arguments: 'string[]; tokens ya separados. Anti-inyección: prohibidos por token `\n`, `\r`, `;`, `&&`, `|`, `>`, `<`, backticks, `$(`, `)` y `&`.'
-- working_directory: string; ruta absoluta resuelta previamente por Cúmulo.
-- environment_vars: (Opcional) object string→string; variables efímeras. Prohibido inyectar secretos hardcodeados.
-name: shell-executor
+  - "executable": "string; ejecutable permitido; validación por whitelist de Cerbero. Invariante anti-git: prohibido `git` / `git.exe` (por nombre o basename de ruta resuelta)."
+  - "arguments": "string[]; tokens ya separados. Anti-inyección: prohibidos por token `\\n`, `\\r`, `;`, `&&`, `|`, `>`, `<`, backticks, `$(`, `)` y `&`."
+  - "working_directory": "string; ruta absoluta resuelta previamente por Cúmulo."
+  - "environment_vars": "(Opcional) object string→string; variables efímeras. Prohibido inyectar secretos hardcodeados."
 outputs:
-- success: boolean
-- exitCode: integer
-- data: objeto con `stdout` y `stderr` (strings).
-- error: string visible si exitCode != 0 o falla validación/whitelist.
-source_sha256: sha256:041581ff2d21c2d842c38d3ada80984a47a500f10e29b4976419f6fec4982fd3
-uuid: 93d23720-d79a-412f-a85d-ab9b2d9862bd
-version: 1.0.0
+  - "success": "boolean"
+  - "exitCode": "integer"
+  - "data": "objeto con `stdout` y `stderr` (strings)."
+  - "error": "string visible si exitCode != 0 o falla validación/whitelist."
 ---
 
 # Skill: shell-executor (definición + cápsula Fase B)
