@@ -13,6 +13,7 @@ pub mod daemons;
 pub mod apto_coherence;
 pub mod parental_close_gate;
 pub mod accept_pr;
+pub mod accept_pr_remote_ci;
 pub mod runtime_recycle;
 pub mod validacion_runtime_parity;
 pub mod pull_request_review;

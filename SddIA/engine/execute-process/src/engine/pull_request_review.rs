@@ -562,6 +562,48 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
     if truthy_flag(inputs, "merge_already_done") || truthy_flag(state, "merge_already_done") {
         child["merge_already_done"] = json!(true);
     }
+    if let Some(url) = str_field(inputs, "pr_url").or_else(|| str_field(state, "pr_url")) {
+        child["pr_url"] = json!(url);
+    }
+    match super::accept_pr_remote_ci::assess_for_accept_merge(repo, &child, state, &branch) {
+        Ok(assessment) if assessment.blocked => {
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("accept_pr_handoff".into(), json!(false));
+                obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+                if let Some(fid) = assessment.friction_id.clone() {
+                    obj.insert("friction_id".into(), json!(fid));
+                }
+            }
+            return Ok(json!({
+                "status": "executed",
+                "handler": "ppr-handoff-accept-pr",
+                "accept_pr_handoff": false,
+                "accept_pr_handoff_status": "blocked",
+                "friction_id": assessment.friction_id,
+                "remote_ci_checks": assessment.checks,
+                "remote_pr_url": assessment.pr_url,
+            }));
+        }
+        Ok(assessment) => {
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("remote_ci_green".into(), json!(assessment.ci_green));
+            }
+        }
+        Err(e) => {
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("accept_pr_handoff".into(), json!(false));
+                obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+                obj.insert("accept_pr_block_reason".into(), json!(e.clone()));
+            }
+            return Ok(json!({
+                "status": "executed",
+                "handler": "ppr-handoff-accept-pr",
+                "accept_pr_handoff": false,
+                "accept_pr_handoff_status": "blocked",
+                "block_reason": e,
+            }));
+        }
+    }
 
     // AC-3 (AUT-134) + AUT-147: limpiar mutaciones locales del persist_ref resuelto
     // antes de invocar accept-pr. El sobre de Fase 7 siempre lleva el restore.
