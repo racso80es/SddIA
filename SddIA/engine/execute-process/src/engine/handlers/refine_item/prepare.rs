@@ -4,6 +4,7 @@ use crate::engine::item_lifecycle_frontmatter::{
 };
 use crate::engine::project_binding::TrackerConfig;
 use serde_yaml::Value as YamlValue;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -57,6 +58,7 @@ pub fn ensure_canonical_markdown(
     snap: &FetchSnapshot,
     project_slug: &str,
     tc: Option<&TrackerConfig>,
+    tracker_type_labels: Option<&HashMap<String, String>>,
 ) -> Result<String, String> {
     if let Ok(canonical) =
         crate::engine::item_lifecycle_frontmatter::normalize_item_markdown(raw_description)
@@ -72,7 +74,7 @@ pub fn ensure_canonical_markdown(
     let tracker_column = tc
         .map(|c| column_from_linear_state(c, &snap.state_name))
         .unwrap_or_else(|| COLUMN_BACKLOG.to_string());
-    let item_type = dor::resolve_item_type(None, &snap.labels);
+    let item_type = dor::resolve_item_type(None, None, &snap.labels, tracker_type_labels);
     let mut lines = Vec::new();
     lines.push(format!("document_id: {document_id}"));
     lines.push(format!("uuid: \"{uuid}\""));
@@ -98,8 +100,17 @@ pub fn parse_properties(canonical: &str) -> Result<(YamlValue, String), String> 
     Ok((fm, body))
 }
 
-pub fn item_type_from_fm(fm: &YamlValue, labels: &[String]) -> String {
-    dor::resolve_item_type(fm_str(fm, "type").as_deref(), labels)
+pub fn item_type_from_fm(
+    fm: &YamlValue,
+    labels: &[String],
+    tracker_type_labels: Option<&HashMap<String, String>>,
+) -> String {
+    dor::resolve_item_type(
+        fm_str(fm, "type").as_deref(),
+        fm_str(fm, "process").as_deref(),
+        labels,
+        tracker_type_labels,
+    )
 }
 
 #[cfg(test)]
@@ -116,7 +127,8 @@ mod tests {
             updated_at: "t".into(),
             native_title: Some("Solo cuerpo".into()),
         };
-        let out = ensure_canonical_markdown(&snap.description, &snap, "core", None).unwrap();
+        let out =
+            ensure_canonical_markdown(&snap.description, &snap, "core", None, None).unwrap();
         assert!(out.starts_with("---\n"));
         assert!(out.contains("tracker_ref: AUT-99"));
         assert!(out.contains("# Solo cuerpo"));

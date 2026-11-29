@@ -708,6 +708,40 @@ pub fn tracker_label_from_manifest(fm: &YamlValue, key: &str) -> Option<String> 
         .map(str::to_string)
 }
 
+const TRACKER_DOR_TYPE_KEYS: &[&str] = &["hu", "fix", "kaizen", "deuda", "spike", "pbi"];
+
+/// Mapa `item_type` → etiqueta Linear (`tracker.labels` del manifiesto) para DoR/refine-item.
+pub fn tracker_dor_type_labels(fm: &YamlValue) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    let Some(map) = fm
+        .get("tracker")
+        .and_then(|t| t.get("labels"))
+        .and_then(|l| l.as_mapping())
+    else {
+        return out;
+    };
+    for key in TRACKER_DOR_TYPE_KEYS {
+        if let Some(v) = map
+            .get(serde_yaml::Value::from(*key))
+            .and_then(|x| x.as_str())
+        {
+            let t = v.trim();
+            if !t.is_empty() {
+                out.insert((*key).to_string(), t.to_string());
+            }
+        }
+    }
+    out
+}
+
+pub fn tracker_dor_type_labels_for_slug(
+    repo: &Path,
+    slug: &str,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let fm = manifest_frontmatter_for_slug(repo, slug)?;
+    Ok(tracker_dor_type_labels(&fm))
+}
+
 fn validate_env_ref(env_ref: &str) -> Result<(), String> {
     let rel = env_ref.trim().trim_start_matches("./");
     if rel.is_empty() || rel.contains("..") || Path::new(rel).is_absolute() {
