@@ -106,3 +106,8 @@ El sustrato canónico para nuevas tools en este workspace es **Rust compilado a 
 - **v1.3.0** — §6 termodinámica declarativa (`telemetry_provided`, `telemetry_schema`).
 - **v1.2.0** — Identidad atómica: campo canónico **`name`**; **`toolId`** deprecado en definiciones.
 - **v1.1.0** — Baseline previo (`toolId` en identidad y textos).
+
+## 10. Punteros JSON Schema (Ola 0 / MAN-57)
+
+* **input_schema:** `SddIA/contracts/sddia.envelope.schema.json`
+* **output_schema:** `SddIA/contracts/imprenta.artifact.schema.json`

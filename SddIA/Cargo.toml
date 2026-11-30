@@ -67,6 +67,7 @@ default-members = [
     "tools/sandbox-breacher",
     "tools/schema-corruptor",
     "tools/sddia-qa",
+    "tools/sddia-artifacts",
     "tools/sddia-workspace-server",
     "tools/send-telegram-notification",
     "tools/telegram-gateway",

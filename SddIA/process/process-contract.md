@@ -128,3 +128,8 @@ requires_capability:
 * El injector (`capability_di_resolver`) **no** sustituye la aduana; la alimenta.
 * Norma SSOT taxonomía: `normative_documents.capability_taxonomy` (Códice de la Lengua). **Prohibido** usar Library_Codex de normas como router DI.
 * Prohibido `spec.json` como soporte de estos metadatos.
+
+## 8. Punteros JSON Schema (Ola 0 / MAN-57)
+
+* **input_schema:** `SddIA/contracts/sddia.envelope.schema.json`
+* **output_schema:** `SddIA/contracts/imprenta.artifact.schema.json`

@@ -1,0 +1,7 @@
+{
+  "template_id": "imprenta-artifact",
+  "nature": "motor",
+  "version": "1.0.0",
+  "entry": "artifact.md",
+  "description": "Plantilla Ola 0 Imprenta: frontmatter YAML + cuerpo Markdown"
+}

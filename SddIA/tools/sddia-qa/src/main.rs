@@ -15,6 +15,7 @@ mod migrate_evolution_history;
 mod resolve;
 mod validate_evolution_contract;
 mod verify_compiled_capsules;
+mod verify_contracts_parity;
 mod verify_tools_index;
 mod wasi_ci_smoke;
 mod workspace_prune;
@@ -42,6 +43,7 @@ Comandos:\n\
   verify-capability-contracts [--json]\n\
   verify-process-integrity\n\
   verify-compiled-capsules [--json]\n\
+  verify-contracts-parity [--json]\n\
   audit-eda-coverage --scan [--json]\n\
   recalc-process-hash-signatures [--write] [--files STEM ...]\n\
   run-iota-ci-smoke [--simulate] [--require-physical] [--json]\n\
@@ -209,6 +211,7 @@ fn main() {
         "verify-compiled-capsules" => {
             verify_compiled_capsules::run(&repo, has_flag(rest, "--json"))
         }
+        "verify-contracts-parity" => verify_contracts_parity::run(&repo, has_flag(rest, "--json")),
         "audit-eda-coverage" => {
             if !has_flag(rest, "--scan") {
                 eprintln!("audit-eda-coverage requiere --scan");

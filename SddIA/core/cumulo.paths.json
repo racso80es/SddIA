@@ -1,5 +1,5 @@
 {
-  "version": "1.13.1",
+  "version": "1.14.0",
   "description": "SSOT topológico Core SddIA — Event Manager: solo ids/tablas/suscripciones lógicas; ubicación física Redb/FS en bóveda de instancia (MAN-36)",
   "core": {
     "constitution": "SddIA/CONSTITUTION_CORE.md",
@@ -31,6 +31,7 @@
     "library_norms": "SddIA/library/norms/",
     "library_codexes": "SddIA/library/codexes/",
     "capability_contracts": "SddIA/library/norms/capability-contracts/",
+    "contracts": "SddIA/contracts",
     "events": "SddIA/events",
     "events_domain_roots": [
       "SddIA/library/codexes/codex-software-engineering/events"
