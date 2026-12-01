@@ -1,4 +1,5 @@
 MAN-59 Ola 0 — baseline rojo (pre-implementación Tekton)
+(nota Tekton: ver seccion de estado abajo)
 AC-1: execute-process parse_inputs_arg sin sddia-io TTY fail-fast — PENDIENTE→VERDE con homologación CLI
 AC-2: apply_deterministic_process_defaults ausente — PENDIENTE→VERDE
 AC-3: linear list_issues first.min(100) — PENDIENTE→VERDE con clamp 20
