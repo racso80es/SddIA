@@ -1,4 +1,6 @@
-use crate::contracts::{ImprentaArtifactV1, RefineInputDto, RefineOutputDto, ReviewVerdictDto};
+use crate::contracts::{
+    EvolutionIntentDto, ImprentaArtifactV1, RefineInputDto, RefineOutputDto, ReviewVerdictDto,
+};
 use crate::envelope::TypedEnvelope;
 use schemars::schema_for;
 use serde_json::Value;
@@ -172,6 +174,38 @@ pub fn validate_data_against_schema(
             }
             Ok(())
         }
+        (EvolutionIntentDto::SCHEMA_ID, EvolutionIntentDto::SCHEMA_VERSION) => {
+            const FORBIDDEN: &[&str] = &[
+                "hash_integrity",
+                "relacionado",
+                "id_cambio",
+                "fecha",
+                "contrato_version",
+            ];
+            if let Some(obj) = data.as_object() {
+                for key in FORBIDDEN {
+                    if obj.contains_key(*key) {
+                        return Err(ContractError::new(
+                            "CONTRACT_FORBIDDEN_FIELD",
+                            format!("EvolutionIntentDto no admite campo '{key}'"),
+                        )
+                        .with_schema(schema_id, version)
+                        .with_pointer(format!("/data/{key}")));
+                    }
+                }
+            }
+            let dto = EvolutionIntentDto::from_value(data).map_err(|e| {
+                ContractError::new("CONTRACT_DATA_SHAPE", e)
+                    .with_schema(schema_id, version)
+                    .with_pointer("/data")
+            })?;
+            dto.validate_semantic().map_err(|e| {
+                ContractError::new("CONTRACT_REQUIRED_FIELD", e)
+                    .with_schema(schema_id, version)
+                    .with_pointer("/data")
+            })?;
+            Ok(())
+        }
         ("sddia.envelope", "1.0.0") => {
             // El envelope ya se validó; data libre en Ola 0.
             Ok(())
@@ -224,5 +258,10 @@ pub fn emit_refine_input_schema() -> Value {
 
 pub fn emit_refine_output_schema() -> Value {
     let schema = schema_for!(RefineOutputDto);
+    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+}
+
+pub fn emit_evolution_intent_schema() -> Value {
+    let schema = schema_for!(EvolutionIntentDto);
     serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
 }

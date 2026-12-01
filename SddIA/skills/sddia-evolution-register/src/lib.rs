@@ -667,18 +667,21 @@ fn render_detail(
     desc: &str,
     relacionado: &[String],
     extra_yaml: &str,
+    contrato_version: &str,
 ) -> (String, String) {
     let rel = relacionado
         .iter()
         .map(|r| format!("  - \"{}\"", r.replace('"', "\\\"")))
         .collect::<Vec<_>>()
         .join("\n");
+    let ver = contrato_version.trim();
+    let ver = if ver.is_empty() { "1.1.2" } else { ver };
     let draft = format!(
-        "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
     );
     let hash = canonical_hash(&draft);
     let detail = format!(
-        "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
     );
     (detail, hash)
 }
@@ -779,7 +782,25 @@ fn mutate(request: &Value, op: &str) -> Envelope {
 
     let evo = evo_prefix(&registry);
     let ruta = format!("{evo}/{id}.md");
-    let (detail, hash) = render_detail(&id, fecha, op, desc, &relacionado, &extra);
+    let contrato_version = request
+        .get("contrato_version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1.1.2");
+    let tipo_operacion = request
+        .get("tipo_operacion")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(op);
+    let (detail, hash) = render_detail(
+        &id,
+        fecha,
+        tipo_operacion,
+        desc,
+        &relacionado,
+        &extra,
+        contrato_version,
+    );
     let current_index = registry
         .pointer("/index/content")
         .and_then(|v| v.as_str())
@@ -849,13 +870,13 @@ mod tests {
     fn rec(id: &str, rel: &[&str], in_diff: bool, raw_hash: bool) -> Value {
         let relacionado: Vec<Value> = rel.iter().map(|s| json!(s)).collect();
         let mut body = format!(
-            "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nrelacionado:\n  - \"{}\"\n---\n\n# t\n",
+            "---\ncontrato_version: \"1.1.2\"\nid_cambio: \"{id}\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nrelacionado:\n  - \"{}\"\n---\n\n# t\n",
             rel.first().copied().unwrap_or("SddIA/x")
         );
         if raw_hash {
             let h = canonical_hash(&body);
             body = format!(
-                "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nhash_integrity: \"{h}\"\nrelacionado:\n  - \"{}\"\n---\n\n# t\n",
+                "---\ncontrato_version: \"1.1.2\"\nid_cambio: \"{id}\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nhash_integrity: \"{h}\"\nrelacionado:\n  - \"{}\"\n---\n\n# t\n",
                 rel.first().copied().unwrap_or("SddIA/x")
             );
         }
@@ -865,7 +886,7 @@ mod tests {
             "filename": format!("{id}.md"),
             "in_diff": in_diff,
             "frontmatter": {
-                "contrato_version": "1.1.1",
+                "contrato_version": "1.1.2",
                 "id_cambio": id,
                 "fecha": "2026-08-13",
                 "tipo_operacion": "alta",
@@ -1186,7 +1207,7 @@ mod tests {
 
     #[test]
     fn hash_newline_and_crlf_stable() {
-        let base = "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"x\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nrelacionado:\n  - \"SddIA/x\"\n---\n\n# t";
+        let base = "---\ncontrato_version: \"1.1.2\"\nid_cambio: \"x\"\nfecha: \"2026-08-13\"\ntipo_operacion: alta\ndescripcion_breve: \"t\"\nrelacionado:\n  - \"SddIA/x\"\n---\n\n# t";
         let with_nl = format!("{base}\n");
         let with_crlf = base.replace("\n", "\r\n");
         let h1 = canonical_hash(&with_nl);

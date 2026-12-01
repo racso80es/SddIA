@@ -195,6 +195,44 @@ impl RefineOutputDto {
     }
 }
 
+/// Intent semántico para `sddia-qa evolution-write` (`sddia.evolution.intent` / 1.0.0).
+/// Prohibidos: UUID, `relacionado`, `hash_integrity`, fecha o rutas de filename.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EvolutionIntentDto {
+    /// Título semántico del cambio.
+    pub title: String,
+    /// Motivo / porqué del cambio.
+    pub motive: String,
+    /// Resumen de impacto esperado.
+    pub impact_summary: String,
+    /// Tipología intent (alta|baja|modificacion o alias legacy → tipo_operacion).
+    pub change_type: String,
+}
+
+impl EvolutionIntentDto {
+    pub const SCHEMA_ID: &'static str = "sddia.evolution.intent";
+    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        serde_json::from_value(v.clone()).map_err(|e| format!("EvolutionIntentDto: {e}"))
+    }
+
+    pub fn validate_semantic(&self) -> Result<(), String> {
+        for (name, val) in [
+            ("title", self.title.as_str()),
+            ("motive", self.motive.as_str()),
+            ("impact_summary", self.impact_summary.as_str()),
+            ("change_type", self.change_type.as_str()),
+        ] {
+            if val.trim().is_empty() {
+                return Err(format!("{name} no puede estar vacío"));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Catálogo Ola 0 (+ extensión post-Ola0 documentada): (schema_id, semver, stem).
 pub fn ola0_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
@@ -219,5 +257,44 @@ pub fn ola0_schema_catalog() -> &'static [(&'static str, &'static str, &'static 
             RefineOutputDto::SCHEMA_VERSION,
             "sddia.agent.refine-output",
         ),
+        (
+            EvolutionIntentDto::SCHEMA_ID,
+            EvolutionIntentDto::SCHEMA_VERSION,
+            "sddia.evolution.intent",
+        ),
     ]
+}
+
+#[cfg(test)]
+mod evolution_intent {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_mechanical_fields_in_data() {
+        let bad = json!({
+            "title": "t",
+            "motive": "m",
+            "impact_summary": "i",
+            "change_type": "modificacion",
+            "hash_integrity": "sha256:abc",
+            "relacionado": ["SddIA/x"],
+            "id_cambio": "11111111-1111-4111-8111-111111111111"
+        });
+        let err = EvolutionIntentDto::from_value(&bad).expect_err("deny_unknown_fields");
+        assert!(err.contains("EvolutionIntentDto"), "{err}");
+    }
+
+    #[test]
+    fn accepts_semantic_only_payload() {
+        let ok = json!({
+            "title": "t",
+            "motive": "m",
+            "impact_summary": "i",
+            "change_type": "feature"
+        });
+        let dto = EvolutionIntentDto::from_value(&ok).expect("ok");
+        assert_eq!(dto.change_type, "feature");
+        assert!(dto.validate_semantic().is_ok());
+    }
 }

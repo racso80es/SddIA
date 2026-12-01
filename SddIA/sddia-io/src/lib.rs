@@ -5,8 +5,8 @@ pub mod outbound_lab;
 pub mod validate;
 
 pub use contracts::{
-    ola0_schema_catalog, ImprentaArtifactV1, LockedEvidenceDto, RefineInputDto, RefineOutputDto,
-    ReviewVerdictDto,
+    ola0_schema_catalog, EvolutionIntentDto, ImprentaArtifactV1, LockedEvidenceDto, RefineInputDto,
+    RefineOutputDto, ReviewVerdictDto,
 };
 pub use envelope::TypedEnvelope;
 pub use imprenta::{
@@ -14,9 +14,9 @@ pub use imprenta::{
     reject_source_code_target, resolve_template_entry,
 };
 pub use validate::{
-    emit_imprenta_artifact_schema, emit_refine_input_schema, emit_refine_output_schema,
-    emit_review_verdict_schema, emit_typed_envelope_schema, load_schema_file,
-    validate_data_against_schema, validate_envelope, ContractError,
+    emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_refine_input_schema,
+    emit_refine_output_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
+    load_schema_file, validate_data_against_schema, validate_envelope, ContractError,
 };
 
 use std::env;
@@ -296,7 +296,7 @@ mod tests {
             "version": "1.0.0",
             "verdict": "refined",
             "open_questions": [],
-            "dor_profile": "fix",
+            "dor_profile": "bug",
             "sections": { "Síntoma": "x" }
         });
         assert!(validate_data_against_schema(
@@ -311,7 +311,7 @@ mod tests {
             "version": "1.0.0",
             "verdict": "refined",
             "open_questions": [],
-            "dor_profile": "fix",
+            "dor_profile": "bug",
             "sections": { "Síntoma": "x" },
             "locked_evidence": { "paths": [] }
         });

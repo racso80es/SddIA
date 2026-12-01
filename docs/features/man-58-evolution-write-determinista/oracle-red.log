@@ -1,0 +1,60 @@
+# oracle-red.log — MAN-58 Ola 0 (KZ-PRM-01)
+# captured: 2026-12-01T14:25:00Z
+# execution_id: 69300554-bc05-4bd7-afa9-ed1f71533489
+# branch: feat/man-58-evolution-write-determinista
+# protocol: oráculos en ROJO antes de schema/DTO/evolution-write productivos
+
+## AC-1 / K-INTENT — verify-contracts-parity (baseline pre-T1)
+
+$ SddIA/target/debug/sddia-qa verify-contracts-parity --json
+{"checked_schemas":5,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+
+EXPECTED_RED (documentado):
+- Catálogo ola0 aún NO incluye sddia.evolution.intent@1.0.0 → checked_schemas=5 (sin intent).
+- Ausente SddIA/contracts/sddia.evolution.intent.schema.json
+- Ausente EvolutionIntentDto / tests evolution_intent::
+- Oráculo verde AC-1 requiere checked_schemas>=6 con stem sddia.evolution.intent + rechazo de campos mecánicos.
+
+STATUS: RED (schema/DTO intent no materializados)
+
+## AC-2 / K-WRITE — evolution_write:: tests
+
+$ cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa evolution_write::
+EXPECTED: no such test module / filter matches 0 tests (subcomando evolution-write ausente).
+
+STATUS: RED (brazo CLI + módulo evolution_write.rs inexistentes)
+
+## AC-3 / K-REL — gate-evolution fixture multi-path
+
+EXPECTED: sin evolution-write host no hay derivado automático de relacionado exhaustivo;
+gate-evolution --json --range puede fallar EVOL_MATERIAL_UNREGISTERED / EVOL_RECORD_INVALID
+si el alta se hace a mano con relacionado incompleto.
+
+STATUS: RED (derivación host L-EXCL/L-SELF no cableada en evolution-write)
+
+## AC-4 / K-ORDER — delivery_close_evolution_before_digest
+
+EXPECTED: test delivery_close_evolution_before_digest:: ausente;
+orden actual: Aduana evolution (solo gate) → … → Sello diff validacion (diff_digest)
+sin fase de materialización evolution-write previa al sello.
+
+STATUS: RED (secuencia DCC sin write-before-digest)
+
+## AC-5 / K-PROMPT — corpus manual mechanics
+
+$ rg -n -e 'redacta.*hash_integrity' -e 'escribe.*relacionado' -e 'UUID v4 a mano' \
+    SddIA/norms SddIA/skills SddIA/agents SddIA/library/codexes || true
+EXPECTED: corpus aún apunta a evolution-register / redacción manual de mecánicos;
+sin punteros a sddia-qa evolution-write / sddia.evolution.intent.
+
+STATUS: RED (prompts/norma/skill no actualizados)
+
+## Baseline git (evidencia declarativa — skill:git-manager vía handler)
+
+git_status snapshot (pre-productivo):
+?? docs/audits/MAN-58.md
+?? docs/features/man-58-evolution-write-determinista/
+
+## Verdict Ola 0
+
+ALL_ORACLES: RED — autorizado avanzar a T1..T5 productivos.
