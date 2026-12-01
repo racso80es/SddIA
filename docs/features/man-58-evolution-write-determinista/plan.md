@@ -4,12 +4,18 @@ created: "2026-12-01"
 process: feature
 purpose: Blueprint de proceso — evolution-write determinista + intent tipado + orden DCC
 phases:
-  - ola0-red-oracles-and-baseline
-  - intent-schema-dto-parity
-  - evolution-write-host-orchestration
-  - relacionado-from-diff-and-gate
-  - dcc-order-evolution-before-digest
-  - prompts-entity-manager-and-close
+  - id: ola0-red-oracles-and-baseline
+    status: done
+  - id: intent-schema-dto-parity
+    status: done
+  - id: evolution-write-host-orchestration
+    status: done
+  - id: relacionado-from-diff-and-gate
+    status: done
+  - id: dcc-order-evolution-before-digest
+    status: done
+  - id: prompts-entity-manager-and-close
+    status: done
 status: done
 branch_name: feat/man-58-evolution-write-determinista
 persist_ref: docs/features/man-58-evolution-write-determinista
@@ -25,26 +31,32 @@ execution_id: "69300554-bc05-4bd7-afa9-ed1f71533489"
 phases:
   - id: ola0_red_oracles
     name: "Ola 0 — baseline hermético y oráculos en rojo"
+    status: done
     intent: "Registrar baseline limpio y capturar fallo esperado de AC-1..AC-5 en oracle-red.log antes de tocar genoma/productivo (KZ-PRM-01)."
     delegates_to: ["tool:sddia-qa", "skill:git-manager"]
   - id: intent_schema_dto
     name: "Schema sddia.evolution.intent + EvolutionIntentDto + paridad"
+    status: done
     intent: "Alta schema/DTO solo-semántico, catálogo verify-contracts-parity y rechazo de campos mecánicos inyectados."
     delegates_to: ["skill:filesystem-manager", "tool:sddia-qa"]
   - id: evolution_write_host
     name: "Host sddia-qa evolution-write (orquestación atómica)"
+    status: done
     intent: "Subcomando que valida intent, UUID v4, canonical_hash SSOT, detalle v1.1.2 + Evolution_log atómicos; sin fork de hash."
     delegates_to: ["skill:filesystem-manager", "tool:sddia-qa"]
   - id: relacionado_gate
     name: "Derivación relacionado desde diff + fixture gate"
+    status: done
     intent: "Calcular relacionado exhaustivo (L-EXCL/L-SELF) en host; fixture multi-path → EVOL_OK a la primera."
     delegates_to: ["tool:sddia-qa", "skill:git-manager"]
   - id: dcc_order
     name: "Orden delivery-close-cycle: evolution antes de diff_digest"
+    status: done
     intent: "Fase/handler + codex para materializar/commitear evolution antes del sello final de validacion.md."
     delegates_to: ["skill:filesystem-manager", "action:execute-process", "skill:git-manager"]
   - id: prompts_close
     name: "Prompts/norma/skill vía entity-manager + cierre"
+    status: done
     intent: "Veto de redacción manual (D-E5); apuntar corpus a evolution-write; oráculos en verde; evolution-write del propio cierre; delivery-close-cycle."
     delegates_to: ["action:execute-process", "tool:sddia-qa", "skill:git-manager"]
 ```
@@ -59,6 +71,15 @@ phases:
 | **T3** | Derivación host de `relacionado` desde `origin/main...HEAD` + L-EXCL/L-SELF; fixture ≥2 paths materiales; `gate-evolution --range` → `EVOL_OK`. | AC-3 |
 | **T4** | Actualizar `delivery-close-cycle.md` + engine (`delivery_close.rs` / `phase_capsules.rs`): materialización/commit evolution **antes** de `diff_seal`; test de secuencia sin resello espurio. Genoma proceso vía `entity-manager` si indexado. | AC-4 |
 | **T5** | Norma sync, skill register, instrucciones Cúmulo/planes: única vía `evolution-write`; mutaciones indexadas vía `entity-manager`; gate grep K-PROMPT; oráculos verdes; cierre con `evolution-write` + `delivery-close-cycle`; Git solo `skill:git-manager`. | AC-5 (+ cierre AC-1..AC-4) |
+
+### Cierre de tareas
+
+- [x] **T0** — Ola 0 y `oracle-red.log`
+- [x] **T1** — Schema + DTO + paridad
+- [x] **T2** — `evolution-write` host
+- [x] **T3** — `relacionado` + gate
+- [x] **T4** — Orden DCC
+- [x] **T5** — Corpus y cierre
 
 ## Oráculos por ola
 

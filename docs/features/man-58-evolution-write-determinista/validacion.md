@@ -12,7 +12,7 @@ checks:
   AC-2: APTO
   AC-3: APTO
   AC-4: APTO
-  AC-5: PARCIAL
+  AC-5: APTO
   evolution_intent_tests: APTO
   evolution_write_tests: APTO
   verify_contracts_parity: APTO
