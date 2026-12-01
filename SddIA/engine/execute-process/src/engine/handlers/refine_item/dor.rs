@@ -1,6 +1,143 @@
 //! Definición de Ready determinista por tipo de ítem (AUT-19).
+//! Evidencia técnica locked / erosión (AUT-140 H2).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use regex::Regex;
+
+pub const FRICTION_EVIDENCE_EROSION: &str = "EVIDENCE_EROSION_DETECTED";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LockedEvidence {
+    pub paths: Vec<String>,
+    pub line_refs: Vec<String>,
+    pub shas: Vec<String>,
+    pub symbols: Vec<String>,
+    pub tracker_refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EvidenceErosion {
+    pub missing: Vec<String>,
+    pub injected_tracker_refs: Vec<String>,
+}
+
+impl LockedEvidence {
+    /// Concatena todas las familias en orden estable.
+    pub fn all_tokens(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        out.extend(self.paths.iter().cloned());
+        out.extend(self.line_refs.iter().cloned());
+        out.extend(self.shas.iter().cloned());
+        out.extend(self.symbols.iter().cloned());
+        out.extend(self.tracker_refs.iter().cloned());
+        out
+    }
+}
+
+fn collect_sorted_unique(iter: impl IntoIterator<Item = String>) -> Vec<String> {
+    iter.into_iter().collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+fn trim_path_punct(s: &str) -> String {
+    s.trim_end_matches(|c| matches!(c, '.' | ',' | ';' | ')' | ']' | '`'))
+        .to_string()
+}
+
+/// Extrae evidencia técnica locked desde un cuerpo markdown.
+pub fn extract_locked_evidence(body: &str) -> LockedEvidence {
+    let path_re = Regex::new(r"SddIA(?:/[\w.\-]+)+").expect("path re");
+    let line_re = Regex::new(r"L\d+(?:[-–—]\d+)?|l\.\d+(?:-\d+)?").expect("line re");
+    let sha_re = Regex::new(r"\b[0-9a-fA-F]{7,40}\b").expect("sha re");
+    let symbol_re =
+        Regex::new(r"`([A-Za-z_][A-Za-z0-9_:/\.\-]*)`").expect("symbol re");
+    let tracker_re = Regex::new(r"\b(?:AUT|MAN)-\d+\b").expect("tracker re");
+
+    let paths = collect_sorted_unique(
+        path_re
+            .find_iter(body)
+            .map(|m| trim_path_punct(m.as_str()))
+            .filter(|s| s.contains('/')),
+    );
+    let line_refs = collect_sorted_unique(line_re.find_iter(body).map(|m| m.as_str().to_string()));
+    let shas = collect_sorted_unique(sha_re.find_iter(body).map(|m| m.as_str().to_string()));
+    let symbols =
+        collect_sorted_unique(symbol_re.captures_iter(body).map(|c| c[1].to_string()));
+    let tracker_refs =
+        collect_sorted_unique(tracker_re.find_iter(body).map(|m| m.as_str().to_string()));
+
+    LockedEvidence {
+        paths,
+        line_refs,
+        shas,
+        symbols,
+        tracker_refs,
+    }
+}
+
+/// Comprueba que la evidencia locked sigue presente y no hay refs de tracker inyectadas.
+pub fn assert_evidence_preserved(
+    locked: &LockedEvidence,
+    body: &str,
+) -> Result<(), EvidenceErosion> {
+    let missing: Vec<String> = locked
+        .all_tokens()
+        .into_iter()
+        .filter(|t| !body.contains(t.as_str()))
+        .collect();
+
+    let tracker_re = Regex::new(r"\b(?:AUT|MAN)-\d+\b").expect("tracker re");
+    let locked_trackers: HashSet<&str> =
+        locked.tracker_refs.iter().map(String::as_str).collect();
+    let injected_tracker_refs = collect_sorted_unique(
+        tracker_re
+            .find_iter(body)
+            .map(|m| m.as_str().to_string())
+            .filter(|r| !locked_trackers.contains(r.as_str())),
+    );
+
+    if missing.is_empty() && injected_tracker_refs.is_empty() {
+        Ok(())
+    } else {
+        Err(EvidenceErosion {
+            missing,
+            injected_tracker_refs,
+        })
+    }
+}
+
+/// Sección markdown con cada token locked en su propia línea.
+pub fn format_locked_evidence_section(locked: &LockedEvidence) -> String {
+    let mut out = String::from("## Evidencia técnica (locked)\n\n");
+    for token in locked.all_tokens() {
+        out.push_str(&token);
+        out.push('\n');
+    }
+    out
+}
+
+/// Materializa el cuerpo refinado con secciones canónicas + evidencia locked.
+pub fn materialize_refined_body(
+    item_type: &str,
+    sections: &BTreeMap<String, String>,
+    locked: &LockedEvidence,
+) -> String {
+    let mut out = String::new();
+    for title in required_sections(item_type) {
+        let content = sections
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(title))
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("");
+        out.push_str("## ");
+        out.push_str(title);
+        out.push_str("\n\n");
+        out.push_str(content);
+        out.push_str("\n\n");
+    }
+    out.push_str(&format_locked_evidence_section(locked));
+    out
+}
 
 pub fn required_sections(item_type: &str) -> &'static [&'static str] {
     match item_type {
@@ -187,5 +324,136 @@ mod tests {
         let body = "## Síntoma\n\ns\n## Reproducción\n### Sub\n\ndetalle\n## Impacto\n\ni\n## Criterio de cierre\n\nc\n";
         assert!(dor_ok("fix", body));
         assert!(!dor_gaps("fix", body).iter().any(|g| g == "Reproducción"));
+    }
+
+    #[test]
+    fn aut140_t136_erosion_missing_ranges_and_shas() {
+        let original = "\
+## Reproducción\n\
+Ver L1074–L1080 y L305–L332.\n\
+Commits 98fef9d393b60b1fdbefff36f42d4b64abde6abf y \
+b5bfd99f61e1d5b5f5e467481728dfd587555ad5.\n";
+        let locked = extract_locked_evidence(original);
+        assert!(!locked.line_refs.is_empty());
+        assert!(!locked.shas.is_empty());
+        let eroded = "## Reproducción\n\nPasos genéricos sin rangos ni shas.\n";
+        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión");
+        assert!(
+            !err.missing.is_empty(),
+            "expected missing tokens, got {err:?}"
+        );
+        assert!(
+            err.missing.iter().any(|m| m.contains('L') || m.chars().all(|c| c.is_ascii_hexdigit())),
+            "missing should include line refs or shas: {:?}",
+            err.missing
+        );
+    }
+
+    #[test]
+    fn aut140_t136_preserved_with_locked_reinjection() {
+        let original = "\
+## Reproducción\n\
+Ver L1074–L1080 y L305–L332.\n\
+Commits 98fef9d393b60b1fdbefff36f42d4b64abde6abf y \
+b5bfd99f61e1d5b5f5e467481728dfd587555ad5.\n";
+        let locked = extract_locked_evidence(original);
+        let mut sections = BTreeMap::new();
+        sections.insert("Síntoma".into(), "s".into());
+        sections.insert("Reproducción".into(), "detalle".into());
+        sections.insert("Impacto".into(), "i".into());
+        sections.insert("Criterio de cierre".into(), "c".into());
+        let body = materialize_refined_body("fix", &sections, &locked);
+        assert_evidence_preserved(&locked, &body).expect("preserved");
+    }
+
+    #[test]
+    fn aut140_t137_erosion_missing_l_refs_and_symbols() {
+        let original = "\
+Fallo en `action_context` y `suite_name` cerca de l.313 y l.663.\n\
+También `run_suite` y `expect_status`.\n";
+        let locked = extract_locked_evidence(original);
+        assert!(locked.line_refs.iter().any(|r| r == "l.313"));
+        assert!(locked.line_refs.iter().any(|r| r == "l.663"));
+        assert!(locked.symbols.iter().any(|s| s == "action_context"));
+        assert!(locked.symbols.iter().any(|s| s == "suite_name"));
+        let eroded = "## Reproducción\n\nSin refs ni símbolos.\n";
+        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión");
+        assert!(!err.missing.is_empty());
+        assert!(
+            err.missing.iter().any(|m| m.starts_with("l.") || m == "action_context"),
+            "missing={:?}",
+            err.missing
+        );
+    }
+
+    #[test]
+    fn aut140_t146_injected_aut_ref_fails() {
+        let locked = LockedEvidence {
+            paths: vec![],
+            line_refs: vec![],
+            shas: vec![],
+            symbols: vec![],
+            tracker_refs: vec!["AUT-140".into()],
+        };
+        let body = "Texto válido AUT-140 pero también menciona AUT-147 por error.\n";
+        let err = assert_evidence_preserved(&locked, body).expect_err("inyección");
+        assert!(
+            err.injected_tracker_refs.iter().any(|r| r == "AUT-147"),
+            "injected={:?}",
+            err.injected_tracker_refs
+        );
+    }
+
+    #[test]
+    fn aut140_extract_paths_and_tracker_refs() {
+        let body = "Ver SddIA/engine/execute-process/src/lib.rs y AUT-140 / MAN-12.";
+        let locked = extract_locked_evidence(body);
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p.starts_with("SddIA/engine/execute-process")),
+            "paths={:?}",
+            locked.paths
+        );
+        assert!(locked.tracker_refs.iter().any(|r| r == "AUT-140"));
+        assert!(locked.tracker_refs.iter().any(|r| r == "MAN-12"));
+    }
+
+    #[test]
+    fn aut140_t141_erosion_03a1f402_paths_lines_and_symbols() {
+        let original = "\
+## Causa 2\n\
+* `SddIA/engine/execute-process/src/core/parser.rs` `parse_frontmatter` (L6, L12) y `load_frontmatter_yaml` (L27).\n\
+* `SddIA/engine/execute-process/src/engine/apto_coherence.rs` `validate_apto_coherence` (L86) retorna `CoherenceFault` (L102-106).\n\
+* `SddIA/engine/execute-process/src/engine/residual_runner.rs` L1152 `try_persist_execution_report`.\n\
+Dependencia: MAN-57 y AUT-141.\n";
+        let locked = extract_locked_evidence(original);
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p == "SddIA/engine/execute-process/src/core/parser.rs"),
+            "paths={:?}",
+            locked.paths
+        );
+        assert!(locked.line_refs.iter().any(|r| r == "L1152"));
+        assert!(locked.symbols.iter().any(|s| s == "CoherenceFault"));
+        let eroded = "\
+## Síntoma\n\
+Resumen abreviado en parser.rs, apto_coherence.rs y residual_runner.rs para AUT-141 y MAN-57.\n";
+        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión 03a1f402");
+        assert!(
+            err.missing
+                .iter()
+                .any(|m| m == "SddIA/engine/execute-process/src/core/parser.rs"),
+            "missing={:?}",
+            err.missing
+        );
+        assert!(
+            err.missing.iter().any(|m| m == "L1152" || m == "CoherenceFault"),
+            "missing={:?}",
+            err.missing
+        );
     }
 }

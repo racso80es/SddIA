@@ -16,8 +16,10 @@ use crate::core::store_lock_contention;
 use crate::engine::route_domain_core::materialize_pending_domain_event;
 use crate::envelope::OrchestratorEnvelope;
 use chrono::Utc;
+use sddia_io::{LockedEvidenceDto, RefineInputDto, RefineOutputDto};
 use serde_json::{json, Value};
 use serde_yaml::Value as YamlValue;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -148,6 +150,33 @@ fn read_verdict(ws: &Path) -> Result<Value, String> {
     let path = ws.join("verdict.json");
     let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
     serde_json::from_str(&raw).map_err(|e| format!("verdict.json ilegible: {e}"))
+}
+
+fn body_sha256(body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(body.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn to_locked_dto(locked: &dor::LockedEvidence) -> LockedEvidenceDto {
+    LockedEvidenceDto {
+        paths: locked.paths.clone(),
+        line_refs: locked.line_refs.clone(),
+        shas: locked.shas.clone(),
+        symbols: locked.symbols.clone(),
+        tracker_refs: locked.tracker_refs.clone(),
+    }
+}
+
+fn load_refine_output(ws: &Path) -> Option<RefineOutputDto> {
+    let path = ws.join("refine_output.json");
+    if !path.is_file() {
+        return None;
+    }
+    let raw = fs::read_to_string(&path).ok()?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let payload = value.get("data").cloned().unwrap_or(value);
+    RefineOutputDto::from_value(&payload).ok()
 }
 
 fn split_frontmatter(raw: &str) -> Result<(String, String), String> {
@@ -373,6 +402,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                         None,
                         false,
                     ),
+                    None,
                 ));
             }
             RemoteTrackerRefResolution::Seal(tr) => tracker_ref = Some(tr),
@@ -386,11 +416,40 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     let verdict_path = ws.join("verdict.json");
     let skip_mayeuta = verdict_path.is_file();
 
+    // Evidencia locked del cuerpo origen: siempre, también con skip_mayeuta.
+    let locked = dor::extract_locked_evidence(&body);
+
     if !skip_mayeuta {
+        let dor_sections: Vec<String> = dor::required_sections(&item_type)
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let refine_input = RefineInputDto {
+            schema: RefineInputDto::SCHEMA_ID.to_string(),
+            version: RefineInputDto::SCHEMA_VERSION.to_string(),
+            item_type: item_type.clone(),
+            dor_sections: dor_sections.clone(),
+            tracker_ref: tracker_ref.clone(),
+            item_ref: Some(item_ref.clone()),
+            source_body_sha256: body_sha256(&body),
+            locked_evidence: to_locked_dto(&locked),
+            source_excerpt: None,
+        };
+        let refine_input_path = ws.join("refine_input.json");
+        fs::write(
+            &refine_input_path,
+            serde_json::to_string_pretty(&refine_input).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+
         let state = json!({
             "execution_id": execution_id,
             "workspace_path": ws.to_string_lossy(),
             "project_root": bound.project_root.to_string_lossy(),
+            "item_type": item_type.clone(),
+            "dor_sections": dor_sections,
+            "refine_input_path": refine_input_path.to_string_lossy(),
+            "dor_profile": item_type.clone(),
         });
         let agent_entry = invoke_agent_phase(
             repo,
@@ -427,6 +486,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                     None,
                     false,
                 ),
+                None,
             ));
         }
         if status == "blocked" || status == "failed" {
@@ -459,6 +519,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                     None,
                     false,
                 ),
+                None,
             ));
         }
     }
@@ -487,16 +548,18 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                 None,
                 false,
                 phases_for_terminal("conflict", mayeuta_for_terminal, None, false),
+                None,
             ));
         }
     }
 
     let verdict = read_verdict(&ws)?;
-    let verdict_kind = verdict
+    let mut verdict_kind = verdict
         .get("verdict")
         .and_then(|v| v.as_str())
-        .unwrap_or("needs_clarification");
-    let open_questions: Vec<String> = verdict
+        .unwrap_or("needs_clarification")
+        .to_string();
+    let mut open_questions: Vec<String> = verdict
         .get("open_questions")
         .and_then(|v| v.as_array())
         .map(|arr| {
@@ -507,7 +570,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         .unwrap_or_default();
 
     let refined_md_path = ws.join("item.refined.md");
-    let refined_body = if refined_md_path.is_file() {
+    let mut refined_body = if refined_md_path.is_file() {
         let raw = fs::read_to_string(&refined_md_path).map_err(|e| e.to_string())?;
         if let Ok((_, b)) = split_frontmatter(&raw) {
             b
@@ -517,6 +580,76 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     } else {
         body.clone()
     };
+
+    // Preferir refine_output.json tipado si existe (AUT-140 H3).
+    if let Some(dto) = load_refine_output(&ws) {
+        if dto.dor_profile != item_type {
+            verdict_kind = "needs_clarification".to_string();
+            let msg = format!(
+                "dor_profile '{}' no coincide con item_type '{}'",
+                dto.dor_profile, item_type
+            );
+            if !open_questions.iter().any(|q| q == &msg) {
+                open_questions.push(msg);
+            }
+        } else {
+            refined_body = dor::materialize_refined_body(&item_type, &dto.sections, &locked);
+            fs::write(&refined_md_path, &refined_body).map_err(|e| e.to_string())?;
+            if !dto.verdict.trim().is_empty() {
+                verdict_kind = dto.verdict.clone();
+            }
+            open_questions = dto.open_questions.clone();
+        }
+    }
+
+    // Gate de evidencia locked: no sellar cuerpo erosionado.
+    if let Err(erosion) = dor::assert_evidence_preserved(&locked, &refined_body) {
+        if remote {
+            let comment = format!(
+                "refine-item: erosión de evidencia técnica ({})\n\nmissing: {}\ninjected_tracker_refs: {}",
+                dor::FRICTION_EVIDENCE_EROSION,
+                if erosion.missing.is_empty() {
+                    "(ninguno)".to_string()
+                } else {
+                    erosion.missing.join("; ")
+                },
+                if erosion.injected_tracker_refs.is_empty() {
+                    "(ninguno)".to_string()
+                } else {
+                    erosion.injected_tracker_refs.join("; ")
+                }
+            );
+            tracker_lifecycle_port::invoke(
+                repo,
+                inputs,
+                json!({
+                    "operation": "create_comment",
+                    "project_slug": bound.slug,
+                    "issue_ref": &issue_target,
+                    "body": comment,
+                }),
+                PROCESS,
+            )?;
+        }
+        return Ok(envelope_status(
+            &item_ref,
+            &item_type,
+            tracker_ref.as_deref(),
+            &execution_id,
+            &ws,
+            "blocked",
+            &open_questions,
+            None,
+            false,
+            phases_for_terminal(
+                "blocked",
+                mayeuta_for_terminal,
+                Some("blocked"),
+                false,
+            ),
+            Some(&erosion),
+        ));
+    }
 
     let dor_ok = dor::dor_ok(&item_type, &refined_body);
     let wants_refined = verdict_kind == "refined" && dor_ok && open_questions.is_empty();
@@ -590,6 +723,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                 Some("needs_clarification"),
                 false,
             ),
+            None,
         ));
     }
 
@@ -710,6 +844,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             Some("executed"),
             remote,
         ),
+        None,
     ))
 }
 
@@ -724,6 +859,7 @@ fn envelope_status(
     event_path: Option<String>,
     refined_event_pending: bool,
     phases: Vec<Value>,
+    evidence_erosion: Option<&dor::EvidenceErosion>,
 ) -> OrchestratorEnvelope {
     let mut data = json!({
         "item_ref": item_ref,
@@ -737,6 +873,11 @@ fn envelope_status(
     });
     if refined_event_pending {
         data["refined_event_pending"] = json!(true);
+    }
+    if let Some(erosion) = evidence_erosion {
+        data["friction_id"] = json!(dor::FRICTION_EVIDENCE_EROSION);
+        data["evidence_missing"] = json!(erosion.missing);
+        data["evidence_injected_tracker_refs"] = json!(erosion.injected_tracker_refs);
     }
     OrchestratorEnvelope {
         success: true,

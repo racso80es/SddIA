@@ -37,6 +37,8 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | `sddia.envelope` | `1.0.0` | `sddia.envelope.schema.json` | `TypedEnvelope` |
 | `imprenta.artifact` | `1.0.0` | `imprenta.artifact.schema.json` | `ImprentaArtifactV1` |
 | `sddia.agent.review-verdict` | `1.0.0` | `sddia.agent.review-verdict.schema.json` | `ReviewVerdictDto` |
+| `sddia.agent.refine-input` | `1.0.0` | `sddia.agent.refine-input.schema.json` | `RefineInputDto` |
+| `sddia.agent.refine-output` | `1.0.0` | `sddia.agent.refine-output.schema.json` | `RefineOutputDto` |
 
 ## 4. Plantillas autorizadas (Imprenta)
 
