@@ -1,0 +1,56 @@
+---
+contract_version: "1.0.0"
+entity_type: "contracts"
+jurisdiction: "Core SddIA"
+schema_dialect: "json-schema-draft-2020-12"
+capabilities:
+  - "contracts-schema-governance"
+  - "typed-envelope-validation"
+  - "imprenta-reject-before-write"
+authorized_templates:
+  - "imprenta-artifact"
+---
+
+# Contrato de familia — SddIA/contracts (Ola 0)
+
+SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno y la Imprenta determinista (`sddia-artifacts`).
+
+## 1. Anclaje topológico
+
+- Ruta física: `directories.contracts` → `SddIA/contracts/` en `cumulo.paths.json`.
+- **Distinto** del mapa topológico `contracts` (rutas a `*-contract.md` de entidades).
+- Este documento (`contracts-contract.md`) es el contrato legal de la familia; **no** se registra en el mapa topológico `contracts` en Ola 0.
+
+## 2. Naming y versionado
+
+| Regla | Valor |
+|-------|-------|
+| Fichero schema | `<id>.schema.json` (id kebab/dot estable) |
+| Envelope | `{ "schema": "<id>", "version": "<semver>", "data": { } }` |
+| Dialect | Draft 2020-12 |
+| Paridad | 1:1 struct Rust (`JsonSchema`) ↔ fichero en disco (gate `verify-contracts-parity`) |
+
+## 3. Catálogo MVP Ola 0
+
+| schema id | SemVer | Fichero | DTO Rust |
+|-----------|--------|---------|----------|
+| `sddia.envelope` | `1.0.0` | `sddia.envelope.schema.json` | `TypedEnvelope` |
+| `imprenta.artifact` | `1.0.0` | `imprenta.artifact.schema.json` | `ImprentaArtifactV1` |
+
+## 4. Plantillas autorizadas (Imprenta)
+
+Solo plantillas bajo `directories.templates` (`SddIA/templates/`) listadas en `authorized_templates`:
+
+- `imprenta-artifact` → `SddIA/templates/imprenta-artifact/`
+
+## 5. Prohibiciones (D-C9)
+
+- Imprenta **no** emite ni edita código fuente de aplicación (`.rs`, `.ts`, `.cs`, `.py`, …).
+- LLM emite JSON tipado; nunca YAML/Markdown estructurado a disco.
+- Prohibido reescribir el mapa topológico `contracts`.
+
+## 6. Gate
+
+```text
+SddIA/target/debug/sddia-qa verify-contracts-parity [--json]
+```

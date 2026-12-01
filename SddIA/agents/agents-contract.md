@@ -59,3 +59,8 @@ cognitive_role_descriptor: "una línea, vocabulario industrial"
 ```
 
 El catálogo de `agents/index.md` reproduce el descriptor en la columna **Cognitive role**. La Aiúa no es una fila de ese catálogo.
+
+## 7. Punteros JSON Schema (Ola 0 / MAN-57)
+
+* **input_schema:** `SddIA/contracts/sddia.envelope.schema.json`
+* **output_schema:** `SddIA/contracts/imprenta.artifact.schema.json`

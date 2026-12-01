@@ -16,6 +16,7 @@ fi
 "${QA}" verify-tools-index
 "${QA}" verify-process-integrity
 "${QA}" verify-compiled-capsules
+"${QA}" verify-contracts-parity --json
 "${QA}" gate-event-manager-port --json
 "${QA}" gate-eda-unit-no-real-backend --json
 "${QA}" gate-env-dotenv-shell-hazard --json

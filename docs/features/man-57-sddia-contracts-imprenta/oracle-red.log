@@ -1,0 +1,25 @@
+# oracle-red.log — MAN-57 Ola 0 (KZ-PRM-01)
+# captured_at: 2026-11-30T18:20:00Z
+# execution_id: bc24ded9-9588-44bc-a57c-d1aa05c62d65
+# baseline_git (skill:git-manager status):
+#   ?? docs/audits/MAN-57.md
+#   ?? docs/features/man-57-sddia-contracts-imprenta/
+# note: porcelain no vacío por artefactos de fase feature (docs); sin residuos EDA en raíz.
+#
+# command: SddIA/target/debug/sddia-qa verify-contracts-parity --json
+# expected: ok=false / exit!=0 (subcomando aún ausente en binario pre-T2)
+
+=== stderr ===
+comando desconocido: verify-contracts-parity
+sddia-qa — aduana QA SddIA (sin Python)
+Comandos:
+  verify-tools-index
+  verify-capability-contracts [--json]
+  ...
+
+=== exit_code ===
+1
+
+=== verdict ===
+ok: false
+reason: subcomando verify-contracts-parity no existe aún (rojo Ola 0 esperado antes de materializar schemas/DTOs/gate)

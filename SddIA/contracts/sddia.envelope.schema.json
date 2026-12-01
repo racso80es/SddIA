@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.envelope",
+  "title": "TypedEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "data"],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Discriminador estable (kebab/dot) del schema de data"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SemVer del schema de data"
+    },
+    "data": {
+      "description": "Payload tipado según schema+version"
+    }
+  }
+}

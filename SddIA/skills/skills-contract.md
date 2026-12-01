@@ -73,3 +73,8 @@ provides:
 * `id` ∈ Códice de la Lengua (`capability-taxonomy.catalog`).
 * `capabilities[]` (operaciones atómicas de la cápsula) **no** sustituye a `provides`.
 * Consumidores process validan vía `requires_capability` + Aduana Temprana en `execute-process`.
+
+## 8. Punteros JSON Schema (Ola 0 / MAN-57)
+
+* **input_schema:** `SddIA/contracts/sddia.envelope.schema.json`
+* **output_schema:** `SddIA/contracts/imprenta.artifact.schema.json`

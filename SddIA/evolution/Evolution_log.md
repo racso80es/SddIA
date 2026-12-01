@@ -9,6 +9,8 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `53c7be39-89d5-4c84-9082-c3b4d9e2b1f3` | 2026-12-01 | MAN-57: indice tools incluye sddia-artifacts (correlato de SddIA/tools/index.md) | CANONICO | `SddIA/evolution/53c7be39-89d5-4c84-9082-c3b4d9e2b1f3.md` |
+| `ee0912ca-6610-4785-b67d-dfbac3dd47aa` | 2026-11-30 | MAN-57 Ola 0: SddIA/contracts tipados, extension sddia-io, cápsula sddia-artifacts, gate verify-contracts-parity | CANONICO | `SddIA/evolution/ee0912ca-6610-4785-b67d-dfbac3dd47aa.md` |
 | `180fd223-be78-47d0-a5fe-384e86fbeeb1` | 2026-11-29 | AUT-139: refine-item resolve_item_type (tracker.labels, bug-fix) y DoR section_body H3 | CANONICO | `SddIA/evolution/180fd223-be78-47d0-a5fe-384e86fbeeb1.md` |
 | `b146acce-e001-446d-9f0b-f3e8a2b16c4d` | 2026-11-29 | AUT-146: accept-pr SKIP_HOOKS en merge, idempotencia Merged, gate CI remoto y ReviewCiGreen real | CANONICO | `SddIA/evolution/b146acce-e001-446d-9f0b-f3e8a2b16c4d.md` |
 | `7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf` | 2026-11-29 | AUT-147: persist_ref refactor, diff_seal acotado, skill git-manager y snapshot sin fuga .SddIA | CANONICO | `SddIA/evolution/7ab6a90b-fad4-4c26-9f50-b3515e3b2bdf.md` |
