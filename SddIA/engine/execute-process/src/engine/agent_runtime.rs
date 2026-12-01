@@ -1028,6 +1028,8 @@ fn build_agent_command(
     args: &[String],
     cwd: &Path,
     depth: u32,
+    timeout_secs: u64,
+    phase_name: &str,
 ) -> Command {
     let executable = resolve_runtime_executable(repo, bin);
     let mut cmd = Command::new(&executable);
@@ -1036,7 +1038,11 @@ fn build_agent_command(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .env(ENV_DEPTH, (depth + 1).to_string());
+        .env(ENV_DEPTH, (depth + 1).to_string())
+        .env(ENV_TIMEOUT, timeout_secs.to_string());
+    if phase_name.to_lowercase().starts_with("ejecuc") {
+        cmd.env(ENV_TIMEOUT_EXEC, timeout_secs.to_string());
+    }
 
     #[cfg(unix)]
     {
@@ -1166,7 +1172,7 @@ fn execute_cli_subcommand(
         }
     };
 
-    let mut child = match build_agent_command(&req.repo_root, &bin, &args, &req.cwd, req.depth).spawn()
+    let mut child = match build_agent_command(&req.repo_root, &bin, &args, &req.cwd, req.depth, req.timeout_secs, &req.phase_name).spawn()
     {
         Ok(c) => c,
         Err(e) => {
@@ -1377,7 +1383,7 @@ fn execute_cli_subcommand(
         error,
         runtime_response: Some(body),
         raw_stdout: None,
-        timeout_secs: None,
+        timeout_secs: Some(req.timeout_secs),
         timeout_floor_applied: req.timeout_floor_applied,
     }
 }
@@ -2006,6 +2012,11 @@ pub fn invoke_agent_phase(
         }
     }
 
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("timeout_secs".into(), json!(timeout_secs));
+        obj.insert("timeout_floor_applied".into(), json!(timeout_floor_applied));
+    }
+
     let req = AgentInvocationRequest {
         repo_root: repo.to_path_buf(),
         process_name: process_name.to_string(),
@@ -2208,6 +2219,47 @@ mod tests {
         assert_eq!(resolve_timeout_secs("Ejecución"), MIN_EXECUTION_TIMEOUT_SECS);
         std::env::set_var(ENV_TIMEOUT, "3600");
         assert_eq!(resolve_timeout_secs("Ejecución"), 3600);
+    }
+
+    #[test]
+    fn payload_and_child_env_propagate_execution_timeout_floor() {
+        let _guard = env_lock();
+        clear_agent_env();
+        std::env::remove_var(ENV_TIMEOUT_EXEC);
+        std::env::remove_var(ENV_TIMEOUT);
+        let dir = std::env::temp_dir().join(format!("sddia-agent-to-prop-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+python3 -c '
+import json,os,sys
+doc=json.load(sys.stdin)
+assert int(doc.get("timeout_secs") or 0) == 2400, doc
+assert doc.get("timeout_floor_applied") is True, doc
+assert os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS") == "2400", os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS")
+assert os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION") == "2400", os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION")
+print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-prop-ok"}}))
+'
+"#,
+        );
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        std::env::set_var(ENV_TIMEOUT, "600");
+        let entry = invoke_agent_phase(
+            &dir,
+            "feature",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({"execution_id": "to-prop"}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        std::env::remove_var(ENV_TIMEOUT);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(entry["timeout_secs"], 2400);
+        assert_eq!(entry["timeout_floor_applied"], true);
     }
 
     #[test]

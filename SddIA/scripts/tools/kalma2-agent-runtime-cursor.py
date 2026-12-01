@@ -17,8 +17,9 @@ CHAT_STREAM / SQLite (entropía absorbida aquí; cero crates en Core):
   SDDIA_LLM_INFER_COMMAND     — CLI de tokens (preferente; no reentrar prótesis)
   SDDIA_LLM_REQUIRE_INFER=1   — fallar si no hay CLI (demo live S1)
   SDDIA_AGENT_RUNTIME_REQUIRE_CLI=1 — AGENT_PHASE: CLI missing → failed (no awaiting soft)
-  SDDIA_AGENT_RUNTIME_TIMEOUT_SECS — default 600. TimeoutExpired → failed (no soft).
-  SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION — override si phase_name empieza por "ejecuc".
+  SDDIA_AGENT_RUNTIME_TIMEOUT_SECS — default 600 (no-ejecuc). TimeoutExpired → failed (no soft).
+  SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION — override si phase_name empieza por "ejecuc"; suelo 2400.
+  Payload/doc timeout_secs (Rust) tiene prioridad; fases ejecuc* aplican MIN_EXECUTION_TIMEOUT_SECS=2400.
   Soft config (awaiting_agents) SIN "timeout": CLI ausente, not found, 401, auth, api_key.
   Red transitoria Node (enotfound/getaddrinfo/eai_again) → awaiting_agents; REQUIRE_CLI no aplica.
   Veredicto transcript blocked + CLI 0 → data.status=blocked (success true).
@@ -132,14 +133,23 @@ def operator_seed(seed: str) -> str:
     return s[:8000]
 
 
-def resolve_timeout_secs(phase: str = "") -> int:
-    default = int(os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS", "600") or "600")
+MIN_EXECUTION_TIMEOUT_SECS = 2400
+
+
+def resolve_timeout_secs(phase: str = "", explicit: int | None = None) -> int:
     phase_l = (phase or "").strip().lower()
-    if phase_l.startswith("ejecuc"):
-        raw = (os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION") or "").strip()
-        if raw:
-            return int(raw)
-    return default
+    if explicit is not None and int(explicit) > 0:
+        base = int(explicit)
+    else:
+        default = int(os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS", "600") or "600")
+        if phase_l.startswith("ejecuc"):
+            raw = (os.environ.get("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION") or "").strip()
+            base = int(raw) if raw else default
+        else:
+            base = default
+    if phase_l.startswith("ejecuc") and base < MIN_EXECUTION_TIMEOUT_SECS:
+        return MIN_EXECUTION_TIMEOUT_SECS
+    return base
 
 
 def resolve_persist_ref(doc: dict[str, Any]) -> str:
@@ -1147,12 +1157,27 @@ def append_handoff(
     return str(Path(persist) / "_agent_handoff.md")
 
 
-def run_cli(cwd: Path, prompt: str, phase: str = "", *, use_mcp: bool = False) -> tuple[bool, str, str]:
+def _decode_proc_pipe(raw: bytes | str | None) -> str:
+    if raw is None:
+        return ""
+    if isinstance(raw, (bytes, bytearray)):
+        return raw.decode("utf-8", errors="replace").strip()
+    return str(raw).strip()
+
+
+def run_cli(
+    cwd: Path,
+    prompt: str,
+    phase: str = "",
+    *,
+    use_mcp: bool = False,
+    timeout_secs: int | None = None,
+) -> tuple[bool, str, str]:
     cmd = resolve_cli()
     if use_mcp:
         cmd = _ensure_mcp_cli_flags(cmd)
         cmd = _ensure_workspace_flag(cmd, cwd)
-    timeout = resolve_timeout_secs(phase)
+    timeout = resolve_timeout_secs(phase, explicit=timeout_secs)
     try:
         proc = subprocess.run(
             cmd,
@@ -1165,8 +1190,10 @@ def run_cli(cwd: Path, prompt: str, phase: str = "", *, use_mcp: bool = False) -
         )
     except FileNotFoundError as e:
         return False, "", f"CLI no encontrado: {e}"
-    except subprocess.TimeoutExpired:
-        return False, "", f"timeout {timeout}s"
+    except subprocess.TimeoutExpired as e:
+        out = _decode_proc_pipe(e.stdout)
+        err = _decode_proc_pipe(e.stderr)
+        return False, out, (err or f"timeout {timeout}s")
     out = proc.stdout.decode("utf-8", errors="replace").strip()
     err = proc.stderr.decode("utf-8", errors="replace").strip()
     if proc.returncode != 0:
@@ -1774,7 +1801,17 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
         ok, out, err = run_sdk(repo, prompt, resolved_model)
     else:
         # CLI: no se inventa --model (L-RESOLVE-SURFACE). El id queda en handoff para auditoría.
-        ok, out, err = run_cli(cwd, prompt, str(phase), use_mcp=use_mcp)
+        explicit_to = doc.get("timeout_secs")
+        explicit_int: int | None = None
+        if isinstance(explicit_to, bool):
+            explicit_int = None
+        elif isinstance(explicit_to, (int, float)) and int(explicit_to) > 0:
+            explicit_int = int(explicit_to)
+        elif isinstance(explicit_to, str) and explicit_to.strip().isdigit():
+            explicit_int = int(explicit_to.strip())
+        ok, out, err = run_cli(
+            cwd, prompt, str(phase), use_mcp=use_mcp, timeout_secs=explicit_int
+        )
 
     if ok:
         verdict = parse_agent_verdict(out or "")
