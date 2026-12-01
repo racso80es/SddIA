@@ -1,11 +1,11 @@
 ---
 feature_name: man-58-evolution-write-determinista
-created: "2026-12-01"
+created: 2026-12-01
 process: feature
 branch: feat/man-58-evolution-write-determinista
 persist_ref: docs/features/man-58-evolution-write-determinista
 tracker_ref: MAN-58
-execution_id: "69300554-bc05-4bd7-afa9-ed1f71533489"
+execution_id: 69300554-bc05-4bd7-afa9-ed1f71533489
 global: APTO
 checks:
   AC-1: APTO
@@ -19,6 +19,10 @@ checks:
   gate_evolution: APTO
   verify_compiled_capsules: APTO
   verify_diff_digest: APTO
+validated_base_sha: 7e9ab744975bd91cfbab5a6e5aa2b22c6b9c151b
+validated_head_sha: 835de4955f9ac7811bd865f9825999cd27b35b7d
+validated_tree_sha: 73a53272f20ccc952f0c0030ee78083beab2d49a
+diff_digest: sha256:e7937618a05a4e91b67f0ada4a05712acddacd78965fd460fae93228441dc289
 ---
 
 # Validación — man-58-evolution-write-determinista
