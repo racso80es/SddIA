@@ -54,7 +54,7 @@ Comandos:\n\
   run-wasi-ci-smoke [--skip-e2e] [--json]\n\
   validate-evolution-contract [--json] [--universe audit-cut|official] [--audit-ref PATH] [--manifest PATH]\n\
   migrate-evolution-history manifest|apply|verify|reindex [--json] [--write PATH] [--manifest PATH] [--lote L1|L2|L3|L4] [--dry-run]\n\
-  evolution-write [--json] [--dry-run] [--request-file <path>]\n\
+  evolution-write [--json] [--dry-run] [--request-file <path>] (intent sddia.evolution.intent; UUID/relacionado/hash host)\n\
   gate-evolution [--json] [--range|--all] [--if-touched] [--sync-base] [--require-synced-base]\n\
   gate-event-manager-port [--json]\n\
   gate-capsule-kind [--json]\n\
