@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `df66c293-d72f-4ca5-a214-514045fba580` | 2026-12-01 | AUT-150: accept-pr fail-closed en Fase 1 (Auditoría Genómica); cortocircuito run_generic L1 + guarda qa_attestation L2; contrato accept-pr v2.2.0. | CANONICO | `SddIA/evolution/df66c293-d72f-4ca5-a214-514045fba580.md` |
 | `bb377603-9b68-40a2-b8d5-a125ebff6c0c` | 2026-12-01 | AUT-154: propagación timeout 2400s Rust→Python, preservación stdout/stderr en TimeoutExpired y relanzamiento resume prior_agent_phase_not_executed. | CANONICO | `SddIA/evolution/bb377603-9b68-40a2-b8d5-a125ebff6c0c.md` |
 | `38555395-9c40-49ee-9134-c56192f7535e` | 2026-12-01 | AUT-140: RefineInputDto/RefineOutputDto, locked_evidence y gate EVIDENCE_EROSION_DETECTED en refine-item | CANONICO | `SddIA/evolution/38555395-9c40-49ee-9134-c56192f7535e.md` |
 | `4a6dd3c4-3247-472e-a62a-92630f0e2d91` | 2026-12-01 | AUT-141: ReviewVerdictDto, Imprenta validacion.md determinista y restore PPR incondicional | CANONICO | `SddIA/evolution/4a6dd3c4-3247-472e-a62a-92630f0e2d91.md` |
