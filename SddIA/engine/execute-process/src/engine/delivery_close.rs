@@ -4,8 +4,8 @@ use super::capsules::invoke_git_manager;
 use super::apto_coherence;
 use super::phase_capsules::{
     capsule_eda_genomic_audit_gate, capsule_evolution_audit_gate,
-    capsule_evolution_materialize, capsule_index_integrity_audit_gate,
-    execute_delivery_close_phase,
+    capsule_evolution_materialize, capsule_evolution_write_before_digest,
+    capsule_index_integrity_audit_gate, execute_delivery_close_phase,
 };
 use super::qa_attestation;
 use super::diff_seal;
@@ -236,6 +236,10 @@ fn execute_phase(
                 return entry;
             }
         }
+    }
+
+    if phase_name == "Materializar evolution" {
+        return capsule_evolution_write_before_digest(repo, inputs, state);
     }
 
     if phase_name == "Aduana evolution" {
@@ -2023,19 +2027,22 @@ mod tests {
 
     mod delivery_close_evolution_before_digest {
         #[test]
-        fn codex_orders_evolution_aduana_before_diff_seal() {
+        fn codex_orders_materializar_evolution_before_diff_seal() {
             let codex = include_str!(
                 "../../../../library/codexes/codex-software-engineering/process/delivery-close-cycle.md"
             );
-            let evo = codex
+            let mat = codex
+                .find("name: Materializar evolution")
+                .expect("fase Materializar evolution");
+            let aduana = codex
                 .find("name: Aduana evolution")
                 .expect("fase Aduana evolution");
             let seal = codex
                 .find("name: Sello diff validacion")
                 .expect("fase Sello diff validacion");
             assert!(
-                evo < seal,
-                "materialización/gate evolution debe preceder al sello diff_digest"
+                mat < aduana && mat < seal,
+                "Materializar evolution debe preceder a Aduana evolution y al sello diff_digest"
             );
             assert!(
                 codex.contains("evolution-write"),

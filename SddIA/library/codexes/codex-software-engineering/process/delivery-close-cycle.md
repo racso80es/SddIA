@@ -1,7 +1,7 @@
 ---
 context: ecosystem-evolution
 contract: process-contract v1.4.0
-hash_signature: "sha256:b1e0956ca21189b9288e780278cbed858fb2c42120044f251124de010bdfe390"
+hash_signature: "sha256:0133cf99d130f930ce79a275bfceae099df3024000dca87d71c8d52027cdd8e5"
 inputs:
 - source_process: 'Origen del flujo: feature | bug-fix | refactorization'
 - persist_ref: Carpeta de tarea / referencia de persistencia acordada en el ciclo
@@ -29,8 +29,13 @@ phases:
   name: Impacto SddIA condicional
   id: impacto_sddia_condicional
 - delegates_to:
+  - tool:sddia-qa
+  intent: Materializar registro evolution vía sddia-qa evolution-write (intent semántico) y commit con skill:git-manager ANTES del sello diff_digest; si ya hay cobertura material, no-op.
+  name: Materializar evolution
+  id: materializar_evolution
+- delegates_to:
   - agent:argos
-  intent: Materializar con sddia-qa evolution-write si evolution_intent en inputs; luego gate-evolution --json --range --sync-base; bloquear si material sin registro evolution.
+  intent: Ejecutar gate-evolution --json --range --sync-base; bloquear si material sin registro evolution (EVOL_MATERIAL_UNREGISTERED / EVOL_HASH_MISMATCH).
   name: Aduana evolution
   id: aduana_evolution
 - delegates_to:
@@ -90,6 +95,8 @@ Proceso paramétrico de **cierre de entrega** reutilizable desde `feature`, `bug
 
 ## Operación
 
+> **MAN-58 / hash_signature:** placeholder `sha256:PENDING_RECALC_MAN58` hasta `sddia-qa recalc-process-hash-signatures --write --files delivery-close-cycle` (Argos). No inventar hash falso.
+
 Invocación vía `./sddia-run.sh --process delivery-close-cycle`; fases en frontmatter YAML.
 
 **Emisión Presented:** vía `action:emit-pr-presented-event` / `EventManagerPort` (`events-contract.md` §4). **Simetría fractal (presentación):** el merge soberano y el sello **PullRequest_Merged** pertenecen exclusivamente a `accept-pr` + `emit-pr-merged-event`, no a este proceso.
@@ -125,7 +132,8 @@ Salidas propagadas al envelope del proceso: `event_id`, `event_uri`, `pr_url`.
 ## Notas operativas
 
 * La fase **Impacto SddIA condicional** debe evaluarse como no-op documentado cuando no aplique (`source_process` distinto de `feature` / `bug-fix` / `refactorization`, o sin cambios bajo `SddIA/`), sin bloquear el resto del ciclo.
-* **Aduana evolution:** si el proceso aporta `evolution_intent` (envelope `sddia.evolution.intent/1.0`), materializar **antes** del gate con `SddIA/target/debug/sddia-qa evolution-write --json` (cero redacción manual de mecánicos). Luego ejecutar `gate-evolution --json --range --sync-base`. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. El registro debe estar commitado **antes** del sello `diff_digest` en «Sello diff validacion». No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).
+* **Materializar evolution (MAN-58):** fase dedicada **antes** de «Aduana evolution» y del sello `diff_digest`. Única vía de materialización nueva: `SddIA/target/debug/sddia-qa evolution-write --json` con intent `sddia.evolution.intent` (cero redacción manual de UUID/`relacionado`/`hash_integrity`). Commit del registro vía `skill:git-manager` antes del sello. Si ya hay cobertura material, no-op. Lab: `SDDIA_LAB_SKIP_EVOLUTION_WRITE`.
+* **Aduana evolution:** ejecutar `gate-evolution --json --range --sync-base` tras materialización. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. El registro debe estar commitado **antes** del sello `diff_digest` en «Sello diff validacion». No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).
 * **Aduana integridad índices:** ejecutar `SddIA/target/debug/sddia-qa verify-process-integrity` y `verify-tools-index` antes de la publicación remota; veredicto `block` si alguno falla (paridad job CI `sddia-index-integrity`).
 * **Gate suite pre-PR (AUT-130):** tras sello diff y antes de Publicación remota, ejecutar `bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh`. Envelope `status: blocked`, `friction_id: F-DCC-PR-BEFORE-SUITE-GREEN` si `exit != 0`; transición tracker síncrona a In Progress (`lifecycle_suite_red`). Lab: `SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE`, `SDDIA_LAB_FORCE_SUITE_RED=1` (fallo intencional tests).
 * **Gate pre-PR QA:** antes de Publicación remota, comprobar atestación `qa-attestation/1.0` con `verdict: aprobado` y `tree_sha` de HEAD, y `git status --porcelain` vacío salvo `{persist_ref}/validacion.md`. Envelope `status: blocked` con `friction_id: qa_attestation_required` o `worktree_not_closed`. No `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_PRE_PR_QA_GATE`.
@@ -145,6 +153,7 @@ Variables de entorno para cápsulas físicas sin efectos destructivos por defect
 | `SDDIA_LAB_SIMULATE_GH_PR` | Simula `pr_url` sin invocar `gh` |
 | `SDDIA_LAB_SKIP_HIGIENE` | Omite checkout/delete en Higiene local |
 | `SDDIA_LAB_SKIP_INDEX_INTEGRITY` | Omite Aduana integridad índices (`verify-process-integrity` + `verify-tools-index`) |
+| `SDDIA_LAB_SKIP_EVOLUTION_WRITE` | Omite fase Materializar evolution (`evolution-write` prereq) |
 | `SDDIA_LAB_SKIP_EVOLUTION_GATE` | Omite Aduana evolution (`gate-evolution --range --sync-base`) |
 | `SDDIA_LAB_SKIP_PRE_PR_QA_GATE` | Omite Gate pre-PR QA |
 | `SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE` | Omite Gate suite pre-PR |

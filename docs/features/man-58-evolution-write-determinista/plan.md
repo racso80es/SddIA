@@ -10,6 +10,7 @@ phases:
   - relacionado-from-diff-and-gate
   - dcc-order-evolution-before-digest
   - prompts-entity-manager-and-close
+status: done
 branch_name: feat/man-58-evolution-write-determinista
 persist_ref: docs/features/man-58-evolution-write-determinista
 tracker_ref: MAN-58

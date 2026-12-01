@@ -6,13 +6,15 @@ branch_name: feat/man-58-evolution-write-determinista
 persist_ref: docs/features/man-58-evolution-write-determinista
 tracker_ref: MAN-58
 execution_id: "69300554-bc05-4bd7-afa9-ed1f71533489"
-verdict: partial
-status: in_progress
+verdict: ok
+status: complete
 phases_closed:
+  - ola0-red-oracles-and-baseline
   - intent-schema-dto-parity
   - evolution-write-host-orchestration
   - relacionado-from-diff-and-gate
   - dcc-order-evolution-before-digest
+  - prompts-entity-manager-and-close
 ---
 
 # Ejecución — MAN-58

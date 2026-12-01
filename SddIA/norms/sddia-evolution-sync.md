@@ -28,7 +28,9 @@ Toda **alta**, **baja** o **modificación** material bajo `./SddIA/` debe quedar
 
 ## 3. Implementación
 
-- **Registro y validación:** solo mediante **binarios Rust** publicados en `paths.skillsRustPath`, copiados a la cápsula `paths.skillCapsules.sddia-evolution-register`, con contrato JSON de entrada/salida alineado a `SddIA/skills/skills-contract.json` (sin `.ps1` como entrega principal del registro).
+- **Única vía de materialización nueva (MAN-58):** `sddia-qa evolution-write` con envelope intent JSON schema `sddia.evolution.intent` (datos semánticos: título, motivo, impacto, `change_type`). El host deriva mecánicamente UUID v4, `relacionado` (diff material L-EXCL/L-SELF) y `hash_integrity`. **Veto** a redacción manual de `hash_integrity`, `relacionado` o UUID en registros nuevos.
+- **Capa interna orquestada:** `evolution-register` (cápsula WASI / `sddia-qa evolution-register`) permanece como motor de cálculo/verdict/rehash invocado por el host; no es la superficie operativa preferente para materializar altas nuevas.
+- **Registro y validación:** binarios Rust publicados en `paths.skillsRustPath`, cápsula `paths.skillCapsules.sddia-evolution-register`, contrato JSON alineado a `SddIA/skills/skills-contract.json` (sin `.ps1` como entrega principal).
 - **Watcher local:** aviso ante cambios bajo `./SddIA/`; no sustituye el registro con metadatos completos.
 - **CI:** validación en PRs que alteren `./SddIA/` (ver workflow de repositorio).
 

@@ -35,15 +35,24 @@ Registro evolution (verdict/alta/modificación) sobre registry inyectado; cápsu
 
 ## Operación
 
+Capa interna orquestada por el host `sddia-qa evolution-write` (contrato detalle **v1.1.2**). El host deriva UUID / `relacionado` / `hash_integrity`; la cápsula no inventa mecánicos desde intent semántico.
+
 `verdict` coteja diff+registry sin Git; `rehash` vía canonical_hash.
 
 - `verdict`: coteja `request.diff` contra `request.registry` (JSON inyectado). Cero Git. `audit: universe` valida todos los registros inyectados.
 - `rehash`: re-ancla `hash_integrity` in situ vía `canonical_hash`; no regenera el cuerpo.
-- `alta` / `modificacion` / `baja`: calcula detalle canónico v1.1.1 + índice. El CLI nativo (`sddia-qa`) persiste.
+- `alta` / `modificacion` / `baja`: calcula detalle canónico **v1.1.2** + índice. Persistencia vía host (`evolution-write` preferente; `evolution-register` solo capa interna).
 
 Sustrato: `compiled_capsules.wasm_root`. Invocación: envelope `capsule-json-io` v2.0 (`--request-file <ruta>`, `SDDIA_CAPSULE_REQUEST` o `stdin` no-TTY con Fail-Fast TTY).
 
-Ejemplo mínimo CLI (`sddia-qa`):
+Ejemplo materialización nueva (vía host, intent semántico):
+
+```bash
+sddia-qa evolution-write --json --dry-run --request-file intent.json
+# intent.json: { "schema": "sddia.evolution.intent", "version": "1.0.0", "data": { ... } }
+```
+
+Ejemplo capa interna (`evolution-register`):
 
 ```bash
 sddia-qa evolution-register --json --dry-run --request-file request.json
