@@ -135,6 +135,66 @@ impl ReviewVerdictDto {
     }
 }
 
+/// Evidencia técnica inmutable extraída del cuerpo origen (`refine-item` / AUT-140).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
+pub struct LockedEvidenceDto {
+    pub paths: Vec<String>,
+    pub line_refs: Vec<String>,
+    pub shas: Vec<String>,
+    pub symbols: Vec<String>,
+    pub tracker_refs: Vec<String>,
+}
+
+/// Entrada tipada al juicio Mayeuta en `refine-item` (`sddia.agent.refine-input` / 1.0.0).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+pub struct RefineInputDto {
+    pub schema: String,
+    pub version: String,
+    pub item_type: String,
+    pub dor_sections: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracker_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_ref: Option<String>,
+    pub source_body_sha256: String,
+    pub locked_evidence: LockedEvidenceDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_excerpt: Option<String>,
+}
+
+impl RefineInputDto {
+    pub const SCHEMA_ID: &'static str = "sddia.agent.refine-input";
+    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        serde_json::from_value(v.clone()).map_err(|e| format!("RefineInputDto: {e}"))
+    }
+}
+
+/// Salida tipada del juicio Mayeuta (`sddia.agent.refine-output` / 1.0.0).
+/// No incluye `locked_evidence` (inmutable en Input).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+pub struct RefineOutputDto {
+    pub schema: String,
+    pub version: String,
+    /// `refined` \| `needs_clarification`.
+    pub verdict: String,
+    pub open_questions: Vec<String>,
+    /// Debe igualar `item_type` del input (sin perfiles mixtos tipo `pbi+fix`).
+    pub dor_profile: String,
+    /// Fragmentos DoR: título canónico → markdown.
+    pub sections: BTreeMap<String, String>,
+}
+
+impl RefineOutputDto {
+    pub const SCHEMA_ID: &'static str = "sddia.agent.refine-output";
+    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        serde_json::from_value(v.clone()).map_err(|e| format!("RefineOutputDto: {e}"))
+    }
+}
+
 /// Catálogo Ola 0 (+ extensión post-Ola0 documentada): (schema_id, semver, stem).
 pub fn ola0_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
@@ -148,6 +208,16 @@ pub fn ola0_schema_catalog() -> &'static [(&'static str, &'static str, &'static 
             ReviewVerdictDto::SCHEMA_ID,
             ReviewVerdictDto::SCHEMA_VERSION,
             "sddia.agent.review-verdict",
+        ),
+        (
+            RefineInputDto::SCHEMA_ID,
+            RefineInputDto::SCHEMA_VERSION,
+            "sddia.agent.refine-input",
+        ),
+        (
+            RefineOutputDto::SCHEMA_ID,
+            RefineOutputDto::SCHEMA_VERSION,
+            "sddia.agent.refine-output",
         ),
     ]
 }

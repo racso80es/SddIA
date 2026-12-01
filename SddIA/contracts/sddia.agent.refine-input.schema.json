@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.agent.refine-input",
+  "title": "RefineInputDto",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema",
+    "version",
+    "item_type",
+    "dor_sections",
+    "source_body_sha256",
+    "locked_evidence"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Discriminador estable (sddia.agent.refine-input)"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SemVer del contrato RefineInputDto"
+    },
+    "item_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tipo DoR canónico resuelto (fix|hu|pbi|…)"
+    },
+    "dor_sections": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Títulos DoR exigidos (required_sections)"
+    },
+    "tracker_ref": {
+      "type": ["string", "null"],
+      "description": "Identificador remoto opcional"
+    },
+    "item_ref": {
+      "type": ["string", "null"],
+      "description": "Referencia lógica del ítem (opcional)"
+    },
+    "source_body_sha256": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Huella SHA-256 hex del cuerpo origen pre-Mayeuta"
+    },
+    "locked_evidence": {
+      "$ref": "#/definitions/LockedEvidenceDto",
+      "description": "Tokens técnicos inmutables extraídos del origen"
+    },
+    "source_excerpt": {
+      "type": ["string", "null"],
+      "description": "Extracto o cuerpo origen solo-lectura (opcional)"
+    }
+  },
+  "definitions": {
+    "LockedEvidenceDto": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "paths",
+        "line_refs",
+        "shas",
+        "symbols",
+        "tracker_refs"
+      ],
+      "properties": {
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "line_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "shas": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "symbols": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "tracker_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

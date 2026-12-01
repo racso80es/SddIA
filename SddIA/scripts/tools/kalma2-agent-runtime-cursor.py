@@ -376,9 +376,19 @@ def role_brief(agent: str, phase: str, process: str) -> str:
     if is_refine_item_mayeuta_handoff(process, phase, agent):
         return (
             f"Actúa como Mayeuta en proceso `{process}` (handoff refine-item). "
-            "Lee `item.md` en workspace_path. Escribe `verdict.json` "
-            "(verdict: refined|needs_clarification; open_questions opcional) e "
-            "`item.refined.md` (cuerpo DoR) en el mismo workspace_path. "
+            "Lee `item.md` y `refine_input.json` (RefineInputDto tipado: item_type, "
+            "dor_sections, locked_evidence) en workspace_path. "
+            "Emite `refine_output.json` como RefineOutputDto JSON "
+            "(schema sddia.agent.refine-output, version 1.0.0): verdict, "
+            "open_questions, dor_profile MUST equal item_type del input, "
+            "sections map ONLY para títulos en dor_sections. "
+            "También escribe `verdict.json` compatible (verdict + open_questions) "
+            "para compat del handler. "
+            "NO reescribas el Markdown vendible como cuerpo DoR libre en "
+            "`item.refined.md`; el handler materializa Markdown de forma determinista. "
+            "NO uses fs_patch sobre el cuerpo vendible. "
+            "NO añadas secciones/criterios fuera de dor_sections; NO inventes refs "
+            "AUT-*/MAN-* ausentes de locked_evidence/source. "
             "No uses clarify.md ni objectives.md."
         )
     if a == "mayeuta" or "estabil" in phase.lower():
@@ -1012,8 +1022,10 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
         parts.extend(
             [
                 "## refine-item — handoff Mayeuta",
-                f"- Entrada: `{workspace_path}/item.md`.",
-                f"- Salidas obligatorias: `{workspace_path}/verdict.json` e `{workspace_path}/item.refined.md`.",
+                f"- Entrada: `{workspace_path}/item.md` + `{workspace_path}/refine_input.json`.",
+                f"- Salidas obligatorias: `{workspace_path}/refine_output.json` + `{workspace_path}/verdict.json`.",
+                "- `item.refined.md` es propiedad del handler (no lo reescribas libremente como cuerpo DoR).",
+                "- Preserva locked_evidence; no inventes refs de tracker; no añadas secciones DoR extra.",
                 "- Puedes escribir en workspace_path con las herramientas del agente (no exiges persist_ref).",
                 "",
             ]

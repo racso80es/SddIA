@@ -53,13 +53,15 @@ Al escalar a **Dedalo**, el runtime debe **reinyectar** no solo el contenido de 
 
 ## 3.2. Contrato `refine-item`
 
-Cuando el proceso invocante es **`refine-item`**, el runtime inyecta `backlog_item_md` (copia canónica del ítem), `dor_profile` (tipo y criterios DoR) y espera `refinement_verdict_json` en el workspace junto a `item.refined.md` y `clarify.md`.
+Cuando el proceso invocante es **`refine-item`**, el runtime inyecta **RefineInputDto** (`refine_input.json`) con `item_type`, `dor_sections`/`dor_profile` y `locked_evidence` (inmutable), junto a la copia canónica `item.md`. Espera **RefineOutputDto** como `refine_output.json` (+ `verdict.json` de compatibilidad): `verdict` `refined`|`needs_clarification`, `open_questions`, `dor_profile` coincidente con `item_type`, y `sections` solo para títulos de `dor_sections`.
+
+**Prohibido:** reescribir el Markdown vendible completo / `item.refined.md` libre como cuerpo DoR; `fs_patch` sobre el cuerpo vendible; añadir secciones/criterios fuera de `dor_sections`; inventar refs `AUT-*`/`MAN-*` ausentes de `locked_evidence`. La preservación de evidencia es obligatoria; el handler aplica el gate `EVIDENCE_EROSION_DETECTED`. `clarify.md` **no** se usa en el handoff refine-item (kalma2 lo prohíbe).
 
 ## 4. Salidas
 
 * **`clarification_transcript_md`:** Historial auditable del ciclo de clarificación.
 * **`thermodynamic_stable_requirement_md`:** Requisito estable, alineado al pack activo y a la topología; entrada lógica al nodo Dedalo.
-* **`refinement_verdict_json`:** Veredicto (`refined` | `needs_clarification`) y `open_questions` para sellado condicional.
+* **`refinement_verdict_json`:** Veredicto (`refined` | `needs_clarification`) y `open_questions`; en refine-item se materializa como `refine_output.json` (RefineOutputDto) y `verdict.json` compatible para sellado condicional.
 
 ## 5. Límites
 

@@ -4,15 +4,19 @@ pub mod imprenta;
 pub mod outbound_lab;
 pub mod validate;
 
-pub use contracts::{ola0_schema_catalog, ImprentaArtifactV1, ReviewVerdictDto};
+pub use contracts::{
+    ola0_schema_catalog, ImprentaArtifactV1, LockedEvidenceDto, RefineInputDto, RefineOutputDto,
+    ReviewVerdictDto,
+};
 pub use envelope::TypedEnvelope;
 pub use imprenta::{
     assemble_markdown, materialize_artifact_markdown, materialize_yaml_frontmatter,
     reject_source_code_target, resolve_template_entry,
 };
 pub use validate::{
-    emit_imprenta_artifact_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
-    load_schema_file, validate_data_against_schema, validate_envelope, ContractError,
+    emit_imprenta_artifact_schema, emit_refine_input_schema, emit_refine_output_schema,
+    emit_review_verdict_schema, emit_typed_envelope_schema, load_schema_file,
+    validate_data_against_schema, validate_envelope, ContractError,
 };
 
 use std::env;
@@ -270,10 +274,49 @@ mod tests {
     #[test]
     fn pipe_stdin_reads_json_when_not_tty() {
         let args = vec!["bin".to_string()];
-        let v = resolve_capsule_json_with(&args, None, false, false, false, || {
-            Ok(r#"{"source":"pipe"}"#.to_string())
-        })
+        let v = resolve_capsule_json_with(
+            &args,
+            None,
+            false,
+            false,
+            false,
+            || Ok(r#"{"source":"pipe"}"#.to_string())
+        )
         .unwrap();
         assert_eq!(v["source"], "pipe");
+    }
+
+    #[test]
+    fn aut140_refine_output_schema_forbids_locked_evidence_field() {
+        use crate::validate_data_against_schema;
+        use serde_json::json;
+
+        let ok = json!({
+            "schema": "sddia.agent.refine-output",
+            "version": "1.0.0",
+            "verdict": "refined",
+            "open_questions": [],
+            "dor_profile": "fix",
+            "sections": { "Síntoma": "x" }
+        });
+        assert!(validate_data_against_schema(
+            "sddia.agent.refine-output",
+            "1.0.0",
+            &ok
+        )
+        .is_ok());
+
+        let bad = json!({
+            "schema": "sddia.agent.refine-output",
+            "version": "1.0.0",
+            "verdict": "refined",
+            "open_questions": [],
+            "dor_profile": "fix",
+            "sections": { "Síntoma": "x" },
+            "locked_evidence": { "paths": [] }
+        });
+        let err = validate_data_against_schema("sddia.agent.refine-output", "1.0.0", &bad)
+            .expect_err("locked_evidence prohibido");
+        assert_eq!(err.code, "CONTRACT_FORBIDDEN_FIELD");
     }
 }

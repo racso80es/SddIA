@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.agent.refine-output",
+  "title": "RefineOutputDto",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema",
+    "version",
+    "verdict",
+    "open_questions",
+    "dor_profile",
+    "sections"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Discriminador estable (sddia.agent.refine-output)"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SemVer del contrato RefineOutputDto"
+    },
+    "verdict": {
+      "type": "string",
+      "minLength": 1,
+      "description": "refined | needs_clarification"
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "dor_profile": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Debe igualar item_type del RefineInputDto; sin perfiles mixtos"
+    },
+    "sections": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Mapa titulo_canonico → fragmento markdown (solo dor_sections)"
+    }
+  }
+}
