@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `38555395-9c40-49ee-9134-c56192f7535e` | 2026-12-01 | AUT-140: RefineInputDto/RefineOutputDto, locked_evidence y gate EVIDENCE_EROSION_DETECTED en refine-item | CANONICO | `SddIA/evolution/38555395-9c40-49ee-9134-c56192f7535e.md` |
 | `4a6dd3c4-3247-472e-a62a-92630f0e2d91` | 2026-12-01 | AUT-141: ReviewVerdictDto, Imprenta validacion.md determinista y restore PPR incondicional | CANONICO | `SddIA/evolution/4a6dd3c4-3247-472e-a62a-92630f0e2d91.md` |
 | `53c7be39-89d5-4c84-9082-c3b4d9e2b1f3` | 2026-12-01 | MAN-57: indice tools incluye sddia-artifacts (correlato de SddIA/tools/index.md) | CANONICO | `SddIA/evolution/53c7be39-89d5-4c84-9082-c3b4d9e2b1f3.md` |
 | `ee0912ca-6610-4785-b67d-dfbac3dd47aa` | 2026-11-30 | MAN-57 Ola 0: SddIA/contracts tipados, extension sddia-io, cápsula sddia-artifacts, gate verify-contracts-parity | CANONICO | `SddIA/evolution/ee0912ca-6610-4785-b67d-dfbac3dd47aa.md` |

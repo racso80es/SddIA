@@ -419,4 +419,41 @@ También `run_suite` y `expect_status`.\n";
         assert!(locked.tracker_refs.iter().any(|r| r == "AUT-140"));
         assert!(locked.tracker_refs.iter().any(|r| r == "MAN-12"));
     }
+
+    #[test]
+    fn aut140_t141_erosion_03a1f402_paths_lines_and_symbols() {
+        let original = "\
+## Causa 2\n\
+* `SddIA/engine/execute-process/src/core/parser.rs` `parse_frontmatter` (L6, L12) y `load_frontmatter_yaml` (L27).\n\
+* `SddIA/engine/execute-process/src/engine/apto_coherence.rs` `validate_apto_coherence` (L86) retorna `CoherenceFault` (L102-106).\n\
+* `SddIA/engine/execute-process/src/engine/residual_runner.rs` L1152 `try_persist_execution_report`.\n\
+Dependencia: MAN-57 y AUT-141.\n";
+        let locked = extract_locked_evidence(original);
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p == "SddIA/engine/execute-process/src/core/parser.rs"),
+            "paths={:?}",
+            locked.paths
+        );
+        assert!(locked.line_refs.iter().any(|r| r == "L1152"));
+        assert!(locked.symbols.iter().any(|s| s == "CoherenceFault"));
+        let eroded = "\
+## Síntoma\n\
+Resumen abreviado en parser.rs, apto_coherence.rs y residual_runner.rs para AUT-141 y MAN-57.\n";
+        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión 03a1f402");
+        assert!(
+            err.missing
+                .iter()
+                .any(|m| m == "SddIA/engine/execute-process/src/core/parser.rs"),
+            "missing={:?}",
+            err.missing
+        );
+        assert!(
+            err.missing.iter().any(|m| m == "L1152" || m == "CoherenceFault"),
+            "missing={:?}",
+            err.missing
+        );
+    }
 }
