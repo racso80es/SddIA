@@ -36,6 +36,10 @@ git_changes:
 - docs/audits/AUT-154.md
 - docs/fixes/aut-154-timeout-resume-deadlock/
 blocking_findings: []
+validated_base_sha: c3ad5ddcd7b20063270c7775d49dcb306eabe266
+validated_head_sha: b9363c2bec14c3a761f07cce01c1b90b80c1e9ad
+validated_tree_sha: 626834a1d5e3920707f406c75104174e6ba49676
+diff_digest: sha256:69b33f633acc80978ad89b52bb040ead2c4367f214370089685c2df3514232a2
 ---
 
 # Validación — AUT-154 (Argos / Verificación)
