@@ -35,6 +35,10 @@ git_changes:
 - docs/audits/AUT-151.md
 - docs/fixes/aut-151-dedup-pr-presented/
 blocking_findings: []
+validated_base_sha: 93f556b88d070f47fb47a7975cf3935007924e18
+validated_head_sha: 6183f2f5e0e68d61c62f284abcad3c6821420294
+validated_tree_sha: ff7c048abc3bdfeb731f5189116f1b9abd384605
+diff_digest: sha256:18da37865caeabae168a5ed2702d10b89c22108d144097c40378f96a78fcf36b
 ---
 
 # Validación — AUT-151 (Argos / Verificación)
