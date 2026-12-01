@@ -158,54 +158,23 @@ fn resolve_range_spec(repo: &Path) -> Result<(String, Value), String> {
     ))
 }
 
-fn material_prefixes(cfg: &Value, evo_rel: &str) -> Vec<String> {
-    let evo_norm = evo_rel.trim_end_matches('/');
-    let mut prefixes = Vec::new();
-    let push_prefix = |raw: &str, prefixes: &mut Vec<String>| {
-        let norm = raw.trim().trim_end_matches('/');
-        if norm.is_empty() || !norm.starts_with("SddIA/") {
-            return;
-        }
-        if norm == evo_norm || norm.starts_with(&format!("{evo_norm}/")) {
-            return;
-        }
-        prefixes.push(format!("{norm}/"));
-    };
-    if let Some(dirs) = cfg.get("directories").and_then(|v| v.as_object()) {
-        for val in dirs.values() {
-            if let Some(s) = val.as_str() {
-                push_prefix(s, &mut prefixes);
-            } else if let Some(arr) = val.as_array() {
-                for item in arr {
-                    if let Some(s) = item.as_str() {
-                        push_prefix(s, &mut prefixes);
-                    }
-                }
-            }
-        }
-    }
-    prefixes.sort_by_key(|p| std::cmp::Reverse(p.len()));
-    prefixes.dedup();
-    prefixes
-}
-
-fn path_is_material(path: &str, prefixes: &[String], evo_rel: &str) -> bool {
+fn path_is_material(path: &str, evo_rel: &str) -> bool {
     let p = path.replace('\\', "/");
     let evo = evo_rel.trim_end_matches('/');
+    if !p.starts_with("SddIA/") {
+        return false;
+    }
     if p == evo || p.starts_with(&format!("{evo}/")) {
         return false; // L-EXCL / L-SELF
     }
     if p == "SddIA/core/eda-coverage.json" {
         return false;
     }
-    prefixes.iter().any(|prefix| {
-        let base = prefix.trim_end_matches('/');
-        p == base || p.starts_with(prefix) || p.starts_with(&format!("{base}/"))
-    })
+    true
 }
 
 /// Deriva `relacionado` material (L-EXCL/L-SELF) desde diff `origin/main...HEAD`.
-pub fn derive_relacionado(repo: &Path, cfg: &Value, evo_rel: &str) -> Result<(Vec<String>, Value), String> {
+pub fn derive_relacionado(repo: &Path, _cfg: &Value, evo_rel: &str) -> Result<(Vec<String>, Value), String> {
     let (spec, base) = resolve_range_spec(repo)?;
     let (stdout, code) = git(
         repo,
@@ -214,13 +183,19 @@ pub fn derive_relacionado(repo: &Path, cfg: &Value, evo_rel: &str) -> Result<(Ve
     if code != 0 && stdout.trim().is_empty() {
         return Err("git diff falló".into());
     }
-    let prefixes = material_prefixes(cfg, evo_rel);
-    let mut paths: Vec<String> = stdout
+    let diff_all: Vec<String> = stdout
         .lines()
         .map(|l| l.trim().replace('\\', "/"))
         .filter(|p| !p.is_empty())
-        .filter(|p| path_is_material(p, &prefixes, evo_rel))
         .collect();
+    let mut paths: Vec<String> = diff_all
+        .iter()
+        .filter(|p| path_is_material(p, evo_rel))
+        .cloned()
+        .collect();
+    let complements =
+        sddia_evolution_register::suggest_relacionado_complements(&diff_all, &paths);
+    paths.extend(complements);
     paths.sort();
     paths.dedup();
     Ok((paths, base))
@@ -475,16 +450,11 @@ mod evolution_write {
 
     #[test]
     fn l_excl_filters_evolution_dir() {
-        let prefixes = vec!["SddIA/tools/".to_string(), "SddIA/skills/".to_string()];
-        assert!(!path_is_material(
-            "SddIA/evolution/foo.md",
-            &prefixes,
-            "SddIA/evolution"
-        ));
+        assert!(!path_is_material("SddIA/evolution/foo.md", "SddIA/evolution"));
         assert!(path_is_material(
-            "SddIA/tools/sddia-qa/src/main.rs",
-            &prefixes,
+            "SddIA/engine/execute-process/src/lib.rs",
             "SddIA/evolution"
         ));
+        assert!(!path_is_material("docs/foo.md", "SddIA/evolution"));
     }
 }
