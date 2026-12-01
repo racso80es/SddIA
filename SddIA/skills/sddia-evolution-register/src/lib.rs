@@ -786,10 +786,16 @@ fn mutate(request: &Value, op: &str) -> Envelope {
         .get("contrato_version")
         .and_then(|v| v.as_str())
         .unwrap_or("1.1.1");
+    let tipo_operacion = request
+        .get("tipo_operacion")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(op);
     let (detail, hash) = render_detail(
         &id,
         fecha,
-        op,
+        tipo_operacion,
         desc,
         &relacionado,
         &extra,

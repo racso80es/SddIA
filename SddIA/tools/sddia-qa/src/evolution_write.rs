@@ -351,7 +351,8 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
     let summary = intent.impact_summary.trim().to_string();
     let registry = build_registry(repo, evo, log);
     let request = json!({
-        "operation": tipo,
+        "operation": "alta",
+        "tipo_operacion": tipo,
         "fecha": fecha,
         "descripcion_breve": desc,
         "relacionado": relacionado,
