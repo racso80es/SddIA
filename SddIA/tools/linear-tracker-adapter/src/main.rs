@@ -702,10 +702,31 @@ fn run_fetch_issue(req: &Value, url: &str, token: &str) -> Result<Value, LinearF
     Ok(issue_reduced(node))
 }
 
+fn list_issues_first(inner: &Value) -> i64 {
+    match inner.get("first") {
+        None => 20,
+        Some(v) => {
+            if let Some(n) = v.as_u64() {
+                if n == 0 {
+                    return 20;
+                }
+                return n.min(20) as i64;
+            }
+            if let Some(n) = v.as_i64() {
+                if n <= 0 {
+                    return 20;
+                }
+                return (n as u64).min(20) as i64;
+            }
+            20
+        }
+    }
+}
+
 fn run_list_issues(req: &Value, url: &str, token: &str) -> Result<Value, LinearFail> {
     let inner = request_inner(req);
     let team_key = required_str(inner, "team_key")?;
-    let first = inner.get("first").and_then(|v| v.as_u64()).unwrap_or(20).min(100) as i64;
+    let first = list_issues_first(inner);
     let after = optional_str(inner, "after");
     let label_filter: Option<Vec<String>> = inner
         .get("labels")
@@ -1255,6 +1276,16 @@ mod tests {
             let e2 = dispatch(&json!({"request": {"operation": "update_issue_state", "issue_ref": "BX-1", "state_name": "Unknown", "team_key": "BX"}})).unwrap_err();
             assert_eq!(e2.code, "LINEAR_STATE_UNKNOWN");
         });
+    }
+
+    #[test]
+    fn ac3_list_issues_first_clamped_to_twenty() {
+        let inner = json!({"team_key": "BX", "first": 100});
+        assert_eq!(list_issues_first(&inner), 20);
+        let inner_def = json!({"team_key": "BX"});
+        assert_eq!(list_issues_first(&inner_def), 20);
+        let inner_zero = json!({"team_key": "BX", "first": 0});
+        assert_eq!(list_issues_first(&inner_zero), 20);
     }
 
     #[test]

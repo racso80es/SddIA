@@ -6,4 +6,5 @@ pub mod store_lock_contention;
 pub mod parser;
 pub mod paths;
 pub mod repo;
+pub mod defaults;
 pub mod resolver;

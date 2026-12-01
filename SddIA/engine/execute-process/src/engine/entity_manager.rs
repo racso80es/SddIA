@@ -5,6 +5,7 @@ use super::invoke_orchestrator::invoke_process;
 use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use crate::core::parser::parse_frontmatter;
+use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use crate::forges::materialize_by_inputs;
@@ -604,7 +605,8 @@ pub fn run(
     phases: &[Value],
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
-    let normalized_inputs = normalize_lifecycle_inputs(process_inputs);
+    let mut normalized_inputs = normalize_lifecycle_inputs(process_inputs);
+    apply_deterministic_process_defaults(repo, "entity-manager", process_def, &mut normalized_inputs)?;
     let process_inputs = &normalized_inputs;
 
     if process_inputs

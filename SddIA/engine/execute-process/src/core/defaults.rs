@@ -1,0 +1,253 @@
+//! Defaults deterministas pre-validación (MAN-59 / K-DEF).
+
+use crate::core::paths::load_paths_config;
+use crate::core::resolver::ProcessDef;
+use serde_json::{json, Value};
+use std::path::Path;
+
+fn documentation_root(cfg: &Value) -> String {
+    cfg.get("directories")
+        .and_then(|d| d.get("documentation"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().trim_end_matches('/').replace('\\', "/"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "docs".to_string())
+}
+
+fn resolve_documentation_features_path(cfg: &Value) -> String {
+    cfg.get("paths")
+        .and_then(|p| p.get("featurePath"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().trim_end_matches('/').replace('\\', "/"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/features", documentation_root(cfg)))
+}
+
+fn resolve_documentation_fixes_path(cfg: &Value) -> String {
+    cfg.get("paths")
+        .and_then(|p| p.get("fixPath"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().trim_end_matches('/').replace('\\', "/"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/fixes", documentation_root(cfg)))
+}
+
+fn resolve_documentation_refactors_path(cfg: &Value) -> String {
+    cfg.get("paths")
+        .and_then(|p| p.get("refactorPath"))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().trim_end_matches('/').replace('\\', "/"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/refactors", documentation_root(cfg)))
+}
+
+fn is_blank(v: Option<&Value>) -> bool {
+    match v {
+        None => true,
+        Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        _ => false,
+    }
+}
+
+fn set_if_blank(obj: &mut serde_json::Map<String, Value>, key: &str, val: Value) {
+    if is_blank(obj.get(key)) {
+        obj.insert(key.to_string(), val);
+    }
+}
+
+fn process_label(process_name: &str, inputs: &Value) -> String {
+    if let Some(l) = inputs.get("process_label").and_then(|v| v.as_str()) {
+        let t = l.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    if process_name == "refactorization"
+        || inputs.get("source_process").and_then(|v| v.as_str()) == Some("refactorization")
+    {
+        return "refactorization".into();
+    }
+    if process_name == "bug-fix"
+        || inputs.get("source_process").and_then(|v| v.as_str()) == Some("bug-fix")
+    {
+        return "bug-fix".into();
+    }
+    "feature".into()
+}
+
+fn default_branch_prefix(label: &str) -> &'static str {
+    match label {
+        "bug-fix" => "fix",
+        "refactorization" => "refactor",
+        _ => "feat",
+    }
+}
+
+fn has_work_branch_prefix(branch: &str) -> bool {
+    ["feat/", "feature/", "fix/", "refactor/"]
+        .iter()
+        .any(|p| branch.starts_with(p))
+}
+
+fn canonicalize_branch_name(branch_name: String, process_label: &str, task_name: &str) -> String {
+    if has_work_branch_prefix(&branch_name) {
+        return branch_name;
+    }
+    format!("{}/{task_name}", default_branch_prefix(process_label))
+}
+
+fn task_slug(inputs: &Value, process_label: &str) -> Option<String> {
+    for key in ["refactor_name", "feature_name", "fix_name"] {
+        if let Some(v) = inputs.get(key).and_then(|x| x.as_str()) {
+            let t = v.trim();
+            if !t.is_empty() {
+                return Some(slug_from_label(t));
+            }
+        }
+    }
+    if let Some(branch) = inputs.get("branch_name").and_then(|v| v.as_str()) {
+        let b = branch.trim();
+        if let Some((_, slug)) = b.split_once('/') {
+            if !slug.trim().is_empty() {
+                return Some(slug.trim().to_string());
+            }
+        }
+    }
+    if let Some(tr) = inputs.get("tracker_ref").and_then(|v| v.as_str()) {
+        let t = tr.trim();
+        if !t.is_empty() {
+            return Some(t.to_lowercase().replace('_', "-"));
+        }
+    }
+    if let Some(pref) = inputs.get("persist_ref").and_then(|v| v.as_str()) {
+        if let Some(slug) = pref.rsplit('/').next().filter(|s| !s.is_empty()) {
+            return Some(slug.to_string());
+        }
+    }
+    let _ = process_label;
+    None
+}
+
+fn slug_from_label(raw: &str) -> String {
+    let s = raw.trim().to_lowercase();
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn default_docs_root(repo: &Path, process_label: &str) -> Result<String, String> {
+    let cfg = load_paths_config(repo)?;
+    Ok(if process_label == "bug-fix" {
+        resolve_documentation_fixes_path(&cfg)
+    } else if process_label == "refactorization" {
+        resolve_documentation_refactors_path(&cfg)
+    } else {
+        resolve_documentation_features_path(&cfg)
+    })
+}
+
+/// Rellena claves derivables antes de `validate_process_inputs`.
+pub fn apply_deterministic_process_defaults(
+    repo: &Path,
+    process_name: &str,
+    _process_def: &ProcessDef,
+    process_inputs: &mut Value,
+) -> Result<(), String> {
+    let label = process_label(process_name, process_inputs);
+    let slug = task_slug(process_inputs, &label);
+
+    let obj = process_inputs
+        .as_object_mut()
+        .ok_or_else(|| "process_inputs debe ser objeto JSON".to_string())?;
+
+    set_if_blank(obj, "base_branch", json!("main"));
+
+    if is_blank(obj.get("branch_name")) {
+        if let Some(task) = slug.clone() {
+            let branch = format!("{}/{task}", default_branch_prefix(&label));
+            set_if_blank(obj, "branch_name", json!(branch));
+        }
+    } else if let Some(s) = obj.get("branch_name").and_then(|v| v.as_str()) {
+        if let Some(task) = slug.clone().or_else(|| {
+            s.split_once('/').map(|(_, tail)| tail.to_string())
+                .filter(|t| !t.is_empty())
+        }) {
+            let canon = canonicalize_branch_name(s.to_string(), &label, &task);
+            obj.insert("branch_name".into(), json!(canon));
+        }
+    }
+
+    if is_blank(obj.get("persist_ref")) {
+        if let Some(task) = slug {
+            let docs = default_docs_root(repo, &label)?;
+            set_if_blank(obj, "persist_ref", json!(format!("{docs}/{task}")));
+        }
+    }
+
+    set_if_blank(obj, "target_branch", obj.get("base_branch").cloned().unwrap_or(json!("main")));
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::resolver::validate_process_inputs;
+
+    fn refactor_def() -> ProcessDef {
+        serde_yaml::from_str(
+            r#"
+inputs:
+  - refactor_goal: x
+  - refined_constraints: y
+  - persist_ref: z
+  - base_branch: b
+  - branch_name: n
+"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn ac2_defaults_fill_refactorization_minimal_inputs() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = refactor_def();
+        let mut inputs = json!({
+            "refactor_goal": "unificar io",
+            "refined_constraints": "sin fósiles",
+            "tracker_ref": "MAN-59"
+        });
+        apply_deterministic_process_defaults(&repo, "refactorization", &def, &mut inputs).unwrap();
+        validate_process_inputs(&def, &inputs, "refactorization").expect("defaults unblock validation");
+        assert_eq!(inputs["base_branch"], "main");
+        assert!(inputs["branch_name"]
+            .as_str()
+            .unwrap()
+            .starts_with("refactor/"));
+        assert!(inputs["persist_ref"].as_str().unwrap().contains("man-59"));
+    }
+
+    #[test]
+    fn ac2_missing_irrecoverable_seed_still_input_validation() {
+        let def = refactor_def();
+        let mut inputs = json!({});
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        apply_deterministic_process_defaults(&repo, "refactorization", &def, &mut inputs).unwrap();
+        let err = validate_process_inputs(&def, &inputs, "refactorization").unwrap_err();
+        assert!(err.contains("INPUT_VALIDATION"));
+    }
+
+    #[test]
+    fn blank_string_treated_as_missing_for_defaults() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let def: ProcessDef = serde_yaml::from_str("inputs:\n  - base_branch: x\n").unwrap();
+        let mut inputs = json!({"base_branch": ""});
+        apply_deterministic_process_defaults(&repo, "feature", &def, &mut inputs).unwrap();
+        assert_eq!(inputs["base_branch"], "main");
+    }
+}

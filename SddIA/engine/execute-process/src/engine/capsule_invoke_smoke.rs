@@ -2,6 +2,7 @@
 
 use super::capsules::invoke_tool;
 use super::workspace::bootstrap_workspace;
+use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
@@ -23,10 +24,12 @@ pub fn run(
     phases: &[Value],
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
-    validate_process_inputs(process_def, process_inputs, process_name)?;
+    let mut inputs = process_inputs.clone();
+    apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
+    validate_process_inputs(process_def, &inputs, process_name)?;
     let template = workspace_template(process_def)?;
-    let mut state = json!({"handoff": {}, "inputs": process_inputs});
-    let mut inputs_mut = process_inputs.clone();
+    let mut state = json!({"handoff": {}, "inputs": inputs});
+    let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
 
     let workspace_path = state

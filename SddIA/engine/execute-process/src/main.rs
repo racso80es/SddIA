@@ -1,4 +1,5 @@
 use execute_process::core::env::{emit_shell_env, load_hierarchical_env};
+use sddia_io::read_capsule_json_from_args;
 use execute_process::core::parser::parse_frontmatter;
 use execute_process::core::repo::find_repo_root;
 use execute_process::core::resolver::normalize_request;
@@ -11,7 +12,7 @@ use execute_process::forges::materialize_by_inputs;
 use serde_json::Value;
 use std::env;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::panic;
 use std::process;
 
@@ -19,14 +20,8 @@ fn parse_inputs_arg(raw: Option<&str>) -> Result<Value, String> {
     if let Some(s) = raw {
         return serde_json::from_str(s).map_err(|e| format!("JSON inválido: {e}"));
     }
-    let mut stdin = String::new();
-    io::stdin()
-        .read_to_string(&mut stdin)
-        .map_err(|e| e.to_string())?;
-    if stdin.trim().is_empty() {
-        return Ok(Value::Object(Default::default()));
-    }
-    serde_json::from_str(&stdin).map_err(|e| format!("JSON inválido: {e}"))
+    let args: Vec<String> = env::args().collect();
+    read_capsule_json_from_args(&args, true)
 }
 
 fn emit_frontmatter_json(md_path: &str) -> Result<(), String> {
