@@ -9,25 +9,30 @@ execution_id: "71907f82-e4c9-4519-bf1d-ab804af69851"
 phases:
   - id: T1
     title: Filtro merge en validate_pr_against_github
+    status: done
   - id: T2
     title: Dedup bus en process_pr
+    status: done
   - id: T3
     title: Skip terminal router skipped-merged-retroactive
+    status: done
   - id: T4
     title: No-op PPR merge_already_done
+    status: done
   - id: T5
     title: Tests regresión emisor + consumidor
+    status: done
 ---
 
 # Plan — AUT-151
 
 | Id | Tarea | Hecho |
 | --- | --- | --- |
-| T1 | `validate_pr_against_github`: rechazar remoto no-open / merged / merged_at. | AC1 |
-| T2 | `process_pr`: skip si Presented/Merged en bus (mismo `pr_url`) o señal merge; sin publish; log skip. | AC1, AC2 |
-| T3 | `route_domain_core`: ante merge detectado, `skipped-merged-retroactive` + exit 0 **sin** `dispatch_process`. | AC3 |
-| T4 | `pull_request_review`: `prep_branch` / fase temprana no-op si `merge_already_done`. | AC4 |
-| T5 | Unit tests: PR merged → 0 emit; merge_already_done → 0 dispatch / 0 dirty files. | AC5, AC6 |
+| [x] T1 | `validate_pr_against_github`: rechazar remoto no-open / merged / merged_at. | AC1 |
+| [x] T2 | `process_pr`: skip si Presented/Merged en bus (mismo `pr_url`) o señal merge; sin publish; log skip. | AC1, AC2 |
+| [x] T3 | `route_domain_core`: ante merge detectado, `skipped-merged-retroactive` + exit 0 **sin** `dispatch_process`. | AC3 |
+| [x] T4 | `pull_request_review`: `prep_branch` / fase temprana no-op si `merge_already_done`. | AC4 |
+| [x] T5 | Unit tests: PR merged → 0 emit; merge_already_done → 0 dispatch / 0 dirty files. | AC5, AC6 |
 
 ## Orden
 
