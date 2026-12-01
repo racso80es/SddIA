@@ -406,6 +406,12 @@ fn process_dispatch_terminal(status: &str) -> bool {
     status == "success" || status.starts_with("skipped")
 }
 
+
+pub(crate) fn should_skip_merged_retroactive(lifecycle_merged: bool, github_merged: bool) -> bool {
+    lifecycle_merged || github_merged
+}
+
+
 /// TG-CA1/CA2: silencio selectivo PEC — solo `process_name` + `status` del payload.
 fn pec_telegram_silent(process_name: &str, status: &str) -> bool {
     (process_name == "accept-pr" && status == "success")
@@ -1840,7 +1846,7 @@ pub(crate) fn dispatch_subscriber_with_ports(
             AssembleProcessInputs::Fail { reason, exit_code } => {
                 return (sid, "failed".into(), Some(reason), exit_code);
             }
-            AssembleProcessInputs::Invoke(mut process_inputs) => {
+            AssembleProcessInputs::Invoke(process_inputs) => {
                 if !ports.has_orchestrator_bin(repo) {
                     return (
                         sid,
@@ -1857,6 +1863,7 @@ pub(crate) fn dispatch_subscriber_with_ports(
                         .map(str::trim)
                         .filter(|s| !s.is_empty())
                         .unwrap_or("");
+                    let mut lifecycle_merged = false;
                     if !is_local_qa_event(event) {
                         let (ok, err, lifecycle) =
                             pull_request_review_precheck(repo, branch, pr_url, &payload);
@@ -1866,14 +1873,27 @@ pub(crate) fn dispatch_subscriber_with_ports(
                             }
                             return (sid, "failed".into(), err, 1);
                         }
-                        if lifecycle.get("merged") == Some(&json!(true)) {
-                            process_inputs.insert("merge_already_done".into(), json!(true));
-                        }
+                        lifecycle_merged = lifecycle.get("merged") == Some(&json!(true));
                     }
-                    if let Some(url) = pr_url.map(str::trim).filter(|s| !s.is_empty()) {
-                        if github_pr_merged(url) {
-                            process_inputs.insert("merge_already_done".into(), json!(true));
-                        }
+                    let github_merged = pr_url
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .is_some_and(github_pr_merged);
+                    let payload_merge_flag = process_inputs.get("merge_already_done").is_some_and(|v| {
+                        matches!(v, Value::Bool(true))
+                            || v.as_str().is_some_and(|s| {
+                                matches!(s.to_ascii_lowercase().as_str(), "true" | "1" | "yes" | "on")
+                            })
+                    }) || payload_obj.get("merge_already_done").is_some_and(|v| {
+                        matches!(v, Value::Bool(true))
+                            || v.as_str().is_some_and(|s| {
+                                matches!(s.to_ascii_lowercase().as_str(), "true" | "1" | "yes" | "on")
+                            })
+                    });
+                    if should_skip_merged_retroactive(lifecycle_merged, github_merged)
+                        || payload_merge_flag
+                    {
+                        return (sid, "skipped-merged-retroactive".into(), None, 0);
                     }
 
                     if let Some(head) = resolve_ppr_head_commit(repo, branch) {
@@ -4416,6 +4436,84 @@ mod tier_dispatch {
         }
         std::env::remove_var("SDDIA_TIER_STDIN");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn aut151_skip_merged_retroactive_predicate() {
+        assert!(super::should_skip_merged_retroactive(true, false));
+        assert!(super::should_skip_merged_retroactive(false, true));
+        assert!(!super::should_skip_merged_retroactive(false, false));
+    }
+
+    #[test]
+    fn aut151_dispatch_skips_ppr_when_merge_already_done() {
+        use serde_json::Value;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct SpyDispatchPort {
+            process_calls: AtomicUsize,
+        }
+
+        impl super::SubscriberDispatchPort for SpyDispatchPort {
+            fn has_orchestrator_bin(&self, _repo: &Path) -> bool {
+                true
+            }
+            fn dispatch_cognitive(
+                &self,
+                _repo: &Path,
+                sid: &str,
+                _agent_name: &str,
+                _event: &Value,
+            ) -> (String, String, Option<String>, i32) {
+                (sid.to_string(), "success".into(), None, 0)
+            }
+            fn dispatch_process(
+                &self,
+                _repo: &Path,
+                _process_key: &str,
+                _inputs: Value,
+            ) -> (String, i32) {
+                self.process_calls.fetch_add(1, Ordering::SeqCst);
+                ("success".into(), 0)
+            }
+            fn run_notify_humanized_pr_merged(
+                &self,
+                _repo: &Path,
+                _event: &Value,
+            ) -> Result<crate::engine::notify_humanized_pr_merged::NotifyOutcome, String> {
+                Ok(crate::engine::notify_humanized_pr_merged::NotifyOutcome::Sent {
+                    synthesized: false,
+                })
+            }
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        agent_md(root, "tekton", "low");
+        let mut event = json!({
+            "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "event_type": "PullRequest_Presented",
+            "emitter_agent": "git-hook-pre-push",
+            "payload": {
+                "branch": "fix/aut-151",
+                "pr_url": "https://github.com/lab-simulated/SddIA/pull/0-aut-151",
+                "merge_already_done": true
+            }
+        });
+        let spy = SpyDispatchPort {
+            process_calls: AtomicUsize::new(0),
+        };
+        let sub = json!({"agent": "tekton", "process": "pull-request-review"});
+        let (_sid, status, err, code) = super::dispatch_subscriber_with_ports(
+            root,
+            &sub,
+            &mut event,
+            false,
+            &spy,
+        );
+        assert_eq!(status, "skipped-merged-retroactive", "{err:?}");
+        assert_eq!(code, 0);
+        assert_eq!(spy.process_calls.load(Ordering::SeqCst), 0);
     }
 
     #[test]

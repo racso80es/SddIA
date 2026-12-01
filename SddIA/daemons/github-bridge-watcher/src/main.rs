@@ -1,6 +1,6 @@
 use sddia_daemon_runtime::github_bridge::{
     assimilate_failed_check_runs, failed_check_runs_from_payload, load_bridge_state,
-    load_lab_ci_failure_payload, process_pr,
+    load_lab_ci_failure_payload, process_pr, remote_pr_acceptable_for_present,
 };
 use sddia_daemon_runtime::{
     find_repo_root, install_termination_handlers, load_bus_topology, shutdown_requested,
@@ -138,10 +138,7 @@ fn validate_pr_against_github(repo_slug: &str, pr: &Value, token: &str) -> bool 
     let Some(remote) = github_request(&url, token) else {
         return false;
     };
-    let head = remote.get("head").and_then(|v| v.as_object());
-    let remote_branch = head.and_then(|h| h.get("ref")).and_then(|v| v.as_str());
-    remote.get("html_url").and_then(|v| v.as_str()) == pr.get("pr_url").and_then(|v| v.as_str())
-        && remote_branch == pr.get("branch").and_then(|v| v.as_str())
+    remote_pr_acceptable_for_present(&remote, pr)
 }
 
 fn fetch_open_prs(_repo: &Path, repository: &str, token: &str) -> Vec<Value> {
