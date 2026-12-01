@@ -8,6 +8,11 @@ tracker_ref: MAN-57
 execution_id: "bc24ded9-9588-44bc-a57c-d1aa05c62d65"
 global: APTO
 checks:
+  AC-1: APTO
+  AC-2: APTO
+  AC-3: APTO
+  AC-4: APTO
+  AC-5: APTO
   cargo_test_sddia_io: APTO
   cargo_test_sddia_artifacts: APTO
   verify_contracts_parity: APTO
@@ -29,6 +34,16 @@ git_changes:
 # Validacion — man-57-sddia-contracts-imprenta
 
 Veredicto global: **APTO**
+
+## Criterios
+
+| AC | Estado |
+|---|---|
+| AC-1 | APTO |
+| AC-2 | APTO |
+| AC-3 | APTO |
+| AC-4 | APTO |
+| AC-5 | APTO |
 
 ## Evidencia
 
