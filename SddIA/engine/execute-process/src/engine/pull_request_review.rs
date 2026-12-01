@@ -266,6 +266,14 @@ pub fn execute_pull_request_review_phase(
     inputs: &Value,
     state: &mut Value,
 ) -> Option<Result<Value, String>> {
+    if truthy_flag(inputs, "merge_already_done") || truthy_flag(state, "merge_already_done") {
+        return Some(Ok(json!({
+            "status": "skipped",
+            "handler": "ppr-merge-already-done-noop",
+            "phase": phase_name,
+            "note": "merge_already_done: no-op sin mutar worktree",
+        })));
+    }
     match phase_name {
         "Preparación de rama" => Some(prep_branch(repo, inputs, state)),
         "Triaje documental" if is_docs_only_profile(inputs) => {
@@ -322,6 +330,13 @@ fn documental_triage_deterministic(
 }
 
 fn prep_branch(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, String> {
+    if truthy_flag(inputs, "merge_already_done") || truthy_flag(state, "merge_already_done") {
+        return Ok(json!({
+            "status": "skipped",
+            "handler": "ppr-prep-branch",
+            "note": "merge_already_done: skip fetch/checkout",
+        }));
+    }
     let branch = resolve_pr_branch(inputs)
         .ok_or_else(|| "pr_branch (o branch_name) obligatorio para Preparación de rama".to_string())?;
 
@@ -1090,4 +1105,34 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn aut151_prep_branch_noop_when_merge_already_done() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let persist = repo.join("docs/fixes/aut-151");
+        std::fs::create_dir_all(&persist).unwrap();
+        let validacion = persist.join("validacion.md");
+        let handoff = persist.join("_agent_handoff.md");
+        std::fs::write(&validacion, "sealed\n").unwrap();
+        std::fs::write(&handoff, "handoff\n").unwrap();
+        let inputs = json!({
+            "pr_branch": "fix/aut-151",
+            "merge_already_done": true,
+            "persist_ref": "docs/fixes/aut-151",
+        });
+        let mut state = json!({});
+        let out = execute_pull_request_review_phase(
+            repo,
+            "Preparación de rama",
+            &inputs,
+            &mut state,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(out["status"], "skipped");
+        assert_eq!(std::fs::read_to_string(&validacion).unwrap(), "sealed\n");
+        assert_eq!(std::fs::read_to_string(&handoff).unwrap(), "handoff\n");
+    }
+
 }

@@ -487,12 +487,109 @@ pub fn record_iota_failure_dlq(repo: &Path, pre_event: &Value, error: &str) -> R
     })
 }
 
+
+/// Predicado puro: el PR remoto de GitHub es presentable (open y no merged).
+pub fn remote_pr_acceptable_for_present(remote: &Value, local: &Value) -> bool {
+    let state = remote
+        .get("state")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if state != "open" {
+        return false;
+    }
+    let merged = remote.get("merged").and_then(|v| v.as_bool()) == Some(true)
+        || remote
+            .get("merged_at")
+            .and_then(|v| v.as_str())
+            .map(|s| !s.is_empty())
+            .unwrap_or(false);
+    if merged {
+        return false;
+    }
+    let head = remote.get("head").and_then(|v| v.as_object());
+    let remote_branch = head.and_then(|h| h.get("ref")).and_then(|v| v.as_str());
+    remote.get("html_url").and_then(|v| v.as_str()) == local.get("pr_url").and_then(|v| v.as_str())
+        && remote_branch == local.get("branch").and_then(|v| v.as_str())
+}
+
+fn pr_record_signals_merged(pr: &Value) -> bool {
+    if pr.get("merged").and_then(|v| v.as_bool()) == Some(true) {
+        return true;
+    }
+    if pr
+        .get("merged_at")
+        .and_then(|v| v.as_str())
+        .map(|s| !s.is_empty())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    matches!(
+        pr.get("state")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_ascii_uppercase())
+            .as_deref(),
+        Some("MERGED") | Some("CLOSED")
+    )
+}
+
+fn bus_has_pr_lifecycle(repo: &Path, pr_url: &str, branch: Option<&str>) -> Result<bool, String> {
+    sddia_event_manager_host::with_productive_port(repo, "github_pr_dedup", |port| {
+        let rows = sddia_core::ports::event_manager::load_domain_ecsts(port, 5_000)?;
+        Ok(rows.iter().any(|ecst| {
+            let et = ecst.get("event_type").and_then(|v| v.as_str());
+            if et != Some("PullRequest_Presented") && et != Some("PullRequest_Merged") {
+                return false;
+            }
+            let payload = ecst.get("payload");
+            let url = payload
+                .and_then(|p| p.get("pr_url"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            if url == Some(pr_url) {
+                return true;
+            }
+            if url.is_none() {
+                if let Some(b) = branch.filter(|s| !s.is_empty()) {
+                    let pb = payload
+                        .and_then(|p| p.get("branch").or_else(|| p.get("source_branch")))
+                        .and_then(|v| v.as_str());
+                    return pb == Some(b);
+                }
+            }
+            false
+        }))
+    })
+}
+
+fn mark_pr_processed(repo: &Path, state: &mut BridgeState, pr_url: &str) -> Result<(), String> {
+    if !state.processed_pr_urls.iter().any(|u| u == pr_url) {
+        state.processed_pr_urls.push(pr_url.to_string());
+        save_bridge_state(repo, state)?;
+    }
+    Ok(())
+}
+
 pub fn process_pr(repo: &Path, pr: &Value, state: &mut BridgeState) -> Result<bool, String> {
     let pr_url = pr.get("pr_url").and_then(|v| v.as_str()).unwrap_or("");
     if pr_url.is_empty() {
         return Ok(false);
     }
     if state.processed_pr_urls.iter().any(|u| u == pr_url) {
+        return Ok(false);
+    }
+
+    let branch = pr.get("branch").and_then(|v| v.as_str());
+    if pr_record_signals_merged(pr) {
+        eprintln!("[GITHUB-BRIDGE] skip presented (record merge signal): {pr_url}");
+        mark_pr_processed(repo, state, pr_url)?;
+        return Ok(false);
+    }
+    if bus_has_pr_lifecycle(repo, pr_url, branch)? {
+        eprintln!("[GITHUB-BRIDGE] skip presented (bus lifecycle): {pr_url}");
+        mark_pr_processed(repo, state, pr_url)?;
         return Ok(false);
     }
 
@@ -737,6 +834,95 @@ mod tests {
         });
         let plain = attach_tracker_from_head(&base, &miss);
         assert!(plain.get("tracker_ref").is_none());
+        let _ = fs::remove_dir_all(base);
+    }
+
+
+    fn domain_presented_count(repo: &Path) -> usize {
+        let mut n = 0usize;
+        let _ = sddia_event_manager_host::with_productive_port(repo, "aut151_count", |port| {
+            if let Ok(rows) = sddia_core::ports::event_manager::load_domain_ecsts(port, 200) {
+                n = rows
+                    .iter()
+                    .filter(|e| e.get("event_type").and_then(|v| v.as_str()) == Some("PullRequest_Presented"))
+                    .count();
+            }
+            Ok(())
+        });
+        n
+    }
+
+    #[test]
+    fn aut151_remote_pr_rejects_merged_or_closed() {
+        let local = json!({
+            "pr_url": "https://github.com/racso80es/SddIA/pull/493",
+            "branch": "fix/aut-146",
+        });
+        let open_ok = json!({
+            "state": "open",
+            "merged": false,
+            "merged_at": null,
+            "html_url": "https://github.com/racso80es/SddIA/pull/493",
+            "head": {"ref": "fix/aut-146"},
+        });
+        assert!(remote_pr_acceptable_for_present(&open_ok, &local));
+        let merged = json!({
+            "state": "closed",
+            "merged": true,
+            "merged_at": "2026-11-30T12:00:00Z",
+            "html_url": "https://github.com/racso80es/SddIA/pull/493",
+            "head": {"ref": "fix/aut-146"},
+        });
+        assert!(!remote_pr_acceptable_for_present(&merged, &local));
+        let closed = json!({
+            "state": "closed",
+            "merged": false,
+            "html_url": "https://github.com/racso80es/SddIA/pull/493",
+            "head": {"ref": "fix/aut-146"},
+        });
+        assert!(!remote_pr_acceptable_for_present(&closed, &local));
+    }
+
+    #[test]
+    fn aut151_process_pr_skips_when_record_merged() {
+        let (base, _) = fixture_repo();
+        std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
+        let mut state = BridgeState::default();
+        let pr = json!({
+            "pr_url": "https://github.com/racso80es/SddIA/pull/493",
+            "branch": "fix/aut-146",
+            "merged": true,
+            "repository": "racso80es/SddIA",
+        });
+        assert_eq!(process_pr(&base, &pr, &mut state).unwrap(), false);
+        assert_eq!(domain_presented_count(&base), 0);
+        assert!(state
+            .processed_pr_urls
+            .iter()
+            .any(|u| u == "https://github.com/racso80es/SddIA/pull/493"));
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn aut151_process_pr_skips_when_bus_has_presented() {
+        let (base, _) = fixture_repo();
+        std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
+        let url = "https://github.com/racso80es/SddIA/pull/493";
+        let pre = compose_pre_anchor_event(&json!({
+            "repository": "racso80es/SddIA",
+            "branch": "fix/x",
+            "pr_url": url,
+        }));
+        materialize_to_bus(&base, &build_bus_event(&pre, "digest-seed-aut151", None)).unwrap();
+        assert_eq!(domain_presented_count(&base), 1);
+        let mut state = BridgeState::default();
+        let pr = json!({
+            "pr_url": url,
+            "branch": "fix/x",
+            "repository": "racso80es/SddIA",
+        });
+        assert_eq!(process_pr(&base, &pr, &mut state).unwrap(), false);
+        assert_eq!(domain_presented_count(&base), 1);
         let _ = fs::remove_dir_all(base);
     }
 }
