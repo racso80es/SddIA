@@ -46,7 +46,7 @@ phases:
   id: sincronizacion_y_limpieza
 porcentaje_de_exito: null
 uuid: bd81c878-5e1c-4fe5-b204-85c9136d8bc7
-version: 2.1.0
+version: 2.2.0
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 ---
 
@@ -66,7 +66,11 @@ Tekton presenta a **Argos** la rama `source_branch`, diff y normas activas (`pr-
 
 **Aduana PPR (MAN-45 / KZ-2):** antes de «Fusión Soberana», el motor exige atestación `qa-attestation/1.0` con `verdict: aprobado`, `issuer_process: pull-request-review` (emitida por `try_write_from_ppr`), `tree_sha` igual al de `source_branch` (pre-merge) y `qa_profile: full` cuando `delta_class` es `active`. `PullRequest_Presented` es solo trazabilidad/`orphan_merge` y **no** habilita fusión. `skipped-ppr-dedupe` **no** cuenta como aprobación. Fallo → `abortado` con `friction_id` (`qa_attestation_required` | `qa_attestation_tree_mismatch` | `qa_attestation_profile_blocked` | `qa_attestation_issuer_invalid` | `qa_attestation_dedupe_not_approval`); **sin** `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_PPR_ATTESTATION_ACCEPT`.
 
+**Fail-closed del runner (AUT-150):** cualquier `failed`/`blocked` hard en esta fase (aduana/topología u otro Err) cortocircuita el bucle residual de `accept-pr` **antes** de invocar Fase 2. Las fases «Fusión Soberana», «Sello Criptográfico de Fusión» y «Sincronización y Limpieza» quedan `status: skipped` con `reason: prior_phase_failed` y `prior_phase: Auditoría Genómica`. Efecto: 0 merge en `main`, 0 emisión de `PullRequest_Merged`, 0 transición `ReviewCiGreen`/`Done`, 0 push y 0 delete de rama. El envelope terminal permanece `success: false` / `status_code: 1`. El fail-soft post-merge (sello/sync, umbral físico AUT-53) **no** autoriza saltar esta aduana.
+
 ## Fase 2 — Fusión Soberana
+
+**Guarda de aduana (AUT-150 L2):** antes de `diff_seal` / CI remoto / `merge`, el motor exige `state.qa_attestation_execution_id` no vacío (escrito solo por Fase 1 exitosa, incl. lab-skip `lab-skip`). Si falta → `qa_attestation_gate_missing` sin mutar `main`. Los caminos `merge_already_done` / `merged_already_sealed` (idempotencia post-merge) omiten esta guarda porque no ejecutan merge nuevo.
 
 **AUT-146 (anti-reentrada y CI remoto):** Antes del merge, si hay PR resoluble (`pr_url` o `gh pr view` por rama), consultar `statusCheckRollup`; checks `IN_PROGRESS`/`QUEUED`/`PENDING` o conclusión fallida → fase `blocked` sin merge (`friction_id` + lista). Sin PR resoluble → fail-closed (`remote_pr_unresolvable`). El merge soberano ejecuta `git merge` con `SDDIA_SKIP_HOOKS=1` (misma política save/restore que el push). Idempotencia: si ya existe `PullRequest_Merged` para `source_branch` + `merge_commit_hash`, el sello se omite (`merged_already_sealed`). `ReviewCiGreen` deriva de `remote_ci_green` real (prohibido `ci_green: true` fijo). Lab: `SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE`.
 
@@ -119,6 +123,8 @@ Merge y push exitosos con higiene fallida: proceso `verdict: aprobado`, `status_
 * **Pre-fusión coherencia (MAN-44):** `validate_for_accept_pr_merge` invoca `apto_coherence::validate_apto_coherence` antes de verificar el digest. Fallo → error `apto_coherence_*` / aborto sin merge; **sin** `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_APTO_COHERENCE`.
 
 * **Pre-fusión atestación PPR (MAN-45):** ver Fase 1. Lab: `SDDIA_LAB_SKIP_PPR_ATTESTATION_ACCEPT`.
+
+* **Fail-closed residual (AUT-150):** complementa el umbral físico AUT-53 (`merge_commit_hash` para Sync). Un fallo hard pre-merge corta el runner; fail-soft contractual post-merge no dispara el cortocircuito.
 
 * **Store SSOT:** identidad vía `EventUri` / `EventManagerPort` (`SddIA/events/events-contract.md` §4). ADU-CA7: `scan_presented_for_branch` consulta el puerto.
 * `context: pr-lifecycle` debe registrarse en `execution-contexts.md` y políticas del invocante.

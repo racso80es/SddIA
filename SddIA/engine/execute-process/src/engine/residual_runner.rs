@@ -60,6 +60,71 @@ pub(crate) fn ppr_verdict_skip_llm(process_name: &str, phase_name: &str, state: 
         && ppr_documental_triage_blocked(state)
 }
 
+
+/// AUT-150: hard-fail de fase en `accept-pr` (failed/blocked sin fail_soft contractual).
+pub(crate) fn accept_pr_should_short_circuit(process_name: &str, phase_report: &Value) -> bool {
+    if process_name != "accept-pr" {
+        return false;
+    }
+    if phase_report
+        .get("fail_soft")
+        .and_then(|v| v.as_bool())
+        == Some(true)
+    {
+        return false;
+    }
+    matches!(
+        phase_report.get("status").and_then(|v| v.as_str()),
+        Some("failed") | Some("blocked")
+    )
+}
+
+/// Materializa cola de fases no invocadas tras hard-fail (`reason: prior_phase_failed`).
+pub(crate) fn materialize_skipped_tail(remaining_phases: &[Value], prior_phase: &str) -> Vec<Value> {
+    remaining_phases
+        .iter()
+        .map(|phase| {
+            let name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            json!({
+                "phase_name": name,
+                "status": "skipped",
+                "skipped": true,
+                "reason": "prior_phase_failed",
+                "prior_phase": prior_phase,
+                "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
+            })
+        })
+        .collect()
+}
+
+/// Si el último report dispara cortocircuito, empuja skipped para el resto y retorna true.
+pub(crate) fn accept_pr_apply_hard_fail_short_circuit(
+    process_name: &str,
+    phases: &[Value],
+    current_idx: usize,
+    phase_reports: &mut Vec<Value>,
+) -> bool {
+    let Some(last) = phase_reports.last() else {
+        return false;
+    };
+    if !accept_pr_should_short_circuit(process_name, last) {
+        return false;
+    }
+    let prior = last
+        .get("phase_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let start = current_idx.saturating_add(1);
+    let tail = if start < phases.len() {
+        materialize_skipped_tail(&phases[start..], &prior)
+    } else {
+        Vec::new()
+    };
+    phase_reports.extend(tail);
+    true
+}
+
 fn route_fractal_fn(process_name: &str) -> Option<&'static str> {
     match process_name {
         "route-telemetry" => Some("route_telemetry_event"),
@@ -1054,7 +1119,7 @@ fn run_generic(
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let mut phase_reports = Vec::new();
-    for phase in phases {
+    for (phase_idx, phase) in phases.iter().enumerate() {
         let phase_name = phase
             .get("name")
             .and_then(|v| v.as_str())
@@ -1124,6 +1189,16 @@ fn run_generic(
         }
         // Exponer reports acumulados para barrier Veredicto (ADU-CA1).
         state["phase_reports"] = json!(phase_reports);
+        // AUT-150: fail-closed — hard-fail en accept-pr corta F restantes como skipped.
+        if accept_pr_apply_hard_fail_short_circuit(
+            process_name,
+            phases,
+            phase_idx,
+            &mut phase_reports,
+        ) {
+            state["phase_reports"] = json!(phase_reports);
+            break;
+        }
     }
     // L-RESIDUAL-SYM / PPR #187: misma adjudicación retroactiva EDA que delivery_close::run.
     if process_name == "delivery-close-cycle" {
@@ -1350,5 +1425,73 @@ mod tests {
             "Veredicto y bloqueo",
             &state
         ));
+    }
+
+    #[test]
+    fn aut150_should_short_circuit_failed_without_fail_soft() {
+        assert!(accept_pr_should_short_circuit(
+            "accept-pr",
+            &json!({"status": "failed", "error": "qa_attestation_required: x"})
+        ));
+        assert!(accept_pr_should_short_circuit(
+            "accept-pr",
+            &json!({"status": "blocked", "friction_id": "remote_ci"})
+        ));
+        assert!(!accept_pr_should_short_circuit(
+            "accept-pr",
+            &json!({"status": "failed", "fail_soft": true})
+        ));
+        assert!(!accept_pr_should_short_circuit(
+            "feature",
+            &json!({"status": "failed"})
+        ));
+    }
+
+    #[test]
+    fn aut150_accept_pr_phase1_fail_skips_tail_without_invoking_later_phases() {
+        let phases = vec![
+            json!({"name": "Auditoría Genómica", "delegates_to": ["agent:argos"]}),
+            json!({"name": "Fusión Soberana", "delegates_to": ["skill:git-manager"]}),
+            json!({"name": "Sello Criptográfico de Fusión", "delegates_to": ["action:emit-pr-merged-event"]}),
+            json!({"name": "Sincronización y Limpieza", "delegates_to": ["skill:git-manager"]}),
+        ];
+        let mut phase_reports = Vec::new();
+        let mut invoked: Vec<String> = Vec::new();
+        for (idx, phase) in phases.iter().enumerate() {
+            let name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            invoked.push(name.to_string());
+            if name == "Auditoría Genómica" {
+                phase_reports.push(json!({
+                    "phase_name": name,
+                    "status": "failed",
+                    "error": "qa_attestation_required: accept-pr exige qa-attestation/1.0 (missing_or_unapproved_attestation)",
+                    "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
+                }));
+            } else {
+                panic!("AUT-150: no debe invocarse fase posterior {name}");
+            }
+            if accept_pr_apply_hard_fail_short_circuit("accept-pr", &phases, idx, &mut phase_reports)
+            {
+                break;
+            }
+        }
+        assert_eq!(invoked, vec!["Auditoría Genómica".to_string()]);
+        assert_eq!(phase_reports.len(), 4);
+        assert_eq!(phase_reports[0]["status"], "failed");
+        for report in &phase_reports[1..] {
+            assert_eq!(report["status"], "skipped");
+            assert_eq!(report["skipped"], true);
+            assert_eq!(report["reason"], "prior_phase_failed");
+            assert_eq!(report["prior_phase"], "Auditoría Genómica");
+        }
+        assert!(phase_reports[1]["delegates_to"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d.as_str() == Some("skill:git-manager")));
+        let terminal =
+            crate::engine::phase_terminal::aggregate_execution_terminal(&phase_reports, &json!({}));
+        assert!(!terminal.success);
+        assert_ne!(terminal.status_code, 0);
     }
 }

@@ -286,6 +286,18 @@ pub fn execute_accept_pr_phase(
                     "merge_commit_hash": merge_hash,
                 })));
             }
+            // AUT-150 L2: defensa en profundidad — sin aduana F1 no hay merge.
+            let qa_attestation_id = state
+                .get("qa_attestation_execution_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            if qa_attestation_id.is_none() {
+                return Some(Err(
+                    "qa_attestation_gate_missing: Fusión Soberana exige qa_attestation_execution_id de Auditoría Genómica"
+                        .into(),
+                ));
+            }
             let target_branch = str_field(inputs, "target_branch").unwrap_or_else(|| "main".into());
             let persist = str_field(inputs, "persist_ref");
             if let Err(e) = diff_seal::validate_for_accept_pr_merge(
@@ -1090,6 +1102,26 @@ mod tests {
             .expect_err("must abort on empty orchestration/");
         assert!(err.contains("root_topology_dirty"), "got: {err}");
         assert!(err.contains("orchestration/"), "got: {err}");
+    }
+
+    /// AUT-150 L2: Fusión Soberana sin qa_attestation_execution_id ⇒ Err pre-merge.
+    #[test]
+    fn aut150_fusion_requires_qa_attestation_execution_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({"source_branch": "feat/aut-150-gate"});
+        let inputs = json!({"source_branch": "feat/aut-150-gate"});
+        let err = execute_accept_pr_phase(repo, "Fusión Soberana", &inputs, &mut state)
+            .expect("fase")
+            .expect_err("must gate");
+        assert!(
+            err.contains("qa_attestation_gate_missing"),
+            "friction esperada, got: {err}"
+        );
+        assert!(
+            state.get("merge_commit_hash").is_none(),
+            "no debe haber merge_commit_hash"
+        );
     }
 
     #[test]
