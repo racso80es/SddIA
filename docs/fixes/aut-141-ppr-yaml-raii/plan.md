@@ -14,27 +14,37 @@ depends_on:
 phases:
   - id: H0
     name: Gate dependencia MAN-57
-    status: open
+    status: done
   - id: H1
     name: Contrato ReviewVerdictDto
-    status: open
+    status: done
   - id: H2
     name: Imprenta validacion.md post-F5
-    status: open
+    status: done
   - id: H3
     name: Cierre RAII restore + estado local
-    status: open
+    status: done
   - id: H4
     name: execution_report status_code final
-    status: open
+    status: done
   - id: H5
     name: Brief Argos + norma agente
-    status: open
+    status: done
   - id: H6
     name: Tests regresión y verificación
-    status: open
+    status: done
 ---
 # Plan — AUT-141
+
+## Cierre de fases (coherencia APTO)
+
+- [x] H0 — Gate dependencia MAN-57
+- [x] H1 — Contrato ReviewVerdictDto
+- [x] H2 — Imprenta validacion.md post-F5
+- [x] H3 — Cierre RAII restore + estado local
+- [x] H4 — execution_report status_code final
+- [x] H5 — Brief Argos + norma agente
+- [x] H6 — Tests regresión y verificación
 
 ## H0 — Gate dependencia MAN-57
 
