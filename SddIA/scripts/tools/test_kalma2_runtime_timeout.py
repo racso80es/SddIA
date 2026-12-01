@@ -41,11 +41,27 @@ class TimeoutPolicyTests(unittest.TestCase):
     def test_timeout_secs_default_and_execution_override(self) -> None:
         os.environ.pop("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS", None)
         os.environ.pop("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION", None)
-        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 600)
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 2400)
         os.environ["SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION"] = "1800"
-        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 1800)
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 2400)
+        os.environ["SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION"] = "3600"
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 3600)
         self.assertEqual(self.rt.resolve_timeout_secs("Verificación"), 600)
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución", explicit=2400), 2400)
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución", explicit=1800), 2400)
         os.environ.pop("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION", None)
+
+    def test_run_cli_preserves_stdout_stderr_on_timeout(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        expired = subprocess.TimeoutExpired(cmd=["sleep", "9"], timeout=1, output=b"partial-out", stderr=b"partial-err")
+        with mock.patch.object(self.rt.subprocess, "run", side_effect=expired):
+            with mock.patch.object(self.rt, "resolve_cli", return_value=["sleep", "9"]):
+                ok, out, err = self.rt.run_cli(Path("."), "prompt", "Ejecución", timeout_secs=1)
+        self.assertFalse(ok)
+        self.assertEqual(out, "partial-out")
+        self.assertEqual(err, "partial-err")
 
     def test_persist_ref_fallback_from_inputs(self) -> None:
         doc = {"persist_ref": "", "inputs": {"persist_ref": "docs/features/kalma2-x"}}

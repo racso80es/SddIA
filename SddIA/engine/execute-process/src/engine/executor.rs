@@ -313,8 +313,8 @@ fn resume_skip_or_block(
     }
     if matches!(status, "skipped") {
         let reason = prior.get("reason").and_then(|v| v.as_str()).unwrap_or("");
-        if reason == "stop_after" {
-            // Barrera consumida: relanzar fase pendiente en resume.
+        if reason == "stop_after" || reason == "prior_agent_phase_not_executed" {
+            // Barrera consumida o petrificación phase-barrier: relanzar si no hay barrera viva.
             return Ok(None);
         }
         let mut kept = prior.clone();
@@ -1542,5 +1542,90 @@ mod tests {
         assert_eq!(completed["llm_provider"], "cursor");
         let updated_spec = fs::read_to_string(persist.join("spec.md")).unwrap();
         assert!(updated_spec.contains("live-switch-id"));
+    }
+
+    #[test]
+    fn resume_skip_relanza_prior_agent_phase_not_executed() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = json!({
+            "id": "verification",
+            "name": "Verificación",
+            "delegates_to": ["agent:argos"]
+        });
+        let prior = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "skipped",
+            "skipped": true,
+            "handler": "phase-barrier",
+            "reason": "prior_agent_phase_not_executed",
+            "prior_status": "failed"
+        });
+        let inputs = json!({
+            "persist_ref": "docs/features/man-57",
+            "execution_id": "resume-barrier",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
+            .expect("prior_agent_phase_not_executed should relaunch");
+        assert!(res.is_none(), "expected Ok(None) relaunch, got {res:?}");
+    }
+
+    #[test]
+    fn resume_skip_keeps_forge_already_present() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let prior = json!({
+            "phase_id": "execution",
+            "phase_name": "Ejecución",
+            "status": "skipped",
+            "skipped": true,
+            "handler": "forge-reentry-skip",
+            "reason": "forge_already_present"
+        });
+        let inputs = json!({
+            "persist_ref": "docs/features/man-57",
+            "execution_id": "forge-keep",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
+            .expect("forge_already_present should keep");
+        let kept = res.expect("should keep skipped forge entry");
+        assert_eq!(kept["reason"], "forge_already_present");
+        assert_eq!(kept["status"], "skipped");
+    }
+
+    #[test]
+    fn resume_skip_relanza_stop_after() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let prior = json!({
+            "phase_id": "execution",
+            "phase_name": "Ejecución",
+            "status": "skipped",
+            "skipped": true,
+            "handler": "phase-barrier",
+            "reason": "stop_after",
+            "prior_status": "executed"
+        });
+        let inputs = json!({
+            "persist_ref": "docs/features/x",
+            "execution_id": "stop-after-relaunch",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
+            .expect("stop_after should relaunch");
+        assert!(res.is_none(), "expected Ok(None) for stop_after, got {res:?}");
     }
 }
