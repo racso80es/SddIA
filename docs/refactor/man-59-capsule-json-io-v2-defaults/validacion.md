@@ -25,8 +25,8 @@ checks:
   name: verify-compiled-capsules stale_count
   result: APTO
 validated_base_sha: 044adae6243723b073907b3b17decddcee0b7abd
-validated_head_sha: HEAD
-validated_tree_sha: 6211f86ebec0378de196b695366dd3d0b9e50f28
+validated_head_sha: 946c17dbbea729ad9d0c15870ffe1fa5cfc3eb0a
+validated_tree_sha: 94ea72f46f6d0ff299f9e29d22de6311f1794ba7
 diff_digest: sha256:9139a3e43cc845c1e9633a89e18c5f18163e37e77783e1bdfd0328c20b7f05c8
 ---
 
