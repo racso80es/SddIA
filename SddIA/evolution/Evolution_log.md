@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `1dcbf6a1-9272-40cd-b5f8-211f1b2f4bd8` | 2026-12-01 | MAN-59 capsule-json-io v2 defaults y seal acotado — Unificar I/O execute-process con sddia-io, defaults pre-validate, seal por diff y Linear list_issues first≤20. | CANONICO | `SddIA/evolution/1dcbf6a1-9272-40cd-b5f8-211f1b2f4bd8.md` |
 | `bc07b5a4-d4d6-4117-945e-2c22d642abf7` | 2026-12-01 | MAN-58 evolution-write determinista — Generación y sellado determinista de registros SddIA/evolution | CANONICO | `SddIA/evolution/bc07b5a4-d4d6-4117-945e-2c22d642abf7.md` |
 | `d77fee68-b101-419e-a0ab-445e24d82371` | 2026-12-01 | AUT-151: filtro merge y dedup bus en github-bridge; skip merged retroactive y no-op PPR merge_already_done. | CANONICO | `SddIA/evolution/d77fee68-b101-419e-a0ab-445e24d82371.md` |
 | `df66c293-d72f-4ca5-a214-514045fba580` | 2026-12-01 | AUT-150: accept-pr fail-closed en Fase 1 (Auditoría Genómica); cortocircuito run_generic L1 + guarda qa_attestation L2; contrato accept-pr v2.2.0. | CANONICO | `SddIA/evolution/df66c293-d72f-4ca5-a214-514045fba580.md` |
