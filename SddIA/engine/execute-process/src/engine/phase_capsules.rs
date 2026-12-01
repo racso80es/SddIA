@@ -631,6 +631,74 @@ pub fn evolution_gate_args() -> [&'static str; 4] {
     ["gate-evolution", "--json", "--range", "--sync-base"]
 }
 
+/// Materializa registro evolution vía `sddia-qa evolution-write` si `evolution_intent` está en inputs.
+pub fn capsule_evolution_materialize(
+    repo: &Path,
+    inputs: &Value,
+    state: &mut Value,
+) -> Result<Option<Value>, String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    if env_truthy("SDDIA_LAB_SKIP_EVOLUTION_GATE") {
+        return Ok(None);
+    }
+    let intent = inputs.get("evolution_intent");
+    let Some(intent) = intent.filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let bin = resolve_sddia_qa_bin(repo)?;
+    let payload = serde_json::to_string(intent).map_err(|e| e.to_string())?;
+    let mut child = Command::new(&bin)
+        .args(["evolution-write", "--json"])
+        .current_dir(repo)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("evolution-write spawn: {e}"))?;
+  if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(payload.as_bytes())
+            .map_err(|e| format!("evolution-write stdin: {e}"))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("evolution-write wait: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let body: Value = serde_json::from_str(stdout.trim())
+        .map_err(|e| format!("evolution-write JSON inválido: {e}"))?;
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("evolution_write".into(), body.clone());
+    }
+    let success = body.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+    let exit_code = body
+        .get("exitCode")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(if success { 0 } else { 2 }) as i32;
+    let skipped = body
+        .pointer("/result/skipped")
+        .and_then(|v| v.as_str())
+        .is_some()
+        || body.pointer("/result/skipped").and_then(|v| v.as_bool()) == Some(true);
+    if success || skipped {
+        return Ok(Some(json!({
+            "status": if skipped { "skipped" } else { "executed" },
+            "handler": "evolution-materialize",
+            "exitCode": exit_code,
+            "skipped": skipped,
+            "id_cambio": body.pointer("/result/id_cambio").cloned(),
+        })));
+    }
+    Ok(Some(json!({
+        "status": "blocked",
+        "handler": "evolution-materialize",
+        "exitCode": exit_code,
+        "message": body.get("message").cloned().unwrap_or(Value::Null),
+        "reason_codes": body.pointer("/result/reason_codes").cloned().unwrap_or(json!([])),
+    })))
+}
+
 pub fn capsule_evolution_audit_gate(
     repo: &Path,
     _inputs: &Value,

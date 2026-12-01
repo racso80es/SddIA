@@ -667,18 +667,21 @@ fn render_detail(
     desc: &str,
     relacionado: &[String],
     extra_yaml: &str,
+    contrato_version: &str,
 ) -> (String, String) {
     let rel = relacionado
         .iter()
         .map(|r| format!("  - \"{}\"", r.replace('"', "\\\"")))
         .collect::<Vec<_>>()
         .join("\n");
+    let ver = contrato_version.trim();
+    let ver = if ver.is_empty() { "1.1.1" } else { ver };
     let draft = format!(
-        "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
     );
     let hash = canonical_hash(&draft);
     let detail = format!(
-        "---\ncontrato_version: \"1.1.1\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
     );
     (detail, hash)
 }
@@ -779,7 +782,19 @@ fn mutate(request: &Value, op: &str) -> Envelope {
 
     let evo = evo_prefix(&registry);
     let ruta = format!("{evo}/{id}.md");
-    let (detail, hash) = render_detail(&id, fecha, op, desc, &relacionado, &extra);
+    let contrato_version = request
+        .get("contrato_version")
+        .and_then(|v| v.as_str())
+        .unwrap_or("1.1.1");
+    let (detail, hash) = render_detail(
+        &id,
+        fecha,
+        op,
+        desc,
+        &relacionado,
+        &extra,
+        contrato_version,
+    );
     let current_index = registry
         .pointer("/index/content")
         .and_then(|v| v.as_str())

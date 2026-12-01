@@ -3,6 +3,7 @@ mod gate_capsule_kind;
 mod gate_entity_no_anemia;
 mod gate_env_dotenv_shell_hazard;
 mod gate_no_env_bypass;
+mod evolution_write;
 mod gate_evolution;
 mod gate_event_manager_port;
 mod gate_eda_unit_no_real_backend;
@@ -53,6 +54,7 @@ Comandos:\n\
   run-wasi-ci-smoke [--skip-e2e] [--json]\n\
   validate-evolution-contract [--json] [--universe audit-cut|official] [--audit-ref PATH] [--manifest PATH]\n\
   migrate-evolution-history manifest|apply|verify|reindex [--json] [--write PATH] [--manifest PATH] [--lote L1|L2|L3|L4] [--dry-run]\n\
+  evolution-write [--json] [--dry-run] [--request-file <path>]\n\
   gate-evolution [--json] [--range|--all] [--if-touched] [--sync-base] [--require-synced-base]\n\
   gate-event-manager-port [--json]\n\
   gate-capsule-kind [--json]\n\
@@ -244,6 +246,7 @@ fn main() {
         "run-wasi-ci-smoke" => wasi_ci_smoke::run(&repo, rest),
         "validate-evolution-contract" => validate_evolution_contract::run(&repo, rest),
         "migrate-evolution-history" => migrate_evolution_history::run(&repo, rest),
+        "evolution-write" => evolution_write::run(&repo, rest),
         "gate-evolution" => gate_evolution::run_gate(&repo, rest),
         "gate-event-manager-port" => {
             gate_event_manager_port::run(&repo, has_flag(rest, "--json"))

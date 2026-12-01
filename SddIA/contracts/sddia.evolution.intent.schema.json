@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.evolution.intent",
+  "title": "EvolutionIntentDto",
+  "description": "Intent semántico para evolution-write (sddia.evolution.intent / 1.0.0). Sin campos mecánicos.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "motive", "impact_summary", "change_type"],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Título semántico del cambio"
+    },
+    "motive": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Motivo / porqué del cambio"
+    },
+    "impact_summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Resumen de impacto esperado"
+    },
+    "change_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tipología intent (alta|baja|modificacion o alias legacy → tipo_operacion)"
+    }
+  }
+}

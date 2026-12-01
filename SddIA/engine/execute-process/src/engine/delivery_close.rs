@@ -4,7 +4,8 @@ use super::capsules::invoke_git_manager;
 use super::apto_coherence;
 use super::phase_capsules::{
     capsule_eda_genomic_audit_gate, capsule_evolution_audit_gate,
-    capsule_index_integrity_audit_gate, execute_delivery_close_phase,
+    capsule_evolution_materialize, capsule_index_integrity_audit_gate,
+    execute_delivery_close_phase,
 };
 use super::qa_attestation;
 use super::diff_seal;
@@ -238,12 +239,33 @@ fn execute_phase(
     }
 
     if phase_name == "Aduana evolution" {
+        match capsule_evolution_materialize(repo, inputs, state) {
+            Ok(Some(mat)) => {
+                if let Some(obj) = mat.as_object() {
+                    for (k, v) in obj {
+                        entry[k.clone()] = v.clone();
+                    }
+                }
+                if mat.get("status").and_then(|v| v.as_str()) == Some("blocked") {
+                    return entry;
+                }
+            }
+            Ok(None) => {}
+            Err(e) => {
+                entry["status"] = json!("failed");
+                entry["error"] = json!(e);
+                return entry;
+            }
+        }
         match capsule_evolution_audit_gate(repo, inputs, state) {
             Ok(gate) => {
                 if let Some(obj) = gate.as_object() {
                     for (k, v) in obj {
                         entry[k.clone()] = v.clone();
                     }
+                }
+                if entry.get("status").is_none() {
+                    entry["status"] = gate.get("status").cloned().unwrap_or(json!("executed"));
                 }
                 return entry;
             }
@@ -1997,6 +2019,29 @@ mod tests {
                 .iter()
                 .any(|c| c.as_str() == Some("EVOL_MATERIAL_UNREGISTERED"))
         );
+    }
+
+    mod delivery_close_evolution_before_digest {
+        #[test]
+        fn codex_orders_evolution_aduana_before_diff_seal() {
+            let codex = include_str!(
+                "../../../../library/codexes/codex-software-engineering/process/delivery-close-cycle.md"
+            );
+            let evo = codex
+                .find("name: Aduana evolution")
+                .expect("fase Aduana evolution");
+            let seal = codex
+                .find("name: Sello diff validacion")
+                .expect("fase Sello diff validacion");
+            assert!(
+                evo < seal,
+                "materialización/gate evolution debe preceder al sello diff_digest"
+            );
+            assert!(
+                codex.contains("evolution-write"),
+                "codex debe referenciar evolution-write"
+            );
+        }
     }
 }
 

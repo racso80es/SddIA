@@ -1,7 +1,7 @@
 ---
 context: ecosystem-evolution
 contract: process-contract v1.4.0
-hash_signature: "sha256:cca87b34ceb78959f8bd2f56f31c7fa98ef928458d9aa1c8910b50bb75a8f825"
+hash_signature: "sha256:b1e0956ca21189b9288e780278cbed858fb2c42120044f251124de010bdfe390"
 inputs:
 - source_process: 'Origen del flujo: feature | bug-fix | refactorization'
 - persist_ref: Carpeta de tarea / referencia de persistencia acordada en el ciclo
@@ -30,7 +30,7 @@ phases:
   id: impacto_sddia_condicional
 - delegates_to:
   - agent:argos
-  intent: Invocar sddia-qa gate-evolution --json --range --sync-base; bloquear si material sin registro evolution.
+  intent: Materializar con sddia-qa evolution-write si evolution_intent en inputs; luego gate-evolution --json --range --sync-base; bloquear si material sin registro evolution.
   name: Aduana evolution
   id: aduana_evolution
 - delegates_to:
@@ -125,7 +125,7 @@ Salidas propagadas al envelope del proceso: `event_id`, `event_uri`, `pr_url`.
 ## Notas operativas
 
 * La fase **Impacto SddIA condicional** debe evaluarse como no-op documentado cuando no aplique (`source_process` distinto de `feature` / `bug-fix` / `refactorization`, o sin cambios bajo `SddIA/`), sin bloquear el resto del ciclo.
-* **Aduana evolution:** ejecutar `SddIA/target/debug/sddia-qa gate-evolution --json --range --sync-base`. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).
+* **Aduana evolution:** si el proceso aporta `evolution_intent` (envelope `sddia.evolution.intent/1.0`), materializar **antes** del gate con `SddIA/target/debug/sddia-qa evolution-write --json` (cero redacción manual de mecánicos). Luego ejecutar `gate-evolution --json --range --sync-base`. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. El registro debe estar commitado **antes** del sello `diff_digest` en «Sello diff validacion». No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).
 * **Aduana integridad índices:** ejecutar `SddIA/target/debug/sddia-qa verify-process-integrity` y `verify-tools-index` antes de la publicación remota; veredicto `block` si alguno falla (paridad job CI `sddia-index-integrity`).
 * **Gate suite pre-PR (AUT-130):** tras sello diff y antes de Publicación remota, ejecutar `bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh`. Envelope `status: blocked`, `friction_id: F-DCC-PR-BEFORE-SUITE-GREEN` si `exit != 0`; transición tracker síncrona a In Progress (`lifecycle_suite_red`). Lab: `SDDIA_LAB_SKIP_PRE_PR_SUITE_GATE`, `SDDIA_LAB_FORCE_SUITE_RED=1` (fallo intencional tests).
 * **Gate pre-PR QA:** antes de Publicación remota, comprobar atestación `qa-attestation/1.0` con `verdict: aprobado` y `tree_sha` de HEAD, y `git status --porcelain` vacío salvo `{persist_ref}/validacion.md`. Envelope `status: blocked` con `friction_id: qa_attestation_required` o `worktree_not_closed`. No `System_Fracture_Detected`. Lab: `SDDIA_LAB_SKIP_PRE_PR_QA_GATE`.
