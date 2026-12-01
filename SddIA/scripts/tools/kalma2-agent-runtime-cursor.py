@@ -398,6 +398,16 @@ def role_brief(agent: str, phase: str, process: str) -> str:
             "Materializa el cambio de código según spec/plan; genera implementation.md y execution.md."
         )
     if a == "argos" or "verific" in phase.lower():
+        if process == "pull-request-review" or "pull-request-review" in process:
+            return (
+                f"Actúa como Argos en proceso `{process}`. "
+                "Emite el dictamen tipado ReviewVerdictDto (schema sddia.agent.review-verdict@1.0.0) "
+                "como `verdict.json` bajo workspace_path con campos: global, checks, verdict, "
+                "body_markdown, formal_evidence_detail, blocking_findings, non_blocking_findings "
+                "(opcionales: branch, git_changes). "
+                "PROHIBIDO escribir el frontmatter YAML de `validacion.md` — la serialización "
+                "determinista la hace Imprenta post-fase a partir de verdict.json."
+            )
         return (
             f"Actúa como Argos en proceso `{process}`. "
             "Audita la entrega; escribe validacion.md (global/checks/git_changes/branch) bajo persist_ref."

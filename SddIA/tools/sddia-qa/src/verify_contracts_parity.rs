@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
-use sddia_io::{emit_imprenta_artifact_schema, emit_typed_envelope_schema, ola0_schema_catalog};
+use sddia_io::{
+    emit_imprenta_artifact_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
+    ola0_schema_catalog,
+};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -178,6 +181,7 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
         let emitted = match (*schema_id, *version) {
             ("sddia.envelope", "1.0.0") => emit_typed_envelope_schema(),
             ("imprenta.artifact", "1.0.0") => emit_imprenta_artifact_schema(),
+            ("sddia.agent.review-verdict", "1.0.0") => emit_review_verdict_schema(),
             _ => {
                 errors.push(format!("catálogo desconocido: {schema_id}@{version}"));
                 continue;

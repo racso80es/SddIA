@@ -1,4 +1,4 @@
-use crate::contracts::ImprentaArtifactV1;
+use crate::contracts::{ImprentaArtifactV1, ReviewVerdictDto};
 use crate::envelope::TypedEnvelope;
 use schemars::schema_for;
 use serde_json::Value;
@@ -73,9 +73,11 @@ pub fn validate_envelope(value: &Value) -> Result<TypedEnvelope, ContractError> 
                 .with_schema(schema, "?")
         })?;
     if !obj.contains_key("data") {
-        return Err(ContractError::new("CONTRACT_ENVELOPE_DATA", "campo 'data' obligatorio")
-            .with_pointer("/data")
-            .with_schema(schema, version));
+        return Err(
+            ContractError::new("CONTRACT_ENVELOPE_DATA", "campo 'data' obligatorio")
+                .with_pointer("/data")
+                .with_schema(schema, version),
+        );
     }
     serde_json::from_value(value.clone()).map_err(|e| {
         ContractError::new("CONTRACT_ENVELOPE_PARSE", format!("{e}"))
@@ -111,6 +113,22 @@ pub fn validate_data_against_schema(
                 )
                 .with_schema(schema_id, version)
                 .with_pointer("/data/template_id"));
+            }
+            Ok(())
+        }
+        (ReviewVerdictDto::SCHEMA_ID, ReviewVerdictDto::SCHEMA_VERSION) => {
+            let dto = ReviewVerdictDto::from_value(data).map_err(|e| {
+                ContractError::new("CONTRACT_DATA_SHAPE", e)
+                    .with_schema(schema_id, version)
+                    .with_pointer("/data")
+            })?;
+            if dto.global.trim().is_empty() || dto.verdict.trim().is_empty() {
+                return Err(ContractError::new(
+                    "CONTRACT_REQUIRED_FIELD",
+                    "global y verdict son obligatorios",
+                )
+                .with_schema(schema_id, version)
+                .with_pointer("/data"));
             }
             Ok(())
         }
@@ -151,5 +169,10 @@ pub fn emit_imprenta_artifact_schema() -> Value {
 
 pub fn emit_typed_envelope_schema() -> Value {
     let schema = schema_for!(TypedEnvelope);
+    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+}
+
+pub fn emit_review_verdict_schema() -> Value {
+    let schema = schema_for!(ReviewVerdictDto);
     serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
 }

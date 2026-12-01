@@ -158,6 +158,7 @@ mod tests {
                 | "SddIA/engine/execute-process/src/engine/materialize_fracture_pbi.rs"
                 | "SddIA/engine/execute-process/src/engine/materialize_kaizen_alert_doc.rs"
                 | "SddIA/engine/execute-process/src/engine/materialize_ci_chronic_failure_pbi.rs"
+                | "SddIA/engine/execute-process/src/engine/ppr_review_verdict.rs"
         ) || rel.contains("/daemons/event-watcher/")
     }
 

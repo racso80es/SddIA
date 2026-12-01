@@ -67,6 +67,7 @@ pub fn resolve_template_entry(templates_root: &Path, template_id: &str) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::ReviewVerdictDto;
     use serde_json::json;
     use std::collections::BTreeMap;
 
@@ -106,5 +107,38 @@ mod tests {
     fn reject_rs_target() {
         let err = reject_source_code_target("SddIA/foo.rs", "imprenta-artifact").unwrap_err();
         assert!(err.contains("D-C9"), "{err}");
+    }
+
+    #[test]
+    fn review_verdict_formal_evidence_with_colon_roundtrips() {
+        let mut checks = BTreeMap::new();
+        checks.insert("TECH".into(), "APTO".into());
+        let dto = ReviewVerdictDto {
+            schema: ReviewVerdictDto::SCHEMA_ID.into(),
+            version: ReviewVerdictDto::SCHEMA_VERSION.into(),
+            global: "APTO".into(),
+            checks,
+            git_changes: Some(vec!["a: b: c".into()]),
+            branch: Some("fix/aut-141".into()),
+            formal_evidence_detail: Some(
+                "verify-process-integrity: OK; notes=a: b: c # hash --- end".into(),
+            ),
+            verdict: "aprobado".into(),
+            blocking_findings: vec![],
+            non_blocking_findings: vec![],
+            body_markdown: "# Validación\n\nOK con `: ` en cuerpo.\n".into(),
+        };
+        let artifact = dto.to_imprenta_artifact("docs/fixes/aut-141-ppr-yaml-raii");
+        let md = materialize_artifact_markdown(&artifact).expect("md");
+        assert!(md.starts_with("---\n"), "{md}");
+        let end = md.find("\n---\n").expect("frontmatter end");
+        let yaml = &md[4..end];
+        let parsed: BTreeMap<String, serde_json::Value> =
+            serde_yaml::from_str(yaml).expect("parse frontmatter");
+        assert_eq!(
+            parsed.get("formal_evidence_detail").and_then(|v| v.as_str()),
+            Some("verify-process-integrity: OK; notes=a: b: c # hash --- end")
+        );
+        assert_eq!(parsed.get("global").and_then(|v| v.as_str()), Some("APTO"));
     }
 }

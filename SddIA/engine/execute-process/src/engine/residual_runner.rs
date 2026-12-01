@@ -1072,6 +1072,39 @@ fn run_generic(
             phase_t0.elapsed().as_millis() as i64,
         ));
         if process_name == "pull-request-review" && phase_name == "Veredicto y bloqueo" {
+            // AUT-141: sin LLM de Veredicto (triaje documental blocked) no exigir verdict.json.
+            if ppr_verdict_skip_llm(process_name, phase_name, &state) {
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert(
+                        "validacion_imprenta".into(),
+                        json!({
+                            "skipped": true,
+                            "reason": "documental_triage_blocked",
+                        }),
+                    );
+                }
+            } else {
+                match super::ppr_review_verdict::materialize_validacion_after_veredicto(
+                    repo,
+                    &mut state,
+                    &inputs_mut,
+                ) {
+                    Ok(_rep) => {
+                        // materialize_validacion_after_veredicto ya inserta validacion_imprenta.
+                    }
+                    Err(err) => {
+                        super::ppr_review_verdict::mark_veredicto_blocked(&mut phase_reports, &err);
+                        if let Some(obj) = state.as_object_mut() {
+                            obj.insert("argos_verdict".into(), json!("block"));
+                            obj.insert(
+                                "friction_id".into(),
+                                json!(super::ppr_review_verdict::FRICTION_REVIEW_VERDICT_CONTRACT),
+                            );
+                            obj.insert("validacion_imprenta_error".into(), json!(err));
+                        }
+                    }
+                }
+            }
             let veredicto_entry = phase_reports
                 .last()
                 .cloned()
@@ -1147,19 +1180,13 @@ fn run_generic(
     let workspace_path = state
         .get("workspace_path")
         .or_else(|| state.get("workspace").and_then(|w| w.get("workspace_path")))
-        .and_then(|v| v.as_str());
-    let execution_id = state.get("execution_id").and_then(|v| v.as_str());
-    execution_workspace_report::try_persist_execution_report(
-        process_name,
-        thermodynamic::is_exempt(process_name),
-        workspace_path,
-        execution_id,
-        correlation_id,
-        status_code,
-        duration_ms,
-        &phase_reports,
-    );
-
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let execution_id = state
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    // AUT-141 AC-2/3/4: gates + restore siempre (PPR) → attest si success → persist FINAL.
     if process_name == "pull-request-review" && verdict.success {
         if let Some(persist) = inputs_mut
             .get("persist_ref")
@@ -1181,12 +1208,7 @@ fn run_generic(
         }
     }
 
-    if process_name == "pull-request-review" && verdict.success {
-        if let Some(obj) = state.as_object_mut() {
-            if obj.get("verdict").and_then(|v| v.as_str()) != Some("aprobado") {
-                obj.insert("verdict".into(), json!("aprobado"));
-            }
-        }
+    if process_name == "pull-request-review" {
         if let Some(persist) = inputs_mut
             .get("persist_ref")
             .or_else(|| state.get("persist_ref"))
@@ -1210,6 +1232,27 @@ fn run_generic(
                 }
             }
         }
+
+        match super::pull_request_review::restore_ppr_ephemeral_state(repo) {
+            Ok(rep) => {
+                if let Some(obj) = data.as_object_mut() {
+                    obj.insert("ppr_ephemeral_state_restore".into(), rep);
+                }
+            }
+            Err(e) => {
+                if let Some(obj) = data.as_object_mut() {
+                    obj.insert("ppr_ephemeral_state_restore_error".into(), json!(e));
+                }
+            }
+        }
+    }
+
+    if process_name == "pull-request-review" && verdict.success {
+        if let Some(obj) = state.as_object_mut() {
+            if obj.get("verdict").and_then(|v| v.as_str()) != Some("aprobado") {
+                obj.insert("verdict".into(), json!("aprobado"));
+            }
+        }
         let attestation_written = state
             .get("qa_attestation_written")
             .and_then(|v| v.as_bool())
@@ -1226,6 +1269,17 @@ fn run_generic(
             }
         }
     }
+
+    execution_workspace_report::try_persist_execution_report(
+        process_name,
+        thermodynamic::is_exempt(process_name),
+        workspace_path.as_deref(),
+        execution_id.as_deref(),
+        correlation_id,
+        status_code,
+        duration_ms,
+        &phase_reports,
+    );
 
     Ok(OrchestratorEnvelope {
         success: verdict.success,

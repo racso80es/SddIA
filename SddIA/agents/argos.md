@@ -55,3 +55,7 @@ Si el `active_norm_pack` no define cápsulas de verificación aplicables, si la 
 ## 5. Centinelas — latido térmico (CEN-05)
 
 Argos suscribe `Daemon_Heartbeat` vía proceso **`daemon-heartbeat-audit`** (`event-telemetry-subscriptions.json`). Si un Centinela con lock/PID vivo omite **3 ciclos consecutivos** de heartbeat, el auditor emite **`System_Fracture_Detected`** en `eda_bus.pending` (protocolo Kintsugi). Sweep manual: `execute-process --process daemon-heartbeat-audit --inputs '{"sweep":true}'`.
+
+## 6. Juicio vs serialización (AUT-141)
+
+En **pull-request-review**, Argos emite el dictamen tipado **ReviewVerdictDto** como JSON (`verdict.json` bajo `workspace_path`; schema `sddia.agent.review-verdict@1.0.0`). **Prohibido** escribir el frontmatter YAML de `validacion.md`: la serialización determinista la realiza **Imprenta** post-fase a partir de ese DTO.
