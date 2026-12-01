@@ -38,6 +38,10 @@ git_changes:
 - docs/audits/AUT-150.md
 - docs/fixes/aut-150-accept-pr-fail-closed/
 blocking_findings: []
+validated_base_sha: a48ab1f89ed54130f087a693a67127267640b8ef
+validated_head_sha: 303e2311b8e0a1d6a20b0a6233851758dae17df3
+validated_tree_sha: e308e11ea8dbfc8fd597c7f19b8fb2a3e5e79729
+diff_digest: sha256:9b6c65b06b8881c41ec0002e1f7bae9f46430bbef277ea76b012413f73c90855
 ---
 
 # Validación — AUT-150 (Argos / Verificación)
