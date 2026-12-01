@@ -4,15 +4,15 @@ pub mod imprenta;
 pub mod outbound_lab;
 pub mod validate;
 
-pub use contracts::{ola0_schema_catalog, ImprentaArtifactV1};
+pub use contracts::{ola0_schema_catalog, ImprentaArtifactV1, ReviewVerdictDto};
 pub use envelope::TypedEnvelope;
 pub use imprenta::{
     assemble_markdown, materialize_artifact_markdown, materialize_yaml_frontmatter,
     reject_source_code_target, resolve_template_entry,
 };
 pub use validate::{
-    emit_imprenta_artifact_schema, emit_typed_envelope_schema, load_schema_file,
-    validate_data_against_schema, validate_envelope, ContractError,
+    emit_imprenta_artifact_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
+    load_schema_file, validate_data_against_schema, validate_envelope, ContractError,
 };
 
 use std::env;

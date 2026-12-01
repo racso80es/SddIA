@@ -17,6 +17,7 @@ pub mod accept_pr_remote_ci;
 pub mod runtime_recycle;
 pub mod validacion_runtime_parity;
 pub mod pull_request_review;
+pub mod ppr_review_verdict;
 pub mod qa_profile;
 pub mod qa_attestation;
 pub mod diff_seal;

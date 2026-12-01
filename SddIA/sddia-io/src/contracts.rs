@@ -24,14 +24,130 @@ impl ImprentaArtifactV1 {
     }
 
     pub fn frontmatter_as_map(&self) -> Map<String, Value> {
-        self.frontmatter.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.frontmatter
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 }
 
-/// Catálogo Ola 0: (schema_id, semver, stem de fichero sin `.schema.json`).
+/// Dictamen tipado de Argos en PPR (`sddia.agent.review-verdict` / SemVer 1.0.0).
+/// El LLM emite JSON; Imprenta serializa `validacion.md` (AUT-141).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+pub struct ReviewVerdictDto {
+    /// Discriminador estable (`sddia.agent.review-verdict`).
+    pub schema: String,
+    /// SemVer del contrato.
+    pub version: String,
+    /// `APTO` \| `NO_APTO`.
+    pub global: String,
+    /// Mapa gate→estado.
+    pub checks: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_changes: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Puede contener `: `, `#`, `---` — no va a YAML plano del LLM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formal_evidence_detail: Option<String>,
+    /// `aprobado` \| `requiere_cambios` \| `rechazado` (u equivalente PPR).
+    pub verdict: String,
+    pub blocking_findings: Vec<String>,
+    pub non_blocking_findings: Vec<String>,
+    pub body_markdown: String,
+}
+
+impl ReviewVerdictDto {
+    pub const SCHEMA_ID: &'static str = "sddia.agent.review-verdict";
+    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        serde_json::from_value(v.clone()).map_err(|e| format!("ReviewVerdictDto: {e}"))
+    }
+
+    /// Mapea el dictamen a artefacto Imprenta (`validacion.md`).
+    pub fn to_imprenta_artifact(&self, persist_ref: &str) -> ImprentaArtifactV1 {
+        let rel = persist_ref
+            .trim()
+            .trim_start_matches("./")
+            .trim_end_matches('/');
+        let target_path = if rel.is_empty() {
+            "validacion.md".to_string()
+        } else {
+            format!("{rel}/validacion.md")
+        };
+
+        let mut frontmatter = BTreeMap::new();
+        frontmatter.insert("global".into(), Value::String(self.global.clone()));
+        frontmatter.insert("verdict".into(), Value::String(self.verdict.clone()));
+        frontmatter.insert(
+            "checks".into(),
+            Value::Object(
+                self.checks
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::String(v.clone())))
+                    .collect(),
+            ),
+        );
+        if let Some(branch) = &self.branch {
+            frontmatter.insert("branch".into(), Value::String(branch.clone()));
+        }
+        if let Some(detail) = &self.formal_evidence_detail {
+            frontmatter.insert("formal_evidence_detail".into(), Value::String(detail.clone()));
+        }
+        if let Some(changes) = &self.git_changes {
+            frontmatter.insert(
+                "git_changes".into(),
+                Value::Array(changes.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        if !self.blocking_findings.is_empty() {
+            frontmatter.insert(
+                "blocking_findings".into(),
+                Value::Array(
+                    self.blocking_findings
+                        .iter()
+                        .cloned()
+                        .map(Value::String)
+                        .collect(),
+                ),
+            );
+        }
+        if !self.non_blocking_findings.is_empty() {
+            frontmatter.insert(
+                "non_blocking_findings".into(),
+                Value::Array(
+                    self.non_blocking_findings
+                        .iter()
+                        .cloned()
+                        .map(Value::String)
+                        .collect(),
+                ),
+            );
+        }
+
+        ImprentaArtifactV1 {
+            target_path,
+            frontmatter,
+            body_markdown: self.body_markdown.clone(),
+            template_id: "imprenta-artifact".into(),
+        }
+    }
+}
+
+/// Catálogo Ola 0 (+ extensión post-Ola0 documentada): (schema_id, semver, stem).
 pub fn ola0_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)] {
     &[
         ("sddia.envelope", "1.0.0", "sddia.envelope"),
-        (ImprentaArtifactV1::SCHEMA_ID, ImprentaArtifactV1::SCHEMA_VERSION, "imprenta.artifact"),
+        (
+            ImprentaArtifactV1::SCHEMA_ID,
+            ImprentaArtifactV1::SCHEMA_VERSION,
+            "imprenta.artifact",
+        ),
+        (
+            ReviewVerdictDto::SCHEMA_ID,
+            ReviewVerdictDto::SCHEMA_VERSION,
+            "sddia.agent.review-verdict",
+        ),
     ]
 }

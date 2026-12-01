@@ -203,6 +203,47 @@ pub fn restore_persist_ref_worktree(repo: &Path, persist_ref: &str) -> Result<Va
     }))
 }
 
+/// AUT-141 AC-3: restaurar mutaciones PPR fuera de persist_ref (allowlist).
+pub const PPR_EPHEMERAL_STATE_PATHS: &[&str] = &[".SddIA/state/dlq-kaizen-alerts.json"];
+
+pub fn restore_ppr_ephemeral_state(repo: &Path) -> Result<Value, String> {
+    let mut restored = Vec::new();
+    let mut skipped = Vec::new();
+    for rel in PPR_EPHEMERAL_STATE_PATHS {
+        let path = repo.join(rel);
+        if !path.exists() {
+            skipped.push(json!({"path": rel, "reason": "absent"}));
+            continue;
+        }
+        // Only restore if tracked in HEAD
+        let ls = Command::new("git")
+            .args(["ls-files", "--", rel])
+            .current_dir(repo)
+            .output()
+            .map_err(|e| format!("git ls-files ephemeral: {e}"))?;
+        if !ls.status.success() || String::from_utf8_lossy(&ls.stdout).trim().is_empty() {
+            skipped.push(json!({"path": rel, "reason": "untracked"}));
+            continue;
+        }
+        let restore = Command::new("git")
+            .args(["restore", "--source=HEAD", "--worktree", "--", rel])
+            .current_dir(repo)
+            .output()
+            .map_err(|e| format!("git restore ephemeral: {e}"))?;
+        if !restore.status.success() {
+            let stderr = String::from_utf8_lossy(&restore.stderr);
+            return Err(format!("git restore ephemeral {rel} falló: {stderr}"));
+        }
+        restored.push(rel.to_string());
+    }
+    Ok(json!({
+        "status": "executed",
+        "handler": "ppr-restore-ephemeral-state",
+        "restored": restored,
+        "skipped": skipped,
+    }))
+}
+
 /// Fricción no causal de sub-fase PPR (API externa, timeout, bridge git soft).
 pub(crate) fn is_ppr_fail_soft_friction(err: &str) -> bool {
     let e = err.to_lowercase();
@@ -582,6 +623,7 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
                 "friction_id": assessment.friction_id,
                 "remote_ci_checks": assessment.checks,
                 "remote_pr_url": assessment.pr_url,
+                "persist_ref": persist,
             }));
         }
         Ok(assessment) => {
@@ -721,6 +763,8 @@ mod tests {
 
     #[test]
     fn aut147_handoff_infers_refactor_persist_and_records_restore() {
+        // Sin PR remoto el gate CI remoto bloquearía antes de restore; AC-4 AUT-147 exige restore.
+        std::env::set_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE", "1");
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
@@ -1007,6 +1051,42 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(persist.join("_agent_handoff.md")).unwrap(),
             "handoff-v1\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_ppr_ephemeral_state_cleans_dirty_tracked_alerts() {
+        let dir = std::env::temp_dir().join(format!("sddia-ppr-eph-{}", uuid::Uuid::new_v4()));
+        let alerts = dir.join(".SddIA/state");
+        std::fs::create_dir_all(&alerts).unwrap();
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .expect("git");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(alerts.join("dlq-kaizen-alerts.json"), "{\"sealed\":true}\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+
+        std::fs::write(alerts.join("dlq-kaizen-alerts.json"), "{\"dirty\":true}\n").unwrap();
+
+        let rep = restore_ppr_ephemeral_state(&dir).expect("restore ephemeral");
+        assert_eq!(rep["status"], "executed");
+        assert_eq!(
+            std::fs::read_to_string(alerts.join("dlq-kaizen-alerts.json")).unwrap(),
+            "{\"sealed\":true}\n"
+        );
+        let restored = rep["restored"].as_array().expect("restored arr");
+        assert!(
+            restored.iter().any(|v| v.as_str() == Some(".SddIA/state/dlq-kaizen-alerts.json")),
+            "{rep}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.agent.review-verdict",
+  "title": "ReviewVerdictDto",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schema",
+    "version",
+    "global",
+    "checks",
+    "verdict",
+    "blocking_findings",
+    "non_blocking_findings",
+    "body_markdown"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Discriminador estable del contrato (sddia.agent.review-verdict)"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SemVer del contrato ReviewVerdictDto"
+    },
+    "global": {
+      "type": "string",
+      "minLength": 1,
+      "description": "APTO | NO_APTO"
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Mapa gate→estado (p. ej. APTO/NO_APTO)"
+    },
+    "git_changes": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      },
+      "description": "Lista opcional de rutas tocadas en el veredicto"
+    },
+    "branch": {
+      "type": ["string", "null"],
+      "description": "Rama auditada (opcional)"
+    },
+    "formal_evidence_detail": {
+      "type": ["string", "null"],
+      "description": "Detalle libre de evidencia formal; puede contener ': ', '#', '---'"
+    },
+    "verdict": {
+      "type": "string",
+      "minLength": 1,
+      "description": "aprobado | requiere_cambios | rechazado (u equivalente PPR)"
+    },
+    "blocking_findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "non_blocking_findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "body_markdown": {
+      "type": "string",
+      "description": "Cuerpo libre del informe de validación"
+    }
+  }
+}

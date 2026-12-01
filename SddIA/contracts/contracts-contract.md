@@ -30,12 +30,13 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | Dialect | Draft 2020-12 |
 | Paridad | 1:1 struct Rust (`JsonSchema`) ↔ fichero en disco (gate `verify-contracts-parity`) |
 
-## 3. Catálogo MVP Ola 0
+## 3. Catálogo MVP Ola 0 (+ extensión post-Ola0)
 
 | schema id | SemVer | Fichero | DTO Rust |
 |-----------|--------|---------|----------|
 | `sddia.envelope` | `1.0.0` | `sddia.envelope.schema.json` | `TypedEnvelope` |
 | `imprenta.artifact` | `1.0.0` | `imprenta.artifact.schema.json` | `ImprentaArtifactV1` |
+| `sddia.agent.review-verdict` | `1.0.0` | `sddia.agent.review-verdict.schema.json` | `ReviewVerdictDto` |
 
 ## 4. Plantillas autorizadas (Imprenta)
 

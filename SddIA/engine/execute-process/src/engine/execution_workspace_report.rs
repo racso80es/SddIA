@@ -87,6 +87,23 @@ mod tests {
         assert!(raw.contains("pull-request-review"));
         assert!(raw.contains("elapsed_ms"));
         assert!(raw.contains("exec-uuid"));
+        let parsed: Value = serde_json::from_str(&raw).expect("json");
+        assert_eq!(parsed["status_code"], 0);
+
+        // AUT-141: status_code final (incl. fallo) se persiste tal cual.
+        try_persist_execution_report(
+            "pull-request-review",
+            false,
+            Some(ws),
+            Some("exec-uuid"),
+            Some("corr-uuid"),
+            1,
+            99,
+            &phases,
+        );
+        let raw_fail = fs::read_to_string(dir.join("execution_report.json")).expect("read fail");
+        let parsed_fail: Value = serde_json::from_str(&raw_fail).expect("json fail");
+        assert_eq!(parsed_fail["status_code"], 1);
         let _ = fs::remove_dir_all(&dir);
     }
 
