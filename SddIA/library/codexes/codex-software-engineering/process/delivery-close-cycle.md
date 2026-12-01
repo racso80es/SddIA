@@ -95,7 +95,7 @@ Proceso paramétrico de **cierre de entrega** reutilizable desde `feature`, `bug
 
 ## Operación
 
-> **MAN-58 / hash_signature:** placeholder `sha256:PENDING_RECALC_MAN58` hasta `sddia-qa recalc-process-hash-signatures --write --files delivery-close-cycle` (Argos). No inventar hash falso.
+> **MAN-58 / hash_signature:** coherente con `phases` vía `sddia-qa recalc-process-hash-signatures --write --files delivery-close-cycle` (Argos). No inventar hash a mano.
 
 Invocación vía `./sddia-run.sh --process delivery-close-cycle`; fases en frontmatter YAML.
 
