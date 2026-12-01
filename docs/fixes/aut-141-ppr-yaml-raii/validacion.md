@@ -15,19 +15,23 @@ checks:
 branch: fix/aut-141-ppr-yaml-raii
 tracker_ref: AUT-141
 document_id: PBI-909e0ee1
-execution_id: "82333982-3627-4939-9298-b96b574266cd"
+execution_id: 82333982-3627-4939-9298-b96b574266cd
 process: bug-fix
 agent: tekton
 phase: cierre-pre-dcc
-formal_evidence_detail: "verify-process-integrity: OK; verify-contracts-parity ok checked_schemas=3; verify-compiled-capsules stale_count=0; cargo test -p sddia-io ok; cargo test -p execute-process --lib 994 passed (3 fallos lineales/forges preexistentes en main)"
+formal_evidence_detail: 'verify-process-integrity: OK; verify-contracts-parity ok checked_schemas=3; verify-compiled-capsules stale_count=0; cargo test -p sddia-io ok; cargo test -p execute-process --lib 994 passed (3 fallos lineales/forges preexistentes en main)'
 git_changes:
-  - SddIA/contracts/sddia.agent.review-verdict.schema.json
-  - SddIA/engine/execute-process/
-  - SddIA/sddia-io/
-  - docs/fixes/aut-141-ppr-yaml-raii/
+- SddIA/contracts/sddia.agent.review-verdict.schema.json
+- SddIA/engine/execute-process/
+- SddIA/sddia-io/
+- docs/fixes/aut-141-ppr-yaml-raii/
 blocking_findings: []
 non_blocking_findings:
-  - "execute-process --lib: 3 tests de integración Linear/forges ya rojos en baseline (ac18_linear_in_review_rejects, ac7_branch_pr_full_cycle_with_comments, split_md_frontmatter_preserves_capability_taxonomy_catalog)"
+- 'execute-process --lib: 3 tests de integración Linear/forges ya rojos en baseline (ac18_linear_in_review_rejects, ac7_branch_pr_full_cycle_with_comments, split_md_frontmatter_preserves_capability_taxonomy_catalog)'
+validated_base_sha: f18d0cda2adcc574d07ec87a45f273d4a62f104d
+validated_head_sha: 9f216560079869285fdbb313fb11a4403f667baf
+validated_tree_sha: a84b13931a0a079a5c3edb84758b144cf1dd1768
+diff_digest: sha256:06e3c5460d44354cf30e568836cc4038924cb6378c6fc93617ff9e5ac5a1906a
 ---
 
 # Validación — AUT-141 PPR YAML RAII
