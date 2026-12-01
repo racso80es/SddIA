@@ -15,7 +15,7 @@ checks:
   COMPILED_CAPSULES_PARITY: APTO
 branch: fix/aut-140-refine-item-dto
 feature_name: aut-140-refine-item-dto
-created: "2026-12-01"
+created: 2026-12-01
 process: bug-fix
 phase: verification
 branch_name: fix/aut-140-refine-item-dto
@@ -23,23 +23,27 @@ persist_ref: docs/fixes/aut-140-refine-item-dto
 tracker_ref: AUT-140
 document_id: PBI-e2759c60
 uuid: 5bcab29f-36bd-45c0-9b65-9faff5f42fe5
-execution_id: "e1630dfd-421d-4755-813c-601bf9570256"
+execution_id: e1630dfd-421d-4755-813c-601bf9570256
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK; verify-contracts-parity: OK; verify-compiled-capsules: stale_count=0; cargo test aut140_ & aut139_ & sddia-io: OK"
+formal_evidence_detail: 'verify-process-integrity: OK; verify-contracts-parity: OK; verify-compiled-capsules: stale_count=0; cargo test aut140_ & aut139_ & sddia-io: OK'
 git_changes:
-  - SddIA/agents/mayeuta.md
-  - SddIA/contracts/contracts-contract.md
-  - SddIA/contracts/sddia.agent.refine-input.schema.json
-  - SddIA/contracts/sddia.agent.refine-output.schema.json
-  - SddIA/engine/execute-process/src/engine/handlers/refine_item/dor.rs
-  - SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
-  - SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
-  - SddIA/sddia-io/src/contracts.rs
-  - SddIA/sddia-io/src/lib.rs
-  - SddIA/sddia-io/src/validate.rs
-  - SddIA/tools/sddia-qa/src/verify_contracts_parity.rs
-  - docs/fixes/aut-140-refine-item-dto/
+- SddIA/agents/mayeuta.md
+- SddIA/contracts/contracts-contract.md
+- SddIA/contracts/sddia.agent.refine-input.schema.json
+- SddIA/contracts/sddia.agent.refine-output.schema.json
+- SddIA/engine/execute-process/src/engine/handlers/refine_item/dor.rs
+- SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
+- SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
+- SddIA/sddia-io/src/contracts.rs
+- SddIA/sddia-io/src/lib.rs
+- SddIA/sddia-io/src/validate.rs
+- SddIA/tools/sddia-qa/src/verify_contracts_parity.rs
+- docs/fixes/aut-140-refine-item-dto/
 blocking_findings: []
+validated_base_sha: a47a8484b61f93ecf2cf070d950d021a2f902de7
+validated_head_sha: a69494471dee348927063726cfa5e1b904dcd889
+validated_tree_sha: c723bf316254edf23e45115315a142d0afe2a668
+diff_digest: sha256:093f92f01c568bdf8afba4b12ebbf788de9ae422b4a2b0c547cb26302738ccdb
 ---
 
 # Validación — AUT-140 (Argos / Verificación)
