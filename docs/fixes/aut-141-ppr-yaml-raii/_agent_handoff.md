@@ -103,3 +103,54 @@ notes: "handoff-git-apto"
 - Bloqueantes: rama `fix/aut-141-ppr-yaml-raii` no creada; AC-5 sin `cargo test`; `verify-contracts-parity` live aún `checked_schemas:2`.
 - No se inventó verde de tests/rebuild/rama.
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-01T08:17:24Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-formal-scan; idempotent-hit"
+```
+
+## 2026-12-01T08:20:21Z — Triaje documental
+- process: `pull-request-review`
+- agents: `argos`
+- execution_id: `15e5b367-91a2-4544-95f5-4e95bd98a42e`
+- correlation_id: `34e92d34-5b45-42c7-919f-fb1d5660bcb7`
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Non-blocking: clarify/oracle-red ausentes; `objectives.md` truncado; sin `gitStdout` de sesión.
+
+### Transcript (tail)
+
+```
+**Veredicto: ok** (`PASS_F2_DOC` · global APTO · verdict aprobado)
+
+- Tocados: solo `.SddIA/workspaces/pull-request-review/15e5b367-…/verdict.json` (ReviewVerdictDto@1.0.0).
+- No reescribí `validacion.md` ni `docs/todos/**`.
+- R1/R2: copia Evidence Bridge `native_state` → TECH/GIT **APTO** (sin stdout inventado; Shell Rejected).
+- R3 KM: **APTO** (`pending/` vacío; 0 hits AUT-141; provider linear).
+- F2: objectives/spec/plan/implementation/execution + evolution `4a6dd3c4-…` presentes.
+- Non-blocking: clarify/oracle-red ausentes; `objectives.md` truncado; sin `gitStdout` de sesión.
+```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-01T08:20:21Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+notes: "idempotent-hit"
+```
