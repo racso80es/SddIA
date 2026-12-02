@@ -399,24 +399,14 @@ fn update_state_if_not_discarded(
 }
 
 fn yaml_field_in_repo(repo: &Path, rel: &str, key: &str) -> Option<String> {
-    let path = repo.join(rel.trim_start_matches("./"));
-    let text = fs::read_to_string(path).ok()?;
-    let trimmed = text.trim_start();
-    if !trimmed.starts_with("---") {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("---")?;
-    let end = rest.find("\n---")?;
-    for line in rest[..end].lines() {
-        let line = line.trim();
-        if let Some(val) = line.strip_prefix(&format!("{key}:")) {
-            let v = val.trim().trim_matches('"');
-            if !v.is_empty() {
-                return Some(v.to_string());
-            }
-        }
-    }
-    None
+    let fs = crate::engine::cycle_persist::RepoArtifactFs::new(repo);
+    let fm = crate::engine::cycle_persist::read_frontmatter_map(&fs, rel.trim_start_matches("./"))
+        .ok()?;
+    fm.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn resolve_issue_ref(payload: &Value, repo: &Path) -> Option<String> {
@@ -1309,7 +1299,22 @@ pub fn run(repo: &Path, process_inputs: &Value) -> Result<OrchestratorEnvelope, 
 mod tests {
     use super::*;
     use crate::core::repo::find_repo_root;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::sync::{Mutex, OnceLock};
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     static LAB_OUTBOUND_ENV: OnceLock<Mutex<()>> = OnceLock::new();
 
@@ -1418,7 +1423,7 @@ mod tests {
                 "event_type": "Validation_Started",
                 "payload": {
                     "tracker_ref": "LAB-PBI-OK",
-                    "persist_ref": "docs/features/demo",
+                    "persist_ref": feat("demo"),
                 }
             });
             let (stamped, note) = stamp_event(&repo, &event).unwrap();
@@ -1457,7 +1462,7 @@ mod tests {
                 "payload": {
                     "pbi_ref": "BX-9",
                     "branch": "fix/aut-74-workspace-server-target-path",
-                    "persist_ref": "docs/fixes/aut-74-workspace-server-target-path",
+                    "persist_ref": fix("aut-74-workspace-server-target-path"),
                 }
             });
             let (stamped, note) = stamp_event(&repo, &event).unwrap();
@@ -1786,7 +1791,7 @@ mod tests {
                 "payload": {
                     "tracker_ref": "LAB-PBI-OK",
                     "branch": "feat/persist-ref",
-                    "persist_ref": "docs/features/tracker-lifecycle-persist-ref",
+                    "persist_ref": feat("tracker-lifecycle-persist-ref"),
                     "expected_hu_tracker_ref": "LAB-HU-1"
                 }
             });
@@ -1818,9 +1823,10 @@ mod tests {
             ".SddIA/project.md",
             "---\ntracker:\n  provider: file\n---\n",
         );
+        let persist = feat("x");
         write_file(
             root,
-            "docs/features/x/objectives.md",
+            &format!("{persist}/objectives.md"),
             "---\npbi_ref: docs/todos/pending/wi.md\n---\n\n# obj\n",
         );
         write_file(
@@ -1834,7 +1840,7 @@ mod tests {
                 "project_slug": "demo",
                 "tracker_ref": "OSC-1",
                 "branch": "feat/x",
-                "persist_ref": "docs/features/x"
+                "persist_ref": persist
             }
         });
         let (stamped, note) = stamp_event(root, &event).expect("file");

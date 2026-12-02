@@ -582,6 +582,12 @@
       "last_emitted_event": "Domain_Entity_Updated",
       "last_hash": "sha256:52407afeadada301f2013841f0ac14147b9d47e58bfa6025771f7bbfc113bda9"
     },
+    "55b18e85-2ed5-4a1a-99d0-9e0d35ad2438": {
+      "correlation_timestamp": "2026-12-02T14:51:55.874Z",
+      "is_covered": true,
+      "last_emitted_event": "Domain_Entity_Created",
+      "last_hash": "sha256:deadbeef"
+    },
     "55b20c14-90d5-41d6-8c19-e8325f9eade0": {
       "correlation_timestamp": "2026-11-14T12:35:37.351Z",
       "is_covered": true,

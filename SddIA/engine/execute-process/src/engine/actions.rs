@@ -444,7 +444,15 @@ pub fn try_run_native(repo: &Path, action_name: &str, inputs: &Value) -> Result<
 mod tests {
     use super::*;
     use crate::core::repo::find_repo_root;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     #[test]
     fn emit_work_initiated_writes_pending_without_provider_fields() {
@@ -454,7 +462,7 @@ mod tests {
             &repo,
             &json!({
                 "branch": "feat/demo",
-                "persist_ref": "docs/features/demo",
+                "persist_ref": feat("demo"),
                 "source_process": "feature",
                 "tracker_ref": "BX-1",
             }),
@@ -474,7 +482,7 @@ mod tests {
         let out = emit_validation_started(
             &repo,
             &json!({
-                "persist_ref": "docs/features/demo",
+                "persist_ref": feat("demo"),
                 "source_process": "feature",
                 "tracker_ref": "AUT-66",
             }),
@@ -490,7 +498,7 @@ mod tests {
             &repo,
             &json!({
                 "branch": "feat/demo",
-                "persist_ref": "docs/features/demo",
+                "persist_ref": feat("demo"),
                 "source_process": "delivery-close-cycle",
             }),
         )

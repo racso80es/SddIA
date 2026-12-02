@@ -3,9 +3,13 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
+# shellcheck source=../common/sddia_shell_lib.sh
+source "$ROOT/SddIA/scripts/common/sddia_shell_lib.sh"
 PY="$ROOT/SddIA/scripts/tools/kalma2-agent-runtime-cursor.py"
 LAB="$ROOT/SddIA/scripts/tools/kalma2-agent-runtime-lab.sh"
 chmod +x "$LAB"
+
+PERSIST="$(_sddia_resolve_persist_ref feature kalma2-llm-live "$ROOT")"
 
 payload="$(python3 - <<PY
 import json
@@ -14,7 +18,7 @@ print(json.dumps({
   "process_name": "feature",
   "phase_name": "Ejecución",
   "agents": ["tekton"],
-  "persist_ref": "docs/features/kalma2-llm-live",
+  "persist_ref": "$PERSIST",
   "repo_root": "$ROOT",
   "correlation_id": "00000000-0000-4000-8000-0000000000s3",
 }))

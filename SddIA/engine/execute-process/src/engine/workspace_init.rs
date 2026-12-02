@@ -1,12 +1,13 @@
 //! Inicialización de espacio de trabajo (git-manager + objectives.md).
 
 use super::capsules::invoke_git_manager_for;
+use super::cycle_persist::{
+    self, ArtifactFsPort, PersistKind, PersistRef, RepoArtifactFs,
+};
 use super::domain_profile::resolve_execution_profile;
 use super::project_binding::{self, DeliveryMode};
 use super::git_porcelain;
-use super::workspace::{
-    load_paths_config, resolve_documentation_features_path, resolve_documentation_fixes_path,
-};
+use super::workspace::load_paths_config;
 use chrono::Utc;
 use serde_json::{json, Value};
 use std::fs;
@@ -200,7 +201,7 @@ fn path_in_scope(
     if norm == persist || norm.starts_with(&format!("{}/", persist)) {
         return true;
     }
-    // `git status` puede listar un directorio padre (`docs`) al crear `docs/fixes/…`.
+    // `git status` puede listar un directorio padre (`docs`) al crear bajo `persist_ref`.
     if persist.starts_with(&format!("{}/", norm)) || persist == norm {
         return true;
     }
@@ -387,6 +388,32 @@ fn emit_scope_fracture(repo: &Path, detail: &str) {
     );
 }
 
+fn upsert_execution_id_in_markdown(text: &str, eid: &str) -> Option<String> {
+    let trimmed = text.trim_start();
+    if !trimmed.starts_with("---") {
+        return None;
+    }
+    let rest = trimmed.strip_prefix("---")?;
+    let end = rest.find("\n---")?;
+    let fm = rest[..end].trim_end();
+    let body = rest[end + 4..].trim_start();
+    let mut lines: Vec<String> = fm
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("execution_id:"))
+        .map(|l| l.to_string())
+        .collect();
+    lines.push(format!("execution_id: \"{eid}\""));
+    Some(format!("---\n{}\n---\n{}", lines.join("\n"), body))
+}
+
+fn upsert_execution_id_file(path: &Path, eid: &str) -> Result<(), String> {
+    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    if let Some(updated) = upsert_execution_id_in_markdown(&text, eid) {
+        fs::write(path, updated).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 
 pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, String> {
     let cfg = load_paths_config(repo)?;
@@ -443,18 +470,20 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         .trim()
         .to_string();
 
-    let default_docs = if process_label == "bug-fix" {
-        resolve_documentation_fixes_path(repo, &cfg)
-    } else {
-        resolve_documentation_features_path(repo, &cfg)
-    };
-    let persist_ref = inputs
+    let persist_ref = if let Some(p) = inputs
         .get("persist_ref")
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{default_docs}/{task_name}"));
+    {
+        p.to_string()
+    } else {
+        let kind = PersistKind::from_process(&process_label).unwrap_or(PersistKind::Feature);
+        PersistRef::canonical(kind, &task_name)
+            .map_err(|e| e.to_string())?
+            .as_relative_path()
+            .to_string()
+    };
 
     let persist_ref = if let Some(project) = &bound {
         match project_binding::anchor_persist(&project.project_root, &persist_ref) {
@@ -611,59 +640,59 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         }
     }
 
-    let persist_dir = if Path::new(&persist_ref).is_absolute() {
-        PathBuf::from(&persist_ref)
-    } else {
-        repo.join(&persist_ref)
-    };
-    fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
-    let objectives_path = persist_dir.join("objectives.md");
     let execution_id_meta = inputs
         .get("execution_id")
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    if !objectives_path.is_file() {
-        let created = Utc::now().format("%Y-%m-%d").to_string();
-        let summary = if refined.trim().is_empty() {
-            format!("{process_label} {task_name}")
-        } else {
-            distill_mission(refined)
-        };
-        let pbi_line = pbi_ref_meta
-            .map(|p| format!("pbi_ref: {p}\n"))
-            .unwrap_or_default();
-        let execution_id_line = execution_id_meta
-            .map(|eid| format!("execution_id: \"{eid}\"\n"))
-            .unwrap_or_default();
-        let body = format!(
-            "---\nfeature_name: {task_name}\ncreated: \"{created}\"\nprocess: {process_label}\nbranch_name: {branch_name}\npersist_ref: {persist_ref}\n{pbi_line}{execution_id_line}---\n\n# Objetivos — {task_name}\n\n## Misión\n\n{summary}\n\n## Alcance (manifiesto)\n\nInicialización de contexto vía orquestador nativo `execute-process` (laboratorio).\n\n## Ley aplicada\n\n- Git exclusivamente vía `skill:git-manager`.\n- Jerarquía: Acción → Agente → Skill → Tools.\n"
-        );
-        fs::write(&objectives_path, body).map_err(|e| e.to_string())?;
-    } else if let Some(eid) = execution_id_meta {
-        let text = fs::read_to_string(&objectives_path).map_err(|e| e.to_string())?;
-        let trimmed = text.trim_start();
-        if trimmed.starts_with("---") {
-            let rest = trimmed.strip_prefix("---").unwrap_or(trimmed);
-            if let Some(end) = rest.find("\n---") {
-                let fm = rest[..end].trim_end();
-                let body = rest[end + 4..].trim_start();
-                let mut lines: Vec<String> = fm
-                    .lines()
-                    .filter(|l| !l.trim_start().starts_with("execution_id:"))
-                    .map(|l| l.to_string())
-                    .collect();
-                lines.push(format!("execution_id: \"{eid}\""));
-                let updated = format!("---\n{}\n---\n{}", lines.join("\n"), body);
-                fs::write(&objectives_path, updated).map_err(|e| e.to_string())?;
+
+    let created = Utc::now().format("%Y-%m-%d").to_string();
+    let summary = if refined.trim().is_empty() {
+        format!("{process_label} {task_name}")
+    } else {
+        distill_mission(refined)
+    };
+    let pbi_line = pbi_ref_meta
+        .map(|p| format!("pbi_ref: {p}\n"))
+        .unwrap_or_default();
+    let execution_id_line = execution_id_meta
+        .map(|eid| format!("execution_id: \"{eid}\"\n"))
+        .unwrap_or_default();
+    let objectives_body = format!(
+        "---\nfeature_name: {task_name}\ncreated: \"{created}\"\nprocess: {process_label}\nbranch_name: {branch_name}\npersist_ref: {persist_ref}\n{pbi_line}{execution_id_line}---\n\n# Objetivos — {task_name}\n\n## Misión\n\n{summary}\n\n## Alcance (manifiesto)\n\nInicialización de contexto vía orquestador nativo `execute-process` (laboratorio).\n\n## Ley aplicada\n\n- Git exclusivamente vía `skill:git-manager`.\n- Jerarquía: Acción → Agente → Skill → Tools.\n"
+    );
+
+    let objectives_rel = if Path::new(&persist_ref).is_absolute() {
+        let persist_dir = PathBuf::from(&persist_ref);
+        fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
+        let objectives_path = persist_dir.join("objectives.md");
+        if !objectives_path.is_file() {
+            fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
+        } else if let Some(eid) = execution_id_meta {
+            upsert_execution_id_file(&objectives_path, eid)?;
+        }
+        objectives_path
+            .strip_prefix(repo)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned())
+    } else {
+        let pref = PersistRef::parse_existing(&persist_ref).map_err(|e| e.to_string())?;
+        let art_fs = RepoArtifactFs::new(repo);
+        let objectives_rel = cycle_persist::persist_file_rel_canonical(&pref, "objectives.md");
+        if !art_fs.exists(&objectives_rel) {
+            cycle_persist::materialize_objectives(&art_fs, &pref, &objectives_body)?;
+        } else if let Some(eid) = execution_id_meta {
+            let text = art_fs
+                .read_text(&objectives_rel)
+                .map_err(|e| e.to_string())?;
+            if let Some(updated) = upsert_execution_id_in_markdown(&text, eid) {
+                art_fs
+                    .write_text(&objectives_rel, &updated)
+                    .map_err(|e| e.to_string())?;
             }
         }
-    }
-
-    let objectives_rel = objectives_path
-        .strip_prefix(repo)
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned());
+        objectives_rel
+    };
 
     let delivery_process = matches!(process_name, "feature" | "bug-fix" | "refactorization");
     // L-WI / KA-STOP-7: Work_Initiated se emite solo al entrar en agent:tekton (no en Fase 1).
@@ -903,16 +932,39 @@ pub fn is_workspace_init_phase(phase: &Value, inputs: &Value, process_name: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn art(persist: &str, file: &str) -> String {
+        format!("{persist}/{file}")
+    }
 
     fn write_cumulo(root: &Path) {
         fs::create_dir_all(root.join("SddIA/core")).unwrap();
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
         fs::write(
             root.join("SddIA/core/cumulo.paths.json"),
-            r#"{
-  "directories": { "documentation": "docs" },
-  "paths": { "featurePath": "docs/features", "fixPath": "docs/fixes" }
-}"#,
+            format!(
+                r#"{{
+  "directories": {{ "documentation": "docs" }},
+  "paths": {{ "featurePath": "{feat_root}", "fixPath": "{fix_root}" }}
+}}"#
+            ),
         )
         .unwrap();
     }
@@ -950,7 +1002,7 @@ mod tests {
         let inputs = json!({
             "project_slug": "barcelonaxplorer",
             "branch_name": "fix/demo",
-            "persist_ref": "docs/fixes/demo"
+            "persist_ref": fix("demo")
         });
         assert!(is_workspace_init_phase(&phase, &inputs, "bug-fix"));
     }
@@ -968,7 +1020,7 @@ mod tests {
         let inputs = json!({
             "feature_name": "wi-phase1",
             "branch_name": "feat/wi-phase1",
-            "persist_ref": "docs/features/wi-phase1",
+            "persist_ref": feat("wi-phase1"),
             "refined_requirements": "AUT-65 ignition"
         });
         let out = run(root, &inputs, "feature").expect("run ok");
@@ -998,7 +1050,7 @@ mod tests {
         let inputs = json!({
             "feature_name": "wi-skip",
             "branch_name": "feat/wi-skip",
-            "persist_ref": "docs/features/wi-skip",
+            "persist_ref": feat("wi-skip"),
         });
         let out = run(root, &inputs, "feature").expect("run ok");
         assert_eq!(out["work_initiated_emitted"], json!(false));
@@ -1033,7 +1085,7 @@ mod tests {
             "work_initiated": wi,
             "inputs": {
                 "branch_name": "feat/wi-tekton",
-                "persist_ref": "docs/features/wi-tekton",
+                "persist_ref": feat("wi-tekton"),
             },
         });
         let mut entry = json!({});
@@ -1073,7 +1125,7 @@ mod tests {
         let mut entry = json!({"status": "executed"});
         let delegates = vec![json!("agent:tekton")];
         let inputs = json!({
-            "persist_ref": "docs/features/demo",
+            "persist_ref": feat("demo"),
             "branch_name": "feat/demo",
         });
         maybe_emit_validation_started_after_tekton_agent(
@@ -1101,7 +1153,7 @@ mod tests {
             "feature",
             &[json!("agent:tekton")],
             "simulated",
-            &json!({"persist_ref": "docs/features/demo"}),
+            &json!({"persist_ref": feat("demo")}),
             &mut state,
             &mut entry,
         );
@@ -1129,7 +1181,7 @@ mod tests {
         let inputs = json!({
             "feature_name": "no-git-boot",
             "branch_name": "feat/no-git-boot",
-            "persist_ref": "docs/features/no-git-boot",
+            "persist_ref": feat("no-git-boot"),
             "refined_requirements": "smoke AC-WSINIT",
             "execution_profile": { "git_required": false }
         });
@@ -1142,7 +1194,7 @@ mod tests {
             json!("profile_git_not_required")
         );
         assert!(root
-            .join("docs/features/no-git-boot/objectives.md")
+            .join(art(&feat("no-git-boot"), "objectives.md"))
             .is_file());
         assert_eq!(out["execution_profile"]["git_required"], json!(false));
         match prev_skip_git {
@@ -1160,7 +1212,7 @@ mod tests {
         let inputs = json!({
             "refactor_name": "kalma2-phase-barrier-timeout-persist",
             "branch_name": "refactor/kalma2-phase-barrier-timeout-persist",
-            "persist_ref": "docs/features/kalma2-phase-barrier-timeout-persist",
+            "persist_ref": feat("kalma2-phase-barrier-timeout-persist"),
             "refactor_goal": "AC-BRANCH",
             "execution_profile": { "git_required": false }
         });
@@ -1171,7 +1223,10 @@ mod tests {
         );
         assert_eq!(out["process_label"].as_str().unwrap(), "refactorization");
         assert!(root
-            .join("docs/features/kalma2-phase-barrier-timeout-persist/objectives.md")
+            .join(art(
+                &feat("kalma2-phase-barrier-timeout-persist"),
+                "objectives.md"
+            ))
             .is_file());
     }
 
@@ -1197,21 +1252,21 @@ mod tests {
         let pbi = "docs/todos/pending/[REGRESIÓN] route-domain-event — fractura sistémica (6a49e0ad310e)-R1.md";
         let line = r#" M "docs/todos/pending/[REGRESI\303\223N] route-domain-event \342\200\224 fractura sist\303\251mica (6a49e0ad310e)-R1.md""#;
         let path = git_porcelain::porcelain_path_from_line(line).expect("path");
-        assert!(path_in_scope(&path, "docs/fixes/other", Some(pbi), None, None));
+        assert!(path_in_scope(&path, &fix("other"), Some(pbi), None, None));
     }
 
     #[test]
     fn path_in_scope_accepts_tracker_peaje_audit() {
         assert!(path_in_scope(
             "docs/audits/MAN-39.md",
-            "docs/features/x",
+            &feat("x"),
             None,
             Some("MAN-39"),
             Some("docs/audits")
         ));
         assert!(!path_in_scope(
             "docs/audits/MAN-40.md",
-            "docs/features/x",
+            &feat("x"),
             None,
             Some("MAN-39"),
             Some("docs/audits")
@@ -1292,14 +1347,14 @@ mod tests {
         link_capsule_target(root);
         init_git_repo(root);
         let branch = "fix/reentry-persist";
-        let persist = "docs/fixes/reentry-persist";
+        let persist = fix("reentry-persist");
         let status = Command::new("git")
             .args(["checkout", "-b", branch])
             .current_dir(root)
             .status();
         assert!(status.is_ok_and(|s| s.success()));
-        fs::create_dir_all(root.join(persist)).unwrap();
-        fs::write(root.join(persist).join("validacion.md"), "draft reentry\n").unwrap();
+        fs::create_dir_all(root.join(&persist)).unwrap();
+        fs::write(root.join(&persist).join("validacion.md"), "draft reentry\n").unwrap();
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
         std::env::remove_var("SDDIA_LAB_SKIP_GIT");
@@ -1343,7 +1398,7 @@ mod tests {
         let inputs = json!({
             "fix_name": "dirty-scope-test",
             "branch_name": "fix/dirty-scope-test",
-            "persist_ref": "docs/fixes/dirty-scope-test",
+            "persist_ref": fix("dirty-scope-test"),
             "execution_profile": { "git_required": true }
         });
         let err = run(root, &inputs, "bug-fix").expect_err("dirty abort");
@@ -1372,7 +1427,7 @@ mod tests {
         assert!(!show.success(), "la rama nueva debe borrarse tras el abort dirty");
         assert!(
             !root
-                .join("docs/fixes/dirty-scope-test/objectives.md")
+                .join(art(&fix("dirty-scope-test"), "objectives.md"))
                 .is_file(),
             "el gate dirty aborta antes de mutar persist_ref"
         );
@@ -1392,7 +1447,7 @@ mod tests {
         let inputs = json!({
             "fix_name": "bad-branch",
             "branch_name": "fix/bad..name",
-            "persist_ref": "docs/fixes/bad-branch",
+            "persist_ref": fix("bad-branch"),
             "base_branch": "main",
             "execution_profile": { "git_required": true }
         });
@@ -1406,7 +1461,7 @@ mod tests {
             .current_dir(root)
             .status();
         assert!(verify.is_ok_and(|s| !s.success()));
-        assert!(!root.join("docs/fixes/bad-branch/objectives.md").is_file());
+        assert!(!root.join(art(&fix("bad-branch"), "objectives.md")).is_file());
     }
 
     #[test]
@@ -1461,7 +1516,7 @@ mod tests {
         let inputs = json!({
             "fix_name": "ca1-clean",
             "branch_name": branch,
-            "persist_ref": "docs/fixes/ca1-clean",
+            "persist_ref": fix("ca1-clean"),
             "base_branch": "main",
             "execution_profile": { "git_required": true }
         });
@@ -1498,14 +1553,14 @@ mod tests {
 
         assert!(path_in_scope(
             ".SddIA/state/active-executions.json",
-            "docs/features/x",
+            &feat("x"),
             None,
             None,
             None,
         ));
         assert!(path_in_scope(
             ".SddIA/state/active-executions.json.tmp",
-            "docs/features/x",
+            &feat("x"),
             None,
             None,
             None,
@@ -1519,13 +1574,14 @@ mod tests {
         fs::write(root.join(".SddIA/state/.keep"), "").unwrap();
         init_git_repo(root);
 
+        let persist_x = feat("x");
         upsert_active_execution(
             root,
             "exec-aut-98",
             active_execution_entry(
                 "feature",
                 ".SddIA/workspaces/feature/exec-aut-98/",
-                Some("docs/features/x"),
+                Some(persist_x.as_str()),
                 "running",
                 &[],
             ),
@@ -1544,7 +1600,7 @@ mod tests {
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
         let dirty =
-            dirty_paths_outside_scope(root, root, "docs/features/x", None, None, None).unwrap();
+            dirty_paths_outside_scope(root, root, &feat("x"), None, None, None).unwrap();
         assert!(dirty.is_empty(), "active-executions.json no debe ser dirty: {dirty:?}");
     }
 }

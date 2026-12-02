@@ -1,9 +1,7 @@
 //! Topología bus EDA V3+ y testigos (paridad `eda_bus_utils.py` subset route-domain).
 
-use super::workspace::{
-    load_paths_config, resolve_documentation_features_path, resolve_documentation_fixes_path,
-    resolve_documentation_refactors_path,
-};
+use super::cycle_persist::PersistKind;
+use super::workspace::load_paths_config;
 use chrono::Utc;
 use regex::Regex;
 use crate::core::store_lock_contention;
@@ -557,10 +555,9 @@ pub fn dlt_threshold_ok(event: &Value) -> (bool, String) {
 }
 
 pub fn infer_persist_ref_from_branch(repo: &Path, branch: &str) -> Option<String> {
-    let cfg = load_paths_config(repo).ok()?;
-    let features_prefix = resolve_documentation_features_path(repo, &cfg);
-    let fixes_prefix = resolve_documentation_fixes_path(repo, &cfg);
-    let refactors_prefix = resolve_documentation_refactors_path(repo, &cfg);
+    let features_prefix = PersistKind::Feature.canonical_root();
+    let fixes_prefix = PersistKind::Fix.canonical_root();
+    let refactors_prefix = PersistKind::Refactor.canonical_root();
     let b = branch.trim();
     let mut candidates = Vec::new();
     if let Some(slug) = b.strip_prefix("feat/") {
@@ -581,7 +578,7 @@ pub fn infer_persist_ref_from_branch(repo: &Path, branch: &str) -> Option<String
             candidates.push(format!("{fixes_prefix}/{}", &caps["base"]));
         }
     } else if let Some(slug) = b.strip_prefix("docs/") {
-        // ADU-CA5: docs/{slug} → features primero, fixes en defecto; sin dir → None.
+        // ADU-CA5: docs/{slug} → PersistKind::Feature primero, Fix en defecto; sin dir → None.
         candidates.push(format!("{features_prefix}/{slug}"));
         candidates.push(format!("{fixes_prefix}/{slug}"));
         if let Some(caps) = BRANCH_NUMERIC_SUFFIX_RE.captures(slug) {
@@ -1232,6 +1229,28 @@ pub fn rel_event_path(repo: &Path, event_path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistRef;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn refactor(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Refactor, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn write_minimal_paths(repo: &Path) {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
@@ -1307,20 +1326,22 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         write_minimal_paths(repo);
-        fs::create_dir_all(repo.join("docs/features/merge-thermo-hu-f2-close")).unwrap();
+        let feat_slug = feat("merge-thermo-hu-f2-close");
+        fs::create_dir_all(repo.join(&feat_slug)).unwrap();
         assert_eq!(
             infer_persist_ref_from_branch(repo, "docs/merge-thermo-hu-f2-close").as_deref(),
-            Some("docs/features/merge-thermo-hu-f2-close")
+            Some(feat_slug.as_str())
         );
 
         let tmp2 = tempfile::tempdir().unwrap();
         let repo2 = tmp2.path();
         write_minimal_paths(repo2);
-        fs::create_dir_all(repo2.join("docs/fixes/kaizen-pr-aduana-friction-20261012")).unwrap();
+        let fix_slug = fix("kaizen-pr-aduana-friction-20261012");
+        fs::create_dir_all(repo2.join(&fix_slug)).unwrap();
         assert_eq!(
             infer_persist_ref_from_branch(repo2, "docs/kaizen-pr-aduana-friction-20261012")
                 .as_deref(),
-            Some("docs/fixes/kaizen-pr-aduana-friction-20261012")
+            Some(fix_slug.as_str())
         );
 
         let tmp3 = tempfile::tempdir().unwrap();
@@ -1334,19 +1355,21 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         write_minimal_paths(repo);
-        fs::create_dir_all(repo.join("docs/features/alpha")).unwrap();
-        fs::create_dir_all(repo.join("docs/fixes/beta")).unwrap();
+        let alpha = feat("alpha");
+        let beta = fix("beta");
+        fs::create_dir_all(repo.join(&alpha)).unwrap();
+        fs::create_dir_all(repo.join(&beta)).unwrap();
         assert_eq!(
             infer_persist_ref_from_branch(repo, "feat/alpha").as_deref(),
-            Some("docs/features/alpha")
+            Some(alpha.as_str())
         );
         assert_eq!(
             infer_persist_ref_from_branch(repo, "refactor/alpha").as_deref(),
-            Some("docs/features/alpha")
+            Some(alpha.as_str())
         );
         assert_eq!(
             infer_persist_ref_from_branch(repo, "fix/beta").as_deref(),
-            Some("docs/fixes/beta")
+            Some(beta.as_str())
         );
     }
 
@@ -1355,16 +1378,22 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        let refactor_root = PersistKind::Refactor.canonical_root();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"directories":{"documentation":"docs"},"paths":{"featurePath":"docs/features","fixPath":"docs/fixes","refactorPath":"docs/refactors"}}"#,
+            format!(
+                r#"{{"directories":{{"documentation":"docs"}},"paths":{{"featurePath":"{feat_root}","fixPath":"{fix_root}","refactorPath":"{refactor_root}"}}}}"#
+            ),
         )
         .unwrap();
-        fs::create_dir_all(repo.join("docs/refactors/x")).unwrap();
-        fs::create_dir_all(repo.join("docs/features/x")).unwrap();
+        let refactor_x = refactor("x");
+        fs::create_dir_all(repo.join(&refactor_x)).unwrap();
+        fs::create_dir_all(repo.join(feat("x"))).unwrap();
         assert_eq!(
             infer_persist_ref_from_branch(repo, "refactor/x").as_deref(),
-            Some("docs/refactors/x")
+            Some(refactor_x.as_str())
         );
     }
 

@@ -151,7 +151,15 @@ pub fn should_record_linear_tool(repo: &Path, tool_name: &str, request_payload: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn tmp_repo() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -265,7 +273,7 @@ mod tests {
             "request": {
                 "operation": "update_issue_description",
                 "issue_ref": "OSC-15",
-                "description": "persist_ref docs/features/x"
+                "description": format!("persist_ref {}", feat("x"))
             }
         });
         try_record(&repo, Some("tracker-stamp"), &req, &json!({})).unwrap();

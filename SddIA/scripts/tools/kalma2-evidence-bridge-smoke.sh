@@ -4,8 +4,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
+# shellcheck source=../common/sddia_shell_lib.sh
+source "$ROOT/SddIA/scripts/common/sddia_shell_lib.sh"
 PY="$ROOT/SddIA/scripts/tools/kalma2-agent-runtime-cursor.py"
-PERSIST="docs/features/kalma2-agent-runtime-cursor-f3-km-residual"
+PERSIST="$(_sddia_resolve_persist_ref feature kalma2-agent-runtime-cursor-f3-km-residual "$ROOT")"
 SMOKE_DIR="$ROOT/$PERSIST/.tmp/evidence-bridge-smoke"
 mkdir -p "$SMOKE_DIR"
 

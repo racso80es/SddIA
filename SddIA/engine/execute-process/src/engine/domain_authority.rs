@@ -229,8 +229,17 @@ pub fn assert_process_allowed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistKind;
     use serde_json::json;
     use std::fs;
+
+    fn docs_layout_block() -> String {
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        format!(
+            "docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done"
+        )
+    }
 
     fn write_codex(root: &Path, membership: &[&str]) {
         fs::create_dir_all(root.join("SddIA/library/codexes")).unwrap();
@@ -318,6 +327,7 @@ composition: []
         fs::create_dir_all(client.join(".git")).unwrap();
         fs::create_dir_all(client.join(".SddIA")).unwrap();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let layout = docs_layout_block();
         let manifest = format!(
             r#"---
 id: demo
@@ -327,11 +337,7 @@ default_branch: main
 delivery_mode: branch_pr
 contract_version: "1.0.0"
 codex_slug: codex-software-engineering
-docs_layout:
-  features: docs/features
-  fixes: docs/fixes
-  todos_pending: docs/todos/pending
-  todos_done: docs/todos/done
+{layout}
 ---
 "#
         );
@@ -376,6 +382,7 @@ status: active
         fs::create_dir_all(client.join(".git")).unwrap();
         fs::create_dir_all(client.join(".SddIA")).unwrap();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let layout = docs_layout_block();
         fs::write(
             client.join(".SddIA/project.md"),
             format!(
@@ -387,11 +394,7 @@ default_branch: main
 delivery_mode: branch_pr
 contract_version: "1.0.0"
 codex_slug: codex-software-engineering
-docs_layout:
-  features: docs/features
-  fixes: docs/fixes
-  todos_pending: docs/todos/pending
-  todos_done: docs/todos/done
+{layout}
 ---
 "#
             ),
@@ -446,6 +449,7 @@ status: active
             ),
         )
         .unwrap();
+        let layout = docs_layout_block();
         fs::write(
             td.path().join(".SddIA/project.md"),
             format!(
@@ -464,11 +468,7 @@ tracker:
   state_map:
     backlog: Backlog
     done: Done
-docs_layout:
-  features: docs/features
-  fixes: docs/fixes
-  todos_pending: docs/todos/pending
-  todos_done: docs/todos/done
+{layout}
 ---
 "#
             ),

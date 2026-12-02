@@ -200,8 +200,16 @@ pub fn is_valid_phase_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use tempfile::TempDir;
     use uuid::Uuid;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     #[test]
     fn normalize_stop_after_legacy_string() {
@@ -231,10 +239,17 @@ mod tests {
     fn active_executions_not_under_docs() {
         let tmp = TempDir::new().unwrap();
         let repo = tmp.path();
+        let persist = feat("x");
         upsert_active_execution(
             repo,
             "eid-1",
-            active_execution_entry("feature", ".SddIA/workspaces/feature/eid-1/", Some("docs/features/x"), "running", &["design".into()]),
+            active_execution_entry(
+                "feature",
+                ".SddIA/workspaces/feature/eid-1/",
+                Some(persist.as_str()),
+                "running",
+                &["design".into()],
+            ),
         )
         .unwrap();
         let path = repo.join(ACTIVE_EXECUTIONS_REL);

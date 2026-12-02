@@ -6,8 +6,8 @@ use super::super::persist_pec_correlation_proof;
 use super::super::residual_runner;
 use super::super::execution_registry::stop_after_from_inputs;
 use super::super::thermodynamic;
-use super::super::workspace::{
-    load_paths_config, resolve_documentation_features_path, resolve_documentation_fixes_path,
+use crate::engine::cycle_persist::{
+    frontmatter_map_from_raw, PersistKind, PersistRef,
 };
 use crate::core::resolver::load_process_def;
 use crate::envelope::OrchestratorEnvelope;
@@ -524,76 +524,40 @@ fn derive_slug(pbi_ref: Option<&str>, task_text: &str) -> String {
 
 /// Preferencia PBI: `suggested_branch` del frontmatter (p. ej. fix/execute-process-…).
 fn extract_suggested_branch(pbi_body: &str) -> Option<String> {
-    let trimmed = pbi_body.trim_start();
-    if !trimmed.starts_with("---") {
+    let map = frontmatter_map_from_raw(pbi_body).ok()?;
+    let cleaned = map
+        .get("suggested_branch")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    if cleaned.contains("..") || cleaned.contains(' ') {
         return None;
     }
-    let rest = trimmed.strip_prefix("---")?;
-    let end = rest.find("\n---")?;
-    let fm = &rest[..end];
-    for line in fm.lines() {
-        let line = line.trim();
-        let Some(raw) = line
-            .strip_prefix("suggested_branch:")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        let cleaned = raw
-            .trim_matches('"')
-            .trim_matches('\'')
-            .trim()
-            .trim_matches('"')
-            .trim_matches('\'');
-        if cleaned.is_empty() || cleaned.contains("..") || cleaned.contains(' ') {
-            return None;
-        }
-        if !(cleaned.starts_with("fix/")
-            || cleaned.starts_with("feat/")
-            || cleaned.starts_with("feature/")
-            || cleaned.starts_with("refactor/"))
-        {
-            return None;
-        }
-        return Some(cleaned.to_string());
+    if !(cleaned.starts_with("fix/")
+        || cleaned.starts_with("feat/")
+        || cleaned.starts_with("feature/")
+        || cleaned.starts_with("refactor/"))
+    {
+        return None;
     }
-    None
+    Some(cleaned.to_string())
 }
 
 fn extract_fm_string(pbi_body: &str, key: &str) -> Option<String> {
-    let trimmed = pbi_body.trim_start();
-    if !trimmed.starts_with("---") {
+    let map = frontmatter_map_from_raw(pbi_body).ok()?;
+    let cleaned = map
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    if cleaned.contains("..") {
         return None;
     }
-    let rest = trimmed.strip_prefix("---")?;
-    let end = rest.find("\n---")?;
-    let prefix = format!("{key}:");
-    for line in rest[..end].lines() {
-        let line = line.trim();
-        let Some(raw) = line
-            .strip_prefix(&prefix)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        let cleaned = raw
-            .trim_matches('"')
-            .trim_matches('\'')
-            .trim()
-            .trim_matches('"')
-            .trim_matches('\'');
-        if cleaned.is_empty() || cleaned.contains("..") {
-            return None;
-        }
-        return Some(cleaned.to_string());
-    }
-    None
+    Some(cleaned.to_string())
 }
 
 fn resolve_child_persist_ref(
-    repo: &Path,
+    _repo: &Path,
     process: &str,
     slug: &str,
     pbi_body: Option<&str>,
@@ -605,15 +569,10 @@ fn resolve_child_persist_ref(
             return p;
         }
     }
-    let cfg = load_paths_config(repo).unwrap_or_else(|_| json!({}));
-    match process {
-        "bug-fix" => format!("{}/{}", resolve_documentation_fixes_path(repo, &cfg), slug),
-        _ => format!(
-            "{}/{}",
-            resolve_documentation_features_path(repo, &cfg),
-            slug
-        ),
-    }
+    let kind = PersistKind::from_process(process).unwrap_or(PersistKind::Feature);
+    PersistRef::canonical(kind, slug)
+        .map(|r| r.as_relative_path().to_string())
+        .unwrap_or_else(|_| format!("{}/{}", kind.canonical_root(), slug))
 }
 
 fn slug_from_branch(branch: &str) -> String {
@@ -956,6 +915,37 @@ mod tests {
     use super::*;
     use crate::engine::cli_detach;
 
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn refac(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Refactor, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn cumulo_paths_json() -> String {
+        serde_json::json!({
+            "paths": {
+                "featurePath": PersistKind::Feature.canonical_root(),
+                "fixPath": PersistKind::Fix.canonical_root(),
+            }
+        })
+        .to_string()
+    }
+
     #[test]
     fn extract_pbi_with_spaces_and_emdash() {
         let text = "Inicia fix en docs/todos/pending/[FIX] telegram-watcher — fractura sistémica (e6cbecb9032c).md por favor";
@@ -1050,10 +1040,13 @@ mod tests {
 
     #[test]
     fn explicit_fix_name_in_kalma2_prompt() {
+        let marker = format!("{}/marker.md", fix("e2e-workspace-1xn-ac9"));
         let v = build_child_inputs(
             Path::new("."),
             "bug-fix",
-            "Inicia bug-fix fix_name e2e-workspace-1xn-ac9. Crear docs/fixes/e2e-workspace-1xn-ac9/marker.md",
+            &format!(
+                "Inicia bug-fix fix_name e2e-workspace-1xn-ac9. Crear {marker}"
+            ),
             None,
             Some("cid-ac9"),
         )
@@ -1264,15 +1257,18 @@ mod tests {
         std::fs::create_dir_all(dir.join("SddIA/core")).unwrap();
         std::fs::write(
             dir.join("SddIA/core/cumulo.paths.json"),
-            r#"{"paths":{"featurePath":"docs/features","fixPath":"docs/fixes"}}"#,
+            cumulo_paths_json(),
         )
         .unwrap();
+        let suggested = feat("kalma2-phase-barrier-timeout-persist");
         let rel = "docs/todos/pending/[REFACTOR] Kalma2 (KALMA2-AUD).md";
         let full = dir.join(rel);
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(
             &full,
-            "---\nsuggested_branch: refactor/kalma2-phase-barrier-timeout-persist\npersist_ref_suggested: docs/features/kalma2-phase-barrier-timeout-persist\ntype: refactorization\n---\n\n# body\n",
+            format!(
+                "---\nsuggested_branch: refactor/kalma2-phase-barrier-timeout-persist\npersist_ref_suggested: {suggested}\ntype: refactorization\n---\n\n# body\n"
+            ),
         )
         .unwrap();
         let v =
@@ -1281,10 +1277,7 @@ mod tests {
             v["branch_name"].as_str().unwrap(),
             "refactor/kalma2-phase-barrier-timeout-persist"
         );
-        assert_eq!(
-            v["persist_ref"].as_str().unwrap(),
-            "docs/features/kalma2-phase-barrier-timeout-persist"
-        );
+        assert_eq!(v["persist_ref"].as_str().unwrap(), suggested);
         assert!(!v["persist_ref"].as_str().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1295,14 +1288,20 @@ mod tests {
         std::fs::create_dir_all(dir.join("SddIA/core")).unwrap();
         std::fs::write(
             dir.join("SddIA/core/cumulo.paths.json"),
-            r#"{"paths":{"featurePath":"docs/features","fixPath":"docs/fixes"}}"#,
+            cumulo_paths_json(),
         )
         .unwrap();
         let v = build_child_inputs(&dir, "refactorization", "semilla", None, None).unwrap();
         let persist = v["persist_ref"].as_str().unwrap();
-        assert!(persist.starts_with("docs/features/"), "{persist}");
+        let refactor_root = format!("{}/", PersistKind::Refactor.canonical_root());
+        assert!(
+            persist.starts_with(&refactor_root),
+            "{persist} (expected {refactor_root})"
+        );
         assert!(!persist.is_empty());
         assert!(v["branch_name"].as_str().unwrap().starts_with("refactor/"));
+        // Sanity: canonical helper produces same root family.
+        assert!(refac("semilla").starts_with(PersistKind::Refactor.canonical_root()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -457,8 +457,10 @@ mod tests {
         } else {
             ""
         };
+        let feat_root = crate::engine::cycle_persist::PersistKind::Feature.canonical_root();
+        let fix_root = crate::engine::cycle_persist::PersistKind::Fix.canonical_root();
         format!(
-            "---\nid: lab\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"{version}\"\ncodex_slug: codex-software-engineering\n{tracker_block}docs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# lab\n"
+            "---\nid: lab\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"{version}\"\ncodex_slug: codex-software-engineering\n{tracker_block}docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# lab\n"
         )
     }
 

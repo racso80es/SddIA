@@ -147,14 +147,17 @@ fn main() {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+    use sw_cycle_persist::{PersistKind, PersistRef};
 
     #[test]
     fn reject_before_write_missing_field() {
+        let cycle = PersistRef::canonical(PersistKind::Feature, "demo").expect("slug");
+        let target = format!("{}/x.md", cycle.as_relative_path());
         let bad = json!({
             "schema": "imprenta.artifact",
             "version": "1.0.0",
             "data": {
-                "target_path": "docs/features/demo/x.md",
+                "target_path": target,
                 "frontmatter": {},
                 "body_markdown": "hi",
                 "template_id": ""

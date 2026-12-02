@@ -1,0 +1,63 @@
+oracle-red.log — MAN-62 Ola 2B Bloque B (T0, KZ-PRM-01)
+execution_id: 35859ccb-8819-41f8-ad2c-82f62a046e5e
+branch: refactor/man-62-sw-cycle-persist-ola-2b (leído de .git/HEAD)
+captured: 2026-12-02
+method: STATIC (Grep IDE). Shell `git`/`rg`/`cargo` rechazados por el entorno en varios
+        intentos (`Rejected:`). Conteos vía herramienta Grep sobre los 33 paths locked.
+
+== AC-1 K-PREFIX — patrón: docs/(features|fixes|refactors|refactor)\b — ROJO (hits > 0) ==
+Conteo por fichero (33 paths Bloque B):
+  SddIA/engine/execute-process/src/engine/workspace_init.rs                 25
+  SddIA/engine/execute-process/src/engine/phase_capsules.rs                 17
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs                  17
+  SddIA/engine/execute-process/src/engine/eda_bus_topology.rs               13
+  SddIA/engine/execute-process/src/engine/lifecycle_phase_action.rs         11
+  SddIA/scripts/tools/test_kalma2_runtime_timeout.py                        10
+  SddIA/engine/execute-process/src/engine/tracker_pbi_meta.rs                9
+  SddIA/engine/execute-process/src/engine/executor.rs                        8
+  SddIA/engine/execute-process/src/engine/domain_authority.rs                6
+  SddIA/engine/execute-process/src/engine/handlers/task_queue_manager.rs     6
+  SddIA/engine/execute-process/src/engine/handlers/tracker_stamp.rs          5
+  SddIA/engine/execute-process/src/engine/linear_direct_cycle_e2e.rs          5
+  SddIA/engine/execute-process/src/engine/project_binding.rs                 3
+  SddIA/engine/execute-process/src/engine/actions.rs                         3
+  SddIA/engine/execute-process/src/engine/materialize_kaizen_alert_doc.rs    3
+  SddIA/engine/execute-process/src/engine/materialize_fracture_pbi.rs         2
+  SddIA/engine/execute-process/src/engine/tracker_lifecycle_port.rs          2
+  SddIA/scripts/starter-kit/.SddIA/library/norms/features-documentation-pattern.md  2
+  SddIA/engine/execute-process/src/engine/capability_di_reactor.rs           1
+  SddIA/engine/execute-process/src/engine/execution_registry.rs              1
+  SddIA/engine/execute-process/src/engine/tracker_outbound.rs                1
+  SddIA/engine/execute-process/src/engine/handlers/forge_hu.rs               1
+  SddIA/engine/execute-process/src/engine/handlers/forge_pbi.rs               1
+  SddIA/engine/execute-process/src/engine/handlers/phagocyte_recovered_fracture_pbis.rs  1
+  SddIA/engine/execute-process/src/engine/handlers/refine.rs                 1
+  SddIA/engine/execute-process/tests/common/mod.rs                           1
+  SddIA/tools/sddia-artifacts/src/main.rs                                    1
+  SddIA/scripts/build-release-bundle.sh                                     1
+  SddIA/scripts/common/sddia_shell_lib.sh                                    1
+  SddIA/scripts/tools/kalma2-agent-runtime-cursor.py                         1
+  SddIA/scripts/tools/kalma2-agent-phase-smoke.sh                            1
+  SddIA/scripts/tools/kalma2-evidence-bridge-smoke.sh                        1
+  SddIA/scripts/starter-kit/.SddIA/library/norms/openapi-contract-rest-frontend.md  1
+Total hits (suma conteos): ~162 literales de prefijo en corpus Bloque B.
+Esperado: fallo del oráculo AC-1 (hits > 0).
+
+== AC-2 K-WRITE-CANON — ROJO (estático) ==
+  workspace_init.rs L446-457: default persist_ref vía resolve_documentation_features_path /
+  resolve_documentation_fixes_path (Cúmulo). process_label=refactorization cae a features.
+  No usa PersistKind::from_process + PersistRef::canonical. Escritura objectives.md vía std::fs
+  (L614+), no RepoArtifactFs / write helpers.
+
+== AC-3 K-READ-LEGACY — ROJO (estático) ==
+  Parsers YAML ad-hoc de validacion/objectives aún en phase_capsules / tracker_pbi_meta /
+  lifecycle_phase_action / agent_runtime (no ValidacionManifest / ObjectivesManifest / frontmatter
+  tipado de cycle_persist). Lectura alias singular docs/refactor/ no cableada vía parse_existing
+  en estos escritores.
+
+== AC-4 K-REGRESS — ROJO (no ejecutado) ==
+  Shell cargo/test rechazado. Baseline: literales vivos; suite no re-ejecutada en T0.
+
+== AC-5 K-ISOLATE-A — baseline limpio ==
+  Ningún fichero productivo Bloque B/A mutado aún; solo este log bajo persist_ref.
+  Corpus Bloque A (21 paths MAN-61) intacto por construcción en Ola 0.

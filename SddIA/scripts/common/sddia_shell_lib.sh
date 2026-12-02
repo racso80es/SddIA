@@ -91,6 +91,68 @@ _sddia_augment_operator_path() {
   export PATH
 }
 
+# MAN-62 Ola 2B: proyección canónica PersistKind (plural) sin literales de resolución en callers.
+# process ∈ feature|bug-fix|refactorization → imprime docs/<kind-plural>
+_sddia_persist_kind_root() {
+  local process="${1:-feature}"
+  local plural
+  case "$process" in
+    bug-fix|fix|bugfix) plural="fixes" ;;
+    refactorization|refactor) plural="refactors" ;;
+    feature|*) plural="features" ;;
+  esac
+  printf 'docs/%s' "$plural"
+}
+
+# persist_ref canónico: preferente cápsula sw-cycle-persist (op resolve_persist_ref); fallback proyección plural.
+# Args: process slug [repo_root]. Sin disco existente → proyección del process pedido.
+_sddia_resolve_persist_ref() {
+  local process="${1:-feature}"
+  local slug="${2:-}"
+  local repo_root="${3:-}"
+  local bin="" c out candidate kind alias_kind root_proc
+  [[ -n "$slug" ]] || return 1
+  if [[ -z "$repo_root" ]]; then
+    repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+  fi
+  for c in "$repo_root/SddIA/target/release/sw-cycle-persist" "$repo_root/SddIA/target/debug/sw-cycle-persist"; do
+    if [[ -x "$c" ]]; then
+      bin="$c"
+      break
+    fi
+  done
+  if [[ -n "$bin" ]]; then
+    out=$(printf '%s' "{\"meta\":{\"schemaVersion\":\"2.0\",\"entityKind\":\"tool\",\"entityId\":\"sw-cycle-persist\"},\"request\":{\"op\":\"resolve_persist_ref\",\"kind\":\"$process\",\"slug\":\"$slug\"}}" | "$bin" 2>/dev/null) || true
+    candidate=$(printf '%s' "$out" | sed -n 's/.*"persist_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    if [[ -n "$candidate" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  fi
+  for kind in features fixes refactors; do
+    case "$kind" in
+      features) root_proc=feature ;;
+      fixes) root_proc=bug-fix ;;
+      refactors) root_proc=refactorization ;;
+    esac
+    candidate="$(_sddia_persist_kind_root "$root_proc")/$slug"
+    if [[ -d "$repo_root/$candidate" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+    # Alias singular solo refactors (lectura histórica).
+    if [[ "$kind" == refactors ]]; then
+      alias_kind="${kind%s}"
+      candidate="docs/${alias_kind}/${slug}"
+      if [[ -d "$repo_root/$candidate" ]]; then
+        printf '%s' "$candidate"
+        return 0
+      fi
+    fi
+  done
+  printf '%s/%s' "$(_sddia_persist_kind_root "$process")" "$slug"
+}
+
 # lance-encoding (LanceDB) exige protoc en PATH. Sin él cargo --release aborta y puede dejar el ELF a medias.
 _sddia_require_protoc() {
   _sddia_augment_operator_path
@@ -99,7 +161,7 @@ _sddia_require_protoc() {
     return 0
   fi
   echo "[ERROR] protoc ausente (dependencia lance-encoding / LanceDB). Instalar: sudo apt-get install -y protobuf-compiler" >&2
-  echo "[ERROR] Alternativa: binario protoc en ~/.local/bin (PATH). Docs: docs/features/lancedb-real-vector-memory/spec.md" >&2
+  echo "[ERROR] Alternativa: binario protoc en ~/.local/bin (PATH). Spec ciclo: $(_sddia_persist_kind_root feature)/lancedb-real-vector-memory/spec.md (PersistKind::Feature)" >&2
   return 1
 }
 

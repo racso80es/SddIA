@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "MAN-62 Ola 2B — escritores/orquestadores de ciclo sobre sw-cycle-persist",
+    "motive": "Migrar Bloque B (33 ficheros) a cycle_persist/PersistRef tipado; erradicar prefijos docs/* y parsers YAML ad-hoc en writers de execute-process, tools y scripts.",
+    "impact_summary": "SddIA/engine/execute-process (Bloque B + cycle_persist/write.rs); SddIA/tools/sddia-artifacts; scripts kalma2/shell starter-kit.",
+    "change_type": "modificacion"
+  }
+}

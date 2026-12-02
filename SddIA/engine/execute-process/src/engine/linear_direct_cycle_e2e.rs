@@ -6,10 +6,18 @@ use super::handlers::refine;
 use super::handlers::tracker_stamp;
 use super::lifecycle_phase_action;
 use crate::core::repo::find_repo_root;
+use crate::engine::cycle_persist::{PersistKind, PersistRef};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+fn feat(slug: &str) -> String {
+    PersistRef::canonical(PersistKind::Feature, slug)
+        .unwrap()
+        .as_relative_path()
+        .to_string()
+}
 
 fn with_lab<F: FnOnce()>(f: F) {
     let _g = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
@@ -32,8 +40,10 @@ fn manifest(tracker: bool, delivery_mode: &str) -> String {
     } else {
         ""
     };
+    let feat_root = PersistKind::Feature.canonical_root();
+    let fix_root = PersistKind::Fix.canonical_root();
     format!(
-        "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: {delivery_mode}\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\n{tracker_block}docs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# lab\n"
+        "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: {delivery_mode}\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\n{tracker_block}docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# lab\n"
     )
 }
 
@@ -232,7 +242,7 @@ fn run_branch_pr_cycle(repo: &Path, slug: &str) -> (String, String) {
                 "tracker_ref": pbi_tracker,
                 "pbi_ref": pbi_rel,
                 "branch_name": "feat/linear-e2e",
-                "persist_ref": "docs/features/linear-e2e-lab",
+                "persist_ref": feat("linear-e2e-lab"),
             }),
             "linear-e2e-lab",
         ),
@@ -245,7 +255,7 @@ fn run_branch_pr_cycle(repo: &Path, slug: &str) -> (String, String) {
             json!({
                 "tracker_ref": pbi_tracker,
                 "branch": "feat/linear-e2e",
-                "persist_ref": "docs/features/linear-e2e-lab",
+                "persist_ref": feat("linear-e2e-lab"),
                 "expected_hu_tracker_ref": hu_tracker,
             }),
         ),
@@ -393,7 +403,7 @@ mod tests {
                         "tracker_ref": pbi_tr,
                         "pbi_ref": pbi_rel,
                         "branch_name": "main",
-                        "persist_ref": "docs/features/x",
+                        "persist_ref": feat("x"),
                     }),
                     "linear-e2e-lab",
                 ),
@@ -406,7 +416,7 @@ mod tests {
                     json!({
                         "tracker_ref": pbi_tr,
                         "branch": "main",
-                        "persist_ref": "docs/features/x",
+                        "persist_ref": feat("x"),
                         "expected_hu_tracker_ref": hu_tracker,
                     }),
                 ),

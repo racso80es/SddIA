@@ -272,7 +272,16 @@ pub fn backlog_items(repo: &Path, kind: &str) -> Result<Vec<Value>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistKind;
     use std::fs;
+
+    fn docs_layout_yaml(pending: &str, done: &str) -> String {
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        format!(
+            "docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: {pending}\n  todos_done: {done}"
+        )
+    }
 
     #[test]
     fn layout_follows_cumulo_and_backlog_ignores_other_dirs() {
@@ -307,10 +316,11 @@ mod tests {
             ),
         )
         .unwrap();
+        let layout = docs_layout_yaml("cola/abiertos", "cola/cerrados");
         fs::write(
             repo.join(".SddIA").join(format!("{slug}.md")),
             format!(
-                "---\nid: {slug}\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\n{tracker_yaml}docs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: cola/abiertos\n  todos_done: cola/cerrados\n---\n"
+                "---\nid: {slug}\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\n{tracker_yaml}{layout}\n---\n"
             ),
         )
         .unwrap();
@@ -481,9 +491,12 @@ mod tests {
             ),
         )
         .unwrap();
+        let layout = docs_layout_yaml("docs/todos/pending", "docs/todos/done");
         fs::write(
             core.join(".SddIA").join(format!("{slug}.md")),
-            "---\nid: verb-linear\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: MAN\n  state_map:\n    done: Done\ndocs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n",
+            format!(
+                "---\nid: verb-linear\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: MAN\n  state_map:\n    done: Done\n{layout}\n---\n"
+            ),
         )
         .unwrap();
         let linear_inputs = json!({"project_slug": slug});

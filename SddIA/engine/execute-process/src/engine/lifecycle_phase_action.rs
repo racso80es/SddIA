@@ -1,5 +1,6 @@
 //! AUT-75 — sello de estado del ítem como acción de fase (no vía suscriptor de eventos).
 
+use super::cycle_persist::{self, PersistRef, RepoArtifactFs};
 use super::handlers::tracker_stamp;
 use super::item_lifecycle_frontmatter::{
     self, yaml_patch_forge_closed, yaml_patch_forge_started, yaml_patch_pr_opened,
@@ -60,21 +61,14 @@ pub fn persist_forge_artifacts_ready(repo: &Path, inputs: &Value) -> bool {
 }
 
 fn read_validacion_global(repo: &Path, inputs: &Value) -> Option<String> {
-    let path = persist_ref_from_inputs(repo, inputs)?.join("validacion.md");
-    let text = fs::read_to_string(path).ok()?;
-    let mut lines = text.lines();
-    if lines.next()? != "---" {
-        return None;
-    }
-    for line in lines {
-        if line == "---" {
-            break;
-        }
-        if let Some(v) = line.strip_prefix("global:") {
-            return Some(v.trim().to_string());
-        }
-    }
-    None
+    let persist = str_field(inputs, "persist_ref")?;
+    let pref = PersistRef::parse_existing(&persist).ok()?;
+    let fs = RepoArtifactFs::new(repo);
+    let manifest = cycle_persist::read_cycle_validacion(&fs, &pref).ok()?;
+    manifest
+        .global
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 pub fn build_cycle_payload(repo: &Path, inputs: &Value) -> Value {
@@ -451,7 +445,19 @@ pub fn apply_review_ci_fail_soft(repo: &Path, inputs: &Value, ci_green: bool, ac
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::io::Write;
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn art(persist: &str, file: &str) -> String {
+        format!("{persist}/{file}")
+    }
 
     fn write_file(root: &Path, rel: &str, body: &str) {
         let p = root.join(rel);
@@ -492,16 +498,17 @@ mod tests {
             "docs/todos/pending/wi.md",
             "---\ntracker_column: in_progress\nrefinement: refined\n---\n\n# wi\n",
         );
+        let persist = fix("x");
         write_file(
             root,
-            "docs/fixes/x/objectives.md",
+            &art(&persist, "objectives.md"),
             "---\npbi_ref: docs/todos/pending/wi.md\n---\n\n# o\n",
         );
-        write_file(root, "docs/fixes/x/implementation.md", "# impl\n");
-        write_file(root, "docs/fixes/x/execution.md", "# exec\n");
+        write_file(root, &art(&persist, "implementation.md"), "# impl\n");
+        write_file(root, &art(&persist, "execution.md"), "# exec\n");
         let inputs = json!({
             "project_slug": "demo",
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": persist,
             "pbi_ref": "docs/todos/pending/wi.md",
         });
         assert!(persist_forge_artifacts_ready(root, &inputs));
@@ -523,14 +530,15 @@ mod tests {
             "docs/todos/pending/wi.md",
             "---\ntracker_column: in_validation\n---\n\n# wi\n",
         );
+        let persist = fix("x");
         write_file(
             root,
-            "docs/fixes/x/validacion.md",
+            &art(&persist, "validacion.md"),
             "---\nglobal: APTO\n---\n\n# v\n",
         );
         let inputs = json!({
             "project_slug": "demo",
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": persist,
             "pbi_ref": "docs/todos/pending/wi.md",
         });
         let out = maybe_apply_validation_from_validacion(root, &inputs, "argos").unwrap();
@@ -550,14 +558,15 @@ mod tests {
             "docs/todos/pending/wi.md",
             "---\ntracker_column: in_validation\n---\n\n# wi\n",
         );
+        let persist = fix("x");
         write_file(
             root,
-            "docs/fixes/x/validacion.md",
+            &art(&persist, "validacion.md"),
             "---\nglobal: NO_APTO\n---\n\n# v\n",
         );
         let inputs = json!({
             "project_slug": "demo",
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": persist,
             "pbi_ref": "docs/todos/pending/wi.md",
         });
         let out = maybe_apply_validation_from_validacion(root, &inputs, "argos").unwrap();
@@ -577,6 +586,7 @@ mod tests {
             "docs/todos/pending/wi.md",
             "---\ntracker_column: todo\n---\n\n# wi\n",
         );
+        let persist = fix("x");
         for event_type in [
             "Work_Initiated",
             "Validation_Started",
@@ -590,7 +600,7 @@ mod tests {
                     "tracker_ref": "OSC-1",
                     "pbi_ref": "docs/todos/pending/wi.md",
                     "branch": "feat/x",
-                    "persist_ref": "docs/fixes/x",
+                    "persist_ref": persist.clone(),
                 }
             });
             let (stamped, note) = super::super::handlers::tracker_stamp::stamp_event(root, &event)
@@ -618,13 +628,14 @@ mod tests {
     fn build_cycle_payload_resolves_tracker_ref_from_persist_objectives_only() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
+        let persist = fix("aut-129-demo");
         write_file(
             root,
-            "docs/fixes/aut-129-demo/objectives.md",
+            &art(&persist, "objectives.md"),
             "---\ntracker_ref: AUT-129\n---\n\n# objectives\n",
         );
         let inputs = json!({
-            "persist_ref": "docs/fixes/aut-129-demo",
+            "persist_ref": persist,
             "branch_name": "fix/aut-129-demo",
         });
         let payload = build_cycle_payload(root, &inputs);
