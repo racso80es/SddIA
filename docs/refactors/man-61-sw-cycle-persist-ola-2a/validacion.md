@@ -31,6 +31,12 @@ phases_closed:
   - design
   - execution
   - verification
+  - ola0-red-oracles-baseline
+  - adapters-di-scaffolding
+  - migrate-diff-seal-reseal-verify
+  - migrate-close-gates-execute-process
+  - migrate-sddia-qa-hooks-scripts
+  - regress-isolation-close
 ---
 
 # Validación — MAN-61 Ola 2A (remediación forense)

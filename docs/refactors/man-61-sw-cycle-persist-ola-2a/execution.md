@@ -18,6 +18,12 @@ phases_closed:
   - design
   - execution
   - verification
+  - ola0-red-oracles-baseline
+  - adapters-di-scaffolding
+  - migrate-diff-seal-reseal-verify
+  - migrate-close-gates-execute-process
+  - migrate-sddia-qa-hooks-scripts
+  - regress-isolation-close
 ---
 
 # Execution — MAN-61 Ola 2A
@@ -29,4 +35,5 @@ phases_closed:
 | T0–T1 | `oracle-red.log`; `engine/cycle_persist/*` (incl. `frontmatter.rs`) |
 | T2–T4 | 21 ficheros Bloque A; `cargo build --release` OK |
 | T5 | `oracle-green.log`, `validacion.md` APTO, `implementation.md` |
-| DCC | `delivery-close-cycle` (paso 2) |
+| Plan | Fases `ola0`→`regress-isolation-close` en `phases_closed` |
+| DCC | `delivery-close-cycle` (sellado PR #504) |

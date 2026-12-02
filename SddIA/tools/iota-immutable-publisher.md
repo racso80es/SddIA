@@ -7,10 +7,10 @@ context: system-operations
 contract: tools-contract v1.2.0
 contract_ref: SddIA/tools/tools-contract.md
 domain_origin: SddIA
-hash_signature: sha256:188a8aab1859dd7e6c6f5dbf166d4433e94fa53607ed75d2e90f7ce8506e89d1
+hash_signature: "sha256:188a8aab1859dd7e6c6f5dbf166d4433e94fa53607ed75d2e90f7ce8506e89d1"
 implementation_path_ref: SddIA/tools/iota-immutable-publisher
 name: iota-immutable-publisher
-source_sha256: sha256:4106a7fbf462e8f0b721fc1e1bf0651c04b285f584a30799bc375ccafd7e7aee
+source_sha256: sha256:9df649f0bc95be6ab5a91dfd30e63a38c0ca00f0a3e48ae70ffb70cc2e1b9922
 uuid: 7c8be7da-d080-4ad0-b0b0-df43be376e46
 version: 1.0.0
 ---
