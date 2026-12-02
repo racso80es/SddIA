@@ -12,6 +12,7 @@ created: "2026-12-02"
 
 | entity_type | entity_id | invoked_by | timestamp |
 | --- | --- | --- | --- |
+| process | refactorization | execute-process | 2026-12-02T13:48:35Z |
 | process | refactorization | execute-process | 2026-12-02T13:41:06Z |
 | process | refactorization | execute-process | 2026-12-02T13:27:36Z |
 
@@ -22,3 +23,4 @@ created: "2026-12-02"
 | mayeuta | reasoning | antigravity | composer-2.5 | stabilization | 2026-12-02T13:25:07Z |
 | dedalo | reasoning | antigravity | composer-2.5 | design | 2026-12-02T13:27:36Z |
 | tekton | execution | antigravity | composer-2.5 | execution | 2026-12-02T13:41:06Z |
+| argos | audit | antigravity | composer-2.5 | verification | 2026-12-02T13:48:35Z |
