@@ -1,0 +1,15 @@
+[package]
+name = "sw-cycle-persist-capsule"
+version = "0.1.0"
+edition = "2021"
+description = "Cápsula ejecutable sw-cycle-persist — capsule-json-io v2 (MAN-60)"
+
+[[bin]]
+name = "sw-cycle-persist-capsule"
+path = "src/main.rs"
+
+[dependencies]
+sddia-io = { path = "../../sddia-io" }
+sw-cycle-persist = { path = "../../library/codexes/codex-software-engineering/crates/sw-cycle-persist" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

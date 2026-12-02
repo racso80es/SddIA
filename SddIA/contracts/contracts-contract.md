@@ -39,6 +39,11 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | `sddia.agent.review-verdict` | `1.0.0` | `sddia.agent.review-verdict.schema.json` | `ReviewVerdictDto` |
 | `sddia.agent.refine-input` | `1.0.0` | `sddia.agent.refine-input.schema.json` | `RefineInputDto` |
 | `sddia.agent.refine-output` | `1.0.0` | `sddia.agent.refine-output.schema.json` | `RefineOutputDto` |
+| `sddia.evolution.intent` | `1.0.0` | `sddia.evolution.intent.schema.json` | `EvolutionIntentDto` |
+| `sddia.cycle.artifact-ref` | `1.0.0` | `sddia.cycle.artifact-ref.schema.json` | `ArtifactRefDto` |
+| `sddia.cycle.criteria-state` | `1.0.0` | `sddia.cycle.criteria-state.schema.json` | `CriteriaStateDto` |
+| `sddia.cycle.validation-verdict` | `1.0.0` | `sddia.cycle.validation-verdict.schema.json` | `ValidationVerdictDto` |
+| `sddia.cycle.scope-trim-evidence` | `1.0.0` | `sddia.cycle.scope-trim-evidence.schema.json` | `ScopeTrimEvidenceDto` |
 
 ## 4. Plantillas autorizadas (Imprenta)
 
@@ -51,6 +56,7 @@ Solo plantillas bajo `directories.templates` (`SddIA/templates/`) listadas en `a
 - Imprenta **no** emite ni edita código fuente de aplicación (`.rs`, `.ts`, `.cs`, `.py`, …).
 - LLM emite JSON tipado; nunca YAML/Markdown estructurado a disco.
 - Prohibido reescribir el mapa topológico `contracts`.
+- Schemas `sddia.cycle.*` son agnósticos: cero literales de dominio SE (paths documentales, Git/SHA).
 
 ## 6. Gate
 

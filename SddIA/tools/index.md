@@ -4,7 +4,7 @@ entity_family: "tools"
 maintained_by_agent: "cumulo"
 paths_ref: "SddIA/core/cumulo.paths.json"
 directories_key: "tools"
-indexed_at: "2026-05-29"
+indexed_at: "2026-12-02"
 synchronization_note: "Cada fila debe coincidir con la cabecera YAML del archivo fuente indicado; columna Capabilities obligatoria."
 ---
 
@@ -34,6 +34,7 @@ Contrato normativo de la familia: `tools-contract.md` (no constituye una tool ca
 | `sddia-workspace-server.md` | `e8f9a0b1-c2d3-4e4f-a5b6-c7d8e9f0a1b2` | sddia-workspace-server | 1.0.0 | tools-contract v1.6.0 | filesystem-ops | `workspace-mcp-stdio`, `project-resources`, `capsule-adapters` |
 | `linear-tracker-adapter.md` | `8f3c2a1b-9d4e-4f5a-b6c7-1234567890ab` | linear-tracker-adapter | 1.1.1 | tools-contract v1.6.0 | tracker-operations | `linear_tracker_adapter`, `capsule-json-io` |
 | `sddia-artifacts.md` | `a1b2c3d4-e5f6-4789-a012-3456789abcde` | sddia-artifacts | 1.0.0 | tools-contract v1.6.0 | ecosystem-evolution | `imprenta-materialize`, `capsule-json-io` |
+| `sw-cycle-persist.md` | `c4a8f2e1-9b3d-4e7a-8c1f-2d5e6a7b8c9d` | sw-cycle-persist | 1.0.0 | tools-contract v1.6.0 | software-engineering | `sw-cycle-persist`, `capsule-json-io` |
 
 ## Archivos en carpeta no catalogados como tool
 
@@ -42,13 +43,4 @@ Solo `tools-contract.md` (contrato de familia).
 ## Integridad (última pasada)
 
 - **Sincronización:** una definición `{name}.md` con identidad atómica; reflejada en fila del catálogo.
-- **Metadatos:** valores de la tabla (incl. **Capabilities**) copiados desde el YAML de `iota-immutable-publisher.md` al momento de indexación.
-
-
-
-
-
-
-
-
-
+- **Metadatos:** valores de la tabla (incl. **Capabilities**) copiados desde el YAML al momento de indexación.
