@@ -1,0 +1,152 @@
+//! ValidacionManifest — checks canónicos secuencia; lectura mapa legacy (AC-3).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::git_sha40::GitSha40;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckEntry {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    pub result: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckResult {
+    Apto,
+    NoApto,
+    Pass,
+    Fail,
+    Open,
+    Other(String),
+}
+
+impl CheckResult {
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "APTO" | "PASS" | "OK" | "CLOSED" => Self::Apto,
+            "NO_APTO" | "NO-APTO" | "FAIL" | "FAILED" => Self::NoApto,
+            "OPEN" | "PENDING" => Self::Open,
+            other => Self::Other(other.to_string()),
+        }
+    }
+
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::Apto | Self::Pass)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ValidacionManifest {
+    #[serde(default)]
+    pub checks: Vec<CheckEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validated_base_sha: Option<GitSha40>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validated_head_sha: Option<GitSha40>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validated_tree_sha: Option<GitSha40>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global: Option<String>,
+}
+
+impl ValidacionManifest {
+    pub fn from_yaml_or_json(raw: &str) -> Result<Self, String> {
+        let value: Value = if let Ok(v) = serde_json::from_str(raw) {
+            v
+        } else {
+            serde_yaml::from_str(raw).map_err(|e| format!("validacion parse: {e}"))?
+        };
+        Self::from_value(value)
+    }
+
+    pub fn from_value(mut value: Value) -> Result<Self, String> {
+        if let Some(obj) = value.as_object_mut() {
+            if let Some(checks) = obj.get("checks").cloned() {
+                let seq = normalize_checks(checks)?;
+                obj.insert("checks".into(), Value::Array(seq));
+            }
+        }
+        serde_json::from_value(value).map_err(|e| format!("ValidacionManifest: {e}"))
+    }
+
+    pub fn to_canonical_yaml(&self) -> Result<String, String> {
+        serde_yaml::to_string(self).map_err(|e| format!("yaml emit: {e}"))
+    }
+
+    pub fn open_check_ids(&self) -> Vec<String> {
+        self.checks
+            .iter()
+            .filter(|c| !CheckResult::parse(&c.result).is_closed())
+            .map(|c| c.id.clone())
+            .collect()
+    }
+}
+
+fn normalize_checks(checks: Value) -> Result<Vec<Value>, String> {
+    match checks {
+        Value::Array(arr) => Ok(arr),
+        Value::Object(map) => {
+            let mut out = Vec::new();
+            for (id, result) in map {
+                let result_s = match result {
+                    Value::String(s) => s,
+                    other => other.to_string(),
+                };
+                out.push(serde_json::json!({
+                    "id": id,
+                    "name": id,
+                    "result": result_s,
+                }));
+            }
+            Ok(out)
+        }
+        other => Err(format!("checks debe ser array u objeto, got {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deserializes_legacy_map_to_sequence() {
+        let raw = r#"
+global: APTO
+checks:
+  AC-1: APTO
+  AC-2: OPEN
+"#;
+        let m = ValidacionManifest::from_yaml_or_json(raw).unwrap();
+        assert_eq!(m.checks.len(), 2);
+        assert!(m.checks.iter().any(|c| c.id == "AC-1" && c.result == "APTO"));
+        assert!(m.checks.iter().any(|c| c.id == "AC-2" && c.result == "OPEN"));
+        let yaml = m.to_canonical_yaml().unwrap();
+        assert!(yaml.contains("id:"));
+        let round = ValidacionManifest::from_yaml_or_json(&yaml).unwrap();
+        assert_eq!(round.checks.len(), 2);
+    }
+
+    #[test]
+    fn serializes_sequence_canonical() {
+        let m = ValidacionManifest {
+            checks: vec![CheckEntry {
+                id: "AC-1".into(),
+                name: "persist".into(),
+                result: "APTO".into(),
+            }],
+            validated_base_sha: None,
+            validated_head_sha: None,
+            validated_tree_sha: None,
+            diff_digest: None,
+            global: Some("APTO".into()),
+        };
+        let yaml = m.to_canonical_yaml().unwrap();
+        assert!(yaml.contains("AC-1"));
+        assert!(!yaml.contains("AC-1: APTO"));
+    }
+}

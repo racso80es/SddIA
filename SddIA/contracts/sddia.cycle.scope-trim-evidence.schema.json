@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.cycle.scope-trim-evidence",
+  "title": "ScopeTrimEvidenceDto",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "amount"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["bytes", "tokens", "other"]
+    },
+    "amount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "note": {
+      "type": "string"
+    }
+  }
+}

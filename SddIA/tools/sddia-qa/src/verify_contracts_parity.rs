@@ -1,8 +1,12 @@
 use serde_json::{json, Value};
+use sddia_io::cycle_emit::{
+    emit_artifact_ref_schema, emit_criteria_state_schema, emit_scope_trim_evidence_schema,
+    emit_validation_verdict_schema,
+};
 use sddia_io::{
-    emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_refine_input_schema,
-    emit_refine_output_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
-    ola0_schema_catalog,
+    emit_evolution_intent_schema, emit_imprenta_artifact_schema,
+    emit_refine_input_schema, emit_refine_output_schema, emit_review_verdict_schema,
+    emit_typed_envelope_schema, ola0_schema_catalog,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -14,6 +18,17 @@ const ENTITY_CONTRACTS: &[&str] = &[
     "SddIA/actions/actions-contract.md",
     "SddIA/skills/skills-contract.md",
     "SddIA/tools/tools-contract.md",
+];
+
+const CYCLE_SCHEMA_CATALOG: &[(&str, &str, &str)] = &[
+    ("sddia.cycle.artifact-ref", "1.0.0", "sddia.cycle.artifact-ref"),
+    ("sddia.cycle.criteria-state", "1.0.0", "sddia.cycle.criteria-state"),
+    ("sddia.cycle.validation-verdict", "1.0.0", "sddia.cycle.validation-verdict"),
+    (
+        "sddia.cycle.scope-trim-evidence",
+        "1.0.0",
+        "sddia.cycle.scope-trim-evidence",
+    ),
 ];
 
 const TOPOLOGY_CONTRACT_KEYS: &[&str] = &[
@@ -122,6 +137,60 @@ fn check_topology_contracts_map(paths: &Value, errors: &mut Vec<String>) {
     }
 }
 
+fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
+    match (schema_id, version) {
+        ("sddia.envelope", "1.0.0") => Ok(emit_typed_envelope_schema()),
+        ("imprenta.artifact", "1.0.0") => Ok(emit_imprenta_artifact_schema()),
+        ("sddia.agent.review-verdict", "1.0.0") => Ok(emit_review_verdict_schema()),
+        ("sddia.agent.refine-input", "1.0.0") => Ok(emit_refine_input_schema()),
+        ("sddia.agent.refine-output", "1.0.0") => Ok(emit_refine_output_schema()),
+        ("sddia.evolution.intent", "1.0.0") => Ok(emit_evolution_intent_schema()),
+        ("sddia.cycle.artifact-ref", "1.0.0") => Ok(emit_artifact_ref_schema()),
+        ("sddia.cycle.criteria-state", "1.0.0") => Ok(emit_criteria_state_schema()),
+        ("sddia.cycle.validation-verdict", "1.0.0") => Ok(emit_validation_verdict_schema()),
+        ("sddia.cycle.scope-trim-evidence", "1.0.0") => Ok(emit_scope_trim_evidence_schema()),
+        _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),
+    }
+}
+
+fn check_catalog(
+    contracts_dir: &Path,
+    catalog: &[(&str, &str, &str)],
+    errors: &mut Vec<String>,
+    checked: &mut usize,
+) {
+    for (schema_id, version, stem) in catalog {
+        let path = contracts_dir.join(format!("{stem}.schema.json"));
+        if !path.is_file() {
+            errors.push(format!("schema ausente: {path:?}"));
+            continue;
+        }
+        let disk: Value = match fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+        {
+            Ok(v) => v,
+            Err(e) => {
+                errors.push(format!("{path:?}: {e}"));
+                continue;
+            }
+        };
+
+        let emitted = match emit_for(schema_id, version) {
+            Ok(v) => v,
+            Err(e) => {
+                errors.push(e);
+                continue;
+            }
+        };
+
+        if let Err(e) = schema_parity(&disk, &emitted) {
+            errors.push(format!("{schema_id}@{version}: {e}"));
+        }
+        *checked += 1;
+    }
+}
+
 pub fn run(repo: &Path, json_out: bool) -> i32 {
     let mut errors: Vec<String> = Vec::new();
     let paths = match load_paths(repo) {
@@ -162,41 +231,18 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
     }
 
     let mut checked = 0usize;
-    for (schema_id, version, stem) in ola0_schema_catalog() {
-        let path = contracts_dir.join(format!("{stem}.schema.json"));
-        if !path.is_file() {
-            errors.push(format!("schema ausente: {path:?}"));
-            continue;
-        }
-        let disk: Value = match fs::read_to_string(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
-        {
-            Ok(v) => v,
-            Err(e) => {
-                errors.push(format!("{path:?}: {e}"));
-                continue;
-            }
-        };
-
-        let emitted = match (*schema_id, *version) {
-            ("sddia.envelope", "1.0.0") => emit_typed_envelope_schema(),
-            ("imprenta.artifact", "1.0.0") => emit_imprenta_artifact_schema(),
-            ("sddia.agent.review-verdict", "1.0.0") => emit_review_verdict_schema(),
-            ("sddia.agent.refine-input", "1.0.0") => emit_refine_input_schema(),
-            ("sddia.agent.refine-output", "1.0.0") => emit_refine_output_schema(),
-            ("sddia.evolution.intent", "1.0.0") => emit_evolution_intent_schema(),
-            _ => {
-                errors.push(format!("catálogo desconocido: {schema_id}@{version}"));
-                continue;
-            }
-        };
-
-        if let Err(e) = schema_parity(&disk, &emitted) {
-            errors.push(format!("{schema_id}@{version}: {e}"));
-        }
-        checked += 1;
-    }
+    check_catalog(
+        &contracts_dir,
+        ola0_schema_catalog(),
+        &mut errors,
+        &mut checked,
+    );
+    check_catalog(
+        &contracts_dir,
+        CYCLE_SCHEMA_CATALOG,
+        &mut errors,
+        &mut checked,
+    );
 
     check_entity_schema_pointers(repo, &mut errors);
     check_topology_contracts_map(&paths, &mut errors);

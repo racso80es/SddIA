@@ -21,6 +21,7 @@ members = [
     "tools/*",
     "daemons/*",
     "interfaces/*",
+    "library/codexes/codex-software-engineering/crates/sw-cycle-persist",
 ]
 default-members = [
     "core/memory",
@@ -69,11 +70,13 @@ default-members = [
     "tools/sddia-qa",
     "tools/sddia-artifacts",
     "tools/sddia-workspace-server",
+    "tools/sw-cycle-persist",
     "tools/send-telegram-notification",
     "tools/telegram-gateway",
     "tools/transit-event-payload",
     "tools/wasi-poc",
     "user-preference-core",
+    "library/codexes/codex-software-engineering/crates/sw-cycle-persist",
 ]
 [profile.dev]
 debug = "line-tables-only"
