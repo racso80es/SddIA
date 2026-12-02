@@ -18,11 +18,11 @@ verdict: ok
 approval_status: aprobado
 delivery_state: ready-for-dcc
 phases_closed:
-  - ola0-red-oracles-and-hermetic-baseline
-  - contracts-events-process-heartbeat-fractured
-  - crate-ports-fakes-guard-core
-  - wire-execute-process-execution-guard
-  - integration-tests-resume-di-close
+- ola0-red-oracles-and-hermetic-baseline
+- contracts-events-process-heartbeat-fractured
+- crate-ports-fakes-guard-core
+- wire-execute-process-execution-guard
+- integration-tests-resume-di-close
 checks:
   global: APTO
   branch: APTO
@@ -55,11 +55,11 @@ oracle_evidence:
   oracle_green_log: docs/features/aut-158-sddia-process-guard/oracle-green.log
 blocking_findings: []
 non_blocking_findings:
-  - SINK_EDA_FANOUT_OPTIN
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+- SINK_EDA_FANOUT_OPTIN
+validated_base_sha: 4b95853a17984e84e49920041c5f9d66f01967ff
+validated_head_sha: 9c79ebed595a6ee51cadca42c2ba3f3b13963338
+validated_tree_sha: e702e35ad51ad241b2e0ca8bc9b57f85d94e57f2
+diff_digest: sha256:d5b0aa6f2be83ba29a06698d9b19aed7f32fb0c7b95f2a7d089e1c9b2c1713f2
 ---
 
 # Validación — aut-158-sddia-process-guard (`AUT-158`)
