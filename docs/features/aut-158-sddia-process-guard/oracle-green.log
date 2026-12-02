@@ -1,0 +1,7 @@
+2026-12-02T15:54Z Tekton oráculos locales (post-forja)
+cargo test -p sddia-process-guard --lib → 5 passed
+cargo test -p execute-process execution_guard --lib → 6 passed
+sddia-qa verify-contracts-parity --json → ok: true checked_schemas=12
+sddia-qa verify-compiled-capsules --json → binary_count=41 stale_count=0 missing_count=0 success=true
+sddia-qa gate-evolution --json --range --sync-base → success=true
+sddia-qa audit-eda-coverage --scan --json → orphan_count=0

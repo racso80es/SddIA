@@ -33,6 +33,7 @@ default-members = [
     "daemons/telegram-watcher",
     "ecosystem-health",
     "engine/execute-process",
+    "engine/sddia-process-guard",
     "infrastructure/adapters/external_capsule_event_adapter",
     "infrastructure/adapters/fs_event_adapter",
     "infrastructure/adapters/redb_event_adapter",

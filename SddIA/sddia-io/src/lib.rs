@@ -1,6 +1,8 @@
 pub mod contracts;
 pub mod cycle_contracts;
 pub mod cycle_emit;
+pub mod process_emit;
+pub mod process_guard_contracts;
 pub mod envelope;
 pub mod imprenta;
 pub mod outbound_lab;
@@ -14,6 +16,11 @@ pub use envelope::TypedEnvelope;
 pub use imprenta::{
     assemble_markdown, materialize_artifact_markdown, materialize_yaml_frontmatter,
     reject_source_code_target, resolve_template_entry,
+};
+pub use process_emit::{emit_process_fractured_schema, emit_process_heartbeat_schema};
+pub use process_guard_contracts::{
+    process_schema_catalog, FractureKindDto, ProcessFracturedDto, ProcessHeartbeatDto,
+    ProcessHeartbeatStatusDto,
 };
 pub use validate::{
     emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_refine_input_schema,

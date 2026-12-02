@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-158: sddia-process-guard heartbeat y Process_Fractured",
+    "motive": "Latido heartbeat.json, watchdog silencio y eventos Process_* con DI MAN-30.",
+    "impact_summary": "SddIA/engine/sddia-process-guard; execution_guard en execute-process; contratos y eventos Process_Heartbeat/Process_Fractured.",
+    "change_type": "modificacion"
+  }
+}

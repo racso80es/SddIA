@@ -1,0 +1,12 @@
+# Ola 0 — baseline rojo (pre-productivo AUT-158)
+# Captura stub — oráculos AC-* verdes tras implementación en rama feat/aut-158-sddia-process-guard
+
+2026-12-02T00:00:00Z cargo test -p sddia-process-guard
+  EXPECTED_RED: package not found (crate absente pre-T2)
+
+2026-12-02T00:00:00Z sddia-qa verify-contracts-parity --json
+  EXPECTED_RED: sddia.process.* schemas absentes pre-T1
+
+POST_IMPLEMENTATION:
+  cargo test -p sddia-process-guard → green (AC-RENEW..AC-DI unit)
+  cargo test -p execute-process execution_guard → green (integration harness)

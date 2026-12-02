@@ -1,0 +1,11 @@
+{
+  "execution_id": "dbb9dd9d-ce26-4cd7-aa48-774c534ced2f",
+  "resume": true,
+  "feature_name": "aut-158-sddia-process-guard",
+  "branch_name": "feat/aut-158-sddia-process-guard",
+  "persist_ref": "docs/features/aut-158-sddia-process-guard",
+  "base_branch": "main",
+  "tracker_ref": "AUT-158",
+  "document_id": "PBI-CORE-HEARTBEAT-WATCHDOG",
+  "refined_requirements": "Latido heartbeat.json + Process_Heartbeat/Process_Fractured; crate sddia-process-guard con puertos DI; cableado execute-process; compatibilidad resume AUT-154."
+}
