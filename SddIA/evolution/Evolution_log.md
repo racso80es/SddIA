@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `dcd8a446-5cdd-4638-bbeb-f89168151396` | 2026-12-02 | MAN-62 Ola 2B — escritores/orquestadores de ciclo sobre sw-cycle-persist — Migrar Bloque B (33 ficheros) a cycle_persist/PersistRef tipado; erradicar prefijos docs/* y parsers YAML ad-hoc en writers de execute-process, tools y scripts. | CANONICO | `SddIA/evolution/dcd8a446-5cdd-4638-bbeb-f89168151396.md` |
 | `151e3161-c835-4670-9902-baa5d44bb163` | 2026-12-02 | MAN-61 Ola 2A — clientes cierre/QA/hooks sobre sw-cycle-persist — Migrar Bloque A (21 ficheros) a cycle_persist/ValidacionManifest/check_open_acs; erradicar parsers YAML ad-hoc residuales. | CANONICO | `SddIA/evolution/151e3161-c835-4670-9902-baa5d44bb163.md` |
 | `afc61ff7-a938-45f6-b032-95f1ba7afa77` | 2026-12-02 | MAN-60 sw-cycle-persist Fase 1 — Puerto CycleArtifactStorePort, crate dominio y capsula ejecutable | CANONICO | `SddIA/evolution/afc61ff7-a938-45f6-b032-95f1ba7afa77.md` |
 | `1dcbf6a1-9272-40cd-b5f8-211f1b2f4bd8` | 2026-12-01 | MAN-59 capsule-json-io v2 defaults y seal acotado — Unificar I/O execute-process con sddia-io, defaults pre-validate, seal por diff y Linear list_issues first≤20. | CANONICO | `SddIA/evolution/1dcbf6a1-9272-40cd-b5f8-211f1b2f4bd8.md` |
