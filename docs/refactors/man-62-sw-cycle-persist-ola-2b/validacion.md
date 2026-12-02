@@ -37,9 +37,9 @@ phases_closed:
 - migrate-cluster-w4-tools-scripts-norms
 - regress-isolation-close
 validated_base_sha: 318e6963b7c383be96a744738785c00098b50485
-validated_head_sha: 86a4485943477a55e9a5af6997fb6215379dbecf
-validated_tree_sha: 3f0854a4d560402bd161e0fb5a7685d7a814da5f
-diff_digest: sha256:80080e75fc3eb65892a5551b34e8abc77f677d88839bf18e50c104461a042966
+validated_head_sha: 09432151a18f74ead1563aabebf871394e933a71
+validated_tree_sha: 5b5c3981bedd3e4bf342548851b844f2c4fb838e
+diff_digest: sha256:db5b043de9726029e1b652004b9b60d91934533bbb1d1d7196df4b55a06ffb99
 ---
 
 # Validación — MAN-62 Ola 2B (remediación Tekton)
