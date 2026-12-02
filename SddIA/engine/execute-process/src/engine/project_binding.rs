@@ -919,7 +919,23 @@ pub fn plan_route_for_repo(repo: &Path, core: &Value, event_type: &str) -> Route
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::os::unix::fs::PermissionsExt;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn docs_layout_yaml() -> String {
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        format!(
+            "docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done"
+        )
+    }
 
     fn write_git_root(root: &Path) {
         fs::create_dir_all(root.join(".git")).unwrap();
@@ -934,8 +950,9 @@ mod tests {
     }
 
     fn manifest_md(uuid: &str, mode: &str, version: &str) -> String {
+        let layout = docs_layout_yaml();
         format!(
-            "---\nid: demo\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/demo.git\ndefault_branch: main\ndelivery_mode: {mode}\ncontract_version: \"{version}\"\ncodex_slug: codex-software-engineering\ndocs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# demo\n"
+            "---\nid: demo\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/demo.git\ndefault_branch: main\ndelivery_mode: {mode}\ncontract_version: \"{version}\"\ncodex_slug: codex-software-engineering\n{layout}\n---\n\n# demo\n"
         )
     }
 
@@ -1182,7 +1199,7 @@ mod tests {
         assert!(!pending.starts_with(repo.path().join("SddIA")));
         let err = anchor_persist(&client, "../outside").unwrap_err();
         assert!(err.starts_with("PROJECT_SCOPE_ESCAPE"), "{err}");
-        let ok = anchor_persist(&client, "docs/features/x").unwrap();
+        let ok = anchor_persist(&client, &feat("x")).unwrap();
         assert!(ok.starts_with(&client));
     }
 
@@ -1213,8 +1230,9 @@ mod tests {
     }
 
     fn core_manifest_md(uuid: &str) -> String {
+        let layout = docs_layout_yaml();
         format!(
-            "---\nid: core\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/core.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: OSC\n  done_gate: linear\n  state_map:\n    backlog: Backlog\n    done: Done\ndocs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# core\n"
+            "---\nid: core\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/core.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: OSC\n  done_gate: linear\n  state_map:\n    backlog: Backlog\n    done: Done\n{layout}\n---\n\n# core\n"
         )
     }
 

@@ -321,7 +321,15 @@ pub fn spawn_reactor_background(repo: PathBuf, process_def: ProcessDef) {
 mod tests {
     use super::*;
     use crate::core::parser::parse_frontmatter;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::io::Write;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn write_file(dir: &Path, rel: &str, body: &str) {
         let p = dir.join(rel);
@@ -428,7 +436,7 @@ outputs:
             }],
             "di_composition": "eda_pilot"
         });
-        let inputs = json!({"execution_id": "exec-1", "persist_ref": "docs/features/x"});
+        let inputs = json!({"execution_id": "exec-1", "persist_ref": feat("x")});
         let event_id = emit_di_requested(td.path(), &phase, "feature", &inputs).expect("emit");
         let pending = crate::engine::eda_port::test_lab::ecst_for_event_id(td.path(), &event_id);
         assert_eq!(

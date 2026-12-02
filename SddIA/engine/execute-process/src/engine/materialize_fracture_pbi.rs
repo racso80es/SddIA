@@ -615,7 +615,15 @@ fn run_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn setup_repo(repo: &Path) {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
@@ -687,7 +695,7 @@ process: bug-fix
             "error_trace": "colapsó el watcher",
             "agent_emitter": "event-watcher",
             "attempted_action": "delivery-close-cycle push",
-            "persist_ref": "docs/features/foo",
+            "persist_ref": feat("foo"),
             "branch_name": "feat/test"
         });
 
@@ -707,7 +715,7 @@ process: bug-fix
         assert!(content.contains("colapsó el watcher"));
         assert!(content.contains("fracture_hash:"));
         assert!(content.contains("fracture_process: test-daemon"));
-        assert!(content.contains("docs/features/foo"));
+        assert!(content.contains(&feat("foo")));
         assert!(content.contains("branch: feat/test"));
         assert!(content.contains("Pendiente de síntesis Mayeuta"));
 

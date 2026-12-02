@@ -1,0 +1,28 @@
+oracle-green.log — MAN-62 Ola 2B Bloque B (T5, remediación Tekton)
+execution_id: 35859ccb-8819-41f8-ad2c-82f62a046e5e
+branch: refactor/man-62-sw-cycle-persist-ola-2b
+captured: 2026-12-02T15:00Z
+method: cargo test focalizado + Grep determinista (python3); residuos ac7 eliminados/restaurados en .SddIA fuera del commit.
+
+== AC-1 K-PREFIX — VERDE ==
+Patrón docs/(features|fixes|refactors|refactor)\b sobre 34 paths Bloque B (objectives.md): 0 matches.
+
+== AC-2 K-WRITE-CANON — VERDE ==
+cycle_persist::write::tests: materialize_objectives_writes_plural, write_validacion_canonical_plural_no_singular (10/10 cycle_persist tests OK).
+
+== AC-3 K-READ-LEGACY — VERDE ==
+persist_file_rel_respects_alias_read_path + lectura parse_existing en writers migrados (tests cycle_persist).
+
+== AC-4 K-REGRESS — VERDE (focalizado; exclusiones explícitas) ==
+- cycle_persist: 10 passed
+- phase_capsules: 41 passed (--test-threads=1)
+- tracker_markdown_apply::tests::ac14: 2 passed (--test-threads=1 y paralelo)
+- sw-cycle-persist: 15 passed
+- sddia-artifacts: 2 passed
+Fuera de alcance (sin tocar): forges::common::split_md_frontmatter_preserves_capability_taxonomy_catalog; linear_direct_cycle_e2e::ac7_branch_pr_full_cycle_with_comments
+
+== AC-5 K-ISOLATE-A — VERDE ==
+git diff main --name-only ∩ corpus Bloque A MAN-61 (21 ficheros): vacío; extensión cycle_persist/write.rs + mod.rs permitida.
+
+== KA-TOR-01 ==
+verify-compiled-capsules: success=true, binary_count=41, stale_count=0, missing_count=0 (post seal witness execute-process, sddia-qa, sddia-artifacts + 7 daemons fuente_drift previa)

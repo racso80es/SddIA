@@ -1,10 +1,11 @@
-//! Adaptadores L1/L3 para consumir `sw-cycle-persist` (MAN-61 Ola 2A).
+//! Adaptadores L1/L3 para consumir `sw-cycle-persist` (MAN-61 Ola 2A + MAN-62 writers).
 
 mod frontmatter;
 mod git_rev_resolver;
 mod repo_artifact_fs;
 mod resolve;
 mod store_adapter;
+mod write;
 
 pub use frontmatter::{
     frontmatter_map_from_raw, project_slug_from_persist_repo, read_frontmatter_map,
@@ -17,6 +18,10 @@ pub use resolve::{
     resolve_from_branch, reseal_cycle_validacion, verify_cycle_diff_seal,
 };
 pub use store_adapter::SwCyclePersistStoreAdapter;
+pub use write::{
+    ensure_persist_dir, materialize_objectives, persist_artifact_rel, persist_file_rel,
+    persist_file_rel_canonical, write_validacion_canonical,
+};
 
 pub use sw_cycle_persist::ops::{
     check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,

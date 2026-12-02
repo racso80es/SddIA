@@ -130,7 +130,13 @@ fn apply_documental(
 ) -> Result<Vec<String>, String> {
     let pending_rel = resolve_todos_pending_rel(repo)?;
     let done_rel = resolve_todos_done_rel(repo)?;
-    let fix_ola = format!("docs/fixes/centinelas-fracture-ola-{}", today_ola_suffix());
+    let fix_ola = crate::engine::cycle_persist::PersistRef::canonical(
+        crate::engine::cycle_persist::PersistKind::Fix,
+        format!("centinelas-fracture-ola-{}", today_ola_suffix()),
+    )
+    .map_err(|e| e.to_string())?
+    .as_relative_path()
+    .to_string();
     let mut applied = Vec::new();
     fs::create_dir_all(repo.join(&fix_ola)).map_err(|e| e.to_string())?;
     let closed = Utc::now().format("%Y-%m-%d").to_string();

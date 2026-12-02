@@ -1,5 +1,5 @@
 ---
-contract_ref: docs/features/features-contract.md
+contract_ref: docs/<kind-plural>/features-contract.md vía PersistRef (PersistKind::Feature)
 norm_id: features-documentation-pattern
 related:
 - SddIA/norms/entidades-dominio-ecosistema-sddia.md
@@ -37,7 +37,7 @@ La documentación de features y fixes sigue el **mismo patrón que skills, tools
 | validate | validacion.md | feature_name, branch, global, checks, git_changes | Informe de validación |
 | finalize-process | finalize-process.md (opc.) | feature_name, pr_url, timestamp | Resumen de cierre |
 
-Detalle completo en **docs/features/features-contract.md** (Cúmulo: paths.featurePath/features-contract.md).
+Detalle completo en el contrato de features bajo la raíz canónica de PersistKind::Feature (`docs/<kind-plural>/<slug>` vía PersistRef; Cúmulo: paths.featurePath/features-contract.md). La escritura plural canónica es la proyección de PersistKind; no hardcodear paths de ciclo como mecanismo de resolución.
 
 ## Compatibilidad con entidades de dominio
 

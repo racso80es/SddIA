@@ -1,5 +1,6 @@
 //! Metadatos de PBI/HU para cableado `tracker_ref` (HU Tracker Linear).
 
+use crate::engine::cycle_persist::{self, PersistRef, RepoArtifactFs};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,15 +34,13 @@ pub fn expected_hu_tracker_ref_from_pbi(repo: &Path, pbi_rel: &str) -> Option<St
 
 /// Resuelve ruta del PBI activo desde `persist_ref` (objectives `related_todo` o `pbi_ref`).
 pub fn resolve_pbi_path_from_persist(repo: &Path, persist_ref: &str) -> Option<String> {
-    let objectives = repo.join(persist_ref).join("objectives.md");
-    if objectives.is_file() {
-        if let Ok(text) = fs::read_to_string(&objectives) {
-            if let Some(rel) = yaml_field(&text, "related_todo") {
-                return Some(rel);
-            }
-            if let Some(rel) = yaml_field(&text, "pbi_ref") {
-                return Some(rel);
-            }
+    let persist = PersistRef::parse_existing(persist_ref.trim()).ok()?;
+    let fs = RepoArtifactFs::new(repo);
+    for key in ["related_todo", "pbi_ref"] {
+        if let Some(rel) =
+            cycle_persist::read_persist_frontmatter_field(&fs, &persist, "objectives.md", key)
+        {
+            return Some(rel);
         }
     }
     None
@@ -85,9 +84,7 @@ pub fn attach_tracker_ref_from_persist(repo: &Path, persist_ref: &str, action_in
 }
 
 fn tracker_ref_on_objectives(repo: &Path, persist_ref: &str) -> Option<String> {
-    let path = resolve_repo_path(repo, persist_ref).join("objectives.md");
-    let text = fs::read_to_string(path).ok()?;
-    yaml_field(&text, "tracker_ref")
+    cycle_persist::tracker_ref_from_persist_repo(repo, persist_ref)
 }
 
 /// Hereda `tracker_ref` del `PullRequest_Presented` de la misma rama (solo store).
@@ -180,28 +177,18 @@ fn tracker_ref_of_presented(event: &Value, branch: &str) -> Option<String> {
 
 /// Fallback cuando el store no retiene `PullRequest_Presented` tras sweep (AUT-126 / reseal pre-push).
 pub fn presented_event_id_from_validacion(repo: &Path, persist_ref: &str) -> Option<String> {
-    let path = resolve_repo_path(repo, persist_ref).join("validacion.md");
-    let text = fs::read_to_string(&path).ok()?;
+    let persist = PersistRef::parse_existing(persist_ref.trim()).ok()?;
+    let fs = RepoArtifactFs::new(repo);
     const KEYS: [&str; 3] = [
         "pr_presented_event_id",
         "audit_event_reference",
         "correlation_id",
     ];
     for key in KEYS {
-        if let Some(v) = yaml_field(&text, key).filter(|v| !v.is_empty()) {
+        if let Some(v) =
+            cycle_persist::read_persist_frontmatter_field(&fs, &persist, "validacion.md", key)
+        {
             return Some(v);
-        }
-    }
-    if let Ok(fm) = crate::core::parser::load_frontmatter_yaml(&path) {
-        for key in KEYS {
-            if let Some(v) = fm
-                .get(key)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-            {
-                return Some(v.to_string());
-            }
         }
     }
     None
@@ -262,22 +249,19 @@ fn resolve_repo_path(repo: &Path, rel: &str) -> PathBuf {
 }
 
 fn yaml_field(text: &str, key: &str) -> Option<String> {
-    let trimmed = text.trim_start();
-    if !trimmed.starts_with("---") {
-        return None;
-    }
-    let rest = trimmed.strip_prefix("---")?;
-    let end = rest.find("\n---")?;
-    for line in rest[..end].lines() {
-        let line = line.trim();
-        if let Some(val) = line.strip_prefix(&format!("{key}:")) {
-            let v = val.trim().trim_matches('"');
-            if !v.is_empty() {
-                return Some(v.to_string());
-            }
-        }
-    }
-    None
+    let fm = cycle_persist::frontmatter_map_from_raw(text).ok()?;
+    fm.get(key)
+        .and_then(|v| {
+            v.as_str()
+                .map(|s| s.trim().to_string())
+                .or_else(|| match v {
+                    serde_yaml::Value::Number(n) => Some(n.to_string()),
+                    serde_yaml::Value::Bool(b) => Some(b.to_string()),
+                    _ => None,
+                })
+        })
+        .map(|s| s.trim().trim_matches('"').to_string())
+        .filter(|s| !s.is_empty())
 }
 
 pub fn tracker_ref_from_pbi_frontmatter_path(path: &Path) -> Option<String> {
@@ -330,7 +314,22 @@ pub fn resolve_tracker_ref_for_lifecycle(repo: &Path, process_inputs: &Value) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::io::Write;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     #[test]
     fn tracker_ref_from_pbi_reads_frontmatter() {
@@ -378,14 +377,15 @@ mod tests {
     #[test]
     fn resolve_lifecycle_from_objectives_tracker_ref_only() {
         let dir = std::env::temp_dir().join(format!("pbi-lc-{}", std::process::id()));
-        let persist = dir.join("docs/fixes/demo");
+        let persist_rel = fix("demo");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("objectives.md"),
             "---\ntracker_ref: AUT-12\n---\n# obj\n",
         )
         .unwrap();
-        let inputs = json!({"persist_ref": "docs/fixes/demo"});
+        let inputs = json!({"persist_ref": persist_rel});
         assert_eq!(
             resolve_tracker_ref_for_lifecycle(&dir, &inputs).as_deref(),
             Some("AUT-12")
@@ -396,14 +396,15 @@ mod tests {
     #[test]
     fn resolve_lifecycle_pbi_ref_as_identifier_not_path() {
         let dir = std::env::temp_dir().join(format!("pbi-id-{}", std::process::id()));
-        let persist = dir.join("docs/features/demo");
+        let persist_rel = feat("demo");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("objectives.md"),
             "---\npbi_ref: AUT-46\n---\n# obj\n",
         )
         .unwrap();
-        let inputs = json!({"persist_ref": "docs/features/demo"});
+        let inputs = json!({"persist_ref": persist_rel});
         assert_eq!(
             resolve_tracker_ref_for_lifecycle(&dir, &inputs).as_deref(),
             Some("AUT-46")
@@ -414,7 +415,8 @@ mod tests {
     #[test]
     fn objectives_tracker_ref_feeds_the_seal() {
         let dir = std::env::temp_dir().join(format!("pbi-obj-{}", std::process::id()));
-        let persist = dir.join("docs/fixes/demo");
+        let persist_rel = fix("demo");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("objectives.md"),
@@ -422,7 +424,7 @@ mod tests {
         )
         .unwrap();
         let mut inputs = json!({});
-        attach_tracker_ref_from_persist(&dir, "docs/fixes/demo", &mut inputs);
+        attach_tracker_ref_from_persist(&dir, &persist_rel, &mut inputs);
         assert_eq!(inputs["tracker_ref"], "MAN-23");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -430,7 +432,8 @@ mod tests {
     #[test]
     fn attach_opaque_pbi_ref_from_objectives_for_merged_seal() {
         let dir = std::env::temp_dir().join(format!("pbi-attach-id-{}", std::process::id()));
-        let persist = dir.join("docs/features/demo");
+        let persist_rel = feat("demo");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("objectives.md"),
@@ -438,7 +441,7 @@ mod tests {
         )
         .unwrap();
         let mut inputs = json!({});
-        attach_tracker_ref_from_persist(&dir, "docs/features/demo", &mut inputs);
+        attach_tracker_ref_from_persist(&dir, &persist_rel, &mut inputs);
         assert_eq!(inputs["tracker_ref"], "AUT-32");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -526,12 +529,12 @@ mod tests {
             Ok(r) => r,
             Err(_) => return,
         };
-        let persist = "docs/features/aut-126-tracker-item-title-composition";
-        if !repo.join(persist).join("validacion.md").is_file() {
+        let persist = feat("aut-126-tracker-item-title-composition");
+        if !repo.join(&persist).join("validacion.md").is_file() {
             return;
         }
         assert!(
-            presented_event_id_from_validacion(&repo, persist).is_some(),
+            presented_event_id_from_validacion(&repo, &persist).is_some(),
             "validacion.md debe exponer pr_presented_event_id o correlation_id"
         );
     }

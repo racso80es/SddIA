@@ -15,5 +15,5 @@ La **fuente de verdad** de rutas HTTP, parámetros y modelos expuestos al client
 
 ## Referencias
 
-- Clarify D-09: `docs/features/product-front-objetivos-pendientes/clarify.md`
+- Clarify D-09: `docs/<kind-plural>/product-front-objetivos-pendientes/clarify.md` vía PersistRef (raíz canónica PersistKind::Feature)
 - Configuración de URL: `src/CONFIGURACION-API.md`

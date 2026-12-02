@@ -498,6 +498,9 @@ PY
 
 CAPS_LIST="$(printf '%s\n' "${!CAPSULE_SET[@]}" | sort | python3 -c 'import sys,json; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')"
 
+# Exclusión documental: raíz canónica PersistKind::Feature (proyección; no resolución hardcode).
+CYCLE_FEATURE_ROOT="$(_sddia_persist_kind_root feature)"
+
 cat > "$STAGE/MANIFEST.json" <<EOF
 {
   "schema_version": "1.0.0",
@@ -508,7 +511,7 @@ cat > "$STAGE/MANIFEST.json" <<EOF
   "cargo_profile": "${PROFILE_BIN}",
   "binaries": ${BINS_JSON},
   "capsules_resolved": ${CAPS_LIST},
-  "excludes": ["*.rs", "Cargo.toml", "src/", "docs/features", "target build tree sources"],
+  "excludes": ["*.rs", "Cargo.toml", "src/", "${CYCLE_FEATURE_ROOT}", "target build tree sources"],
   "filtro_c": $( [[ "$PROFILE" == "consumer" || "$PROFILE" == "consumidor" ]] && echo true || echo false ),
   "source_digests": ${DIGESTS_JSON},
   "generator": "SddIA/scripts/build-release-bundle.sh"

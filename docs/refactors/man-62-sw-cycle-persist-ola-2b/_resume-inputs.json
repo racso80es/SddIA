@@ -1,0 +1,11 @@
+{
+  "execution_id": "35859ccb-8819-41f8-ad2c-82f62a046e5e",
+  "resume": true,
+  "branch_name": "refactor/man-62-sw-cycle-persist-ola-2b",
+  "persist_ref": "docs/refactors/man-62-sw-cycle-persist-ola-2b",
+  "base_branch": "main",
+  "tracker_ref": "MAN-62",
+  "document_id": "PBI-SW-PERSIST-CLIENTS-OLA-2B",
+  "refactor_goal": "Migrar los 33 ficheros escritores y orquestadores de ciclo (Ola 2B — Bloque B) para consumir sw-cycle-persist (MAN-60) vía CycleArtifactStorePort y fachada engine/cycle_persist (MAN-61).",
+  "refined_constraints": "Solo Bloque B (33 ficheros en spec.md/plan.md). Prohibido corpus Bloque A (MAN-61) salvo extensiones estrictas en cycle_persist/write.rs. MAN-30 fuera de alcance. Decisiones D-B1..D-B7 bloqueadas. Sin nuevas ops en cápsula sw-cycle-persist."
+}

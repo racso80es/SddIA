@@ -1639,8 +1639,17 @@ pub fn capsule_feature_pbi_archive(
             "reason": "persist_ref ausente",
         }));
     };
-    let val_path = repo.join(&persist_ref).join("validacion.md");
-    if !val_path.is_file() {
+    let Ok(persist) = super::cycle_persist::PersistRef::parse_existing(&persist_ref) else {
+        return Ok(json!({
+            "status": "executed",
+            "handler": "feature-pbi-archive",
+            "skipped": true,
+            "reason": "persist_ref inválido",
+        }));
+    };
+    let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
+    let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
+    if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {
         return Ok(json!({
             "status": "executed",
             "handler": "feature-pbi-archive",
@@ -1648,15 +1657,25 @@ pub fn capsule_feature_pbi_archive(
             "reason": "validacion.md ausente",
         }));
     }
-    let fm = crate::core::parser::parse_frontmatter(&val_path)?;
-    let global_v = fm
-        .get("global")
-        .and_then(|v| v.as_str())
+    let manifest = match super::cycle_persist::read_cycle_validacion(&art_fs, &persist) {
+        Ok(m) => m,
+        Err(_) => {
+            return Ok(json!({
+                "status": "executed",
+                "handler": "feature-pbi-archive",
+                "skipped": true,
+                "reason": "validacion.md ausente",
+            }));
+        }
+    };
+    let global_v = manifest
+        .global
+        .as_deref()
         .unwrap_or("")
         .trim()
         .to_uppercase();
     if global_v != "APTO" {
-        let g = fm.get("global").and_then(|v| v.as_str()).unwrap_or("?");
+        let g = manifest.global.as_deref().unwrap_or("?");
         return Ok(json!({
             "status": "executed",
             "handler": "feature-pbi-archive",
@@ -1693,6 +1712,7 @@ pub fn capsule_feature_pbi_archive(
         }
     }
 
+    let fm = super::cycle_persist::read_frontmatter_map(&art_fs, &val_rel)?;
     let archived = fm.get("pbi_archived");
     let ok_archived = matches!(archived, Some(v) if v.as_bool() == Some(true))
         || archived
@@ -1710,19 +1730,16 @@ pub fn capsule_feature_pbi_archive(
     let pbi_path = if let Some(todo) = str_field(inputs, "related_todo") {
         let p = repo.join(todo.replace('\\', "/"));
         if p.is_file() { Some(p) } else { None }
+    } else if let Some(rel) = super::cycle_persist::read_persist_frontmatter_field(
+        &art_fs,
+        &persist,
+        "objectives.md",
+        "related_todo",
+    ) {
+        let p = repo.join(rel.replace('\\', "/"));
+        if p.is_file() { Some(p) } else { None }
     } else {
-        let objectives = repo.join(&persist_ref).join("objectives.md");
-        if objectives.is_file() {
-            let ofm = crate::core::parser::parse_frontmatter(&objectives)?;
-            if let Some(rel) = ofm.get("related_todo").and_then(|v| v.as_str()) {
-                let p = repo.join(rel.replace('\\', "/"));
-                if p.is_file() { Some(p) } else { None }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
+        None
     };
     let Some(pbi_path) = pbi_path else {
         return Ok(json!({
@@ -2098,8 +2115,27 @@ mod emit_presented_tests {
 #[cfg(test)]
 mod delivery_close_kaizen_tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use serde_json::json;
     use std::path::PathBuf;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn art(persist: &str, file: &str) -> String {
+        format!("{persist}/{file}")
+    }
 
     fn repo_root() -> PathBuf {
         let mut here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -2111,12 +2147,13 @@ mod delivery_close_kaizen_tests {
 
     #[test]
     fn parse_porcelain_paths_untracked_and_modified() {
-        let stdout = "?? docs/fixes/new/file.md\n M SddIA/engine/foo.rs\n";
-        let paths = parse_porcelain_paths(stdout);
+        let new_file = art(&fix("new"), "file.md");
+        let stdout = format!("?? {new_file}\n M SddIA/engine/foo.rs\n");
+        let paths = parse_porcelain_paths(&stdout);
         assert_eq!(
             paths,
             vec![
-                "docs/fixes/new/file.md".to_string(),
+                new_file,
                 "SddIA/engine/foo.rs".to_string(),
             ]
         );
@@ -2132,77 +2169,86 @@ mod delivery_close_kaizen_tests {
     #[test]
     fn parse_porcelain_paths_cquoted_unicode_and_delete() {
         // Em-dash U+2014 = \342\200\224 ; ó U+00F3 = \303\255 in "vacío"
-        let stdout = concat!(
-            " D \"docs/todos/pending/[Kaizen] delivery-close \\342\\200\\224 snapshot vac\\303\\255o.md\"\n",
-            "?? \"docs/todos/done/[Kaizen] delivery-close \\342\\200\\224 snapshot vac\\303\\255o.md\"\n",
-            "?? docs/fixes/kaizen-delivery-close-snapshot-pr-body/\n",
+        let kaizen = fix("kaizen-delivery-close-snapshot-pr-body");
+        let stdout = format!(
+            concat!(
+                " D \"docs/todos/pending/[Kaizen] delivery-close \\342\\200\\224 snapshot vac\\303\\255o.md\"\n",
+                "?? \"docs/todos/done/[Kaizen] delivery-close \\342\\200\\224 snapshot vac\\303\\255o.md\"\n",
+                "?? {}/\n",
+            ),
+            kaizen
         );
-        let paths = parse_porcelain_paths(stdout);
+        let paths = parse_porcelain_paths(&stdout);
         assert_eq!(
             paths,
             vec![
                 "docs/todos/pending/[Kaizen] delivery-close — snapshot vacío.md".to_string(),
                 "docs/todos/done/[Kaizen] delivery-close — snapshot vacío.md".to_string(),
-                "docs/fixes/kaizen-delivery-close-snapshot-pr-body".to_string(),
+                kaizen,
             ]
         );
     }
 
     #[test]
     fn porcelain_excluding_preserved_untracked_todos_filters_ajeno() {
-        let stdout = "?? docs/todos/pending/[KAIZEN] otro.md\n M docs/features/x/objectives.md\n";
-        let out = porcelain_excluding_preserved_untracked_todos(stdout, None);
+        let obj = art(&feat("x"), "objectives.md");
+        let stdout = format!("?? docs/todos/pending/[KAIZEN] otro.md\n M {obj}\n");
+        let out = porcelain_excluding_preserved_untracked_todos(&stdout, None);
         assert!(!out.contains("docs/todos/pending"));
-        assert!(out.contains("docs/features/x/objectives.md"));
+        assert!(out.contains(&obj));
     }
 
     #[test]
     fn filter_snapshot_commit_files_skips_untracked_todos_ajeno() {
-        let porcelain = "?? docs/todos/pending/[KAIZEN] otro.md\n M docs/features/x/plan.md\n";
-        let all = parse_porcelain_paths(porcelain);
-        let files = filter_snapshot_commit_files(all, porcelain, None);
-        assert_eq!(files, vec!["docs/features/x/plan.md".to_string()]);
+        let plan = art(&feat("x"), "plan.md");
+        let porcelain = format!("?? docs/todos/pending/[KAIZEN] otro.md\n M {plan}\n");
+        let all = parse_porcelain_paths(&porcelain);
+        let files = filter_snapshot_commit_files(all, &porcelain, None);
+        assert_eq!(files, vec![plan]);
     }
 
     #[test]
     fn filter_snapshot_skips_starter_kit_dev_vault() {
-        let porcelain = concat!(
-            "?? SddIA/scripts/starter-kit/.SddIA/.dev\n",
-            "?? SddIA/scripts/starter-kit/.SddIA/\n",
-            " M docs/features/x/plan.md\n",
+        let plan = art(&feat("x"), "plan.md");
+        let porcelain = format!(
+            "?? SddIA/scripts/starter-kit/.SddIA/.dev\n?? SddIA/scripts/starter-kit/.SddIA/\n M {plan}\n"
         );
-        let all = parse_porcelain_paths(porcelain);
-        let files = filter_snapshot_commit_files(all, porcelain, None);
-        assert_eq!(files, vec!["docs/features/x/plan.md".to_string()]);
-        let remaining = porcelain_excluding_preserved_untracked_todos(porcelain, None);
-        assert!(remaining.contains("docs/features/x/plan.md"));
+        let all = parse_porcelain_paths(&porcelain);
+        let files = filter_snapshot_commit_files(all, &porcelain, None);
+        assert_eq!(files, vec![plan.clone()]);
+        let remaining = porcelain_excluding_preserved_untracked_todos(&porcelain, None);
+        assert!(remaining.contains(&plan));
         assert!(!remaining.contains("starter-kit"));
     }
 
     #[test]
     fn aut147_snapshot_drops_instance_vault_mutations_keeps_deletes() {
-        let porcelain = concat!(
-            " M .SddIA/lab-linear-store.json\n",
-            "M  .SddIA/observability/map-snapshot.json\n",
-            "?? .SddIA/state/forge-pbi/nuevo.json\n",
-            "D  .SddIA/state/forge-pbi/1e6db2e7.json\n",
-            " M docs/features/x/plan.md\n",
+        let plan = art(&feat("x"), "plan.md");
+        let porcelain = format!(
+            concat!(
+                " M .SddIA/lab-linear-store.json\n",
+                "M  .SddIA/observability/map-snapshot.json\n",
+                "?? .SddIA/state/forge-pbi/nuevo.json\n",
+                "D  .SddIA/state/forge-pbi/1e6db2e7.json\n",
+                " M {}\n",
+            ),
+            plan
         );
-        let all = parse_porcelain_paths(porcelain);
-        let files = filter_snapshot_commit_files(all, porcelain, None);
+        let all = parse_porcelain_paths(&porcelain);
+        let files = filter_snapshot_commit_files(all, &porcelain, None);
         assert_eq!(
             files,
             vec![
                 ".SddIA/state/forge-pbi/1e6db2e7.json".to_string(),
-                "docs/features/x/plan.md".to_string(),
+                plan.clone(),
             ]
         );
-        let remaining = porcelain_excluding_preserved_untracked_todos(porcelain, None);
+        let remaining = porcelain_excluding_preserved_untracked_todos(&porcelain, None);
         assert!(!remaining.contains("lab-linear-store"));
         assert!(!remaining.contains("map-snapshot"));
         assert!(!remaining.contains("nuevo.json"));
         assert!(remaining.contains("1e6db2e7.json"));
-        assert!(remaining.contains("docs/features/x/plan.md"));
+        assert!(remaining.contains(&plan));
     }
 
     #[test]
@@ -2218,7 +2264,9 @@ mod delivery_close_kaizen_tests {
     #[test]
     fn pr_body_file_path_is_safe_token() {
         let repo = repo_root();
-        let dir = repo.join("docs/fixes/kaizen-delivery-close-snapshot-pr-body/.tmp");
+        let dir = repo
+            .join(fix("kaizen-delivery-close-snapshot-pr-body"))
+            .join(".tmp");
         let body = "## Summary\n- línea 1\n- línea 2\n";
         let path = write_pr_body_file(&dir, body).expect("write pr-body");
         assert!(is_shell_token_safe(&path));
@@ -2331,12 +2379,13 @@ mod delivery_close_kaizen_tests {
     #[test]
     fn resolve_pr_body_file_dir_from_persist_ref() {
         let repo = repo_root();
+        let persist = fix("kaizen-delivery-close-snapshot-pr-body");
         let inputs = json!({
-            "persist_ref": "docs/fixes/kaizen-delivery-close-snapshot-pr-body"
+            "persist_ref": persist.clone()
         });
         let state = json!({});
         let dir = resolve_pr_body_file_dir(&repo, &inputs, &state).expect("dir");
-        assert!(dir.ends_with("docs/fixes/kaizen-delivery-close-snapshot-pr-body/.tmp"));
+        assert!(dir.ends_with(PathBuf::from(&persist).join(".tmp")));
     }
 }
 

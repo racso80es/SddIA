@@ -1047,7 +1047,7 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
                 f"- `project_root` del piloto: `{project_root}` (no aparece en el prompt como ruta a escribir con Write directo).",
                 f"- Materializa artefactos bajo `{persist}` **solo** vía MCP `sddia-workspace-server` (`tools/call` / recursos del servidor).",
                 "- Prohibido Write/Shell/filesystem-manager fuera del MCP para rutas del piloto; cwd del CLI es neutro (Core).",
-                "- Tras escribir, confirma paths relativos al piloto (ej. `docs/fixes/...`).",
+                "- Tras escribir, confirma paths relativos al piloto (ej. `persist_ref` tipado / proyección PersistKind::Fix).",
                 "- **No reescribas** `{persist}/_agent_handoff.md` entero: el runtime añade secciones y evidencia machine; "
                 "si necesitas citar handoff, usa `fs_read` parcial o deja el fichero al runtime.",
                 "",

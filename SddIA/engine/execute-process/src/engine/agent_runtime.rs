@@ -2068,9 +2068,25 @@ pub fn invoke_agent_phase(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
     fn env_lock() -> crate::engine::eda_port::test_lab::ParallelLabGuard {
         crate::engine::eda_port::test_lab::ParallelLabGuard::acquire()
     }
@@ -2287,7 +2303,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "bug-fix",
             "Diseño del fix",
             &[json!("agent:dedalo")],
-            &json!({"persist_ref": "docs/fixes/x", "correlation_id": "corr"}),
+            &json!({"persist_ref": fix("x"), "correlation_id": "corr"}),
             &json!({}),
             None,
         );
@@ -2303,7 +2319,8 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
         let _guard = env_lock();
         clear_agent_env();
         let dir = std::env::temp_dir().join(format!("sddia-agent-conf-{}", uuid::Uuid::new_v4()));
-        let persist = dir.join("docs/features/x");
+        let persist_rel = feat("x");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("plan.md"),
@@ -2321,7 +2338,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "feature",
             "Diseño de Blueprint",
             &[json!("agent:dedalo")],
-            &json!({"persist_ref": "docs/features/x", "execution_id": live}),
+            &json!({"persist_ref": persist_rel, "execution_id": live}),
             &json!({"execution_id": live}),
             None,
         );
@@ -2336,7 +2353,8 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
     #[test]
     fn reconcile_persist_execution_id_skips_handoff() {
         let dir = std::env::temp_dir().join(format!("sddia-reconcile-{}", uuid::Uuid::new_v4()));
-        let persist = dir.join("docs/fixes/x");
+        let persist_rel = fix("x");
+        let persist = dir.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("spec.md"),
@@ -2349,7 +2367,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
         )
         .unwrap();
         let live = "80a3ca0d-80c5-4662-ab12-2afe757478c8";
-        let n = reconcile_persist_execution_id_for_reentry(&dir, "docs/fixes/x", live);
+        let n = reconcile_persist_execution_id_for_reentry(&dir, &persist_rel, live);
         assert_eq!(n, 1);
         let spec = fs::read_to_string(persist.join("spec.md")).unwrap();
         let handoff = fs::read_to_string(persist.join("_agent_handoff.md")).unwrap();
@@ -2402,7 +2420,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "bug-fix",
             "Diseño del fix",
             &[json!("agent:dedalo")],
-            &json!({"persist_ref": "docs/fixes/x"}),
+            &json!({"persist_ref": fix("x")}),
             &json!({}),
             None,
         );
@@ -2459,7 +2477,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "bug-fix",
             "Verificación",
             &[json!("agent:argos")],
-            &json!({"persist_ref": "docs/fixes/x", "execution_id": "live-id"}),
+            &json!({"persist_ref": fix("x"), "execution_id": "live-id"}),
             &json!({}),
             None,
         );
@@ -2486,7 +2504,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "refactorization",
             "Verificación",
             &[json!("agent:argos")],
-            &json!({"persist_ref": "docs/features/x", "branch_name": "feat/x"}),
+            &json!({"persist_ref": feat("x"), "branch_name": "feat/x"}),
             &json!({}),
             None,
         );
@@ -2520,7 +2538,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"timeout-
             "Verificación",
             &[json!("agent:argos")],
             &json!({
-                "persist_ref": "docs/fixes/x",
+                "persist_ref": fix("x"),
                 "branch_name": "fix/absent-local",
                 "execution_id": "live-id"
             }),
@@ -2552,7 +2570,7 @@ python3 -c 'import json,sys; doc=json.load(sys.stdin); assert doc.get("branch_na
             "pull-request-review",
             "Triaje documental",
             &[json!("agent:argos")],
-            &json!({"pr_branch": "feat/from-pr", "persist_ref": "docs/features/x"}),
+            &json!({"pr_branch": "feat/from-pr", "persist_ref": feat("x")}),
             &json!({}),
             None,
         );
@@ -2620,7 +2638,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"evidence
             "pull-request-review",
             "Verificación",
             &[json!("agent:argos")],
-            &json!({"persist_ref": "docs/features/x", "branch_name": "feat/x", "execution_id": "live-id"}),
+            &json!({"persist_ref": feat("x"), "branch_name": "feat/x", "execution_id": "live-id"}),
             &json!({
                 "git_manager_invoked": true,
                 "tech_triage_formal": true,
@@ -2637,16 +2655,17 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"evidence
 
     #[test]
     fn persist_ref_falls_back_from_workspace_state() {
+        let from_ws_rel = feat("from-ws");
         let from_ws = resolve_persist_ref_value(
             &json!({"persist_ref": ""}),
-            &json!({"workspace": {"persist_ref": "docs/features/from-ws"}}),
+            &json!({"workspace": {"persist_ref": from_ws_rel.clone()}}),
         );
-        assert_eq!(from_ws, json!("docs/features/from-ws"));
+        assert_eq!(from_ws, json!(from_ws_rel.clone()));
         let workspace_wins = resolve_persist_ref_value(
-            &json!({"persist_ref": "docs/features/top"}),
-            &json!({"workspace": {"persist_ref": "docs/features/from-ws"}}),
+            &json!({"persist_ref": feat("top")}),
+            &json!({"workspace": {"persist_ref": from_ws_rel.clone()}}),
         );
-        assert_eq!(workspace_wins, json!("docs/features/from-ws"));
+        assert_eq!(workspace_wins, json!(from_ws_rel));
         let missing = resolve_persist_ref_value(&json!({}), &json!({}));
         assert_eq!(missing, Value::Null);
     }
@@ -2718,7 +2737,7 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"tier-ok"
             "feature",
             "Diseño de Blueprint",
             &[json!("agent:dedalo")],
-            &json!({"persist_ref": "docs/features/x"}),
+            &json!({"persist_ref": feat("x")}),
             &json!({}),
             None,
         );

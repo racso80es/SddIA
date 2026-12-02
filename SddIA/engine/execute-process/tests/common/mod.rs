@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use execute_process::core::repo::find_repo_root;
+use execute_process::engine::cycle_persist::{PersistKind, PersistRef};
 use execute_process::engine::eda_port;
 use sddia_core::ports::event_manager::InMemoryEventManagerMock;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -165,7 +166,10 @@ pub fn minimal_payload(event_type: &str) -> Value {
         "Work_Initiated" => json!({
             "branch": "feat/matrix",
             "tracker_ref": "AUT-MATRIX",
-            "persist_ref": "docs/features/eda-store-io-gate",
+            "persist_ref": PersistRef::canonical(PersistKind::Feature, "eda-store-io-gate")
+                .unwrap()
+                .as_relative_path()
+                .to_string(),
         }),
         "Tracker_Issue_Changed" => json!({
             "issue_ref": "AUT-MATRIX",

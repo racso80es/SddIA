@@ -336,7 +336,15 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn seed_lab_file_tracker(repo: &Path) {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
@@ -383,12 +391,14 @@ mod tests {
         fs::create_dir_all(repo.join("docs/todos/pending")).unwrap();
         seed_lab_file_tracker(repo);
 
+        let foo = feat("foo");
+        let foo_spec = format!("{foo}/spec.md");
         let inputs = json!({
             "project_slug": "lab",
             "review_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
             "alert_justification": "DIA parity gap",
-            "implicated_files": ["docs/features/foo/spec.md", "README.md"],
-            "persist_ref": "docs/features/foo",
+            "implicated_files": [foo_spec.clone(), "README.md"],
+            "persist_ref": foo,
             "pr_branch": "feat/foo",
             "impacts_doc": false
         });
@@ -408,7 +418,7 @@ mod tests {
         let content = fs::read_to_string(&full).unwrap();
         assert!(content.contains("PENDING_AUDIT_DOC_"));
         assert!(content.contains("DIA parity gap"));
-        assert!(content.contains("docs/features/foo/spec.md"));
+        assert!(content.contains(&foo_spec));
         assert!(content.contains("Checklist DIA"));
 
         let out2 = run(repo, &inputs).expect("second run");

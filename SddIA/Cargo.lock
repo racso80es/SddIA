@@ -5265,6 +5265,7 @@ dependencies = [
  "sddia-io",
  "serde",
  "serde_json",
+ "sw-cycle-persist",
 ]
 
 [[package]]

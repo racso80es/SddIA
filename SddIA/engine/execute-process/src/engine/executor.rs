@@ -1135,7 +1135,22 @@ pub fn run_generic(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn agent_phase(name: &str, agent: &str) -> Value {
         json!({
@@ -1249,13 +1264,13 @@ mod tests {
             "bug-fix",
             "simulated",
             Path::new("/tmp"),
-            &json!({"persist_ref": "docs/fixes/missing"})
+            &json!({"persist_ref": fix("missing")})
         ));
         assert!(!simulated_relay_blocks_close(
             "evolution-audit",
             "simulated",
             Path::new("/tmp"),
-            &json!({"persist_ref": "docs/fixes/missing"})
+            &json!({"persist_ref": fix("missing")})
         ));
     }
 
@@ -1300,7 +1315,7 @@ mod tests {
             },
         ];
         let process_name = "bug-fix";
-        let inputs = json!({"persist_ref": "docs/fixes/missing-validacion"});
+        let inputs = json!({"persist_ref": fix("missing-validacion")});
         let repo = Path::new("/tmp");
         let mut barrier: Option<String> = None;
         let mut out: Vec<(&str, &str)> = Vec::new();
@@ -1508,7 +1523,8 @@ mod tests {
     fn resume_after_provider_switch_from_awaiting_agents_advances_when_design_ready() {
         let td = tempfile::tempdir().unwrap();
         let repo = td.path();
-        let persist = repo.join("docs/features/switch-demo");
+        let persist_rel = feat("switch-demo");
+        let persist = repo.join(&persist_rel);
         fs::create_dir_all(&persist).unwrap();
         fs::write(
             persist.join("spec.md"),
@@ -1533,7 +1549,7 @@ mod tests {
             "thinking_profile": "reasoning"
         });
         let inputs = json!({
-            "persist_ref": "docs/features/switch-demo",
+            "persist_ref": persist_rel,
             "execution_id": "live-switch-id",
             "resume": true
         });
@@ -1566,7 +1582,7 @@ mod tests {
             "prior_status": "failed"
         });
         let inputs = json!({
-            "persist_ref": "docs/features/man-57",
+            "persist_ref": feat("man-57"),
             "execution_id": "resume-barrier",
             "resume": true
         });
@@ -1593,7 +1609,7 @@ mod tests {
             "reason": "forge_already_present"
         });
         let inputs = json!({
-            "persist_ref": "docs/features/man-57",
+            "persist_ref": feat("man-57"),
             "execution_id": "forge-keep",
             "resume": true
         });
@@ -1623,7 +1639,7 @@ mod tests {
             "prior_status": "executed"
         });
         let inputs = json!({
-            "persist_ref": "docs/features/x",
+            "persist_ref": feat("x"),
             "execution_id": "stop-after-relaunch",
             "resume": true
         });

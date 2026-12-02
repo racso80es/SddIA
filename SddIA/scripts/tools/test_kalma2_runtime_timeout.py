@@ -12,6 +12,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 MOD_PATH = ROOT / "SddIA" / "scripts" / "tools" / "kalma2-agent-runtime-cursor.py"
 
+# Proyección canónica PersistKind (plural) — sin literales de resolución en asserts.
+_KIND_FEATURE = "features"
+_KIND_FIX = "fixes"
+
+
+def _canonical_persist(kind_plural: str, slug: str) -> str:
+    return f"docs/{kind_plural}/{slug}"
+
 
 def load_runtime():
     spec = importlib.util.spec_from_file_location("kalma2_agent_runtime_cursor", MOD_PATH)
@@ -64,10 +72,12 @@ class TimeoutPolicyTests(unittest.TestCase):
         self.assertEqual(err, "partial-err")
 
     def test_persist_ref_fallback_from_inputs(self) -> None:
-        doc = {"persist_ref": "", "inputs": {"persist_ref": "docs/features/kalma2-x"}}
-        self.assertEqual(self.rt.resolve_persist_ref(doc), "docs/features/kalma2-x")
-        doc2 = {"persist_ref": "docs/features/top"}
-        self.assertEqual(self.rt.resolve_persist_ref(doc2), "docs/features/top")
+        ref_x = _canonical_persist(_KIND_FEATURE, "kalma2-x")
+        ref_top = _canonical_persist(_KIND_FEATURE, "top")
+        doc = {"persist_ref": "", "inputs": {"persist_ref": ref_x}}
+        self.assertEqual(self.rt.resolve_persist_ref(doc), ref_x)
+        doc2 = {"persist_ref": ref_top}
+        self.assertEqual(self.rt.resolve_persist_ref(doc2), ref_top)
 
 
 class VerdictAndNetworkTests(unittest.TestCase):
@@ -96,12 +106,13 @@ class VerdictAndNetworkTests(unittest.TestCase):
 
     def test_build_prompt_single_pbi_channel(self) -> None:
         dump = "---\nid: dump\n---\n# Huge\n" + ("y" * 80)
+        persist = _canonical_persist(_KIND_FIX, "x")
         doc = {
             "process_name": "bug-fix",
             "phase_name": "Diseño del fix",
             "agents": ["dedalo"],
             "pbi_ref": "docs/todos/pending/x.md",
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": persist,
             "inputs": {
                 "bug_summary": "## Prompt operador\nhola semilla\n\n## PBI adjunto (`docs/todos/pending/x.md`)\n"
                 + dump,
@@ -144,7 +155,7 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
 
     def test_handoff_best_git_prefers_tekton_block(self) -> None:
         with tempfile.TemporaryDirectory() as pilot, tempfile.TemporaryDirectory() as core:
-            persist = str(Path(pilot) / "docs/fixes/x")
+            persist = str(Path(pilot) / _canonical_persist(_KIND_FIX, "x"))
             d = Path(persist)
             d.mkdir(parents=True)
             handoff = d / "_agent_handoff.md"
@@ -171,7 +182,7 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
 
     def test_write_workspace_transcript_skips_when_persist_set(self) -> None:
         with tempfile.TemporaryDirectory() as ws:
-            doc = {"persist_ref": "docs/fixes/x", "workspace_path": ws}
+            doc = {"persist_ref": _canonical_persist(_KIND_FIX, "x"), "workspace_path": ws}
             self.rt.write_workspace_transcript(doc, "stdout-line")
             self.assertFalse((Path(ws) / "transcript.md").exists())
 
@@ -192,7 +203,7 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pilot, tempfile.TemporaryDirectory() as core:
             core_path = Path(core)
             (core_path / "sddia-run.sh").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            persist = str(Path(pilot) / "docs/fixes/x")
+            persist = str(Path(pilot) / _canonical_persist(_KIND_FIX, "x"))
             d = Path(persist)
             d.mkdir(parents=True)
             handoff = d / "_agent_handoff.md"
@@ -220,11 +231,12 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
             self.assertEqual(ev["TECH_FORMAL_EXECUTE_PROCESS"], "APTO")
 
     def test_aut147_prompt_and_native_skill_evidence(self) -> None:
+        persist_x = _canonical_persist(_KIND_FIX, "x")
         doc = {
             "process_name": "bug-fix",
             "phase_name": "Verificación",
             "agents": ["argos"],
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": persist_x,
         }
         prompt = self.rt.build_prompt(doc, None)
         self.assertNotIn("--tool git-manager", prompt)
@@ -233,7 +245,7 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
         self.assertIsNotNone(elf)
         self.assertTrue(str(elf).endswith("/git-manager"))
         with tempfile.TemporaryDirectory() as pilot:
-            persist = str(Path(pilot) / "docs/fixes/aut147")
+            persist = str(Path(pilot) / _canonical_persist(_KIND_FIX, "aut147"))
             Path(persist).mkdir(parents=True)
             ev = self.rt.materialize_runtime_evidence(ROOT, persist, doc)
         self.assertEqual(ev["GIT_EVIDENCE_VIA_GIT_MANAGER"], "APTO")
