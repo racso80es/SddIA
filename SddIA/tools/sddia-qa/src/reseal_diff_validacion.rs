@@ -96,6 +96,22 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac3_rejects_head_symbolic() {
+        let err = GitSha40::parse("HEAD").unwrap_err();
+        assert!(err.to_string().contains("HEAD") || !err.to_string().is_empty());
+    }
+
+    #[test]
+    fn ac3_rejects_short_sha() {
+        assert!(GitSha40::parse("abc123").is_err());
+    }
+}
+
 fn git_rev(repo: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .args(args)

@@ -371,6 +371,7 @@ pub fn run(repo: &Path, json_mode: bool, base_ref: Option<&str>) -> i32 {
 mod tests {
     use super::*;
     use execute_process::core::repo::find_repo_root;
+    use sw_cycle_persist::{PersistKind, PersistRef};
 
     fn git(repo: &Path, args: &[&str]) {
         let st = Command::new("git")

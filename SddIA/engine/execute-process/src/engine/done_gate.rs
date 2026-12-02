@@ -83,42 +83,12 @@ pub fn canonical_is_done(canonical: &str) -> bool {
     canonical == "done"
 }
 
-fn yaml_str_from_fm(fm: &std::collections::HashMap<String, serde_yaml::Value>, key: &str) -> Option<String> {
-    fm.get(key)
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
-
 pub fn tracker_ref_from_persist(repo: &Path, persist_ref: &str) -> Option<String> {
-    for name in ["objectives.md", "spec.md"] {
-        let p = repo.join(persist_ref).join(name);
-        if !p.is_file() {
-            continue;
-        }
-        let fm = crate::core::parser::parse_frontmatter(&p).ok()?;
-        if let Some(r) = yaml_str_from_fm(&fm, "tracker_ref") {
-            return Some(r);
-        }
-    }
-    None
+    super::cycle_persist::tracker_ref_from_persist_repo(repo, persist_ref)
 }
 
 pub fn project_slug_from_persist(repo: &Path, persist_ref: &str) -> String {
-    let objectives = repo.join(persist_ref).join("objectives.md");
-    if objectives.is_file() {
-        if let Ok(fm) = crate::core::parser::parse_frontmatter(&objectives) {
-            if let Some(s) = yaml_str_from_fm(&fm, "project_slug") {
-                return s;
-            }
-        }
-    }
-    if project_binding::repo_is_core(repo) {
-        "core".into()
-    } else {
-        "default".into()
-    }
+    super::cycle_persist::project_slug_from_persist_repo(repo, persist_ref)
 }
 
 pub fn resolve_done_gate(repo: &Path, persist_ref: &str) -> Result<DoneGate, String> {

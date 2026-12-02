@@ -1,11 +1,12 @@
 //! Sello de diff en `{persist_ref}/validacion.md` (AUT-36 CA-3 / AUT-39).
 //! Resolución de paths vía `sw-cycle-persist` / `cycle_persist` (MAN-61).
 
-use crate::core::parser::{load_frontmatter_yaml, parse_frontmatter_from_str};
+use crate::core::parser::parse_frontmatter_from_str;
 #[cfg(test)]
 use crate::core::parser::parse_frontmatter;
 use crate::engine::apto_coherence;
 use crate::engine::cycle_persist::{self, PersistRef};
+use sw_cycle_persist::ArtifactFsPort;
 use crate::engine::item_lifecycle_frontmatter::seal_markdown;
 use crate::engine::qa_attestation::tree_sha_for_commit;
 use serde_json::{json, Value as JsonValue};
@@ -553,14 +554,17 @@ pub fn reseal_validacion_for_branch(
 }
 
 pub fn validacion_ready_for_seal(repo: &Path, persist_ref: &str) -> Result<(), String> {
-    let path = repo.join(validacion_rel(repo, persist_ref));
-    if !path.is_file() {
+    let fs = cycle_persist::RepoArtifactFs::new(repo);
+    let persist = cycle_persist::PersistRef::parse_existing(persist_ref.trim())
+        .map_err(|e| format!("persist_ref: {e}"))?;
+    let rel = validacion_rel(repo, persist_ref);
+    if !fs.exists(&rel) {
         return Err("validacion.md ausente".into());
     }
-    let fm = load_frontmatter_yaml(&path).map_err(|e| e.to_string())?;
-    let global_v = fm
-        .get("global")
-        .and_then(|v| v.as_str())
+    let manifest = cycle_persist::read_cycle_validacion(&fs, &persist)?;
+    let global_v = manifest
+        .global
+        .as_deref()
         .unwrap_or("")
         .trim()
         .to_uppercase();

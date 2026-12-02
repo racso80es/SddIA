@@ -2,6 +2,8 @@
 //! Contrasta `validacion.md` ↔ `execution.md` ↔ `plan.md` del mismo `persist_ref`.
 
 use crate::core::parser::load_frontmatter_yaml;
+use crate::engine::cycle_persist::{self, PersistRef, RepoArtifactFs};
+use sw_cycle_persist::ArtifactFsPort;
 use serde_yaml::Value as YamlValue;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -72,12 +74,6 @@ fn fm_str(fm: &std::collections::HashMap<String, YamlValue>, key: &str) -> Optio
     fm.get(key).and_then(yaml_str).filter(|s| !s.is_empty())
 }
 
-fn is_apto_global(fm: &std::collections::HashMap<String, YamlValue>) -> bool {
-    fm_str(fm, "global")
-        .map(|g| g.eq_ignore_ascii_case("APTO"))
-        .unwrap_or(false)
-}
-
 fn ci_eq(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
@@ -95,18 +91,33 @@ pub fn validate_apto_coherence(repo: &Path, persist_ref: &str) -> Result<(), Coh
         return Ok(());
     }
 
-    let validacion_path = persist_join(repo, persist, "validacion.md");
-    if !validacion_path.is_file() {
+    let fs = RepoArtifactFs::new(repo);
+    let persist_ref = match PersistRef::parse_existing(persist) {
+        Ok(p) => p,
+        Err(_) => return Ok(()),
+    };
+    let validacion_rel = format!("{}/validacion.md", persist_ref.as_relative_path());
+    if !fs.exists(&validacion_rel) {
         return Ok(());
     }
-    let validacion_fm = load_frontmatter_yaml(&validacion_path).map_err(|e| CoherenceFault {
+    let manifest = cycle_persist::read_cycle_validacion(&fs, &persist_ref).map_err(|e| CoherenceFault {
         friction_id: FRICTION_EXECUTION_BLOCKED.into(),
         message: format!("no se pudo leer validacion.md: {e}"),
         reasons: vec!["validacion_unreadable".into()],
     })?;
-    if !is_apto_global(&validacion_fm) {
+    let global_apto = manifest
+        .global
+        .as_deref()
+        .map(|g| g.trim().eq_ignore_ascii_case("APTO"))
+        .unwrap_or(false);
+    if !global_apto {
         return Ok(());
     }
+    let validacion_fm = cycle_persist::read_frontmatter_map(&fs, &validacion_rel).map_err(|e| CoherenceFault {
+        friction_id: FRICTION_EXECUTION_BLOCKED.into(),
+        message: format!("no se pudo parsear validacion.md: {e}"),
+        reasons: vec!["validacion_unreadable".into()],
+    })?;
 
     let mut reasons: Vec<String> = Vec::new();
     let mut first: Option<CoherenceFault> = None;

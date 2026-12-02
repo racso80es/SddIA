@@ -1,10 +1,15 @@
 //! Adaptadores L1/L3 para consumir `sw-cycle-persist` (MAN-61 Ola 2A).
 
+mod frontmatter;
 mod git_rev_resolver;
 mod repo_artifact_fs;
 mod resolve;
 mod store_adapter;
 
+pub use frontmatter::{
+    frontmatter_map_from_raw, project_slug_from_persist_repo, read_frontmatter_map,
+    read_persist_frontmatter_field, tracker_ref_from_persist_repo,
+};
 pub use git_rev_resolver::RepoGitRevResolver;
 pub use repo_artifact_fs::RepoArtifactFs;
 pub use resolve::{

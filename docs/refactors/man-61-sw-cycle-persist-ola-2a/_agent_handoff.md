@@ -73,3 +73,40 @@ execution_id: "6173c339-6fce-49a0-844d-12399f06037e"
 
 **Tocados:** `cycle_persist/*`, `Cargo.toml` (EP/QA), 11 engine + 6 sddia-qa + fixture + `hook_common.sh` + `test-linear-todos-intake-gate.sh` + docs del `persist_ref`. Relanzar con Shell para verde.
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-02T13:47:20Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "5d240932bd68a2ae1c160e930f03d211"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-02T13:48:33Z — Verificación
+- process: `refactorization`
+- agents: `argos`
+- execution_id: `6173c339-6fce-49a0-844d-12399f06037e`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `blocked`
+- message: - Tekton sigue `blocked` en `execution.md`; `oracle-green.log` no alinea oráculos AC.
+
+### Transcript (tail)
+
+```
+**Veredicto: blocked** (`global: NO_APTO`).
+
+- Tocado: `docs/refactors/man-61-sw-cycle-persist-ola-2a/validacion.md`.
+- Bridge R1/R2: **APTO** (copia machine prosthesis); R3 KM: **APTO** (sin writes `docs/todos/**`).
+- AC-1/2/5/6: **NO_APTO** (parsers YAML ad-hoc residuales, parental sin oráculo, regresión/aislamiento B sin evidencia).
+- AC-3/4: **PARCIAL**; `git_changes`: **NO_APTO** (Shell/`git-manager` Rejected; sin SHA inventados).
+- Tekton sigue `blocked` en `execution.md`; `oracle-green.log` no alinea oráculos AC.
+```
