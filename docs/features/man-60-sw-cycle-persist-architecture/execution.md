@@ -10,8 +10,15 @@ document_id: PBI-SW-PERSIST-ARCHITECTURE
 execution_id: "e38f81d1-c303-4be6-b2f5-66db39c4b0df"
 agent: tekton
 phase: ejecucion
-status: forged-pending-oracle-green
+status: forged-oracle-green
 norm_ref: features-documentation-pattern
+phases_closed:
+  - ola0-red-oracles-and-hermetic-baseline
+  - domain-crate-vos-ports-fakes
+  - domain-ops-in-memory-suite
+  - core-port-contracts-parity-blindness
+  - capsule-json-io-registration
+  - phase1-no-client-migration-close
 ---
 
 # Execution — man-60-sw-cycle-persist-architecture (`MAN-60`)

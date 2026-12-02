@@ -5,7 +5,7 @@ edition = "2021"
 description = "Cápsula ejecutable sw-cycle-persist — capsule-json-io v2 (MAN-60)"
 
 [[bin]]
-name = "sw-cycle-persist"
+name = "sw-cycle-persist-capsule"
 path = "src/main.rs"
 
 [dependencies]
