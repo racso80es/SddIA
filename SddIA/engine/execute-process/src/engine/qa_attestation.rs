@@ -644,7 +644,15 @@ pub fn validate_for_accept_pr_with_state(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::time::Duration;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn sample_doc(tree: &str, profile: &str) -> Value {
         json!({
@@ -789,7 +797,8 @@ mod tests {
     fn ppr_verdict_from_validacion_frontmatter() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let persist = "docs/features/x";
+        let persist = feat("x");
+        let persist = persist.as_str();
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(
             repo.join(persist).join("validacion.md"),
@@ -820,11 +829,11 @@ mod tests {
             .current_dir(repo)
             .status()
             .ok();
-        let persist = repo.join("docs/features/x");
+        let persist = repo.join(feat("x"));
         fs::create_dir_all(&persist).unwrap();
         fs::write(persist.join("validacion.md"), "v\n").unwrap();
         std::process::Command::new("git")
-            .args(["add", "docs/features/x/validacion.md"])
+            .args(["add", format!("{}/validacion.md", feat("x")).as_str()])
             .current_dir(repo)
             .status()
             .expect("git add");
@@ -834,10 +843,10 @@ mod tests {
             .status()
             .expect("git commit");
         fs::write(repo.join("other.txt"), "dirty\n").unwrap();
-        let v = worktree_violations_except_validacion(repo, "docs/features/x").expect("status");
+        let v = worktree_violations_except_validacion(repo, &feat("x")).expect("status");
         assert_eq!(v, vec!["other.txt".to_string()]);
         fs::remove_file(repo.join("other.txt")).unwrap();
-        let v2 = worktree_violations_except_validacion(repo, "docs/features/x").expect("clean");
+        let v2 = worktree_violations_except_validacion(repo, &feat("x")).expect("clean");
         assert!(v2.is_empty());
     }
 
@@ -960,7 +969,7 @@ mod tests {
     fn try_write_from_ppr_blocks_on_trunk_gate_no_apto() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let persist = repo.join("docs/features/f-trunk");
+        let persist = repo.join(feat("f-trunk"));
         fs::create_dir_all(&persist).expect("mkdir");
         fs::write(
             persist.join("validacion.md"),
@@ -975,7 +984,7 @@ mod tests {
         let state = json!({ "verdict": "aprobado" });
         let inputs = json!({
             "pr_branch": "feat/f-trunk",
-            "persist_ref": "docs/features/f-trunk"
+            "persist_ref": feat("f-trunk")
         });
         let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block trunk gate NO_APTO");
         assert!(err.contains("apto_coherence_trunk_gate"));

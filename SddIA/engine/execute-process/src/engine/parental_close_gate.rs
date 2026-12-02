@@ -2,7 +2,8 @@
 //! Hito/hijo no cierra PBI padre ni tracker: Done/success parental exige AC verdes
 //! del mismo `persist_ref` **o** refine sellado de reducción de alcance previo.
 
-use crate::core::parser::load_frontmatter_yaml;
+use crate::engine::cycle_persist::{self, PersistRef, RepoArtifactFs};
+use sw_cycle_persist::ArtifactFsPort;
 use serde_yaml::Value as YamlValue;
 use std::collections::HashMap;
 use std::fs;
@@ -104,12 +105,7 @@ fn ci_eq(a: &str, b: &str) -> bool {
 
 fn looks_like_persist_path(s: &str) -> bool {
     let t = s.trim().trim_start_matches("./");
-    t.starts_with("docs/features/")
-        || t.starts_with("docs/fixes/")
-        || t.starts_with("docs/refactors/")
-        || t.contains("/features/")
-        || t.contains("/fixes/")
-        || t.contains("/refactors/")
+    PersistRef::parse_existing(t).is_ok()
 }
 
 pub fn resolve_persist_ref(repo: &Path, parent_ref_or_persist: &str) -> Option<String> {
@@ -131,7 +127,7 @@ fn scan_persist_for_issue(repo: &Path, issue_ref: &str) -> Option<String> {
     if needle.is_empty() {
         return None;
     }
-    for root_name in ["docs/features", "docs/fixes", "docs/refactors"] {
+    for root_name in cycle_persist::persist_kind_roots() {
         let root = repo.join(root_name);
         let Ok(entries) = fs::read_dir(&root) else {
             continue;
@@ -150,7 +146,14 @@ fn scan_persist_for_issue(repo: &Path, issue_ref: &str) -> Option<String> {
                 if !md.is_file() {
                     continue;
                 }
-                let Ok(fm) = load_frontmatter_yaml(&md) else {
+                let rel_md = path
+                    .strip_prefix(repo)
+                    .ok()?
+                    .join(fname)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let Ok(fm) = cycle_persist::read_frontmatter_map(&RepoArtifactFs::new(repo), &rel_md)
+                else {
                     continue;
                 };
                 for key in ["pbi_ref", "tracker_ref", "parent_ref", "historia_ref"] {
@@ -181,84 +184,26 @@ fn strip_frontmatter(raw: &str) -> String {
     }
 }
 
-fn collect_ac_ids(body: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for line in body.lines() {
-        let mut rest = line;
-        while let Some(idx) = rest.find("AC-") {
-            let slice = &rest[idx..];
-            let digits: String = slice.chars().skip(3).take_while(|c| c.is_ascii_digit()).collect();
-            if !digits.is_empty() {
-                let id = format!("AC-{digits}");
-                if seen.insert(id.clone()) {
-                    out.push(id);
-                }
-            }
-            rest = &slice[3..];
-        }
-    }
-    out
-}
-
-fn check_status_pass(st: &str) -> bool {
-    ["pass", "ok", "apto", "green", "closed", "done", "PASS", "APTO"]
-        .iter()
-        .any(|s| ci_eq(st, s))
-        || st.contains('✅')
-}
-
-fn open_acs_from_objectives(repo: &Path, persist: &str) -> Result<Vec<String>, ParentalCloseFault> {
-    let path = persist_join(repo, persist, "objectives.md");
-    if !path.is_file() {
-        return Ok(vec!["objectives_missing".into()]);
-    }
-    let raw = fs::read_to_string(&path).map_err(|e| ParentalCloseFault {
+fn open_acs_for_persist(repo: &Path, persist: &str) -> Result<Vec<String>, ParentalCloseFault> {
+    let fs = RepoArtifactFs::new(repo);
+    let pref = PersistRef::parse_existing(persist.trim()).map_err(|e| ParentalCloseFault {
         friction_id: FRICTION_SUCCESS.into(),
-        message: format!("objectives.md ilegible: {e}"),
-        reasons: vec!["objectives_unreadable".into()],
+        message: format!("persist_ref inválido: {e}"),
+        reasons: vec!["persist_ref_invalid".into()],
         parent_ref: Some(persist.to_string()),
         child_ref: None,
     })?;
-    let acs = collect_ac_ids(&strip_frontmatter(&raw));
-    if acs.is_empty() {
-        return Ok(Vec::new());
+  let obj_rel = format!("{}/objectives.md", pref.as_relative_path());
+    if !fs.exists(&obj_rel) {
+        return Ok(vec!["objectives_missing".into()]);
     }
-    let validacion_path = persist_join(repo, persist, "validacion.md");
-    let mut checks_pass: HashMap<String, bool> = HashMap::new();
-    if validacion_path.is_file() {
-        if let Ok(fm) = load_frontmatter_yaml(&validacion_path) {
-            if let Some(YamlValue::Mapping(m)) = fm.get("checks") {
-                for (k, v) in m {
-                    if let YamlValue::String(key) = k {
-                        checks_pass.insert(key.clone(), check_status_pass(&yaml_str(v).unwrap_or_default()));
-                    }
-                }
-            }
-        }
-    }
-    let validacion_body = if validacion_path.is_file() {
-        fs::read_to_string(&validacion_path).map(|r| strip_frontmatter(&r)).unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let mut open = Vec::new();
-    for ac in acs {
-        if checks_pass.get(&ac) == Some(&true) {
-            continue;
-        }
-        let closed = validacion_body.lines().any(|line| {
-            line.contains(&ac)
-                && (line.to_ascii_lowercase().contains("pass")
-                    || line.to_ascii_lowercase().contains("apto")
-                    || line.to_ascii_lowercase().contains("ok")
-                    || line.contains('✅'))
-        });
-        if !closed {
-            open.push(ac);
-        }
-    }
-    Ok(open)
+    cycle_persist::open_acs(&fs, &pref).map_err(|e| ParentalCloseFault {
+        friction_id: FRICTION_SUCCESS.into(),
+        message: e,
+        reasons: vec!["open_acs".into()],
+        parent_ref: Some(persist.to_string()),
+        child_ref: None,
+    })
 }
 
 fn parse_instant_approx(raw: &str) -> Option<i64> {
@@ -284,7 +229,12 @@ fn prior_scope_refine(
         if !path.is_file() {
             continue;
         }
-        let Ok(fm) = load_frontmatter_yaml(&path) else {
+        let rel = path
+            .strip_prefix(repo)
+            .ok()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let Ok(fm) = cycle_persist::read_frontmatter_map(&RepoArtifactFs::new(repo), &rel) else {
             continue;
         };
         let sealed = fm_str(&fm, "scope_refine_sealed_at")
@@ -312,7 +262,12 @@ fn prior_scope_refine(
     }
     let proof = persist_join(repo, persist, "scope_refine_proof.md");
     if proof.is_file() {
-        if let Ok(fm) = load_frontmatter_yaml(&proof) {
+        let proof_rel = proof
+            .strip_prefix(repo)
+            .ok()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        if let Ok(fm) = cycle_persist::read_frontmatter_map(&RepoArtifactFs::new(repo), &proof_rel) {
             let sealed = fm_str(&fm, "sealed_at").or_else(|| fm_str(&fm, "occurred_at"));
             let reduction = fm_str(&fm, "scope_reduction")
                 .map(|v| matches!(v.to_lowercase().as_str(), "true" | "1" | "yes" | "lauded"))
@@ -421,7 +376,7 @@ pub fn assert_parental_close_allowed(
             child_ref.clone(),
         )
     })?;
-    let open_acs = open_acs_from_objectives(repo, &persist)?;
+    let open_acs = open_acs_for_persist(repo, &persist)?;
     let prior_refine = prior_scope_refine(repo, &persist, evidence.merge_or_stamp_at.as_deref())?;
     if evidence.same_pass_validacion_rewrite && !prior_refine {
         return Err(fault(
@@ -432,13 +387,21 @@ pub fn assert_parental_close_allowed(
             child_ref.clone(),
         ));
     }
-    let validacion_path = persist_join(repo, &persist, "validacion.md");
-    let (validacion_fm, validacion_body) = if validacion_path.is_file() {
-        let raw = fs::read_to_string(&validacion_path).unwrap_or_default();
-        (
-            load_frontmatter_yaml(&validacion_path).unwrap_or_default(),
-            strip_frontmatter(&raw),
-        )
+    let fs = RepoArtifactFs::new(repo);
+    let pref = PersistRef::parse_existing(&persist).ok();
+    let validacion_rel = pref
+        .as_ref()
+        .map(|p| format!("{}/validacion.md", p.as_relative_path()));
+    let (validacion_fm, validacion_body) = if let Some(rel) = validacion_rel.as_ref() {
+        if fs.exists(rel) {
+            let raw = fs.read_text(rel).unwrap_or_default();
+            (
+                cycle_persist::read_frontmatter_map(&fs, rel).unwrap_or_default(),
+                strip_frontmatter(&raw),
+            )
+        } else {
+            (HashMap::new(), String::new())
+        }
     } else {
         (HashMap::new(), String::new())
     };
@@ -508,6 +471,7 @@ pub fn assert_rollup_allowed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistKind;
     use std::io::Write;
 
     fn write_md(dir: &Path, name: &str, body: &str) {
@@ -519,8 +483,15 @@ mod tests {
         f.write_all(body.as_bytes()).expect("write");
     }
 
+    fn parent_ref() -> String {
+        PersistRef::canonical(PersistKind::Feature, "ka-mile-parent")
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
     fn parent_persist(repo: &Path) -> PathBuf {
-        let p = repo.join("docs/features/ka-mile-parent");
+        let p = repo.join(parent_ref());
         fs::create_dir_all(&p).expect("persist");
         p
     }
@@ -535,7 +506,7 @@ mod tests {
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-PARENT\n---\n\n| **AC-1** | x |\n| **AC-2** | y |\n");
         write_md(&persist, "validacion.md", "---\nglobal: NO_APTO\nchecks:\n  AC-1: pending\n  AC-2: pending\n---\n\n# abierto\n");
-        let err = assert_rollup_allowed(repo, "docs/features/ka-mile-parent", Some("MAN-CHILD"))
+        let err = assert_rollup_allowed(repo, &parent_ref(), Some("MAN-CHILD"))
             .expect_err("deny");
         assert_eq!(err.friction_id, FRICTION_ROLLUP);
     }
@@ -550,7 +521,7 @@ mod tests {
         write_md(&persist, "validacion.md", "---\nglobal: NO_APTO\ndelivery_state: success\nmilestone: H1-only\nh2_h6_deferred: true\nchecks:\n  AC-1: pending\n---\n\nEl ciclo queda cerrado tras el hito.\n");
         let err = assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence { intent: Some(ParentalCloseIntent::NarrativeCheck), ..Default::default() },
         ).expect_err("deny");
         assert_eq!(err.friction_id, FRICTION_NARRATIVE);
@@ -567,7 +538,7 @@ mod tests {
         write_md(&persist, "scope_refine_proof.md", "---\nverdict: refined\nscope_reduction: true\nsealed_at: \"2026-11-01T10:00:00Z\"\n---\n\n# refine\n");
         assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence {
                 intent: Some(ParentalCloseIntent::SuccessSeal),
                 merge_or_stamp_at: Some("2026-11-10T12:00:00Z".into()),
@@ -586,7 +557,7 @@ mod tests {
         write_md(&persist, "validacion.md", "---\nglobal: APTO\ndelivery_state: success\nchecks:\n  AC-1: PASS\n---\n\n# rewrite\n");
         let err = assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence {
                 intent: Some(ParentalCloseIntent::SuccessSeal),
                 same_pass_validacion_rewrite: true,
@@ -604,7 +575,7 @@ mod tests {
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-PARENT\n---\n\n| **AC-1** | x |\n");
         std::env::set_var(LAB_SKIP_ENV, "1");
-        let r = assert_rollup_allowed(repo, "docs/features/ka-mile-parent", None);
+        let r = assert_rollup_allowed(repo, &parent_ref(), None);
         std::env::remove_var(LAB_SKIP_ENV);
         r.expect("lab skip");
     }
@@ -616,6 +587,89 @@ mod tests {
         let repo = tmp.path();
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-43\n---\n\n# obj\n");
-        assert_eq!(resolve_persist_ref(repo, "MAN-43").unwrap(), "docs/features/ka-mile-parent");
+        assert_eq!(resolve_persist_ref(repo, "MAN-43").unwrap(), parent_ref());
+    }
+
+    fn refactor_persist(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Refactor, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix_persist(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    #[test]
+    fn ac2_parental_refactor_branch_without_lab_skip() {
+        let _guard = LAB_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::remove_var(LAB_SKIP_ENV);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = repo.join(refactor_persist("man-61-lab-parent"));
+        fs::create_dir_all(&persist).expect("mkdir");
+        write_md(
+            &persist,
+            "objectives.md",
+            "---\ncriteria:\n  - id: AC-1\n    status: OPEN\n---\n\n# obj\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: NO_APTO\nchecks:\n  - id: AC-1\n    name: AC-1\n    result: OPEN\n---\n\n# v\n",
+        );
+        let err = assert_rollup_allowed(repo, &refactor_persist("man-61-lab-parent"), Some("MAN-CHILD"))
+            .expect_err("rollup denied");
+        assert_eq!(err.friction_id, FRICTION_ROLLUP);
+    }
+
+    #[test]
+    fn ac5_legacy_checks_map_and_sequence() {
+        let _guard = LAB_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let cases = [
+            ("feat", parent_ref()),
+            ("fix", fix_persist("fix-lab")),
+            ("refactor", refactor_persist("ref-lab")),
+        ];
+        for (label, canon) in cases {
+            let persist = repo.join(&canon);
+            fs::create_dir_all(&persist).expect("mkdir");
+            write_md(
+                &persist,
+                "objectives.md",
+                "---\ncriteria:\n  - id: AC-1\n    status: OPEN\n---\n\n# o\n",
+            );
+            write_md(
+                &persist,
+                "validacion.md",
+                &format!(
+                    "---\nglobal: NO_APTO\nchecks:\n  AC-1: pending\n---\n\n# {label}\n"
+                ),
+            );
+            let open = open_acs_for_persist(repo, &canon).expect("open_acs");
+            assert!(open.contains(&"AC-1".to_string()), "{label}");
+        }
+        // legacy alias docs/refactor/
+        let legacy = "docs/refactor/legacy-alias";
+        let persist = repo.join(legacy);
+        fs::create_dir_all(&persist).expect("mkdir");
+        write_md(
+            &persist,
+            "objectives.md",
+            "---\ncriteria:\n  - id: AC-9\n    status: OPEN\n---\n\n# o\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: NO_APTO\nchecks:\n  - id: AC-9\n    name: AC-9\n    result: NO_APTO\n---\n\n# legacy\n",
+        );
+        let open = open_acs_for_persist(repo, legacy).expect("legacy");
+        assert!(open.contains(&"AC-9".to_string()));
     }
 }

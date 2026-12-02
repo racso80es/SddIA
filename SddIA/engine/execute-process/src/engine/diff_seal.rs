@@ -1,9 +1,12 @@
 //! Sello de diff en `{persist_ref}/validacion.md` (AUT-36 CA-3 / AUT-39).
+//! Resolución de paths vía `sw-cycle-persist` / `cycle_persist` (MAN-61).
 
-use crate::core::parser::{load_frontmatter_yaml, parse_frontmatter_from_str};
+use crate::core::parser::parse_frontmatter_from_str;
 #[cfg(test)]
 use crate::core::parser::parse_frontmatter;
 use crate::engine::apto_coherence;
+use crate::engine::cycle_persist::{self, PersistRef};
+use sw_cycle_persist::ArtifactFsPort;
 use crate::engine::item_lifecycle_frontmatter::seal_markdown;
 use crate::engine::qa_attestation::tree_sha_for_commit;
 use serde_json::{json, Value as JsonValue};
@@ -244,37 +247,29 @@ pub fn verify_diff_seal_at_head(
     Ok(())
 }
 
-/// Slug bajo `docs/{features,fixes,refactors}/` cuyo nombre empieza por `_fixture-` (lab; AUT-54).
+/// Slug bajo raíces `PersistKind` cuyo nombre empieza por `_fixture-` (lab; AUT-54).
 pub(crate) fn persist_ref_is_lab_fixture(persist_ref: &str) -> bool {
-    let p = persist_ref.trim().trim_start_matches("./").replace('\\', "/");
-    for prefix in ["docs/features/", "docs/fixes/", "docs/refactors/"] {
-        if let Some(rest) = p.strip_prefix(prefix) {
-            let slug = rest.split('/').next().unwrap_or("");
-            return slug.starts_with("_fixture-");
-        }
+    match PersistRef::parse_existing(persist_ref) {
+        Ok(p) => p.slug().starts_with("_fixture-"),
+        Err(_) => false,
     }
-    false
 }
 
-/// `persist_ref` relativos bajo `docs/{features,fixes,refactors}/` con `validacion.md` en HEAD.
+/// `persist_ref` relativos bajo raíces `PersistKind` con `validacion.md` en HEAD.
 pub fn list_persist_refs_with_validacion(repo: &Path, head_sha: &str) -> Result<Vec<String>, String> {
-    let out = git_output(
-        repo,
-        &[
-            "ls-tree",
-            "-r",
-            "--name-only",
-            head_sha,
-            "--",
-            "docs/features",
-            "docs/fixes",
-            "docs/refactors",
-        ],
-    )?;
+    let roots = cycle_persist::persist_kind_roots();
+    let mut args: Vec<&str> = vec!["ls-tree", "-r", "--name-only", head_sha, "--"];
+    args.extend(roots.iter().copied());
+    let out = git_output(repo, &args)?;
     let mut refs: Vec<String> = out
         .lines()
         .filter(|l| l.ends_with("/validacion.md"))
-        .map(|l| l.trim_end_matches("/validacion.md").to_string())
+        .filter_map(|l| {
+            let base = l.trim_end_matches("/validacion.md");
+            PersistRef::parse_existing(base)
+                .ok()
+                .map(|p| p.as_relative_path().to_string())
+        })
         .collect();
     refs.sort();
     refs.dedup();
@@ -297,40 +292,29 @@ fn merge_base_for_ci(
     .or_else(|_| git_output(repo, &["merge-base", target_branch, head_sha]))
 }
 
-/// Raíz `docs/{features,fixes,refactors}/<slug>` a partir de una ruta tocada en el diff.
+/// Raíz canónica `<PersistKind::canonical_root>/<slug>` a partir de una ruta tocada en el diff.
 pub fn persist_ref_from_docs_path(path: &str) -> Option<String> {
     let p = path.trim().replace('\\', "/");
-    for prefix in ["docs/features/", "docs/fixes/", "docs/refactors/"] {
-        if let Some(rest) = p.strip_prefix(prefix) {
-            let slug = rest.split('/').next()?.trim();
-            if slug.is_empty() {
-                return None;
-            }
-            return Some(format!("{prefix}{slug}"));
-        }
+    let parts: Vec<&str> = p.split('/').filter(|x| !x.is_empty()).collect();
+    if parts.len() < 3 {
+        return None;
     }
-    None
+    let candidate = format!("{}/{}/{}", parts[0], parts[1], parts[2]);
+    PersistRef::parse_existing(&candidate)
+        .ok()
+        .map(|r| r.as_relative_path().to_string())
 }
 
-/// `persist_ref` con al menos un fichero bajo `docs/` modificado en `base..head`.
+/// `persist_ref` con al menos un fichero bajo raíces de ciclo modificado en `base..head`.
 pub fn persist_refs_touched_in_range(
     repo: &Path,
     base_sha: &str,
     head_sha: &str,
 ) -> Result<Vec<String>, String> {
-    let out = git_output(
-        repo,
-        &[
-            "diff",
-            "--name-only",
-            base_sha,
-            head_sha,
-            "--",
-            "docs/features",
-            "docs/fixes",
-            "docs/refactors",
-        ],
-    )?;
+    let roots = cycle_persist::persist_kind_roots();
+    let mut args: Vec<&str> = vec!["diff", "--name-only", base_sha, head_sha, "--"];
+    args.extend(roots.iter().copied());
+    let out = git_output(repo, &args)?;
     let mut refs: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for line in out.lines() {
         if let Some(r) = persist_ref_from_docs_path(line) {
@@ -570,14 +554,17 @@ pub fn reseal_validacion_for_branch(
 }
 
 pub fn validacion_ready_for_seal(repo: &Path, persist_ref: &str) -> Result<(), String> {
-    let path = repo.join(validacion_rel(repo, persist_ref));
-    if !path.is_file() {
+    let fs = cycle_persist::RepoArtifactFs::new(repo);
+    let persist = cycle_persist::PersistRef::parse_existing(persist_ref.trim())
+        .map_err(|e| format!("persist_ref: {e}"))?;
+    let rel = validacion_rel(repo, persist_ref);
+    if !fs.exists(&rel) {
         return Err("validacion.md ausente".into());
     }
-    let fm = load_frontmatter_yaml(&path).map_err(|e| e.to_string())?;
-    let global_v = fm
-        .get("global")
-        .and_then(|v| v.as_str())
+    let manifest = cycle_persist::read_cycle_validacion(&fs, &persist)?;
+    let global_v = manifest
+        .global
+        .as_deref()
         .unwrap_or("")
         .trim()
         .to_uppercase();
@@ -645,7 +632,30 @@ pub fn seal_patch_json(seal: &DiffSeal) -> JsonValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistKind;
     use std::process::Command;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn art(persist: &str, file: &str) -> String {
+        format!("{persist}/{file}")
+    }
+
+    fn val(persist: &str) -> String {
+        art(persist, "validacion.md")
+    }
 
     #[test]
     fn digest_excludes_validacion_md_from_diff() {
@@ -684,7 +694,7 @@ mod tests {
             .current_dir(repo)
             .status()
             .unwrap();
-        let persist = "docs/features/x";
+        let persist = &feat("x");
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(repo.join("code.txt"), "v2\n").unwrap();
         Command::new("git")
@@ -701,7 +711,7 @@ mod tests {
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
         let d0 = recompute_digest_excluding_validacion(repo, &base, &head, persist).unwrap();
         fs::write(
-            repo.join("docs/features/x/validacion.md"),
+            repo.join(val(&feat("x")).as_str()),
             "---\nglobal: APTO\n---\n\n# v\n",
         )
         .unwrap();
@@ -746,10 +756,10 @@ mod tests {
             .current_dir(repo)
             .status()
             .unwrap();
-        let persist = "docs/features/y";
+        let persist = &feat("y");
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(
-            repo.join("docs/features/y/validacion.md"),
+            repo.join(val(&feat("y")).as_str()),
             "---\nglobal: APTO\nbranch: feat/y\n---\n\n# ok\n",
         )
         .unwrap();
@@ -767,7 +777,7 @@ mod tests {
         validacion_ready_for_seal(repo, persist).expect("ready");
         let seal = compute_diff_seal(repo, "feat/y", "main", persist).expect("seal");
         apply_diff_seal_to_validacion(repo, persist, &seal).expect("apply");
-        let fm = parse_frontmatter(&repo.join("docs/features/y/validacion.md")).unwrap();
+        let fm = parse_frontmatter(&repo.join(val(&feat("y")).as_str())).unwrap();
         assert_eq!(
             fm.get("diff_digest").and_then(|v| v.as_str()),
             Some(seal.diff_digest.as_str())
@@ -782,14 +792,14 @@ mod tests {
     fn ci_verify_fails_when_apto_without_seal_fields() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        init_repo_main_feat(repo, "feat/z", "docs/features/z");
+        init_repo_main_feat(repo, "feat/z", &feat("z"));
         fs::write(
-            repo.join("docs/features/z/validacion.md"),
+            repo.join(val(&feat("z")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
-            .args(["add", "docs/features/z/validacion.md"])
+            .args(["add", val(&feat("z")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -799,7 +809,7 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        let err = verify_diff_seal_at_head(repo, &head, "main", "docs/features/z").unwrap_err();
+        let err = verify_diff_seal_at_head(repo, &head, "main", &feat("z")).unwrap_err();
         assert!(err.contains("validated_base_sha"));
     }
 
@@ -807,9 +817,9 @@ mod tests {
     fn ci_verify_fails_on_digest_mismatch() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        init_repo_main_feat(repo, "feat/w", "docs/features/w");
+        init_repo_main_feat(repo, "feat/w", &feat("w"));
         fs::write(
-            repo.join("docs/features/w/validacion.md"),
+            repo.join(val(&feat("w")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
@@ -825,10 +835,10 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        let seal = compute_diff_seal_at_head(repo, &head, "main", "docs/features/w").unwrap();
-        apply_diff_seal_to_validacion(repo, "docs/features/w", &seal).unwrap();
+        let seal = compute_diff_seal_at_head(repo, &head, "main", &feat("w")).unwrap();
+        apply_diff_seal_to_validacion(repo, &feat("w"), &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/w/validacion.md"])
+            .args(["add", val(&feat("w")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -850,7 +860,7 @@ mod tests {
             .unwrap();
         let head2 = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
         let err =
-            verify_diff_seal_at_head(repo, &head2, "main", "docs/features/w").unwrap_err();
+            verify_diff_seal_at_head(repo, &head2, "main", &feat("w")).unwrap_err();
         assert!(err.contains("diff_digest") || err.contains("validated_head_sha"));
     }
 
@@ -858,14 +868,14 @@ mod tests {
     fn ci_verify_passes_when_seal_matches() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        init_repo_main_feat(repo, "feat/v", "docs/features/v");
+        init_repo_main_feat(repo, "feat/v", &feat("v"));
         fs::write(
-            repo.join("docs/features/v/validacion.md"),
+            repo.join(val(&feat("v")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
-            .args(["add", "docs/features/v/validacion.md"])
+            .args(["add", val(&feat("v")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -875,10 +885,10 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        let seal = compute_diff_seal_at_head(repo, &head, "main", "docs/features/v").unwrap();
-        apply_diff_seal_to_validacion(repo, "docs/features/v", &seal).unwrap();
+        let seal = compute_diff_seal_at_head(repo, &head, "main", &feat("v")).unwrap();
+        apply_diff_seal_to_validacion(repo, &feat("v"), &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/v/validacion.md"])
+            .args(["add", val(&feat("v")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -888,21 +898,21 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        verify_diff_seal_at_head(repo, &head, "main", "docs/features/v").expect("match");
+        verify_diff_seal_at_head(repo, &head, "main", &feat("v")).expect("match");
     }
 
     #[test]
     fn accept_pr_merge_blocks_when_seal_stale() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        init_repo_main_feat(repo, "feat/ap", "docs/features/ap");
+        init_repo_main_feat(repo, "feat/ap", &feat("ap"));
         fs::write(
-            repo.join("docs/features/ap/validacion.md"),
+            repo.join(val(&feat("ap")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
-            .args(["add", "docs/features/ap/validacion.md"])
+            .args(["add", val(&feat("ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -912,10 +922,10 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        let seal = compute_diff_seal_at_head(repo, &head, "main", "docs/features/ap").unwrap();
-        apply_diff_seal_to_validacion(repo, "docs/features/ap", &seal).unwrap();
+        let seal = compute_diff_seal_at_head(repo, &head, "main", &feat("ap")).unwrap();
+        apply_diff_seal_to_validacion(repo, &feat("ap"), &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/ap/validacion.md"])
+            .args(["add", val(&feat("ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -943,9 +953,9 @@ mod tests {
     fn aut53_scoped_persist_ref_ignores_sibling_fixture_apto_without_seal() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let cycle = "docs/fixes/cycle-ap";
+        let cycle = &fix("cycle-ap");
         init_repo_main_feat(repo, "fix/cycle", cycle);
-        let fixture = "docs/features/_fixture-done-gate-lab";
+        let fixture = &feat("_fixture-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -953,17 +963,17 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            repo.join("docs/fixes/cycle-ap/validacion.md"),
+            repo.join(val(&fix("cycle-ap")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         fs::write(
-            repo.join("docs/fixes/cycle-ap/execution.md"),
+            repo.join(art(&fix("cycle-ap"), "execution.md").as_str()),
             "---\nstatus: complete\nverdict: ok\n---\n\n# ok\n",
         )
         .unwrap();
         fs::write(
-            repo.join("docs/fixes/cycle-ap/objectives.md"),
+            repo.join(art(&fix("cycle-ap"), "objectives.md").as_str()),
             "---\nfeature_name: cycle-ap\n---\n\n# cycle-ap\n",
         )
         .unwrap();
@@ -981,7 +991,7 @@ mod tests {
         let seal = compute_diff_seal_at_head(repo, &head, "main", cycle).unwrap();
         apply_diff_seal_to_validacion(repo, cycle, &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/fixes/cycle-ap/validacion.md"])
+            .args(["add", val(&fix("cycle-ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -990,7 +1000,7 @@ mod tests {
             .current_dir(repo)
             .status()
             .unwrap();
-        validate_for_accept_pr_merge(repo, "fix/cycle", "main", Some(cycle))
+        validate_for_accept_pr_merge(repo, "fix/cycle", "main", Some(cycle.as_str()))
             .expect("hermano fixture APTO sin sello no debe abortar el ciclo");
     }
 
@@ -998,15 +1008,15 @@ mod tests {
     fn aut53_scoped_persist_ref_still_blocks_stale_seal_on_cycle() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let persist = "docs/features/ap";
+        let persist = &feat("ap");
         init_repo_main_feat(repo, "feat/ap", persist);
         fs::write(
-            repo.join("docs/features/ap/validacion.md"),
+            repo.join(val(&feat("ap")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
-            .args(["add", "docs/features/ap/validacion.md"])
+            .args(["add", val(&feat("ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -1019,7 +1029,7 @@ mod tests {
         let seal = compute_diff_seal_at_head(repo, &head, "main", persist).unwrap();
         apply_diff_seal_to_validacion(repo, persist, &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/ap/validacion.md"])
+            .args(["add", val(&feat("ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -1040,7 +1050,7 @@ mod tests {
             .status()
             .unwrap();
         let err =
-            validate_for_accept_pr_merge(repo, "feat/ap", "main", Some(persist)).unwrap_err();
+            validate_for_accept_pr_merge(repo, "feat/ap", "main", Some(persist.as_str())).unwrap_err();
         assert!(err.contains("diff_digest") || err.contains("validated_head_sha"));
     }
 
@@ -1048,8 +1058,8 @@ mod tests {
     fn aut54_legacy_sweep_skips_lab_fixture_apto_without_seal() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let fixture = "docs/features/_fixture-done-gate-lab";
-        init_repo_main_feat(repo, "feat/audit", "docs/features/only-real");
+        let fixture = &feat("_fixture-done-gate-lab");
+        init_repo_main_feat(repo, "feat/audit", &feat("only-real"));
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1074,9 +1084,9 @@ mod tests {
     fn aut54_legacy_sweep_still_checks_non_fixture_persist() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let persist = "docs/features/ap";
+        let persist = &feat("ap");
         init_repo_main_feat(repo, "feat/ap", persist);
-        let fixture = "docs/features/_fixture-done-gate-lab";
+        let fixture = &feat("_fixture-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1084,7 +1094,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            repo.join("docs/features/ap/validacion.md"),
+            repo.join(val(&feat("ap")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
@@ -1102,7 +1112,7 @@ mod tests {
         let seal = compute_diff_seal_at_head(repo, &head, "main", persist).unwrap();
         apply_diff_seal_to_validacion(repo, persist, &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/ap/validacion.md"])
+            .args(["add", val(&feat("ap")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -1133,23 +1143,23 @@ mod tests {
     #[test]
     fn persist_ref_is_lab_fixture_detects_slug() {
         assert!(persist_ref_is_lab_fixture(
-            "docs/features/_fixture-done-gate-lab"
+            &feat("_fixture-done-gate-lab")
         ));
-        assert!(!persist_ref_is_lab_fixture("docs/features/real-fix"));
+        assert!(!persist_ref_is_lab_fixture(&feat("real-fix")));
     }
 
     #[test]
     fn reseal_commits_when_digest_changes() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        init_repo_main_feat(repo, "feat/r", "docs/features/r");
+        init_repo_main_feat(repo, "feat/r", &feat("r"));
         fs::write(
-            repo.join("docs/features/r/validacion.md"),
+            repo.join(val(&feat("r")).as_str()),
             "---\nglobal: APTO\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
-            .args(["add", "docs/features/r/validacion.md"])
+            .args(["add", val(&feat("r")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -1159,10 +1169,10 @@ mod tests {
             .status()
             .unwrap();
         let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        let seal = compute_diff_seal_at_head(repo, &head, "main", "docs/features/r").unwrap();
-        apply_diff_seal_to_validacion(repo, "docs/features/r", &seal).unwrap();
+        let seal = compute_diff_seal_at_head(repo, &head, "main", &feat("r")).unwrap();
+        apply_diff_seal_to_validacion(repo, &feat("r"), &seal).unwrap();
         Command::new("git")
-            .args(["add", "docs/features/r/validacion.md"])
+            .args(["add", val(&feat("r")).as_str()])
             .current_dir(repo)
             .status()
             .unwrap();
@@ -1183,13 +1193,13 @@ mod tests {
             .status()
             .unwrap();
         let head2 = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        match reseal_validacion_for_branch(repo, &head2, "feat/r", "main", "docs/features/r")
+        match reseal_validacion_for_branch(repo, &head2, "feat/r", "main", &feat("r"))
             .expect("reseal")
         {
             ResealOutcome::Committed { .. } => {}
             other => panic!("expected committed, got {other:?}"),
         }
-        let fm = parse_frontmatter(&repo.join("docs/features/r/validacion.md")).unwrap();
+        let fm = parse_frontmatter(&repo.join(val(&feat("r")).as_str())).unwrap();
         assert!(fm.get("diff_digest").and_then(|v| v.as_str()).is_some());
     }
 
@@ -1246,9 +1256,9 @@ mod tests {
                 .status()
                 .ok();
         }
-        fs::create_dir_all(repo.join("docs/features/legacy")).unwrap();
+        fs::create_dir_all(repo.join(&feat("legacy"))).unwrap();
         fs::write(
-            repo.join("docs/features/legacy/validacion.md"),
+            repo.join(val(&feat("legacy")).as_str()),
             "---\nglobal: APTO\n---\n\n# legado sin sello\n",
         )
         .unwrap();
@@ -1291,8 +1301,8 @@ mod tests {
     #[test]
     fn persist_ref_from_docs_path_extracts_slug() {
         assert_eq!(
-            persist_ref_from_docs_path("docs/fixes/foo/spec.md").as_deref(),
-            Some("docs/fixes/foo")
+            persist_ref_from_docs_path(&art(&fix("foo"), "spec.md")).as_deref(),
+            Some(fix("foo").as_str())
         );
         assert!(persist_ref_from_docs_path("SddIA/x.rs").is_none());
     }

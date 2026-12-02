@@ -1,0 +1,11 @@
+{
+  "execution_id": "6173c339-6fce-49a0-844d-12399f06037e",
+  "resume": true,
+  "branch_name": "refactor/man-61-sw-cycle-persist-ola-2a",
+  "persist_ref": "docs/refactors/man-61-sw-cycle-persist-ola-2a",
+  "base_branch": "main",
+  "tracker_ref": "MAN-61",
+  "document_id": "PBI-SW-PERSIST-CLIENTS-MIGRATION",
+  "refactor_goal": "Migrar los 21 ficheros operativos de cierre, QA, validación y hooks (Ola 2A — Bloque A) para consumir sw-cycle-persist (MAN-60) vía CycleArtifactStorePort.",
+  "refined_constraints": "Solo Bloque A (21 ficheros en spec.md/plan.md). Prohibido Bloque B (MAN-62). Crate librería sw-cycle-persist; binario sw-cycle-persist-capsule. Base MAN-60 @ e193ee6b. Decisiones D-A1..D-A8 bloqueadas."
+}

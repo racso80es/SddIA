@@ -865,12 +865,16 @@ mod tests {
     #[test]
     fn range_touches_material_detects_genome_paths() {
         let prefixes = vec!["SddIA/tools/".to_string(), "SddIA/skills/".to_string()];
+        let fix_spec = format!(
+            "{}/x/spec.md",
+            sw_cycle_persist::PersistKind::Fix.canonical_root()
+        );
         let paths = vec![
             ("SddIA/tools/sddia-qa/src/main.rs".into(), "M".into()),
-            ("docs/fixes/x/spec.md".into(), "A".into()),
+            (fix_spec.clone(), "A".into()),
         ];
         assert!(range_touches_material(&paths, &prefixes));
-        let only_docs = vec![("docs/fixes/x/spec.md".into(), "A".into())];
+        let only_docs = vec![(fix_spec, "A".into())];
         assert!(!range_touches_material(&only_docs, &prefixes));
     }
 

@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "MAN-61 Ola 2A — clientes cierre/QA/hooks sobre sw-cycle-persist",
+    "motive": "Migrar Bloque A (21 ficheros) a cycle_persist/ValidacionManifest/check_open_acs; erradicar parsers YAML ad-hoc residuales.",
+    "impact_summary": "SddIA/engine/execute-process cycle_persist + gates; SddIA/tools/sddia-qa; hooks bash L2.",
+    "change_type": "modificacion"
+  }
+}

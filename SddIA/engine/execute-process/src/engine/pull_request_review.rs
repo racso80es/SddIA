@@ -1,6 +1,7 @@
 //! Handlers nativos de `pull-request-review` (G1 Prep git-manager · G2 Triaje técnico formal).
 
 use super::capsules::invoke_git_manager;
+use super::cycle_persist::PersistKind;
 use super::invoke_orchestrator;
 use super::qa_profile::{is_docs_only_profile, PROFILE_DOCS_ONLY};
 use super::verify_process_integrity;
@@ -292,7 +293,7 @@ fn documental_triage_deterministic(
 ) -> Result<Value, String> {
     let persist = str_field(inputs, "persist_ref")
         .or_else(|| str_field(inputs, "document_context"))
-        .unwrap_or_else(|| "docs/features".into());
+        .unwrap_or_else(|| PersistKind::Feature.canonical_root().into());
     let base = if Path::new(&persist).is_absolute() {
         Path::new(&persist).to_path_buf()
     } else {
@@ -729,6 +730,26 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistRef;
+
+    fn cycle_ref(kind: PersistKind, slug: &str) -> String {
+        PersistRef::canonical(kind, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
+    fn feat(slug: &str) -> String {
+        cycle_ref(PersistKind::Feature, slug)
+    }
+
+    fn fix(slug: &str) -> String {
+        cycle_ref(PersistKind::Fix, slug)
+    }
+
+    fn refac(slug: &str) -> String {
+        cycle_ref(PersistKind::Refactor, slug)
+    }
 
     #[test]
     fn tech_triage_blocks_when_anemia_base_unresolvable() {
@@ -785,11 +806,19 @@ mod tests {
         std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         std::fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"directories":{"documentation":"docs"},"paths":{"refactorPath":"docs/refactors","featurePath":"docs/features","fixPath":"docs/fixes"}}"#,
+            json!({
+                "directories": {"documentation": "docs"},
+                "paths": {
+                    "refactorPath": PersistKind::Refactor.canonical_root(),
+                    "featurePath": PersistKind::Feature.canonical_root(),
+                    "fixPath": PersistKind::Fix.canonical_root(),
+                }
+            })
+            .to_string(),
         )
         .unwrap();
-        std::fs::create_dir_all(repo.join("docs/refactors/x")).unwrap();
-        std::fs::write(repo.join("docs/refactors/x/spec.md"), "# x\n").unwrap();
+        std::fs::create_dir_all(repo.join(refac("x"))).unwrap();
+        std::fs::write(repo.join(refac("x")).join("spec.md"), "# x\n").unwrap();
         let run = |args: &[&str]| {
             let st = std::process::Command::new("git")
                 .args(args)
@@ -807,10 +836,10 @@ mod tests {
         let mut state = json!({"verdict": "aprobado"});
         let inputs = json!({"pr_branch": "refactor/x", "author": "test"});
         let out = handoff_accept_pr(repo, &inputs, &mut state).unwrap();
-        assert_eq!(out["persist_ref"], "docs/refactors/x");
+        assert_eq!(out["persist_ref"], refac("x"));
         assert_eq!(
             out["pre_handoff_worktree_restore"]["persist_ref"],
-            "docs/refactors/x"
+            refac("x")
         );
         assert_eq!(out["pre_handoff_worktree_restore"]["status"], "executed");
     }
@@ -832,7 +861,7 @@ mod tests {
     #[test]
     fn promote_verdict_after_veredicto_enables_pre_handoff_attestation() {
         let dir = std::env::temp_dir().join(format!("sddia-ppr-prom-{}", uuid::Uuid::new_v4()));
-        let persist = dir.join("docs/fixes/f-promote");
+        let persist = dir.join(fix("f-promote"));
         std::fs::create_dir_all(&persist).unwrap();
         std::fs::write(
             persist.join("validacion.md"),
@@ -863,7 +892,7 @@ mod tests {
         let mut state = json!({});
         let inputs = json!({
             "pr_branch": "fix/promote",
-            "persist_ref": "docs/fixes/f-promote"
+            "persist_ref": fix("f-promote")
         });
         let reports = vec![
             json!({"phase_name": "Preparación de rama", "status": "executed"}),
@@ -1008,7 +1037,7 @@ mod tests {
     #[test]
     fn ka_gate_trunk_2_handoff_blocks_on_f3_no_apto() {
         let dir = std::env::temp_dir().join(format!("sddia-ppr-trunk-{}", uuid::Uuid::new_v4()));
-        let persist = dir.join("docs/features/f-trunk");
+        let persist = dir.join(feat("f-trunk"));
         std::fs::create_dir_all(&persist).unwrap();
         std::fs::write(
             persist.join("validacion.md"),
@@ -1023,7 +1052,7 @@ mod tests {
         let mut state = json!({ "verdict": "aprobado" });
         let inputs = json!({
             "pr_branch": "feat/f-trunk",
-            "persist_ref": "docs/features/f-trunk"
+            "persist_ref": feat("f-trunk")
         });
         let out = handoff_accept_pr(&dir, &inputs, &mut state).unwrap();
         assert_eq!(out["accept_pr_handoff"], false);
@@ -1035,7 +1064,7 @@ mod tests {
     #[test]
     fn restore_persist_ref_worktree_cleans_dirty_tracked_files_before_handoff() {
         let dir = std::env::temp_dir().join(format!("sddia-ppr-restore-{}", uuid::Uuid::new_v4()));
-        let persist = dir.join("docs/fixes/f-restore");
+        let persist = dir.join(fix("f-restore"));
         std::fs::create_dir_all(&persist).unwrap();
         let run_git = |args: &[&str]| {
             let status = Command::new("git")
@@ -1057,7 +1086,7 @@ mod tests {
         std::fs::write(persist.join("validacion.md"), "dirty-argos\n").unwrap();
         std::fs::write(persist.join("_agent_handoff.md"), "dirty-handoff\n").unwrap();
 
-        let rep = restore_persist_ref_worktree(&dir, "docs/fixes/f-restore").expect("restore");
+        let rep = restore_persist_ref_worktree(&dir, &fix("f-restore")).expect("restore");
         assert_eq!(rep["status"], "executed");
         assert_eq!(
             std::fs::read_to_string(persist.join("validacion.md")).unwrap(),
@@ -1110,7 +1139,7 @@ mod tests {
     fn aut151_prep_branch_noop_when_merge_already_done() {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
-        let persist = repo.join("docs/fixes/aut-151");
+        let persist = repo.join(fix("aut-151"));
         std::fs::create_dir_all(&persist).unwrap();
         let validacion = persist.join("validacion.md");
         let handoff = persist.join("_agent_handoff.md");
@@ -1119,7 +1148,7 @@ mod tests {
         let inputs = json!({
             "pr_branch": "fix/aut-151",
             "merge_already_done": true,
-            "persist_ref": "docs/fixes/aut-151",
+            "persist_ref": fix("aut-151"),
         });
         let mut state = json!({});
         let out = execute_pull_request_review_phase(

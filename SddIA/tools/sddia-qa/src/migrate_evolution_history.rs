@@ -678,7 +678,7 @@ fn rebuild_index(repo: &Path, man: &Manifest) -> Result<(), String> {
     md.push_str(&format!("contrato_version: \"{TARGET_CONTRACT}\"\n"));
     md.push_str("universe_total: 64\n");
     md.push_str("source_audit: docs/audits/evolution/2026-08-11.md\n");
-    md.push_str("migration_manifest: docs/features/evolution-history-normalization/migration-manifest.json\n");
+    md.push_str(&format!("migration_manifest: {}\n", default_manifest_rel()));
     md.push_str("---\n\n");
     md.push_str("# Evolution_log\n\n");
     md.push_str("| id_cambio | fecha | resumen | clase_formato | ruta_relativa |\n");
@@ -724,6 +724,16 @@ fn verify(repo: &Path, man: &Manifest) -> Result<Value, String> {
     }))
 }
 
+/// Manifiesto de migración bajo el ciclo canónico (PersistRef; sin prefijo docs hardcodeado).
+fn default_manifest_rel() -> String {
+    let cycle = sw_cycle_persist::PersistRef::canonical(
+        sw_cycle_persist::PersistKind::Feature,
+        "evolution-history-normalization",
+    )
+    .expect("slug canónico");
+    format!("{}/migration-manifest.json", cycle.as_relative_path())
+}
+
 pub fn run(repo: &Path, args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let dry = args.iter().any(|a| a == "--dry-run");
@@ -737,7 +747,8 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         return 1;
     }
 
-    let default_write = "docs/features/evolution-history-normalization/migration-manifest.json";
+    let default_write_owned = default_manifest_rel();
+    let default_write = default_write_owned.as_str();
     let write_path = flag_value(args, "--write").unwrap_or(default_write);
     let manifest_path = flag_value(args, "--manifest").unwrap_or(default_write);
     let lote_filter = flag_value(args, "--lote");

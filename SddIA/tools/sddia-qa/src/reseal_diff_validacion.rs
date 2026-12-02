@@ -5,6 +5,7 @@ use execute_process::engine::actions;
 use execute_process::engine::diff_seal::{self, ResealOutcome};
 use std::path::Path;
 use std::process::Command;
+use sw_cycle_persist::GitSha40;
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
@@ -21,7 +22,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
     };
     let branch = flag_value(args, "--branch").unwrap_or("HEAD");
     let target_branch = flag_value(args, "--target-branch").unwrap_or("main");
-    let head_sha = match flag_value(args, "--head") {
+    let head_raw = match flag_value(args, "--head") {
         Some(h) => h.to_string(),
         None => match git_rev(repo, &["rev-parse", "HEAD"]) {
             Ok(h) => h,
@@ -30,6 +31,16 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
                 return 1;
             }
         },
+    };
+    // MAN-61: head tipado; rechaza HEAD simbólico / SHA corto / no-hex.
+    let head_sha = match GitSha40::parse(&head_raw) {
+        Ok(sha) => sha.as_str().to_string(),
+        Err(e) => {
+            eprintln!(
+                "reseal-diff-validacion: --head inválido ({e}); se exige SHA de 40 hex (no HEAD ni ref simbólico)"
+            );
+            return 1;
+        }
     };
     match diff_seal::reseal_validacion_for_branch(
         repo,
@@ -82,6 +93,22 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
             eprintln!("reseal-diff-validacion: {e}");
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac3_rejects_head_symbolic() {
+        let err = GitSha40::parse("HEAD").unwrap_err();
+        assert!(err.to_string().contains("HEAD") || !err.to_string().is_empty());
+    }
+
+    #[test]
+    fn ac3_rejects_short_sha() {
+        assert!(GitSha40::parse("abc123").is_err());
     }
 }
 

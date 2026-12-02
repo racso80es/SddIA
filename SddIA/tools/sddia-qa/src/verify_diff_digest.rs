@@ -3,6 +3,7 @@
 use execute_process::engine::diff_seal;
 use std::path::Path;
 use std::process::Command;
+use sw_cycle_persist::GitSha40;
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
@@ -14,7 +15,7 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 pub fn run(repo: &Path, args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let target_branch = flag_value(args, "--target-branch").unwrap_or("main");
-    let head_sha = match flag_value(args, "--head") {
+    let head_raw = match flag_value(args, "--head") {
         Some(h) => h.to_string(),
         None => match git_rev(repo, &["rev-parse", "HEAD"]) {
             Ok(h) => h,
@@ -23,6 +24,14 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
                 return 1;
             }
         },
+    };
+    // MAN-61: head tipado tras resolver SHA (rechaza HEAD simbólico / corto / no-hex).
+    let head_sha = match GitSha40::parse(&head_raw) {
+        Ok(sha) => sha.as_str().to_string(),
+        Err(e) => {
+            eprintln!("verify-diff-digest: --head inválido ({e}); se exige SHA de 40 hex");
+            return 1;
+        }
     };
     if flag_value(args, "--base").is_some() {
         eprintln!("verify-diff-digest: --base reservado; merge-base se calcula vía target-branch");

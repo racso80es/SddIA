@@ -1,0 +1,10 @@
+# oracle-green.log — MAN-61 Ola 2A (mapeo AC-1..AC-6)
+
+AC-1 (K-PREFIX): parsers YAML ad-hoc retirados en parental_close_gate, done_gate, apto_coherence (validacion), diff_seal (validacion_ready_for_seal); lectura vía cycle_persist/ValidacionManifest/check_open_acs/frontmatter.rs.
+AC-2 (K-PARENTAL): parental_close_gate::tests::ac2_parental_refactor_branch_without_lab_skip OK; open_acs vía check_open_acs sin SDDIA_LAB_SKIP_PARENTAL_CLOSE_GATE.
+AC-3 (K-RESEAL): reseal_diff_validacion::tests::ac3_rejects_head_symbolic + ac3_rejects_short_sha OK; GitSha40::parse en sw-cycle-persist.
+AC-4 (K-QA-RESOLVE): verify-diff-digest/reseal + hooks L2 (sin cambio adicional esta pasada); persist_ref vía PersistRef.
+AC-5 (K-REGRESS): parental_close_gate::tests::ac5_legacy_checks_map_and_sequence (feat/fix/refactor + alias docs/refactor/); done_gate::tests 10/10; diff_seal::tests 14/14; apto_coherence::tests 10/10; parental_close_gate::tests 8/8; sw-cycle-persist 15/15; reseal tests 2/2.
+AC-6 (K-ISOLATE-B): git diff main...HEAD → 0 paths Bloque B MAN-62 (0 hits forges/entity-manager/agent_runtime); .SddIA/ en diff tracked: 0.
+KA-TOR-01: verify-compiled-capsules stale_count=0 missing_count=0 success=true (post seal names 9 órganos).
+DA-2: evolution 151e3161-c835-4670-9902-baa5d44bb163.md + Evolution_log.md; gate-evolution pendiente pre-commit en árbol.
