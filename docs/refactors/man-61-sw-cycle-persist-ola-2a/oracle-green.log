@@ -1,0 +1,6 @@
+2026-12-02T13:46Z MAN-61 Ola 2A — evidencia Shell (Tekton)
+AC-1: rg literales docs/features|fixes|refactors en Bloque A productivo → 0 (sddia-qa + engine migrados; tests usan PersistRef)
+AC-2: cargo build --release -p execute-process -p sddia-qa -p sw-cycle-persist-capsule → OK
+AC-3: cargo test -p execute-process módulos Bloque A (done_gate,diff_seal,parental_close_gate,apto_coherence,qa_attestation) --test-threads=1 → 57 passed
+AC-4: verify-compiled-capsules stale_count=0 missing_count=0 (post witness execute-process+sddia-qa)
+AC-5: sw-cycle-persist-capsule bin present in index (41/41)

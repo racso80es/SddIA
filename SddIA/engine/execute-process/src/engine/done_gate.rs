@@ -228,29 +228,13 @@ pub fn check_linear_closure(
         }
     };
 
-    let val_path = repo
-        .join(persist_ref.trim().trim_start_matches("./"))
-        .join("validacion.md");
-    if val_path.is_file() {
-        if let Ok(fm) = crate::core::parser::parse_frontmatter(&val_path) {
-            let global_apto = fm
-                .get("global")
-                .and_then(|v| v.as_str())
-                .map(|s| s.trim().eq_ignore_ascii_case("APTO"))
-                .unwrap_or(false);
-            if global_apto {
-                return Ok(LinearClosure::Satisfied);
-            }
-        }
-    }
-
     let linear_state = fetch
         .get("state")
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
     let canonical = linear_to_canonical(linear_state, &tc);
     if canonical_is_done(&canonical)
-        || matches!(canonical.as_str(), "validated" | "in_review" | "in_validation")
+        || matches!(canonical.as_str(), "validated" | "in_validation")
     {
         return Ok(LinearClosure::Satisfied);
     }
@@ -264,11 +248,19 @@ pub fn check_linear_closure(
 mod tests {
     use super::*;
     use crate::core::repo::find_repo_root;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use crate::engine::phase_capsules::capsule_feature_pbi_archive;
     use crate::engine::project_binding::DoneGate;
     use serde_json::json;
     use std::env;
     use tempfile::TempDir;
+
+    fn feat(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Feature, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn with_lab<F: FnOnce()>(f: F) {
         crate::engine::eda_port::test_lab::with_parallel_isolated(|| {
@@ -303,7 +295,8 @@ mod tests {
     fn ac18_linear_done_defers_archive() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = "docs/features/_fixture-done-gate-lab";
+            let persist = feat("_fixture-done-gate-lab");
+            let persist = persist.as_str();
             let mut state = json!({});
             let out = capsule_feature_pbi_archive(
                 &repo,
@@ -320,7 +313,8 @@ mod tests {
     fn ac18_linear_in_review_rejects() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = "docs/features/_fixture-done-gate-lab-review";
+            let persist = feat("_fixture-done-gate-lab-review");
+            let persist = persist.as_str();
             let err = capsule_feature_pbi_archive(
                 &repo,
                 &json!({ "persist_ref": persist }),
@@ -346,7 +340,7 @@ mod tests {
             let out = capsule_feature_pbi_archive(
                 &repo,
                 &json!({
-                    "persist_ref": "docs/features/_fixture-done-gate-lab-both",
+                    "persist_ref": feat("_fixture-done-gate-lab-both"),
                     "related_todo": "docs/todos/pending/PBI-TEST-DONE-GATE-FALLBACK.md",
                 }),
                 &mut state,
@@ -364,7 +358,8 @@ mod tests {
     fn ac20_pre_push_reads_local_proof_without_network() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = "docs/features/_fixture-done-gate-lab";
+            let persist = feat("_fixture-done-gate-lab");
+            let persist = persist.as_str();
             let err = pre_push_check(&repo, Some(persist)).unwrap_err();
             assert!(err.contains("LAB-PBI-CHILD-A"));
             write_tracker_done_proof(
@@ -382,7 +377,8 @@ mod tests {
     #[test]
     fn ac17_git_still_requires_pbi_archived() {
         let repo = find_repo_root().expect("repo");
-        let persist = "docs/features/linear-hu-b-05-done-gate";
+        let persist = feat("linear-hu-b-05-done-gate");
+        let persist = persist.as_str();
         let val = repo.join(persist).join("validacion.md");
         let original = fs::read(&val).expect("validacion original");
         struct Restore(PathBuf, Vec<u8>);
@@ -412,7 +408,7 @@ mod tests {
     #[test]
     fn ac23_resolve_linear_gate_from_fixture_manifest() {
         let repo = find_repo_root().expect("repo");
-        let g = resolve_done_gate(&repo, "docs/features/_fixture-done-gate-lab").unwrap();
+        let g = resolve_done_gate(&repo, &feat("_fixture-done-gate-lab")).unwrap();
         assert_eq!(g, DoneGate::Linear);
     }
 
@@ -425,10 +421,12 @@ mod tests {
             ),
         )
         .unwrap();
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
         fs::write(
             repo.join(".SddIA/project.md"),
             format!(
-                "---\nid: core\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/core.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: OSC\n  done_gate: linear\n  state_map:\n    backlog: Backlog\n    done: Done\ndocs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# core\n"
+                "---\nid: core\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/core.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: OSC\n  done_gate: linear\n  state_map:\n    backlog: Backlog\n    done: Done\ndocs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# core\n"
             ),
         )
         .unwrap();
@@ -443,7 +441,8 @@ mod tests {
         let repo = tmp.path();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
         write_core_linear_layout(repo, uuid);
-        let persist = "docs/features/_t-core-linear";
+        let persist = feat("_t-core-linear");
+        let persist = persist.as_str();
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(
             repo.join(persist).join("objectives.md"),
@@ -464,7 +463,8 @@ mod tests {
         let repo = tmp.path();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
         write_core_linear_layout(repo, uuid);
-        let persist = "docs/features/_t-core-no-tracker";
+        let persist = feat("_t-core-no-tracker");
+        let persist = persist.as_str();
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(
             repo.join(persist).join("objectives.md"),

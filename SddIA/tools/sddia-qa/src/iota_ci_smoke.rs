@@ -10,7 +10,17 @@ use uuid::Uuid;
 
 use crate::resolve::{has_flag, print_json_report, resolve_event_watcher};
 
-const FIXTURE_REL: &str = "docs/features/e1-iota-ci/_smoke-iota-ci-merged.json";
+const FIXTURE_SLUG: &str = "e1-iota-ci";
+const FIXTURE_FILE: &str = "_smoke-iota-ci-merged.json";
+
+fn fixture_rel() -> String {
+    let cycle = sw_cycle_persist::PersistRef::canonical(
+        sw_cycle_persist::PersistKind::Feature,
+        FIXTURE_SLUG,
+    )
+    .expect("fixture slug canónico");
+    format!("{}/{FIXTURE_FILE}", cycle.as_relative_path())
+}
 const IOTA_SUBSCRIBER: &str = "cumulo.iota-immutable-publisher";
 
 fn iso_now() -> String {
@@ -36,8 +46,9 @@ fn wallet_available(repo: &Path) -> bool {
 }
 
 fn load_fixture(repo: &Path) -> Result<Value, String> {
-    let path = repo.join(FIXTURE_REL);
-    let text = fs::read_to_string(&path).map_err(|_| format!("fixture ausente: {FIXTURE_REL}"))?;
+    let fixture_rel = fixture_rel();
+    let path = repo.join(&fixture_rel);
+    let text = fs::read_to_string(&path).map_err(|_| format!("fixture ausente: {fixture_rel}"))?;
     let template: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let event_id = Uuid::new_v4().to_string();
     let correlation = template

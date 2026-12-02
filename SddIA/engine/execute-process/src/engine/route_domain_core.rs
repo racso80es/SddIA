@@ -1706,7 +1706,7 @@ pub(crate) fn assemble_domain_process_subscriber_inputs(
                 .get("persist_ref")
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
-                .unwrap_or("docs/features");
+                .unwrap_or(super::cycle_persist::PersistKind::Feature.canonical_root());
             process_inputs.insert("document_context".into(), json!(doc_ctx));
             AssembleProcessInputs::Invoke(process_inputs)
         }
@@ -2698,6 +2698,16 @@ mod blocking_tests {
     use std::fs;
     use std::path::PathBuf;
 
+    fn kaizen_persist_ref() -> String {
+        super::super::cycle_persist::PersistRef::canonical(
+            super::super::cycle_persist::PersistKind::Fix,
+            "kaizen-pr-aduana-friction-20261012",
+        )
+        .unwrap()
+        .as_relative_path()
+        .to_string()
+    }
+
     fn lab_filesystem_eda() -> crate::engine::eda_port::test_lab::FilesystemEdaGuard {
         crate::engine::eda_port::test_lab::filesystem_eda()
     }
@@ -3494,7 +3504,7 @@ mod blocking_tests {
                 "branch": "feat/x",
                 "pr_url": "https://github.com/o/r/pull/1",
                 "notice": "merge ya materializado",
-                "persist_ref": "docs/fixes/kaizen-pr-aduana-friction-20261012"
+                "persist_ref": kaizen_persist_ref()
             }
         });
         let msg_o = build_telegram_message_from_event(&other).expect("msg");
@@ -3584,12 +3594,12 @@ mod blocking_tests {
                 "correlation_id": "cid-0",
                 "status": "success",
                 "cycle_phase": "completed",
-                "persist_ref": "docs/fixes/kaizen-pr-aduana-friction-20261012"
+                "persist_ref": kaizen_persist_ref()
             }
         });
         let msg2 = build_telegram_message_from_event(&no_notice).expect("msg");
         assert!(!msg2.contains("aviso:"));
-        assert!(msg2.contains("persist_ref: docs/fixes/kaizen-pr-aduana-friction-20261012"));
+        assert!(msg2.contains(&format!("persist_ref: {}", kaizen_persist_ref())));
     }
 
     #[test]

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use sw_cycle_persist::PersistKind;
 
 const HYGIENE_REL: &str = "SddIA/engine/execute-process/src/engine/eda_event_token_hygiene.rs";
 const UNIT_GATE_REL: &str = "SddIA/tools/sddia-qa/src/gate_eda_unit_no_real_backend.rs";
@@ -237,8 +238,10 @@ fn find_clarify_laudos(repo: &Path, base_ref: &str) -> Vec<String> {
 
     let mut found = Vec::new();
     for rel in candidates {
-        if (rel.starts_with("docs/features/") || rel.starts_with("docs/fixes/"))
-            && rel.ends_with("/clarify.md")
+        let under_cycle_root = [PersistKind::Feature, PersistKind::Fix]
+            .iter()
+            .any(|k| rel.starts_with(&format!("{}/", k.canonical_root())));
+        if under_cycle_root && rel.ends_with("/clarify.md")
         {
             if let Ok(text) = fs::read_to_string(repo.join(&rel)) {
                 if text.contains("RATCHET_LAUDO") {
@@ -424,8 +427,10 @@ mod tests {
         )
         .unwrap();
         if let Some(c) = clarify_content {
-            fs::create_dir_all(r.join("docs/features/test")).unwrap();
-            fs::write(r.join("docs/features/test/clarify.md"), c).unwrap();
+            let cycle = PersistRef::canonical(PersistKind::Feature, "test").unwrap();
+            let cycle_dir = r.join(cycle.as_relative_path());
+            fs::create_dir_all(&cycle_dir).unwrap();
+            fs::write(cycle_dir.join("clarify.md"), c).unwrap();
         }
         tmp
     }

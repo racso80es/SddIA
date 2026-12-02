@@ -3,6 +3,7 @@
 //! del mismo `persist_ref` **o** refine sellado de reducción de alcance previo.
 
 use crate::core::parser::load_frontmatter_yaml;
+use crate::engine::cycle_persist::{self, PersistRef};
 use serde_yaml::Value as YamlValue;
 use std::collections::HashMap;
 use std::fs;
@@ -104,12 +105,7 @@ fn ci_eq(a: &str, b: &str) -> bool {
 
 fn looks_like_persist_path(s: &str) -> bool {
     let t = s.trim().trim_start_matches("./");
-    t.starts_with("docs/features/")
-        || t.starts_with("docs/fixes/")
-        || t.starts_with("docs/refactors/")
-        || t.contains("/features/")
-        || t.contains("/fixes/")
-        || t.contains("/refactors/")
+    PersistRef::parse_existing(t).is_ok()
 }
 
 pub fn resolve_persist_ref(repo: &Path, parent_ref_or_persist: &str) -> Option<String> {
@@ -131,7 +127,7 @@ fn scan_persist_for_issue(repo: &Path, issue_ref: &str) -> Option<String> {
     if needle.is_empty() {
         return None;
     }
-    for root_name in ["docs/features", "docs/fixes", "docs/refactors"] {
+    for root_name in cycle_persist::persist_kind_roots() {
         let root = repo.join(root_name);
         let Ok(entries) = fs::read_dir(&root) else {
             continue;
@@ -508,6 +504,7 @@ pub fn assert_rollup_allowed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::PersistKind;
     use std::io::Write;
 
     fn write_md(dir: &Path, name: &str, body: &str) {
@@ -519,8 +516,15 @@ mod tests {
         f.write_all(body.as_bytes()).expect("write");
     }
 
+    fn parent_ref() -> String {
+        PersistRef::canonical(PersistKind::Feature, "ka-mile-parent")
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
     fn parent_persist(repo: &Path) -> PathBuf {
-        let p = repo.join("docs/features/ka-mile-parent");
+        let p = repo.join(parent_ref());
         fs::create_dir_all(&p).expect("persist");
         p
     }
@@ -535,7 +539,7 @@ mod tests {
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-PARENT\n---\n\n| **AC-1** | x |\n| **AC-2** | y |\n");
         write_md(&persist, "validacion.md", "---\nglobal: NO_APTO\nchecks:\n  AC-1: pending\n  AC-2: pending\n---\n\n# abierto\n");
-        let err = assert_rollup_allowed(repo, "docs/features/ka-mile-parent", Some("MAN-CHILD"))
+        let err = assert_rollup_allowed(repo, &parent_ref(), Some("MAN-CHILD"))
             .expect_err("deny");
         assert_eq!(err.friction_id, FRICTION_ROLLUP);
     }
@@ -550,7 +554,7 @@ mod tests {
         write_md(&persist, "validacion.md", "---\nglobal: NO_APTO\ndelivery_state: success\nmilestone: H1-only\nh2_h6_deferred: true\nchecks:\n  AC-1: pending\n---\n\nEl ciclo queda cerrado tras el hito.\n");
         let err = assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence { intent: Some(ParentalCloseIntent::NarrativeCheck), ..Default::default() },
         ).expect_err("deny");
         assert_eq!(err.friction_id, FRICTION_NARRATIVE);
@@ -567,7 +571,7 @@ mod tests {
         write_md(&persist, "scope_refine_proof.md", "---\nverdict: refined\nscope_reduction: true\nsealed_at: \"2026-11-01T10:00:00Z\"\n---\n\n# refine\n");
         assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence {
                 intent: Some(ParentalCloseIntent::SuccessSeal),
                 merge_or_stamp_at: Some("2026-11-10T12:00:00Z".into()),
@@ -586,7 +590,7 @@ mod tests {
         write_md(&persist, "validacion.md", "---\nglobal: APTO\ndelivery_state: success\nchecks:\n  AC-1: PASS\n---\n\n# rewrite\n");
         let err = assert_parental_close_allowed(
             repo,
-            "docs/features/ka-mile-parent",
+            &parent_ref(),
             &ParentalCloseEvidence {
                 intent: Some(ParentalCloseIntent::SuccessSeal),
                 same_pass_validacion_rewrite: true,
@@ -604,7 +608,7 @@ mod tests {
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-PARENT\n---\n\n| **AC-1** | x |\n");
         std::env::set_var(LAB_SKIP_ENV, "1");
-        let r = assert_rollup_allowed(repo, "docs/features/ka-mile-parent", None);
+        let r = assert_rollup_allowed(repo, &parent_ref(), None);
         std::env::remove_var(LAB_SKIP_ENV);
         r.expect("lab skip");
     }
@@ -616,6 +620,6 @@ mod tests {
         let repo = tmp.path();
         let persist = parent_persist(repo);
         write_md(&persist, "objectives.md", "---\npbi_ref: MAN-43\n---\n\n# obj\n");
-        assert_eq!(resolve_persist_ref(repo, "MAN-43").unwrap(), "docs/features/ka-mile-parent");
+        assert_eq!(resolve_persist_ref(repo, "MAN-43").unwrap(), parent_ref());
     }
 }

@@ -57,7 +57,15 @@ pub fn check_runtime_binary_parity_gate(repo: &Path) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+
+    fn persist_x() -> String {
+        PersistRef::canonical(PersistKind::Feature, "x")
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     fn git(repo: &Path, args: &[&str]) {
         let st = Command::new("git")
@@ -92,12 +100,12 @@ mod tests {
             "fn main() {}\n",
         )
         .unwrap();
-        fs::create_dir_all(r.join("docs/features/x")).unwrap();
-        fs::write(r.join("docs/features/x/spec.md"), "# spec sin tokens\n").unwrap();
+        fs::create_dir_all(r.join(persist_x())).unwrap();
+        fs::write(r.join(persist_x()).join("spec.md"), "# spec sin tokens\n").unwrap();
         git(r, &["add", "."]);
         git(r, &["commit", "-m", "touch event-watcher"]);
 
-        assert!(persist_requires_runtime_parity_smoke(r, "docs/features/x"));
+        assert!(persist_requires_runtime_parity_smoke(r, &persist_x()));
     }
 
     #[test]
@@ -105,15 +113,15 @@ mod tests {
         let td = init_repo_with_main();
         let r = td.path();
         git(r, &["checkout", "-b", "feat/docs-only"]);
-        fs::create_dir_all(r.join("docs/features/x")).unwrap();
+        fs::create_dir_all(r.join(persist_x())).unwrap();
         fs::write(
-            r.join("docs/features/x/spec.md"),
+            r.join(persist_x()).join("spec.md"),
             "# spec\n\nMenciona kalma2-bridge pero no toca código.\n",
         )
         .unwrap();
         git(r, &["add", "."]);
         git(r, &["commit", "-m", "docs only"]);
 
-        assert!(!persist_requires_runtime_parity_smoke(r, "docs/features/x"));
+        assert!(!persist_requires_runtime_parity_smoke(r, &persist_x()));
     }
 }

@@ -730,6 +730,7 @@ fn check_trunk_gates(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::io::Write;
 
     fn write_md(dir: &Path, name: &str, body: &str) {
@@ -741,8 +742,15 @@ mod tests {
         f.write_all(body.as_bytes()).expect("write");
     }
 
+    fn fixture_ref() -> String {
+        PersistRef::canonical(PersistKind::Feature, "_fixture-ka-close")
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
+
     fn persist_dir(root: &Path) -> PathBuf {
-        let p = root.join("docs/features/_fixture-ka-close");
+        let p = root.join(fixture_ref());
         fs::create_dir_all(&p).expect("persist");
         p
     }
@@ -774,7 +782,7 @@ mod tests {
             "---\nverdict: blocked\nstatus: partial\nphases_closed: [H0]\n---\n\n# exec\nH0 closed\n",
         );
 
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         let err = validate_apto_coherence(repo, rel).expect_err("must block");
         assert_eq!(err.friction_id, FRICTION_EXECUTION_BLOCKED);
         assert!(err.message.contains("blocked") || err.reasons.iter().any(|r| r.contains("blocked")));
@@ -801,7 +809,7 @@ mod tests {
             "---\nphases:\n  - H0\n  - H1\n  - H2\n---\n\n# Plan\n\n## H0 — done\n## H1 — open\n## H2 — open\n",
         );
 
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         let err = validate_apto_coherence(repo, rel).expect_err("must block open phases");
         assert_eq!(err.friction_id, FRICTION_OPEN_PHASES);
         assert!(err.reasons.iter().any(|r| r.contains("H1") || r.contains("H2")));
@@ -828,7 +836,7 @@ mod tests {
             "---\nphases: [H0]\n---\n\n# H0\n",
         );
 
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         let err = validate_apto_coherence(repo, rel).expect_err("must block resolution");
         assert_eq!(err.friction_id, FRICTION_RESOLUTION);
         assert!(err.reasons.iter().any(|r| r.contains("PASS_H1_MILESTONE") || r.contains("milestone") || r.contains("deferred")));
@@ -849,7 +857,7 @@ mod tests {
             "execution.md",
             "---\nverdict: blocked\nstatus: partial\n---\n\n# exec\n",
         );
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         validate_apto_coherence(repo, rel).expect("noop");
     }
 
@@ -869,7 +877,7 @@ mod tests {
             "---\nverdict: blocked\nstatus: partial\n---\n\n# exec\n",
         );
         std::env::set_var(LAB_SKIP_ENV, "1");
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         let r = validate_apto_coherence(repo, rel);
         std::env::remove_var(LAB_SKIP_ENV);
         r.expect("lab skip");
@@ -895,7 +903,7 @@ mod tests {
             "plan.md",
             "---\nphases: [H0, H1]\n---\n\n## H0\n## H1\n",
         );
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         validate_apto_coherence(repo, rel).expect("coherent");
     }
 
@@ -919,7 +927,7 @@ mod tests {
             );
             write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# H0\n");
 
-            let rel = "docs/features/_fixture-ka-close";
+            let rel = &fixture_ref();
             let err = validate_apto_coherence(repo, rel).expect_err("must block AC partial");
             assert_eq!(err.friction_id, FRICTION_AC_PARTIAL);
             assert!(err.reasons.iter().any(|r| r.contains("AC-5")));
@@ -942,7 +950,7 @@ mod tests {
             "---\nverdict: ok\nstatus: complete\nphases_closed: [H0]\n---\n\n| AC | Estado |\n|---|---|\n| AC-1 | **PASS** — sin fail ni abiertos |\n",
         );
         write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# H0\n");
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         validate_apto_coherence(repo, rel).expect("passing matrix");
     }
 
@@ -972,7 +980,7 @@ mod tests {
             );
             write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# H0\n");
 
-            let rel = "docs/features/_fixture-ka-close";
+            let rel = &fixture_ref();
             let err = validate_apto_coherence(repo, rel).expect_err("must block trunk gate NO_APTO");
             assert_eq!(err.friction_id, FRICTION_TRUNK_GATE);
             assert!(err.reasons.iter().any(|r| r.contains(gate)));
@@ -994,7 +1002,7 @@ mod tests {
             "execution.md",
             "---\nverdict: ok\nstatus: executed\n---\n\n## AC matrix (Tekton)\n\n| AC | Estado Tekton |\n|---|---|\n| AC-1 | **PASS** |\n| AC-5 | **PARCIAL** — suite workspace pendiente |\n",
         );
-        let rel = "docs/features/_fixture-ka-close";
+        let rel = &fixture_ref();
         let err = validate_apto_coherence(repo, rel).expect_err("MAN-50 counterfactual must block");
         assert_eq!(err.friction_id, FRICTION_AC_PARTIAL);
         assert!(err.reasons.iter().any(|r| r.contains("AC-5=PARCIAL")));

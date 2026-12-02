@@ -1,0 +1,24 @@
+//! Adaptadores L1/L3 para consumir `sw-cycle-persist` (MAN-61 Ola 2A).
+
+mod git_rev_resolver;
+mod repo_artifact_fs;
+mod resolve;
+mod store_adapter;
+
+pub use git_rev_resolver::RepoGitRevResolver;
+pub use repo_artifact_fs::RepoArtifactFs;
+pub use resolve::{
+    open_acs, persist_kind_roots, read_cycle_validacion, resolve_cycle_persist_ref,
+    resolve_from_branch, reseal_cycle_validacion, verify_cycle_diff_seal,
+};
+pub use store_adapter::SwCyclePersistStoreAdapter;
+
+pub use sw_cycle_persist::ops::{
+    check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
+    DiffSealVerdict,
+};
+pub use sw_cycle_persist::{
+    ArtifactFsPort, CheckEntry, CheckResult, CriterionEntry, FakeArtifactFs, FakeGitRevResolver,
+    GitRevResolverPort, GitSha40, GitSha40Error, ObjectivesManifest, PersistKind, PersistRef,
+    PersistRefError, ValidacionManifest,
+};

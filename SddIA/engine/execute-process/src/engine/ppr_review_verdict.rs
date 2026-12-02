@@ -155,13 +155,22 @@ pub fn mark_veredicto_blocked(phase_reports: &mut [Value], err: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::collections::BTreeMap;
     use uuid::Uuid;
+
+    fn fix(slug: &str) -> String {
+        PersistRef::canonical(PersistKind::Fix, slug)
+            .unwrap()
+            .as_relative_path()
+            .to_string()
+    }
 
     #[test]
     fn materialize_roundtrip_colon_in_formal_evidence() {
         let dir = std::env::temp_dir().join(format!("sddia-ppr-imprenta-{}", Uuid::new_v4()));
-        let persist_rel = "docs/fixes/f-imprenta";
+        let persist_rel = fix("f-imprenta");
+        let persist_rel = persist_rel.as_str();
         let ws = dir.join("ws");
         let persist = dir.join(persist_rel);
         fs::create_dir_all(&ws).unwrap();
@@ -216,9 +225,9 @@ mod tests {
         fs::create_dir_all(&ws).unwrap();
         let mut state = json!({
             "workspace_path": ws.to_string_lossy(),
-            "persist_ref": "docs/fixes/x",
+            "persist_ref": fix("x"),
         });
-        let inputs = json!({ "persist_ref": "docs/fixes/x" });
+        let inputs = json!({ "persist_ref": fix("x") });
         let err = materialize_validacion_after_veredicto(&dir, &mut state, &inputs).unwrap_err();
         assert!(err.contains(FRICTION_REVIEW_VERDICT_CONTRACT), "{err}");
         let _ = fs::remove_dir_all(&dir);

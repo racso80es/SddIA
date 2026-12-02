@@ -5,7 +5,7 @@
   "process_name": "accept-pr",
   "attempted_action": "Fusión Soberana",
   "agent_emitter": "tekton",
-  "error_trace": "diff_seal_mismatch: docs/features/_fixture-done-gate-lab/validacion.md validated_base_sha; Sincronización y Limpieza branch_deleted_remote: true merge_commit_hash ausente",
+  "error_trace": "diff_seal_mismatch: <persist_ref>/_fixture-done-gate-lab/validacion.md validated_base_sha; Sincronización y Limpieza branch_deleted_remote: true merge_commit_hash ausente",
   "expected_signature": null,
-  "note": "Familia accept-pr seal sweep + higiene post-aborto; unclassified hasta firma catalogada (AUT-54)."
+  "note": "Familia accept-pr seal sweep + higiene post-aborto; unclassified hasta firma catalogada (AUT-54). MAN-61 Ola 2A: prefijo de ciclo abstraído a <persist_ref> (raíz derivada de PersistKind; sin literal en fixture); fracture_family histórico conservado."
 }

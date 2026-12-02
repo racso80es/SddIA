@@ -20,6 +20,7 @@ pub mod pull_request_review;
 pub mod ppr_review_verdict;
 pub mod qa_profile;
 pub mod qa_attestation;
+pub mod cycle_persist;
 pub mod diff_seal;
 pub mod entity_manager;
 pub mod entity_no_anemia;

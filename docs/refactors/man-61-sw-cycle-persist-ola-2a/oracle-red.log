@@ -1,0 +1,53 @@
+oracle-red.log — MAN-61 Ola 2A Bloque A (T0, KZ-PRM-01)
+execution_id: 6173c339-6fce-49a0-844d-12399f06037e
+branch: refactor/man-61-sw-cycle-persist-ola-2a (leído de .git/HEAD)
+captured: 2026-12-02
+method: STATIC (herramienta Grep/ripgrep del IDE). Las herramientas de shell fueron RECHAZADAS por el entorno
+        (`Rejected:` sin motivo) => NO se ejecutaron cargo test, git ni scripts. Los "fallos esperados"
+        de AC-2/AC-3/AC-5 son inferidos de código, NO ejecutados. Sin evidencia git (status/log) capturada.
+
+== AC-1 K-PREFIX — patrón: docs/(features|fixes|refactors|refactor)\b — ROJO (hits > 0) ==
+Conteo por fichero (los 21 paths locked; fixture 18 en SddIA/engine/execute-process/tests/fixtures/fracture-corpus/):
+  SddIA/engine/execute-process/src/engine/diff_seal.rs                 66   (prod: L250,269-271,303,329-331; resto tests)
+  SddIA/engine/execute-process/src/engine/pull_request_review.rs       14   (prod: L295 unwrap_or "docs/features")
+  SddIA/engine/execute-process/src/engine/parental_close_gate.rs       11
+  SddIA/engine/execute-process/src/engine/apto_coherence.rs            11
+  SddIA/engine/execute-process/src/engine/done_gate.rs                  9
+  SddIA/engine/execute-process/src/engine/qa_attestation.rs             7
+  SddIA/engine/execute-process/src/engine/validacion_runtime_parity.rs  6
+  SddIA/engine/execute-process/src/engine/route_domain_core.rs          4   (prod: L1709 unwrap_or("docs/features"))
+  SddIA/engine/execute-process/src/engine/ppr_review_verdict.rs         3
+  SddIA/engine/execute-process/src/engine/delivery_close.rs             2
+  SddIA/engine/execute-process/src/engine/accept_pr.rs                  2
+  SddIA/tools/sddia-qa/src/gate_allowlist_ratchet.rs                    3   (prod: L240 starts_with features/fixes; omite refactors)
+  SddIA/tools/sddia-qa/src/gate_evolution.rs                            2   (tests)
+  SddIA/tools/sddia-qa/src/migrate_evolution_history.rs                 2   (prod: L681, L740)
+  SddIA/tools/sddia-qa/src/iota_ci_smoke.rs                             1   (prod: const FIXTURE_REL L13)
+  SddIA/tools/sddia-qa/src/reseal_diff_validacion.rs                    0   (deuda es HEAD, ver AC-3)
+  SddIA/tools/sddia-qa/src/verify_diff_digest.rs                        0
+  SddIA/engine/execute-process/tests/fixtures/fracture-corpus/d8310429-accept-pr-seal-hygiene.json  1 (L8 error_trace)
+  SddIA/scripts/qa/test-linear-todos-intake-gate.sh                     1   (L32 assert_open_path "docs/features/x/objectives.md")
+  SddIA/scripts/qa/git-hooks/hook_common.sh                             1   (L303 `for kind in features fixes; do` — omite refactors)
+  SddIA/scripts/qa/git-hooks/pre_push_gate.sh                           0 (delega a hook_common.sh)
+Nota: la ruta del fixture en el encargo (tests/fixtures/...) no existe en la raíz; la real es la indicada arriba.
+Esperado: fallo del oráculo AC-1 (hits productivos y de tests > 0).
+
+== AC-2 K-PARENTAL — ROJO (inferido, no ejecutado) ==
+  parental_close_gate.rs L11: pub const LAB_SKIP_ENV = "SDDIA_LAB_SKIP_PARENTAL_CLOSE_GATE" aún presente; scan con
+  prefijos hardcode. Esperado: fixture refactor/ requiere bypass lab para cerrar.
+
+== AC-3 K-RESEAL — ROJO (estático) ==
+  reseal_diff_validacion.rs L22: `flag_value(args,"--branch").unwrap_or("HEAD")`; L26 `git rev-parse HEAD`;
+  validated_head_sha tratado como String (L44-71), sin GitSha40::parse. Esperado: `HEAD` no rechazado en frontera CLI.
+
+== AC-4 K-QA-RESOLVE — ROJO (estático) ==
+  hook_common.sh L303 itera solo `features fixes` (sin refactor/); sin invocación a la cápsula sw-cycle-persist.
+  route_domain_core.rs L1709 fallback literal "docs/features".
+
+== AC-5 K-REGRESS — ROJO (estático) ==
+  Cargo.toml de execute-process / sddia-qa sin dependencia sw-cycle-persist (grep "sw-cycle-persist" solo en
+  SddIA/Cargo.toml workspace members y tools/sw-cycle-persist). Tests L1 con Fake* inexistentes en Bloque A.
+  No existe SddIA/engine/execute-process/src/engine/cycle_persist/.
+
+== AC-6 K-ISOLATE-B — no medible (git diff no ejecutable). ==
+  No se ha modificado ningún fichero productivo; únicamente se creó este log.

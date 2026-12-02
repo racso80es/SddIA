@@ -295,16 +295,48 @@ branch_slug() {
   printf '%s' "$name"
 }
 
+# MAN-61 Ola 2A: vía preferente = cápsula L2 `sw-cycle-persist` (op resolve_persist_ref).
+# Fallback sin binario: existencia en disco por raíces de kind (features|fixes|refactors) + alias singular de refactors.
 resolve_persist_ref() {
   local branch_name="$1"
-  local slug kind candidate
+  local slug kind process candidate c bin out alias_kind
   slug=$(branch_slug "$branch_name")
   [[ -n "$slug" ]] || return 0
-  for kind in features fixes; do
+  process="feature"
+  case "$branch_name" in
+    fix/*|bugfix/*|bug-fix/*|hotfix/*) process="bug-fix" ;;
+    refactor/*) process="refactorization" ;;
+    feat/*|feature/*) process="feature" ;;
+  esac
+  bin=""
+  for c in "$REPO/SddIA/target/release/sw-cycle-persist" "$REPO/SddIA/target/debug/sw-cycle-persist"; do
+    if [[ -x "$c" ]]; then
+      bin="$c"
+      break
+    fi
+  done
+  if [[ -n "$bin" ]]; then
+    out=$(printf '%s' "{\"meta\":{\"schemaVersion\":\"2.0\",\"entityKind\":\"tool\",\"entityId\":\"sw-cycle-persist\"},\"request\":{\"op\":\"resolve_persist_ref\",\"kind\":\"$process\",\"slug\":\"$slug\"}}" | "$bin" 2>/dev/null) || true
+    candidate=$(printf '%s' "$out" | sed -n 's/.*"persist_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    if [[ -n "$candidate" && -d "$REPO/$candidate" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  fi
+  for kind in features fixes refactors; do
     candidate="$REPO/docs/$kind/$slug"
     if [[ -d "$candidate" ]]; then
       printf 'docs/%s/%s' "$kind" "$slug"
       return 0
+    fi
+    # Alias singular solo para refactors (histórico; lectura sin renombrar): kind sin 's' final.
+    if [[ "$kind" == refactors ]]; then
+      alias_kind="${kind%s}"
+      candidate="$REPO/docs/$alias_kind/$slug"
+      if [[ -d "$candidate" ]]; then
+        printf 'docs/%s/%s' "$alias_kind" "$slug"
+        return 0
+      fi
     fi
   done
 }

@@ -922,7 +922,13 @@ mod tests {
         )
         .unwrap();
         let slug = "lifecycle-enrich-accept-pr";
-        let persist = format!("docs/features/{slug}");
+        let persist = crate::engine::cycle_persist::PersistRef::canonical(
+            crate::engine::cycle_persist::PersistKind::Feature,
+            slug,
+        )
+        .unwrap()
+        .as_relative_path()
+        .to_string();
         fs::create_dir_all(repo.join(&persist)).unwrap();
         fs::write(
             repo.join(format!("{persist}/objectives.md")),
@@ -965,7 +971,13 @@ mod tests {
         sddia_eda_catalog::stamp_published_event(repo, &mut ev).unwrap();
         crate::engine::eda_port::record_ecst(repo, "domain", &ev).unwrap();
         let slug = "lifecycle-presented-ref";
-        let persist = format!("docs/features/{slug}");
+        let persist = crate::engine::cycle_persist::PersistRef::canonical(
+            crate::engine::cycle_persist::PersistKind::Feature,
+            slug,
+        )
+        .unwrap()
+        .as_relative_path()
+        .to_string();
         fs::create_dir_all(repo.join(&persist)).unwrap();
         fs::write(
             repo.join(format!("{persist}/objectives.md")),

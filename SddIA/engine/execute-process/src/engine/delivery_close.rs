@@ -1273,7 +1273,12 @@ mod tests {
             fs::set_permissions(repo.join(PRE_PR_SUITE_SCRIPT), perms).unwrap();
         }
         let inputs = json!({
-            "persist_ref": "docs/refactors/aut-130",
+            "persist_ref": crate::engine::cycle_persist::PersistRef::canonical(
+                crate::engine::cycle_persist::PersistKind::Refactor,
+                "aut-130",
+            )
+            .unwrap()
+            .as_relative_path(),
             "branch_name": "refactor/aut-130",
             "source_process": "refactorization",
         });
@@ -1359,7 +1364,12 @@ mod tests {
         std::fs::create_dir_all(repo.join("orchestration")).unwrap();
         let inputs = json!({
             "branch_name": "main",
-            "persist_ref": "docs/features/x",
+            "persist_ref": crate::engine::cycle_persist::PersistRef::canonical(
+                crate::engine::cycle_persist::PersistKind::Feature,
+                "x",
+            )
+            .unwrap()
+            .as_relative_path(),
         });
         let state = json!({});
         let entry = capsule_gate_pre_pr_qa(repo, &inputs, &state);
