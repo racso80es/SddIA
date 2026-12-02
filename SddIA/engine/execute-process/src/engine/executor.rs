@@ -13,6 +13,7 @@ use super::workspace_init::{
     maybe_emit_work_initiated_on_tekton_entry, merge_work_initiated_workspace_success,
     run as run_workspace_init,
 };
+use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
@@ -823,7 +824,9 @@ pub fn run_generic(
     phases: &[Value],
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
-    validate_process_inputs(process_def, process_inputs, process_name)?;
+    let mut inputs = process_inputs.clone();
+    apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
+    validate_process_inputs(process_def, &inputs, process_name)?;
 
     let toll_start = if thermodynamic::is_exempt(process_name) {
         None
@@ -833,14 +836,14 @@ pub fn run_generic(
 
     let mut state = json!({
         "handoff": {},
-        "inputs": process_inputs,
+        "inputs": inputs,
     });
     if !thermodynamic::is_exempt(process_name) {
         state["asset_id"] = json!(Uuid::new_v4().to_string());
     }
 
     let template = workspace_template(process_def)?;
-    let mut inputs_mut = process_inputs.clone();
+    let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
 
     let stop_after = stop_after_from_inputs(&inputs_mut)?;

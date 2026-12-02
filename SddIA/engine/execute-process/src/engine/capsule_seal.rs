@@ -1,5 +1,7 @@
 //! Sellado operativo de anclas de cápsula (genoma `source_sha256` + testigo ELF).
 
+use super::capsules::invoke_git_manager;
+use super::git_porcelain;
 use super::capsule_paths::{
     compute_capsule_source_digest, load_compiled_capsule_roots, locate_capsule_crate_dir,
     resolve_capsule_genome, write_capsule_witness,
@@ -7,6 +9,7 @@ use super::capsule_paths::{
 use crate::envelope::OrchestratorEnvelope;
 use crate::forges::common::patch_genome_source_sha256;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -125,6 +128,94 @@ pub fn seal_one(
     Ok(out)
 }
 
+/// Mapea paths del diff activo a nombres de cápsula indexada.
+pub fn paths_to_capsule_names(_repo: &Path, paths: &[String]) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for raw in paths {
+        let p = raw.replace('\\', "/");
+        for class in ["tools", "skills", "daemons"] {
+            let prefix = format!("SddIA/{class}/");
+            if let Some(rest) = p.strip_prefix(&prefix) {
+                let head = rest.split('/').next().unwrap_or("");
+                if head.is_empty() {
+                    continue;
+                }
+                if let Some(stem) = head.strip_suffix(".md") {
+                    names.insert(stem.to_string());
+                } else {
+                    names.insert(head.to_string());
+                }
+            }
+        }
+        if p.starts_with("SddIA/engine/execute-process/") {
+            names.insert("execute-process".into());
+        }
+    }
+    names
+}
+
+fn active_diff_paths(repo: &Path, base_branch: &str) -> Result<Vec<String>, String> {
+    let origin_ref = format!("origin/{base_branch}");
+    let ref_spec = if std::process::Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", &origin_ref])
+        .current_dir(repo)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+    {
+        format!("{origin_ref}...HEAD")
+    } else {
+        format!("{base_branch}...HEAD")
+    };
+    let diff = invoke_git_manager(repo, "diff_name_only", &json!({"ref_spec": ref_spec}))?;
+    let mut paths: Vec<String> = diff
+        .get("files")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Ok(status) = invoke_git_manager(repo, "status", &json!({})) {
+        let stdout = status
+            .get("gitStdout")
+            .or_else(|| status.get("stdout"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        for line in stdout.lines() {
+            if let Some(path) = git_porcelain::porcelain_path_from_line(line) {
+                paths.push(path);
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
+}
+
+fn resolve_seal_targets(
+    repo: &Path,
+    inputs: &Value,
+    only: &Option<Vec<String>>,
+    inventory: &[CapsuleInventoryEntry],
+) -> Result<Vec<String>, String> {
+    if let Some(names) = only {
+        return Ok(names.clone());
+    }
+    let base = str_input(inputs, "base_branch", "main");
+    let paths = active_diff_paths(repo, &base)?;
+    let derived = paths_to_capsule_names(repo, &paths);
+    if derived.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(inventory
+        .iter()
+        .filter(|e| derived.contains(&e.name))
+        .map(|e| e.name.clone())
+        .collect())
+}
+
 pub fn run_batch(repo: &Path, inputs: &Value) -> Result<Value, String> {
     let profile = str_input(inputs, "profile", "release");
     let dry_run = bool_input(inputs, "dry_run", false);
@@ -137,16 +228,19 @@ pub fn run_batch(repo: &Path, inputs: &Value) -> Result<Value, String> {
                 .collect()
         })
     });
+    let only_nonempty = only
+        .as_ref()
+        .filter(|names| !names.is_empty())
+        .cloned();
 
     let inventory = inventory_indexed_capsules(repo);
+    let targets = resolve_seal_targets(repo, inputs, &only_nonempty, &inventory)?;
     let mut sealed = Vec::new();
     let mut errors = Vec::new();
 
     for entry in &inventory {
-        if let Some(ref names) = only {
-            if !names.iter().any(|n| n == &entry.name) {
-                continue;
-            }
+        if !targets.contains(&entry.name) {
+            continue;
         }
         match seal_one(
             repo,
@@ -221,6 +315,35 @@ pub fn run_entity_anchor(repo: &Path, inputs: &Value) -> Result<OrchestratorEnve
         execution_report: None,
         exit_code: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn ac4_paths_to_capsule_names_maps_crate_dirs() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let paths = vec![
+            "SddIA/tools/linear-tracker-adapter/src/main.rs".into(),
+            "SddIA/engine/execute-process/src/lib.rs".into(),
+        ];
+        let names = paths_to_capsule_names(&repo, &paths);
+        assert!(names.contains("linear-tracker-adapter"));
+        assert!(names.contains("execute-process"));
+        assert_eq!(names.len(), 2);
+    }
+
+    #[test]
+    fn ac4_explicit_names_filter_preserves_escape_hatch() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let inventory = inventory_indexed_capsules(&repo);
+        let only = Some(vec!["linear-tracker-adapter".into()]);
+        let targets =
+            resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
+        assert_eq!(targets, vec!["linear-tracker-adapter"]);
+    }
 }
 
 pub fn run_cli(repo: &Path, inputs: &Value) -> i32 {

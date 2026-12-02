@@ -66,9 +66,19 @@ Tras invocación de cápsula con `di_binding` presente, `execute-process` valida
 
 Tras gate APTO y RBAC allow, `cerbero_di_envelope` valida cada objeto `di_binding` empaquetado contra `di.binding.schema.json` en `directories.capability_contracts` y cruza coherencia con `ResolvedBinding` + fila `capability-bindings.md`. Fallo → abort pre-inject + DLQ con `CERBERO_ENVELOPE_SCHEMA_MISMATCH` o `CERBERO_DI_BINDING_INCOHERENT`. Orden: `resolve → gate → cerbero_rbac → cerbero_envelope → inject`. Skip lab: `SDDIA_LAB_SKIP_CAPABILITY_DI=1`.
 
+## Orquestador `execute-process`
+
+- Lectura de entrada homóloga a cápsulas v2: crate `SddIA/sddia-io` (`read_capsule_json_from_args`), misma precedencia § petición (fail-fast TTY, `SDDIA_SKIP_STDIN`, pipe).
+- Atajos CLI `--inputs` / `--inputs-file` del orquestador **no** sustituyen el contrato v2 en el camino stdin cuando no hay `--inputs*`.
+- `--seal-capsules` sin `names` explícitos: sella solo cápsulas presentes en el diff activo `origin/{base_branch}...HEAD` ∪ porcelain local (vía `skill:git-manager`).
+
+## Defaults deterministas de procesos
+
+Antes de `INPUT_VALIDATION`, `execute-process` rellena `base_branch`, `branch_name`, `persist_ref` y `target_branch` cuando están ausentes, vacíos o `null` (crate `execute-process::apply_deterministic_process_defaults`).
+
 ## Implementación de referencia
 
-Rust: `scripts/skills-rs/src/capsule_v2.rs` (Cúmulo: `paths.skillsRustPath`).
+Rust: `SddIA/sddia-io` (cápsulas y orquestador); legado skills: `scripts/skills-rs/src/capsule_v2.rs` (Cúmulo: `paths.skillsRustPath`).
 
 ---
 *Norma SSOT de I/O JSON para cápsulas. Mantener alineado con `SddIA/skills/skills-contract.json` y `SddIA/tools/tools-contract.md` (tools: `meta.entityId` = `name`, v1.2.0).*

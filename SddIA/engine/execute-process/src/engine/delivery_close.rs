@@ -18,6 +18,7 @@ use crate::core::fracture_signatures::{
     build_match_surfaces, shared_default_catalog, signature_matches_dcc_suppress,
     DccMatchContext,
 };
+use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
@@ -1033,12 +1034,14 @@ pub fn run(
         }
     }
 
-    validate_process_inputs(process_def, process_inputs, process_name)?;
+    let mut inputs = process_inputs.clone();
+    apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
+    validate_process_inputs(process_def, &inputs, process_name)?;
 
     let toll_start = Some(Instant::now());
     let mut state = json!({
         "handoff": {},
-        "inputs": process_inputs,
+        "inputs": inputs,
         "asset_id": Uuid::new_v4().to_string(),
     });
     if let Some(profile) = process_inputs
@@ -1051,7 +1054,7 @@ pub fn run(
     }
 
     let template = workspace_template(process_def)?;
-    let mut inputs_mut = process_inputs.clone();
+    let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
     resolve_symbolic_head_branch(repo, &mut inputs_mut)?;
 
