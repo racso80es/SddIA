@@ -1,0 +1,17 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.39s
+     Running unittests src/lib.rs (/tmp/cursor-sandbox-cache/883c8520a7bfd545ce664564aa2fcba0/cargo-target/debug/deps/execute_process-fb4b202a10f7fe65)
+
+running 6 tests
+test engine::execution_guard::tests::ac_di_env_config_adapter_defaults ... ok
+test engine::execution_guard::tests::ac_stall_integration_inert_probe ... ok
+test engine::execution_guard::tests::ac_resume_checkpoint_and_store ... ok
+test engine::execution_guard::tests::ac_renew_phase_pulses_no_fracture ... ok
+test engine::execution_guard::tests::ac_events_fake_sink_in_integration_harness ... ok
+test engine::execution_guard::tests::ac_di_workspace_gate_rejects_outside ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1032 filtered out; finished in 0.00s
+
