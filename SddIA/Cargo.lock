@@ -1907,6 +1907,7 @@ dependencies = [
  "sddia-eda-catalog",
  "sddia-event-manager-host",
  "sddia-io",
+ "sddia-process-guard",
  "sddia-runtime-parity",
  "serde",
  "serde_json",
@@ -5427,6 +5428,16 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "uuid",
+]
+
+[[package]]
+name = "sddia-process-guard"
+version = "0.1.0"
+dependencies = [
+ "sddia-io",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

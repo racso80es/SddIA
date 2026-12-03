@@ -881,6 +881,16 @@ pub fn run_generic(
         &stop_after,
     );
 
+    let ws_path = workspace_path_str.as_deref().map(Path::new);
+    let mut guard_session = ws_path.and_then(|ws| {
+        super::execution_guard::hooks::maybe_start_session(
+            repo,
+            Some(ws),
+            execution_id_str.as_deref(),
+            process_name,
+        )
+    });
+
     let mut barrier_prior: Option<String> = None;
     let mut barrier_reason: &'static str = "prior_agent_phase_not_executed";
     let correlation_id = inputs_mut
@@ -973,6 +983,10 @@ pub fn run_generic(
                 None,
             );
         }
+        if let Some(session) = guard_session.as_mut() {
+            super::execution_guard::hooks::pulse_phase_changed(session, phase_name, None);
+        }
+
         let phase_t0 = Instant::now();
         let mut entry = execution_workspace_report::inject_elapsed_ms(
             execute_phase(
@@ -985,6 +999,45 @@ pub fn run_generic(
             ),
             phase_t0.elapsed().as_millis() as i64,
         );
+
+        if let Some(session) = guard_session.as_mut() {
+            super::execution_guard::hooks::pulse_periodic(session, phase_name);
+            if let Some(hook) = super::execution_guard::hooks::check_fracture(session)
+                .map_err(|e| format!("execution_guard: {e}"))?
+            {
+                let fractured = hook.fractured;
+                phase_reports[idx] = entry.clone();
+                flush_reports(workspace_path_str.as_deref(), &phase_reports);
+                flush_active(
+                    repo,
+                    process_name,
+                    execution_id_str.as_deref(),
+                    workspace_path_str.as_deref(),
+                    &inputs_mut,
+                    "failed",
+                    &stop_after,
+                );
+                state["phase_reports"] = json!(phase_reports);
+                state["process_fractured"] = serde_json::to_value(&fractured).unwrap_or(json!({}));
+                return Ok(OrchestratorEnvelope {
+                    success: false,
+                    status_code: 1,
+                    data: Some(json!({
+                        "process_name": process_name,
+                        "friction_id": "process_fractured",
+                        "process_fractured": fractured,
+                        "checkpoint_ref": fractured.checkpoint_ref,
+                        "resumable": fractured.resumable,
+                    })),
+                    error: Some("process_fractured".into()),
+                    execution_report: Some(json!({
+                        "process_name": process_name,
+                        "phases": phase_reports,
+                    })),
+                    exit_code: 1,
+                });
+            }
+        }
         attach_phase_id(&mut entry, phase);
         if let Some(cid) = correlation_id {
             let status = entry.get("status").and_then(|v| v.as_str());

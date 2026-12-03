@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.process.fractured",
+  "title": "ProcessFracturedDto",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fracture_kind",
+    "execution_id",
+    "process_name",
+    "phase",
+    "last_heartbeat_at",
+    "resumable",
+    "checkpoint_ref",
+    "tail_output"
+  ],
+  "properties": {
+    "fracture_kind": {
+      "type": "string",
+      "enum": ["process_stalled", "loop_detected", "hard_cap_exceeded"]
+    },
+    "execution_id": { "type": "string", "minLength": 1 },
+    "process_name": { "type": "string", "minLength": 1 },
+    "phase": { "type": "string", "minLength": 1 },
+    "last_heartbeat_at": { "type": "string", "minLength": 1 },
+    "resumable": { "type": "boolean" },
+    "checkpoint_ref": { "type": "string", "minLength": 1 },
+    "tail_output": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "Últimos bytes stdout/stderr (techo 4 KiB)"
+    }
+  }
+}

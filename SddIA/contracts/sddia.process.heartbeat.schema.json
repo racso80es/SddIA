@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.process.heartbeat",
+  "title": "ProcessHeartbeatDto",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "execution_id",
+    "process_name",
+    "phase",
+    "status",
+    "last_activity_at",
+    "active_children_pids",
+    "io_bytes_delta"
+  ],
+  "properties": {
+    "execution_id": { "type": "string", "minLength": 1 },
+    "process_name": { "type": "string", "minLength": 1 },
+    "phase": { "type": "string", "minLength": 1 },
+    "substep": { "type": ["string", "null"] },
+    "status": {
+      "type": "string",
+      "enum": ["running", "pulsing", "idle_io"]
+    },
+    "last_activity_at": { "type": "string", "minLength": 1 },
+    "active_children_pids": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 }
+    },
+    "io_bytes_delta": { "type": "integer", "minimum": 0 }
+  }
+}
