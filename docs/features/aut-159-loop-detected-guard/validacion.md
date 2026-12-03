@@ -12,7 +12,7 @@ persist_ref: docs/features/aut-159-loop-detected-guard
 tracker_provider: linear
 tracker_ref: AUT-159
 document_id: PBI-CORE-LOOP-GUARD
-execution_id: "624a5adc-5c9e-453a-8a8c-63e0d659fdf4"
+execution_id: 624a5adc-5c9e-453a-8a8c-63e0d659fdf4
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,15 +22,15 @@ pbi_archived: false
 git_manager_invoked: false
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine+path-assert-fs
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-03T08:40:00Z; verify-process-integrity: OK; session TECH/GIT APTO"
-git_evidence_digest: "d32271bc8027035643af9669a6d4234b"
+formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-03T08:40:00Z; verify-process-integrity: OK; session TECH/GIT APTO'
+git_evidence_digest: d32271bc8027035643af9669a6d4234b
 shell_git_manager_session: Rejected — sin gitStdout físico en esta invocación Argos; R2 = copia Evidence Bridge
 phases_closed:
-  - ola0-red-oracles-and-hermetic-baseline
-  - contracts-loop-fingerprint-and-fractured-1-1
-  - guard-state-digest-record-step-loop-core
-  - wire-execute-process-record-step-hooks
-  - integration-tests-nofire-events-di-close
+- ola0-red-oracles-and-hermetic-baseline
+- contracts-loop-fingerprint-and-fractured-1-1
+- guard-state-digest-record-step-loop-core
+- wire-execute-process-record-step-hooks
+- integration-tests-nofire-events-di-close
 checks:
   global: APTO
   branch: APTO
@@ -67,46 +67,50 @@ git_changes:
   base: main
   source: path-assert-fs+conversation-git_status+evidence-bridge-digest
   paths:
-    - SddIA/contracts/contracts-contract.md
-    - SddIA/contracts/sddia.process.fractured.schema.json
-    - SddIA/contracts/sddia.process.loop-fingerprint.schema.json
-    - SddIA/core/eda-coverage.json
-    - SddIA/daemons/event-watcher.md
-    - SddIA/engine/execute-process/src/engine/execution_guard/adapters/mod.rs
-    - SddIA/engine/execute-process/src/engine/execution_guard/adapters/workspace_digest.rs
-    - SddIA/engine/execute-process/src/engine/execution_guard/composition.rs
-    - SddIA/engine/execute-process/src/engine/execution_guard/hooks.rs
-    - SddIA/engine/execute-process/src/engine/execution_guard/tests.rs
-    - SddIA/engine/execute-process/src/engine/executor.rs
-    - SddIA/engine/sddia-process-guard/Cargo.toml
-    - SddIA/engine/sddia-process-guard/src/config.rs
-    - SddIA/engine/sddia-process-guard/src/guard/engine.rs
-    - SddIA/engine/sddia-process-guard/src/guard/loop_detect.rs
-    - SddIA/engine/sddia-process-guard/src/guard/mod.rs
-    - SddIA/engine/sddia-process-guard/src/lib.rs
-    - SddIA/engine/sddia-process-guard/src/ports/execution_guard.rs
-    - SddIA/engine/sddia-process-guard/src/ports/mod.rs
-    - SddIA/engine/sddia-process-guard/src/ports/state_digest.rs
-    - SddIA/engine/sddia-process-guard/src/testing/fake_state_digest.rs
-    - SddIA/engine/sddia-process-guard/src/testing/mod.rs
-    - SddIA/engine/sddia-process-guard/src/types.rs
-    - SddIA/events/domain/process-fractured.md
-    - SddIA/events/index.md
-    - SddIA/sddia-io/src/lib.rs
-    - SddIA/sddia-io/src/process_emit.rs
-    - SddIA/sddia-io/src/process_guard_contracts.rs
-    - SddIA/tools/iota-immutable-publisher.md
-    - SddIA/tools/sddia-qa/src/verify_contracts_parity.rs
-    - SddIA/tools/send-telegram-notification.md
-    - SddIA/tools/telegram-gateway.md
-    - docs/audits/AUT-159.md
-    - docs/features/aut-159-loop-detected-guard/
+  - SddIA/contracts/contracts-contract.md
+  - SddIA/contracts/sddia.process.fractured.schema.json
+  - SddIA/contracts/sddia.process.loop-fingerprint.schema.json
+  - SddIA/core/eda-coverage.json
+  - SddIA/daemons/event-watcher.md
+  - SddIA/engine/execute-process/src/engine/execution_guard/adapters/mod.rs
+  - SddIA/engine/execute-process/src/engine/execution_guard/adapters/workspace_digest.rs
+  - SddIA/engine/execute-process/src/engine/execution_guard/composition.rs
+  - SddIA/engine/execute-process/src/engine/execution_guard/hooks.rs
+  - SddIA/engine/execute-process/src/engine/execution_guard/tests.rs
+  - SddIA/engine/execute-process/src/engine/executor.rs
+  - SddIA/engine/sddia-process-guard/Cargo.toml
+  - SddIA/engine/sddia-process-guard/src/config.rs
+  - SddIA/engine/sddia-process-guard/src/guard/engine.rs
+  - SddIA/engine/sddia-process-guard/src/guard/loop_detect.rs
+  - SddIA/engine/sddia-process-guard/src/guard/mod.rs
+  - SddIA/engine/sddia-process-guard/src/lib.rs
+  - SddIA/engine/sddia-process-guard/src/ports/execution_guard.rs
+  - SddIA/engine/sddia-process-guard/src/ports/mod.rs
+  - SddIA/engine/sddia-process-guard/src/ports/state_digest.rs
+  - SddIA/engine/sddia-process-guard/src/testing/fake_state_digest.rs
+  - SddIA/engine/sddia-process-guard/src/testing/mod.rs
+  - SddIA/engine/sddia-process-guard/src/types.rs
+  - SddIA/events/domain/process-fractured.md
+  - SddIA/events/index.md
+  - SddIA/sddia-io/src/lib.rs
+  - SddIA/sddia-io/src/process_emit.rs
+  - SddIA/sddia-io/src/process_guard_contracts.rs
+  - SddIA/tools/iota-immutable-publisher.md
+  - SddIA/tools/sddia-qa/src/verify_contracts_parity.rs
+  - SddIA/tools/send-telegram-notification.md
+  - SddIA/tools/telegram-gateway.md
+  - docs/audits/AUT-159.md
+  - docs/features/aut-159-loop-detected-guard/
 blocking_findings: []
 non_blocking_findings:
-  - EXEC_BODY_STALE_BLOCKED_NARRATIVE
-  - IMPL_PENDIENTE_STALE_VS_ORACLE_GREEN
-  - OLA0_SHELL_INCOMPLETE_DOCUMENTED
-  - ARGOS_SHELL_REJECTED_NO_LIVE_GIT_STDOUT
+- EXEC_BODY_STALE_BLOCKED_NARRATIVE
+- IMPL_PENDIENTE_STALE_VS_ORACLE_GREEN
+- OLA0_SHELL_INCOMPLETE_DOCUMENTED
+- ARGOS_SHELL_REJECTED_NO_LIVE_GIT_STDOUT
+validated_base_sha: df9ecdab3ae564053c32cef08f25c22efb51ed71
+validated_head_sha: 68197fc486018216b68f61128e964061e8fefb21
+validated_tree_sha: e16d937e8eb55e03f077adc99ecb802fc56c20da
+diff_digest: sha256:d70aee8e53e08767828f80b81b69a4c97b2bff5a66ea31fb4d436a229b281397
 ---
 
 # Validación — aut-159-loop-detected-guard (`AUT-159`)
