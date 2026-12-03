@@ -45,7 +45,8 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | `sddia.cycle.validation-verdict` | `1.0.0` | `sddia.cycle.validation-verdict.schema.json` | `ValidationVerdictDto` |
 | `sddia.cycle.scope-trim-evidence` | `1.0.0` | `sddia.cycle.scope-trim-evidence.schema.json` | `ScopeTrimEvidenceDto` |
 | `sddia.process.heartbeat` | `1.0.0` | `sddia.process.heartbeat.schema.json` | `ProcessHeartbeatDto` |
-| `sddia.process.fractured` | `1.0.0` | `sddia.process.fractured.schema.json` | `ProcessFracturedDto` |
+| `sddia.process.fractured` | `1.1.0` | `sddia.process.fractured.schema.json` | `ProcessFracturedDto` |
+| `sddia.process.loop-fingerprint` | `1.0.0` | `sddia.process.loop-fingerprint.schema.json` | `LoopFingerprintDto` |
 
 ## 4. Plantillas autorizadas (Imprenta)
 

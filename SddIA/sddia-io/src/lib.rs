@@ -17,10 +17,13 @@ pub use imprenta::{
     assemble_markdown, materialize_artifact_markdown, materialize_yaml_frontmatter,
     reject_source_code_target, resolve_template_entry,
 };
-pub use process_emit::{emit_process_fractured_schema, emit_process_heartbeat_schema};
+pub use process_emit::{
+    emit_process_fractured_schema, emit_process_heartbeat_schema,
+    emit_process_loop_fingerprint_schema,
+};
 pub use process_guard_contracts::{
-    process_schema_catalog, FractureKindDto, ProcessFracturedDto, ProcessHeartbeatDto,
-    ProcessHeartbeatStatusDto,
+    process_schema_catalog, FractureKindDto, LoopFingerprintDto, ProcessFracturedDto,
+    ProcessHeartbeatDto, ProcessHeartbeatStatusDto,
 };
 pub use validate::{
     emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_refine_input_schema,

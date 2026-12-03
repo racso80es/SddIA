@@ -5,9 +5,9 @@ use sddia_io::cycle_emit::{
 };
 use sddia_io::{
     emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_process_fractured_schema,
-    emit_process_heartbeat_schema, emit_refine_input_schema, emit_refine_output_schema,
-    emit_review_verdict_schema, emit_typed_envelope_schema, ola0_schema_catalog,
-    process_schema_catalog,
+    emit_process_heartbeat_schema, emit_process_loop_fingerprint_schema, emit_refine_input_schema,
+    emit_refine_output_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
+    ola0_schema_catalog, process_schema_catalog,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -151,7 +151,10 @@ fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
         ("sddia.cycle.validation-verdict", "1.0.0") => Ok(emit_validation_verdict_schema()),
         ("sddia.cycle.scope-trim-evidence", "1.0.0") => Ok(emit_scope_trim_evidence_schema()),
         ("sddia.process.heartbeat", "1.0.0") => Ok(emit_process_heartbeat_schema()),
-        ("sddia.process.fractured", "1.0.0") => Ok(emit_process_fractured_schema()),
+        ("sddia.process.fractured", "1.1.0") => Ok(emit_process_fractured_schema()),
+        ("sddia.process.loop-fingerprint", "1.0.0") => {
+            Ok(emit_process_loop_fingerprint_schema())
+        }
         _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),
     }
 }

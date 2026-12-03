@@ -1,28 +1,34 @@
 use crate::config::GuardConfig;
 use crate::guard::hard_cap;
+use crate::guard::loop_detect::LoopWindow;
 use crate::guard::stall::{should_stall, StallVerdict};
 use crate::ports::clock::ClockPort;
 use crate::ports::event_sink::{GuardEventSinkPort, GuardSinkError};
 use crate::ports::execution_guard::{
-    ActivitySignal, ExecutionGuardPort, GuardError, PulseInput, PulseOutcome,
+    ActivitySignal, ExecutionGuardPort, GuardError, PulseInput, PulseOutcome, StepInput,
+    StepOutcome,
 };
 use crate::ports::heartbeat_store::{GuardStoreError, HeartbeatStorePort};
 use crate::ports::process_tree::ProcessTreeProbePort;
+use crate::ports::state_digest::{DigestContext, DigestError, StateDigestPort};
 use crate::types::{
-    FractureKindDto, ProcessFracturedDto, ProcessHeartbeatDto, ProcessHeartbeatStatusDto,
+    FractureKindDto, LoopFingerprintDto, ProcessFracturedDto, ProcessHeartbeatDto,
+    ProcessHeartbeatStatusDto,
 };
 
-pub struct ExecutionGuardEngine<C, T, H, E>
+pub struct ExecutionGuardEngine<C, T, H, E, D>
 where
     C: ClockPort,
     T: ProcessTreeProbePort,
     H: HeartbeatStorePort,
     E: GuardEventSinkPort,
+    D: StateDigestPort,
 {
     clock: C,
     tree: T,
     store: H,
     sink: E,
+    digest: D,
     config: GuardConfig,
     execution_id: String,
     process_name: String,
@@ -36,20 +42,23 @@ where
     last_heartbeat_at_utc: String,
     tail_output: String,
     fractured: bool,
+    loop_window: LoopWindow,
 }
 
-impl<C, T, H, E> ExecutionGuardEngine<C, T, H, E>
+impl<C, T, H, E, D> ExecutionGuardEngine<C, T, H, E, D>
 where
     C: ClockPort,
     T: ProcessTreeProbePort,
     H: HeartbeatStorePort,
     E: GuardEventSinkPort,
+    D: StateDigestPort,
 {
     pub fn new(
         clock: C,
         tree: T,
         store: H,
         sink: E,
+        digest: D,
         config: GuardConfig,
         execution_id: String,
         process_name: String,
@@ -63,6 +72,7 @@ where
             tree,
             store,
             sink,
+            digest,
             config,
             execution_id,
             process_name,
@@ -76,6 +86,7 @@ where
             last_heartbeat_at_utc: now_utc,
             tail_output: String::new(),
             fractured: false,
+            loop_window: LoopWindow::default(),
         }
     }
 
@@ -93,6 +104,10 @@ where
 
     fn map_sink(e: GuardSinkError) -> GuardError {
         GuardError::Sink(e.to_string())
+    }
+
+    fn map_digest(e: DigestError) -> GuardError {
+        GuardError::Digest(e.to_string())
     }
 
     fn build_heartbeat(&self, status: ProcessHeartbeatStatusDto, io_delta: u64) -> ProcessHeartbeatDto {
@@ -124,14 +139,50 @@ where
         }
         delta
     }
+
+    fn resolve_digest(&self, input: &StepInput) -> Result<String, GuardError> {
+        if let Some(injected) = input.injected_workspace_digest.as_ref() {
+            return Ok(injected.clone());
+        }
+        let ctx = DigestContext {
+            execution_id: self.execution_id.clone(),
+            process_name: self.process_name.clone(),
+            workspace_ref: self.checkpoint_ref.clone(),
+            phase: input.phase.clone(),
+        };
+        self.digest
+            .workspace_state_digest(&ctx)
+            .map_err(Self::map_digest)
+    }
+
+    fn emit_fracture(
+        &self,
+        kind: FractureKindDto,
+        repeated: Option<Vec<LoopFingerprintDto>>,
+    ) -> Result<ProcessFracturedDto, GuardError> {
+        let event = ProcessFracturedDto {
+            fracture_kind: kind,
+            execution_id: self.execution_id.clone(),
+            process_name: self.process_name.clone(),
+            phase: self.phase.clone(),
+            last_heartbeat_at: self.last_heartbeat_at_utc.clone(),
+            resumable: true,
+            checkpoint_ref: self.checkpoint_ref.clone(),
+            tail_output: self.tail_output.clone(),
+            repeated_fingerprints: repeated,
+        };
+        self.sink.emit_fractured(&event).map_err(Self::map_sink)?;
+        Ok(event)
+    }
 }
 
-impl<C, T, H, E> ExecutionGuardPort for ExecutionGuardEngine<C, T, H, E>
+impl<C, T, H, E, D> ExecutionGuardPort for ExecutionGuardEngine<C, T, H, E, D>
 where
     C: ClockPort,
     T: ProcessTreeProbePort,
     H: HeartbeatStorePort,
     E: GuardEventSinkPort,
+    D: StateDigestPort,
 {
     fn pulse(&mut self, input: PulseInput) -> Result<PulseOutcome, GuardError> {
         if self.fractured {
@@ -201,6 +252,47 @@ where
         })
     }
 
+    fn record_step(&mut self, input: StepInput) -> Result<StepOutcome, GuardError> {
+        if self.fractured {
+            let digest = input
+                .injected_workspace_digest
+                .clone()
+                .unwrap_or_else(|| "fractured".into());
+            return Ok(StepOutcome {
+                fingerprint: LoopFingerprintDto {
+                    phase: input.phase,
+                    action_id: input.action_id,
+                    exit_code: input.exit_code,
+                    error_fingerprint: input.error_fingerprint,
+                    workspace_state_digest: digest,
+                },
+                streak: self.loop_window.streak(),
+                loop_fracture_pending: true,
+            });
+        }
+
+        self.phase = input.phase.clone();
+        if let Some(tail) = input.tail_hint.as_deref() {
+            self.tail_output = Self::truncate_tail(tail, self.config.tail_output_max_bytes);
+        }
+
+        let workspace_state_digest = self.resolve_digest(&input)?;
+        let fingerprint = LoopFingerprintDto {
+            phase: input.phase,
+            action_id: input.action_id,
+            exit_code: input.exit_code,
+            error_fingerprint: input.error_fingerprint,
+            workspace_state_digest,
+        };
+        self.loop_window.record(fingerprint.clone(), &self.config);
+
+        Ok(StepOutcome {
+            fingerprint,
+            streak: self.loop_window.streak(),
+            loop_fracture_pending: self.loop_window.pending(),
+        })
+    }
+
     fn check_fracture(&mut self) -> Result<Option<ProcessFracturedDto>, GuardError> {
         if self.fractured {
             return Ok(None);
@@ -208,45 +300,30 @@ where
         let now_mono = self.clock.monotonic_secs();
 
         if hard_cap::hard_cap_exceeded(self.execution_start_mono, now_mono, &self.config) {
-            let fractured = self.emit_fracture(FractureKindDto::HardCapExceeded)?;
+            let fractured = self.emit_fracture(FractureKindDto::HardCapExceeded, None)?;
             self.fractured = true;
             return Ok(Some(fractured));
         }
 
         match should_stall(self.last_activity_mono, now_mono, &self.tree, &self.config) {
-            StallVerdict::Ok => Ok(None),
+            StallVerdict::Ok => {}
             StallVerdict::RenewObservation => {
                 self.last_activity_mono = now_mono;
-                Ok(None)
             }
             StallVerdict::Stall => {
-                let fractured = self.emit_fracture(FractureKindDto::ProcessStalled)?;
+                let fractured = self.emit_fracture(FractureKindDto::ProcessStalled, None)?;
                 self.fractured = true;
-                Ok(Some(fractured))
+                return Ok(Some(fractured));
             }
         }
-    }
-}
 
-impl<C, T, H, E> ExecutionGuardEngine<C, T, H, E>
-where
-    C: ClockPort,
-    T: ProcessTreeProbePort,
-    H: HeartbeatStorePort,
-    E: GuardEventSinkPort,
-{
-    fn emit_fracture(&self, kind: FractureKindDto) -> Result<ProcessFracturedDto, GuardError> {
-        let event = ProcessFracturedDto {
-            fracture_kind: kind,
-            execution_id: self.execution_id.clone(),
-            process_name: self.process_name.clone(),
-            phase: self.phase.clone(),
-            last_heartbeat_at: self.last_heartbeat_at_utc.clone(),
-            resumable: true,
-            checkpoint_ref: self.checkpoint_ref.clone(),
-            tail_output: self.tail_output.clone(),
-        };
-        self.sink.emit_fractured(&event).map_err(Self::map_sink)?;
-        Ok(event)
+        if self.loop_window.pending() {
+            let repeated = Some(self.loop_window.window_for_emit(&self.config));
+            let fractured = self.emit_fracture(FractureKindDto::LoopDetected, repeated)?;
+            self.fractured = true;
+            return Ok(Some(fractured));
+        }
+
+        Ok(None)
     }
 }

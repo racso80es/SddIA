@@ -1,8 +1,8 @@
 use super::composition::build_productive_guard;
-use sddia_process_guard::ports::execution_guard::{
-    ActivitySignal, ExecutionGuardPort, PulseInput,
-};
 use sddia_io::ProcessFracturedDto;
+use sddia_process_guard::ports::execution_guard::{
+    ActivitySignal, ExecutionGuardPort, PulseInput, StepInput, StepOutcome,
+};
 use std::path::Path;
 
 pub struct ExecutionGuardSession {
@@ -51,6 +51,14 @@ pub fn pulse_periodic(session: &mut ExecutionGuardSession, phase: &str) {
         signal: ActivitySignal::Periodic,
         tail_hint: None,
     });
+}
+
+/// Hook MAN-30: registra paso material; cero lógica de ventana aquí.
+pub fn record_step(
+    session: &mut ExecutionGuardSession,
+    input: StepInput,
+) -> Result<StepOutcome, String> {
+    session.guard.record_step(input).map_err(|e| e.to_string())
 }
 
 pub fn check_fracture(

@@ -2,7 +2,7 @@
 name = "sddia-process-guard"
 version = "0.1.0"
 edition = "2021"
-description = "Watchdog de silencio y latido de ejecución — puertos DI (AUT-158)"
+description = "Watchdog silencio/latido + loop_detected (AUT-158/AUT-159) — puertos DI"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
