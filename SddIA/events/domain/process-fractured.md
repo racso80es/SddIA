@@ -1,5 +1,5 @@
 ---
-uuid: "8e4f3b02-5d9e-4c7a-0a23-b9c4d5e6f7a8"
+uuid: "b12c1ad1-3d81-48fe-b9f5-d19e18817eca"
 name: "process-fractured"
 version: "1.0.0"
 contract: "events-contract v1.1.0"
