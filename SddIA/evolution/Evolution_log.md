@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `c0e5ff86-e093-4c72-8fc5-075daa2ef893` | 2026-12-03 | AUT-159 loop_detected guard — Detector agnóstico de bucles y no-progreso (LoopFingerprint, StateDigestPort, record_step) sobre sddia-process-guard | CANONICO | `SddIA/evolution/c0e5ff86-e093-4c72-8fc5-075daa2ef893.md` |
 | `dee8685f-5c06-4d12-bcf7-8c151e97096b` | 2026-12-02 | AUT-158: sddia-process-guard heartbeat y Process_Fractured — Latido heartbeat.json, watchdog silencio y eventos Process_* con DI MAN-30. | CANONICO | `SddIA/evolution/dee8685f-5c06-4d12-bcf7-8c151e97096b.md` |
 | `dcd8a446-5cdd-4638-bbeb-f89168151396` | 2026-12-02 | MAN-62 Ola 2B — escritores/orquestadores de ciclo sobre sw-cycle-persist — Migrar Bloque B (33 ficheros) a cycle_persist/PersistRef tipado; erradicar prefijos docs/* y parsers YAML ad-hoc en writers de execute-process, tools y scripts. | CANONICO | `SddIA/evolution/dcd8a446-5cdd-4638-bbeb-f89168151396.md` |
 | `151e3161-c835-4670-9902-baa5d44bb163` | 2026-12-02 | MAN-61 Ola 2A — clientes cierre/QA/hooks sobre sw-cycle-persist — Migrar Bloque A (21 ficheros) a cycle_persist/ValidacionManifest/check_open_acs; erradicar parsers YAML ad-hoc residuales. | CANONICO | `SddIA/evolution/151e3161-c835-4670-9902-baa5d44bb163.md` |

@@ -50,7 +50,7 @@ checks:
   DOC_EXECUTION: APTO
   DOC_ORACLE_RED_FILE: APTO
   DOC_ORACLE_GREEN_FILE: APTO
-  DOC_EVOLUTION: NO_APTO
+  DOC_EVOLUTION: APTO
   EDA_COVERAGE_PROCESS_EVENTS: APTO
   ORACLE_CARGO_SESSION: APTO
   VERIFY_CONTRACTS_PARITY_SESSION: APTO
@@ -103,7 +103,6 @@ git_changes:
     - docs/features/aut-159-loop-detected-guard/
 blocking_findings: []
 non_blocking_findings:
-  - DOC_EVOLUTION_MISSING
   - EXEC_BODY_STALE_BLOCKED_NARRATIVE
   - IMPL_PENDIENTE_STALE_VS_ORACLE_GREEN
   - OLA0_SHELL_INCOMPLETE_DOCUMENTED
@@ -137,7 +136,7 @@ Argos / Verificación. Evidence Bridge `prosthesis_subprocess`: `TECH_FORMAL_EXE
 
 - `execution.md` frontmatter: `verdict: ok`, `status: forged`, `phases_closed` completo → apto_coherence C2/C3 OK.
 - Cuerpo `execution.md` / `implementation.md` aún narran bloqueo Shell / pendientes → stale no bloqueante (oráculos verdes posteriores).
-- `DOC_EVOLUTION: NO_APTO` — no hay entrada `SddIA/evolution/` para AUT-159; no eleva denylist C4; remediación post-veredicto vía forja/Cumulo.
+- `DOC_EVOLUTION: APTO` — registro `SddIA/evolution/c0e5ff86-e093-4c72-8fc5-075daa2ef893.md` + fila `Evolution_log.md` (evolution-write, reason_codes EVOL_OK).
 
 ## Veredicto
 

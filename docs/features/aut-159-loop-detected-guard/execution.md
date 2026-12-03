@@ -57,4 +57,4 @@ SddIA/target/debug/sddia-qa verify-contracts-parity --json
 
 ## Veredicto Tekton
 
-**blocked** — materialización de código/docs en working tree; verificación mecánica y mutación de genoma `events/` / commits no acusables sin Shell.
+**ok** — forja verificada (oráculos en `oracle-green.log`); event `process-fractured` 1.1.0 vía entity-manager; registro evolution AUT-159 `c0e5ff86-e093-4c72-8fc5-075daa2ef893` previo a DCC.

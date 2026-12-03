@@ -7,10 +7,10 @@ context: ecosystem-evolution
 contract: tools-contract v1.2.0
 contract_ref: SddIA/tools/tools-contract.md
 domain_origin: SddIA
-hash_signature: sha256:bfd10c287bfa089581ebd6ae0ee4163ad8b18401cf445c8252cf9e5495bf35fc
+hash_signature: "sha256:bfd10c287bfa089581ebd6ae0ee4163ad8b18401cf445c8252cf9e5495bf35fc"
 implementation_path_ref: SddIA/tools/send-telegram-notification
 name: send-telegram-notification
-source_sha256: sha256:77fabbf5fb9bcf2285cee95539beeb2ec658c26bfb368ec9141fbe4ea38fda0e
+source_sha256: sha256:1fd4af47e8a46b8cbf34eba95462cbfe5a626cb900ac6da126fb13dcdba4ff6f
 uuid: e4f5a6b7-c8d9-4e0f-a1b2-c3d4e5f6a7b8
 version: 1.0.0
 ---
