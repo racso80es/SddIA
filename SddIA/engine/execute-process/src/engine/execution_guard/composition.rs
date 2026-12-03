@@ -2,6 +2,7 @@ use super::adapters::clock::SystemClock;
 use super::adapters::event_sink::SessionEventSink;
 use super::adapters::heartbeat_store::FsHeartbeatStore;
 use super::adapters::proc_tree::EmptyProcessTreeProbe;
+use super::adapters::workspace_digest::WorkspaceHashDigestAdapter;
 use sddia_process_guard::config::GuardConfig;
 use sddia_process_guard::guard::engine::ExecutionGuardEngine;
 use sddia_process_guard::ports::execution_guard::ExecutionGuardPort;
@@ -20,6 +21,20 @@ pub fn guard_config_from_env() -> GuardConfig {
         if let Ok(n) = v.trim().parse::<u64>() {
             if n > 0 {
                 cfg.hard_cap_secs = n;
+            }
+        }
+    }
+    if let Ok(v) = std::env::var("SDDIA_LOOP_REPEAT_THRESHOLD") {
+        if let Ok(n) = v.trim().parse::<u32>() {
+            if n > 0 {
+                cfg.loop_repeat_threshold = n;
+            }
+        }
+    }
+    if let Ok(v) = std::env::var("SDDIA_MAX_ITERS_WITHOUT_PHASE") {
+        if let Ok(n) = v.trim().parse::<u32>() {
+            if n > 0 {
+                cfg.max_iters_without_phase_transition = n;
             }
         }
     }
@@ -55,14 +70,16 @@ pub fn build_productive_guard(
         .strip_prefix(repo)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ws.to_string_lossy().into_owned());
-    let store = FsHeartbeatStore::new(ws);
+    let store = FsHeartbeatStore::new(ws.clone());
     let sink = SessionEventSink::new();
+    let digest = WorkspaceHashDigestAdapter::new(ws);
     let cfg = guard_config_from_env();
     let engine = ExecutionGuardEngine::new(
         SystemClock::new(),
         EmptyProcessTreeProbe,
         store,
         sink,
+        digest,
         cfg,
         execution_id.to_string(),
         process_name.to_string(),

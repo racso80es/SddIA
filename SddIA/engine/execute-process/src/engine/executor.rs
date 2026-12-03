@@ -1002,10 +1002,43 @@ pub fn run_generic(
 
         if let Some(session) = guard_session.as_mut() {
             super::execution_guard::hooks::pulse_periodic(session, phase_name);
+            let status_str = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let exit_code = if matches!(
+                status_str,
+                "executed" | "ok" | "success" | "skipped" | "awaiting_agents"
+            ) {
+                0
+            } else {
+                1
+            };
+            let err_fp = entry
+                .get("error")
+                .and_then(|v| v.as_str())
+                .or_else(|| entry.get("message").and_then(|v| v.as_str()))
+                .unwrap_or("")
+                .to_string();
+            let action_id = phase
+                .get("id")
+                .and_then(|v| v.as_str())
+                .or_else(|| phase.get("phase_id").and_then(|v| v.as_str()))
+                .unwrap_or(phase_name)
+                .to_string();
+            let _ = super::execution_guard::hooks::record_step(
+                session,
+                sddia_process_guard::StepInput {
+                    phase: phase_name.to_string(),
+                    action_id,
+                    exit_code,
+                    error_fingerprint: err_fp,
+                    tail_hint: None,
+                    injected_workspace_digest: None,
+                },
+            );
             if let Some(hook) = super::execution_guard::hooks::check_fracture(session)
                 .map_err(|e| format!("execution_guard: {e}"))?
             {
                 let fractured = hook.fractured;
+                // AUT-154: preservar write-ahead / phase_reports; no borrar workspace.
                 phase_reports[idx] = entry.clone();
                 flush_reports(workspace_path_str.as_deref(), &phase_reports);
                 flush_active(

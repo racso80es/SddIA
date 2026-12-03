@@ -1,4 +1,4 @@
-//! DTOs ProcessHeartbeat / ProcessFractured (AUT-158 / AC-EVENTS).
+//! DTOs ProcessHeartbeat / ProcessFractured / LoopFingerprint (AUT-158 / AUT-159).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,22 @@ pub enum FractureKindDto {
     HardCapExceeded,
 }
 
+/// Huella de progreso por paso (AUT-159 / L-FINGERPRINT).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LoopFingerprintDto {
+    pub phase: String,
+    pub action_id: String,
+    pub exit_code: i32,
+    pub error_fingerprint: String,
+    pub workspace_state_digest: String,
+}
+
+impl LoopFingerprintDto {
+    pub const SCHEMA_ID: &'static str = "sddia.process.loop-fingerprint";
+    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ProcessFracturedDto {
@@ -49,11 +65,14 @@ pub struct ProcessFracturedDto {
     pub resumable: bool,
     pub checkpoint_ref: String,
     pub tail_output: String,
+    /// Obligatorio en runtime cuando `fracture_kind == loop_detected` (SemVer 1.1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeated_fingerprints: Option<Vec<LoopFingerprintDto>>,
 }
 
 impl ProcessFracturedDto {
     pub const SCHEMA_ID: &'static str = "sddia.process.fractured";
-    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+    pub const SCHEMA_VERSION: &'static str = "1.1.0";
 }
 
 /// Catálogo schemas process guard: (schema_id, semver, stem).
@@ -68,6 +87,11 @@ pub fn process_schema_catalog() -> &'static [(&'static str, &'static str, &'stat
             ProcessFracturedDto::SCHEMA_ID,
             ProcessFracturedDto::SCHEMA_VERSION,
             "sddia.process.fractured",
+        ),
+        (
+            LoopFingerprintDto::SCHEMA_ID,
+            LoopFingerprintDto::SCHEMA_VERSION,
+            "sddia.process.loop-fingerprint",
         ),
     ]
 }

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "sddia.process.loop-fingerprint",
+  "title": "LoopFingerprintDto",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "phase",
+    "action_id",
+    "exit_code",
+    "error_fingerprint",
+    "workspace_state_digest"
+  ],
+  "properties": {
+    "phase": { "type": "string" },
+    "action_id": { "type": "string" },
+    "exit_code": { "type": "integer" },
+    "error_fingerprint": { "type": "string" },
+    "workspace_state_digest": { "type": "string" }
+  }
+}

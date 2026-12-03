@@ -29,6 +29,28 @@
       "type": "string",
       "maxLength": 4096,
       "description": "Últimos bytes stdout/stderr (techo 4 KiB)"
+    },
+    "repeated_fingerprints": {
+      "type": ["array", "null"],
+      "description": "Secuencia de huellas de la ventana que disparó loop_detected (AUT-159); omitir/vacío en stall/hard_cap",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phase",
+          "action_id",
+          "exit_code",
+          "error_fingerprint",
+          "workspace_state_digest"
+        ],
+        "properties": {
+          "phase": { "type": "string" },
+          "action_id": { "type": "string" },
+          "exit_code": { "type": "integer" },
+          "error_fingerprint": { "type": "string" },
+          "workspace_state_digest": { "type": "string" }
+        }
+      }
     }
   }
 }

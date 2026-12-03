@@ -1,0 +1,11 @@
+{
+  "execution_id": "624a5adc-5c9e-453a-8a8c-63e0d659fdf4",
+  "resume": true,
+  "feature_name": "aut-159-loop-detected-guard",
+  "branch_name": "feat/aut-159-loop-detected-guard",
+  "persist_ref": "docs/features/aut-159-loop-detected-guard",
+  "base_branch": "main",
+  "tracker_ref": "AUT-159",
+  "document_id": "PBI-CORE-LOOP-GUARD",
+  "refined_requirements": "LoopFingerprint + StateDigestPort + record_step/check_fracture + loop_detected en sddia-process-guard (MAN-30); cableado execute-process; compatibilidad resume AUT-154; contrato ProcessFractured 1.1.0."
+}

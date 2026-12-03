@@ -1,4 +1,4 @@
-use crate::types::ProcessFracturedDto;
+use crate::types::{LoopFingerprintDto, ProcessFracturedDto};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -8,6 +8,8 @@ pub enum GuardError {
     Store(String),
     #[error("sink: {0}")]
     Sink(String),
+    #[error("digest: {0}")]
+    Digest(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +36,26 @@ pub struct PulseOutcome {
     pub io_bytes_delta: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepInput {
+    pub phase: String,
+    pub action_id: String,
+    pub exit_code: i32,
+    pub error_fingerprint: String,
+    pub tail_hint: Option<String>,
+    /// Si `Some`, el motor lo usa como `workspace_state_digest` sin llamar al puerto base.
+    pub injected_workspace_digest: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepOutcome {
+    pub fingerprint: LoopFingerprintDto,
+    pub streak: u32,
+    pub loop_fracture_pending: bool,
+}
+
 pub trait ExecutionGuardPort: Send {
     fn pulse(&mut self, input: PulseInput) -> Result<PulseOutcome, GuardError>;
+    fn record_step(&mut self, input: StepInput) -> Result<StepOutcome, GuardError>;
     fn check_fracture(&mut self) -> Result<Option<ProcessFracturedDto>, GuardError>;
 }

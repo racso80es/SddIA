@@ -1,0 +1,56 @@
+# AUT-159 Ola 0 — oracle-red.log
+# Timestamp sesión: 2026-12-03 (UTC+1)
+# BLOQUEO: herramienta Shell rechazada (Rejected) en todos los intentos.
+# No se pudieron ejecutar comandos literales de git/systemctl/cargo/tee.
+# Lo siguiente es verificación parcial vía Read/Glob/Grep (NO sustituye KZ-PRM-03).
+
+## Baseline (parcial / no hermético vía shell)
+
+branch (desde .git/HEAD):
+  feat/aut-159-loop-detected-guard
+
+git status --porcelain:
+  BLOQUEADO — Shell Rejected (resultado literal no disponible)
+
+ausencia física en raíz (.events, orchestration, telemetry, _lab):
+  .events (raíz): sin matches Glob → parece ABSENT
+  orchestration (raíz): sin árbol raíz; solo SddIA/events/orchestration/** (genoma, no raíz)
+  telemetry (raíz): sin árbol raíz; solo SddIA/events/telemetry/** (genoma, no raíz)
+  _lab (raíz): sin árbol raíz; solo docs/**/_lab/** anidados
+  NOTA: no es `test ! -e` literal; verificación Glob.
+
+systemctl --user list-units 'sddia-*' --no-pager:
+  BLOQUEADO — Shell Rejected
+
+env -u SDDIA_EVENT_STORE -u SDDIA_EXECUTE_PROCESS_BIN cargo test -p sddia-process-guard --lib | tail -40:
+  BLOQUEADO — Shell Rejected
+
+## Oráculos en rojo (antes de producto)
+
+SCHEMA_FP_ABSENT:
+  Glob SddIA/contracts/sddia.process.loop-fingerprint.schema.json → 0 files
+  Equivalente esperado de `test ! -f ...; echo SCHEMA_FP_ABSENT:$?` → SCHEMA_FP_ABSENT:0
+  (inferido; comando shell no ejecutado)
+
+rg record_step|StateDigestPort|loop_detect|LoopFingerprintDto en
+  SddIA/engine/sddia-process-guard y SddIA/sddia-io (*.rs):
+  Grep → No matches found
+  (rojo esperado: símbolos ausentes)
+
+cargo test --exact ac_loop_n3_identical_fingerprints:
+  BLOQUEADO — Shell Rejected; no hay /tmp/aut159-oracle-red.txt
+
+cargo test --exact ac_nofire_digest_change:
+  BLOQUEADO — Shell Rejected
+
+cargo test --exact ac_events_loop_detected:
+  BLOQUEADO — Shell Rejected
+
+## Veredicto Ola 0
+
+INCOMPLETA por bloqueo de ejecución Shell.
+Requiere reintento con Shell habilitado para:
+  1) porcelain literal
+  2) systemctl sddia-*
+  3) cargo test baseline
+  4) tres oráculos cargo --exact + tee log rojo
