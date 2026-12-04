@@ -62,9 +62,9 @@ git_changes:
   base: main
   source: commit-range-a30f1a89-5ba813aa
 validated_base_sha: 3c6bb82174f958231a66ea84f6cee55a33b461ac
-validated_head_sha: 79759666625c6ec113d6df8180f474d186259d74
-validated_tree_sha: c0e98bfbb61aadd13ca1d88634c8cb62e7edc6b0
-diff_digest: sha256:282c58184a2d4cc40a9257eb16f4a2148433393afd2985bf5ccd1922252915a2
+validated_head_sha: 99749232345f0ebb89b301f8cffd315825f4d723
+validated_tree_sha: d39d5187c615cb6b81d4cdc254f354908f605281
+diff_digest: sha256:c06fad43f193af7da47022022b817a81cb83c3b82493527e6664968553b03570
 ---
 
 # Validación — aut-163-telemetry-rollup-w1-contracts (`AUT-163`)
