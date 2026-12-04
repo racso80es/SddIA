@@ -1495,4 +1495,63 @@ mod tests {
         );
         assert_eq!(read_ledger(repo)["failures"].as_array().unwrap().len(), 3);
     }
+
+    /// AC-COMPAT (AUT-163): REF v1.2.0 con `execution_telemetry` opcional no rompe suscriptores.
+    #[test]
+    fn aut163_ref_v120_tolerates_execution_telemetry_optional() {
+        let td = ci_lab_repo();
+        let repo = td.path();
+        let event_id = "a1631111-1111-4111-8111-111111111111";
+        let asset_id = "b1632222-2222-4222-8222-222222222222";
+        let rel = format!("telemetry/{event_id}.json");
+        let execution_telemetry = json!({
+            "event_id": event_id,
+            "execution_id": "0af9e8c9-a5d6-4da3-a88b-abd495536d26",
+            "correlation_id": null,
+            "tracker_ref": "AUT-163",
+            "process_name": "feature",
+            "started_at_utc": "2026-12-04T07:00:00Z",
+            "finished_at_utc": "2026-12-04T07:01:00Z",
+            "duration_ms": 60000,
+            "exit_code": 0,
+            "status": "completed",
+            "phases": [],
+            "friction_codes": [],
+            "llm_usage": {
+                "source": "unavailable",
+                "input_tokens": null,
+                "output_tokens": null,
+                "total_tokens": null,
+                "cost_usd": null
+            }
+        });
+        let event = json!({
+            "event_id": event_id,
+            "event_type": "Raw_Execution_Finished",
+            "event_family": "telemetry",
+            "timestamp": "2026-12-04T07:01:00Z",
+            "emitter_agent": "execute-process",
+            "payload": {
+                "asset_id": asset_id,
+                "exit_code": 0,
+                "duration_ms": 60000,
+                "process_name": "feature",
+                "telemetry_receipt": {
+                    "prompt_tokens": 1,
+                    "completion_tokens": 1,
+                    "provider_latency_ms": 10,
+                    "cognitive-degraded": false
+                },
+                "execution_telemetry": execution_telemetry
+            },
+            "delivery_state": {}
+        });
+        fs::write(repo.join(&rel), serde_json::to_string_pretty(&event).unwrap()).unwrap();
+
+        let rad = process_telemetry_file(repo, &rel);
+        assert_eq!(rad["ok"], true, "radamanto-batch: {rad:?}");
+
+        let comp = super::super::telemetry_compliance_core::audit_telemetry_compliance(repo, &rel);
+        assert_eq!(comp["ok"], true, "telemetry-compliance: {comp:?}");
+    }
 }

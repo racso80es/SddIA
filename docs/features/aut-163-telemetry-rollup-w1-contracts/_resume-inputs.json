@@ -1,0 +1,11 @@
+{
+  "execution_id": "0af9e8c9-a5d6-4da3-a88b-abd495536d26",
+  "resume": true,
+  "feature_name": "aut-163-telemetry-rollup-w1-contracts",
+  "branch_name": "feat/aut-163-telemetry-rollup-w1-contracts",
+  "persist_ref": "docs/features/aut-163-telemetry-rollup-w1-contracts",
+  "base_branch": "main",
+  "tracker_ref": "AUT-163",
+  "document_id": "PBI-CORE-TELEMETRY-ROLLUP-W1-CONTRACTS",
+  "refined_requirements": "ProcessExecutionTelemetry + REF v1.2.0 execution_telemetry + ledger telemetryRoot + Filtro A LlmUsage nullable; builders puros en sddia-io; peaje MAN-30 en thermodynamic."
+}

@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "definitions": {
+    "FrictionCodeDto": {
+      "enum": [
+        "QA_ATTESTATION_REQUIRED",
+        "INPUT_VALIDATION_MISSING",
+        "YAML_FRONTMATTER_INVALID",
+        "APTO_COHERENCE_OPEN_PHASES",
+        "ENTITY_ANEMIA_VIOLATION",
+        "PROCESS_FRACTURED_STALLED",
+        "PROCESS_FRACTURED_HARD_CAP",
+        "PROCESS_FRACTURED_LOOP",
+        "HEADLESS_SHELL_DENIED",
+        "COSMETIC_MD_DIRTY",
+        "EVOL_MATERIAL_UNREGISTERED",
+        "KA_TOR01_DRIFT",
+        "UNCLASSIFIED"
+      ],
+      "type": "string"
+    },
+    "FrictionCodeEntryDto": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/definitions/FrictionCodeDto"
+        },
+        "raw_code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "raw_code"
+      ],
+      "type": "object"
+    },
+    "LlmUsageDto": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_usd": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "input_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "output_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "source": {
+          "$ref": "#/definitions/LlmUsageSourceDto"
+        },
+        "total_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "type": "object"
+    },
+    "LlmUsageSourceDto": {
+      "enum": [
+        "provider_reported",
+        "unavailable"
+      ],
+      "type": "string"
+    },
+    "PhaseTelemetryDto": {
+      "additionalProperties": false,
+      "properties": {
+        "duration_ms": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "finished_at_utc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "friction_code": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FrictionCodeEntryDto"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phase_name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at_utc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/definitions/ProcessExecutionStatusDto"
+        }
+      },
+      "required": [
+        "phase_name",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ProcessExecutionStatusDto": {
+      "enum": [
+        "completed",
+        "stopped_after",
+        "blocked",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "correlation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "duration_ms": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "execution_id": {
+      "type": "string"
+    },
+    "exit_code": {
+      "format": "int32",
+      "type": "integer"
+    },
+    "finished_at_utc": {
+      "type": "string"
+    },
+    "friction_codes": {
+      "items": {
+        "$ref": "#/definitions/FrictionCodeEntryDto"
+      },
+      "type": "array"
+    },
+    "llm_usage": {
+      "$ref": "#/definitions/LlmUsageDto"
+    },
+    "phases": {
+      "items": {
+        "$ref": "#/definitions/PhaseTelemetryDto"
+      },
+      "type": "array"
+    },
+    "process_name": {
+      "type": "string"
+    },
+    "started_at_utc": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/ProcessExecutionStatusDto"
+    },
+    "tracker_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "duration_ms",
+    "event_id",
+    "execution_id",
+    "exit_code",
+    "finished_at_utc",
+    "friction_codes",
+    "llm_usage",
+    "phases",
+    "process_name",
+    "started_at_utc",
+    "status"
+  ],
+  "title": "ProcessExecutionTelemetryDto",
+  "type": "object",
+  "$id": "sddia.process.execution-telemetry",
+  "x-sddia": {
+    "schema_id": "sddia.process.execution-telemetry",
+    "version": "1.0.0",
+    "family": "process",
+    "emitible": true,
+    "bus": "eda://telemetry/"
+  }
+}

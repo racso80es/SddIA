@@ -1,0 +1,69 @@
+# Ola 4 — oráculos verdes (2026-12-04)
+## verify-contracts-parity
+{"checked_schemas":14,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+## verify-compiled-capsules
+{"success": true, "binary_count": 41, "stale_count": 0, "missing_count": 0}
+## cargo test -p sddia-io --lib execution_telemetry
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling sddia-io v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-io)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.30s
+     Running unittests src/lib.rs (target/debug/deps/sddia_io-c9808c1fb02aeaec)
+
+running 10 tests
+test execution_telemetry_build::tests::derive_stop_after_global_status ... ok
+test execution_telemetry_build::tests::build_includes_friction_dedup ... ok
+test execution_telemetry_build::tests::phase_maps_stop_after_status ... ok
+test execution_telemetry_contracts::tests::friction_unclassified_preserves_raw ... ok
+test execution_telemetry_contracts::tests::llm_usage_null_not_zero ... ok
+test execution_telemetry_contracts::tests::llm_usage_unavailable_when_empty ... ok
+test execution_telemetry_emit::emit_disk_tests::dump_schema_when_env_set ... ok
+test execution_telemetry_contracts::tests::llm_usage_thermodynamic_cost_keys ... ok
+test execution_telemetry_contracts::tests::friction_table_known_codes ... ok
+test execution_telemetry_contracts::tests::llm_usage_sum_literals_only_when_both_present ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.01s
+
+## cargo test -p execute-process --lib feature_toll
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb4b202a10f7fe65)
+
+running 1 test
+test engine::thermodynamic::tests::feature_toll_attaches_execution_telemetry_block ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1042 filtered out; finished in 0.01s
+
+## cargo test -p execute-process --lib atomic_write
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.11s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb4b202a10f7fe65)
+
+running 2 tests
+test engine::telemetry_execution_ledger::tests::atomic_write_creates_daily_file ... ok
+test engine::executor::tests::persist_phase_reports_atomic_writes_file ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1041 filtered out; finished in 0.02s
+
+## gate-entity-no-anemia --if-touched
+{"base_ref":"origin/main","exitCode":0,"mode":"if-touched","result":{"ok":true,"scanned":0,"violation_count":0,"violations":[]},"success":true}
+## audit-eda-coverage --scan
+orphan_count 0
+
+## AC-COMPAT — radamanto-batch + telemetry-compliance-audit (REF v1.2.0 + execution_telemetry)
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb4b202a10f7fe65)
+
+running 1 test
+test engine::radamanto_batch_core::tests::aut163_ref_v120_tolerates_execution_telemetry_optional ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1043 filtered out; finished in 1.08s
+

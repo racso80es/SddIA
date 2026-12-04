@@ -4,10 +4,11 @@ use sddia_io::cycle_emit::{
     emit_validation_verdict_schema,
 };
 use sddia_io::{
-    emit_evolution_intent_schema, emit_imprenta_artifact_schema, emit_process_fractured_schema,
+    emit_evolution_intent_schema, emit_imprenta_artifact_schema,
+    emit_process_execution_telemetry_schema, emit_process_fractured_schema,
     emit_process_heartbeat_schema, emit_process_loop_fingerprint_schema, emit_refine_input_schema,
     emit_refine_output_schema, emit_review_verdict_schema, emit_typed_envelope_schema,
-    ola0_schema_catalog, process_schema_catalog,
+    execution_telemetry_schema_catalog, ola0_schema_catalog, process_schema_catalog,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -57,7 +58,16 @@ fn load_paths(repo: &Path) -> Result<Value, String> {
     serde_json::from_str(&raw).map_err(|e| format!("paths JSON: {e}"))
 }
 
+fn strip_vendor_extensions(schema: &Value) -> Value {
+    let mut v = schema.clone();
+    if let Some(obj) = v.as_object_mut() {
+        obj.remove("x-sddia");
+    }
+    v
+}
+
 fn schema_parity(file: &Value, emitted: &Value) -> Result<(), String> {
+    let file = strip_vendor_extensions(file);
     let req_disk: BTreeSet<String> = file
         .get("required")
         .and_then(|v| v.as_array())
@@ -154,6 +164,9 @@ fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
         ("sddia.process.fractured", "1.1.0") => Ok(emit_process_fractured_schema()),
         ("sddia.process.loop-fingerprint", "1.0.0") => {
             Ok(emit_process_loop_fingerprint_schema())
+        }
+        ("sddia.process.execution-telemetry", "1.0.0") => {
+            Ok(emit_process_execution_telemetry_schema())
         }
         _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),
     }
@@ -252,6 +265,12 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
     check_catalog(
         &contracts_dir,
         process_schema_catalog(),
+        &mut errors,
+        &mut checked,
+    );
+    check_catalog(
+        &contracts_dir,
+        execution_telemetry_schema_catalog(),
         &mut errors,
         &mut checked,
     );
