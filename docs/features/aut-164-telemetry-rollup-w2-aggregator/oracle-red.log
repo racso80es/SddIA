@@ -1,0 +1,30 @@
+# AUT-164 Ola 0 — oráculos en rojo (pre-forja productiva)
+# Capturado 2026-12-04 por Tekton. Shell Rejected → evidencia vía inventario FS/Glob.
+
+## AC-CRATE
+cargo test -p sddia-telemetry-rollup
+→ esperado: error package `sddia-telemetry-rollup` not found
+evidencia pre-forja: SddIA/engine/ = {execute-process, sddia-process-guard}; sin sddia-telemetry-rollup/
+default-members: incluye engine/sddia-process-guard; NO incluye engine/sddia-telemetry-rollup
+
+## AC-PORTS / AC-TEST / AC-EMPTY / AC-DET (motor)
+cargo test -p sddia-telemetry-rollup
+→ rojo: paquete inexistente
+
+## AC-ITEM / AC-WINDOW / AC-EMPTY (CLI)
+sddia-qa telemetry-rollup --json
+→ esperado: comando desconocido: telemetry-rollup
+evidencia: SddIA/tools/sddia-qa/src/main.rs match sin brazo "telemetry-rollup";
+  usage() sin línea telemetry-rollup; sin módulo telemetry_rollup.rs
+
+## AC-INDEX
+verify-tools-index / tools/index.md
+→ sin fila nueva requerida; estado pre-forja = no tocar index (invariante)
+
+## AC-ALIGN
+diff execute-process/src
+→ pre-forja: sin cambios rollup en EP (MAN-30)
+
+## Shell
+pwd / cargo / sddia-qa: Rejected en sesión Tekton (sin stdout de binario).
+KZ-PRM-01 satisfecho por ausencia documental del crate/subcomando antes de scaffold.

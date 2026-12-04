@@ -1,0 +1,196 @@
+//! Consulta ByWindow — L-WINDOW / L-PCTL / L-PARETO.
+//! Filtrado por finished_at_utc ∈ [since, until] cerrado; parseo UTC puro (sin SystemTime).
+
+use crate::engine::llm_coverage::aggregate_llm;
+use crate::engine::pareto::friction_pareto;
+use crate::engine::percentiles::group_from_samples;
+use crate::types::report::{
+    WindowDurationPercentilesDto, WindowRollupReportDto,
+};
+use sddia_io::ProcessExecutionTelemetryDto;
+use std::collections::BTreeMap;
+
+/// Orden comparable de instante RFC3339 / ISO8601 (Z u offset ±HH:MM).
+/// Retorna None si el literal es inválido.
+pub fn parse_utc_ord(s: &str) -> Option<i64> {
+    let s = s.trim();
+    if s.is_empty() {
+        return None;
+    }
+    // Separar fecha/hora y offset
+    let (body, offset_secs) = if let Some(rest) = s.strip_suffix('Z').or_else(|| s.strip_suffix('z')) {
+        (rest, 0i64)
+    } else if let Some(pos) = s.rfind('+') {
+        if pos < 10 {
+            return None;
+        }
+        let (b, off) = s.split_at(pos);
+        (b, parse_offset(off)?)
+    } else {
+        // último '-' tras la T (offset negativo)
+        let t_pos = s.find('T').or_else(|| s.find('t'))?;
+        let after_t = &s[t_pos + 1..];
+        let dash = after_t.rfind('-')?;
+        // dash relative to full string
+        let abs = t_pos + 1 + dash;
+        if abs < 10 {
+            return None;
+        }
+        let (b, off) = s.split_at(abs);
+        (b, -parse_offset(&format!("+{}", &off[1..]))?)
+    };
+
+    let parts: Vec<&str> = body.split(['T', 't']).collect();
+    if parts.len() != 2 {
+        return None;
+    }
+    let date = parts[0];
+    let time = parts[1];
+    let dp: Vec<&str> = date.split('-').collect();
+    if dp.len() != 3 {
+        return None;
+    }
+    let year: i64 = dp[0].parse().ok()?;
+    let month: i64 = dp[1].parse().ok()?;
+    let day: i64 = dp[2].parse().ok()?;
+
+    let time_main = time.split('.').next().unwrap_or(time);
+    let tp: Vec<&str> = time_main.split(':').collect();
+    if tp.len() < 2 {
+        return None;
+    }
+    let hour: i64 = tp[0].parse().ok()?;
+    let min: i64 = tp[1].parse().ok()?;
+    let sec: i64 = if tp.len() >= 3 {
+        tp[2].parse().ok()?
+    } else {
+        0
+    };
+
+    let days = days_from_civil(year, month, day)?;
+    let secs = days * 86400 + hour * 3600 + min * 60 + sec - offset_secs;
+    Some(secs)
+}
+
+fn parse_offset(off: &str) -> Option<i64> {
+    // +HH:MM or +HHMM
+    let o = off.trim_start_matches('+');
+    let (h, m) = if let Some((a, b)) = o.split_once(':') {
+        (a.parse::<i64>().ok()?, b.parse::<i64>().ok()?)
+    } else if o.len() == 4 {
+        (o[..2].parse().ok()?, o[2..].parse().ok()?)
+    } else if o.len() == 2 {
+        (o.parse().ok()?, 0)
+    } else {
+        return None;
+    };
+    Some(h * 3600 + m * 60)
+}
+
+/// Howard Hinnant days_from_civil (proleptic Gregorian).
+fn days_from_civil(y: i64, m: i64, d: i64) -> Option<i64> {
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m_adj = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * m_adj + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}
+
+pub fn filter_by_window(
+    all: &[ProcessExecutionTelemetryDto],
+    since_utc: &str,
+    until_utc: &str,
+) -> Vec<ProcessExecutionTelemetryDto> {
+    let Some(since) = parse_utc_ord(since_utc) else {
+        return Vec::new();
+    };
+    let Some(until) = parse_utc_ord(until_utc) else {
+        return Vec::new();
+    };
+    let mut out: Vec<_> = all
+        .iter()
+        .filter(|r| {
+            parse_utc_ord(&r.finished_at_utc)
+                .map(|t| t >= since && t <= until)
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect();
+    out.sort_by(|a, b| {
+        a.finished_at_utc
+            .cmp(&b.finished_at_utc)
+            .then_with(|| a.execution_id.cmp(&b.execution_id))
+    });
+    out
+}
+
+pub fn build_window_report(
+    runs: Vec<ProcessExecutionTelemetryDto>,
+    since_utc: &str,
+    until_utc: &str,
+    generated_at_utc: String,
+) -> WindowRollupReportDto {
+    let mut by_process: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+    let mut by_phase: BTreeMap<String, Vec<i64>> = BTreeMap::new();
+
+    for r in &runs {
+        by_process
+            .entry(r.process_name.clone())
+            .or_default()
+            .push(r.duration_ms);
+        for p in &r.phases {
+            if let Some(ms) = p.duration_ms {
+                by_phase.entry(p.phase_name.clone()).or_default().push(ms);
+            }
+        }
+    }
+
+    let by_process_name = by_process
+        .into_iter()
+        .map(|(k, samples)| (k, group_from_samples(samples)))
+        .collect();
+    let by_phase_name = by_phase
+        .into_iter()
+        .map(|(k, samples)| (k, group_from_samples(samples)))
+        .collect();
+
+    WindowRollupReportDto {
+        query_kind: "window".into(),
+        since_utc: since_utc.into(),
+        until_utc: until_utc.into(),
+        runs_total: runs.len() as u64,
+        duration_percentiles: WindowDurationPercentilesDto {
+            by_process_name,
+            by_phase_name,
+        },
+        friction_pareto: friction_pareto(&runs),
+        llm_usage: aggregate_llm(&runs),
+        generated_at_utc,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_z_and_offset() {
+        let a = parse_utc_ord("2026-12-04T06:51:26Z").unwrap();
+        let b = parse_utc_ord("2026-12-04T07:51:26+01:00").unwrap();
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn closed_interval() {
+        let since = parse_utc_ord("2026-01-01T00:00:00Z").unwrap();
+        let until = parse_utc_ord("2026-01-01T01:00:00Z").unwrap();
+        assert!(since <= until);
+        let mid = parse_utc_ord("2026-01-01T00:30:00Z").unwrap();
+        assert!(mid >= since && mid <= until);
+    }
+}
