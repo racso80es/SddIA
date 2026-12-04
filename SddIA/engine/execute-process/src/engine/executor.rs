@@ -64,8 +64,9 @@ fn verification_allowed_despite_barrier(
     if phase_name != "Verificación" || !process_has_doc_cascade_delivery(process_name) {
         return false;
     }
-    super::lifecycle_phase_action::persist_forge_artifacts_ready(repo, inputs)
-        || persist_validacion_exists(repo, inputs)
+    let forge_ready = super::lifecycle_phase_action::persist_forge_artifacts_ready(repo, inputs)
+        && !super::lifecycle_phase_action::persist_execution_oracles_incomplete(repo, inputs);
+    forge_ready || persist_validacion_exists(repo, inputs)
 }
 
 fn is_forge_agent_phase(phase_name: &str) -> bool {
@@ -94,6 +95,12 @@ fn try_skip_forge_agent_phase(
         return None;
     }
     if !super::lifecycle_phase_action::persist_forge_artifacts_ready(repo, inputs) {
+        return None;
+    }
+    // AUT-166: Ejecución with incomplete oracles must re-run Tekton (no existential skip).
+    if phase_name == "Ejecución"
+        && super::lifecycle_phase_action::persist_execution_oracles_incomplete(repo, inputs)
+    {
         return None;
     }
     Some(json!({
@@ -317,6 +324,16 @@ fn resume_skip_or_block(
         if reason == "stop_after" || reason == "prior_agent_phase_not_executed" {
             // Barrera consumida o petrificación phase-barrier: relanzar si no hay barrera viva.
             return Ok(None);
+        }
+        // AUT-166: prior forge skip is invalid if Ejecución oracles are still incomplete.
+        if reason == "forge_already_present" {
+            let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let pid = phase_id_of(phase).unwrap_or("");
+            if (pname == "Ejecución" || pid == "execution")
+                && super::lifecycle_phase_action::persist_execution_oracles_incomplete(repo, inputs)
+            {
+                return Ok(None);
+            }
         }
         let mut kept = prior.clone();
         attach_phase_id(&mut kept, phase);
@@ -1681,6 +1698,15 @@ mod tests {
     fn resume_skip_keeps_forge_already_present() {
         let td = tempfile::tempdir().unwrap();
         let repo = td.path();
+        let persist_rel = feat("man-57");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("implementation.md"), "# impl\nveredicto ok\n").unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "# exec\n\nOráculos: git_status OK; cargo test OK.\n",
+        )
+        .unwrap();
         let phase = json!({
             "id": "execution",
             "name": "Ejecución",
@@ -1695,7 +1721,7 @@ mod tests {
             "reason": "forge_already_present"
         });
         let inputs = json!({
-            "persist_ref": feat("man-57"),
+            "persist_ref": persist_rel,
             "execution_id": "forge-keep",
             "resume": true
         });
@@ -1704,6 +1730,110 @@ mod tests {
         let kept = res.expect("should keep skipped forge entry");
         assert_eq!(kept["reason"], "forge_already_present");
         assert_eq!(kept["status"], "skipped");
+    }
+
+    #[test]
+    fn aut166_try_skip_forge_none_when_execution_oracles_incomplete() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut-166-skip");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("implementation.md"), "# impl\n").unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "# exec\n\nNO EJECUTADO (Shell Rejected)\n",
+        )
+        .unwrap();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let inputs = json!({ "persist_ref": persist_rel });
+        assert!(try_skip_forge_agent_phase(repo, "bug-fix", "Ejecución", &phase, &inputs).is_none());
+    }
+
+    #[test]
+    fn aut166_try_skip_forge_keeps_when_execution_oracles_complete() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut-166-skip-ok");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("implementation.md"), "# impl\n").unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "# exec\n\nOráculos: git_status OK; sddia-qa run-cargo-test OK.\n",
+        )
+        .unwrap();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let inputs = json!({ "persist_ref": persist_rel });
+        let skipped = try_skip_forge_agent_phase(repo, "bug-fix", "Ejecución", &phase, &inputs)
+            .expect("complete oracles should skip");
+        assert_eq!(skipped["reason"], "forge_already_present");
+    }
+
+    #[test]
+    fn aut166_resume_relaunch_forge_when_oracles_incomplete() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = feat("aut-166-resume");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("implementation.md"), "# impl\n").unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "# exec\n\nShell Rejected\n",
+        )
+        .unwrap();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let prior = json!({
+            "phase_id": "execution",
+            "phase_name": "Ejecución",
+            "status": "skipped",
+            "skipped": true,
+            "handler": "forge-reentry-skip",
+            "reason": "forge_already_present"
+        });
+        let inputs = json!({
+            "persist_ref": persist_rel,
+            "execution_id": "forge-relaunch",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
+            .expect("incomplete oracles should not block");
+        assert!(res.is_none(), "expected Ok(None) relaunch, got {res:?}");
+    }
+
+    #[test]
+    fn aut166_incomplete_oracles_do_not_allow_verification_shortcut() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut-166-verify");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("implementation.md"), "# impl\n").unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "# exec\n\nNO EJECUTADO\n",
+        )
+        .unwrap();
+        let inputs = json!({ "persist_ref": persist_rel });
+        assert!(!verification_allowed_despite_barrier(
+            "Verificación",
+            "bug-fix",
+            repo,
+            &inputs
+        ));
     }
 
     #[test]

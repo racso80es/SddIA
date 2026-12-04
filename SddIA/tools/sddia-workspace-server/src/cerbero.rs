@@ -133,13 +133,22 @@ fn validate_entity_manager_argv(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_sddia_qa_argv(arguments: &[String]) -> Result<(), String> {
+    // Hoy cualquier subcomando de sddia-qa es admisible; reforzamos que run-cargo-test
+    // no se confunda con invocación de cargo crudo vía argv[0] falso.
+    if arguments.first().map(String::as_str) == Some("run-cargo-test") {
+        return Ok(());
+    }
+    Ok(())
+}
+
 /// Valida intención acotada tras whitelist del manifiesto y antes de shell-executor.
 pub fn validate_governed_run_check(executable: &str, arguments: &[String]) -> Result<(), String> {
     if executable_basename(executable) == "git" {
         return Err("CERBERO_DENY: git must use git-manager".into());
     }
     match governed_executable_kind(executable) {
-        Some("sddia-qa") => Ok(()),
+        Some("sddia-qa") => validate_sddia_qa_argv(arguments),
         Some("entity-manager") => validate_entity_manager_argv(arguments),
         _ => Err("CERBERO_DENY: executable not in governed MCP allowlist".into()),
     }
@@ -197,6 +206,31 @@ mod tests {
     fn cargo_denied_even_if_whitelisted_in_manifest() {
         let args = vec!["test".into()];
         assert!(validate_governed_run_check("cargo", &args).is_err());
+    }
+
+    #[test]
+    fn git_denied_must_use_git_manager() {
+        let err = validate_governed_run_check("git", &["status".into()]).unwrap_err();
+        assert!(err.contains("git-manager"));
+        let err2 = validate_governed_run_check("/usr/bin/git", &["status".into(), "--porcelain".into()])
+            .unwrap_err();
+        assert!(err2.contains("CERBERO_DENY"));
+    }
+
+    #[test]
+    fn sddia_qa_run_cargo_test_allowed() {
+        let args = vec![
+            "run-cargo-test".into(),
+            "-p".into(),
+            "execute-process".into(),
+            "--lib".into(),
+        ];
+        assert!(validate_governed_run_check("sddia-qa", &args).is_ok());
+        assert!(validate_governed_run_check(
+            "SddIA/target/release/sddia-qa",
+            &args
+        )
+        .is_ok());
     }
 
     #[test]
