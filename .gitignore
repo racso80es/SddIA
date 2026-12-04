@@ -28,6 +28,8 @@ docs/events/
 .SddIA/radamanto/
 .SddIA/sandbox/
 .SddIA/telemetry-compliance/
+# Telemetría de instancia (AUT-163+; DA-2 — no versionar)
+.SddIA/telemetry/
 .SddIA/cerbero/revoked_entities.json
 
 # Registro saliente anti-eco Linear (HU-B 01; append JSONL por issue_ref)
