@@ -19,10 +19,10 @@ phase: Verificación
 persist_ref: docs/fixes/aut-166-tekton-headless-shell-resume
 tracker_ref: AUT-166
 document_id: PBI-CORE-TEKTON-HEADLESS-SHELL-RESUME
-execution_id: "9bab89de-fa30-47d4-89c7-9958907d9ce1"
+execution_id: 9bab89de-fa30-47d4-89c7-9958907d9ce1
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: "08a85c537aa7af43c1093c134291a2af"
+git_evidence_digest: 08a85c537aa7af43c1093c134291a2af
 git_evidence_source: prosthesis_subprocess
 git_changes:
 - SddIA/engine/execute-process/src/engine/lifecycle_phase_action.rs
@@ -33,6 +33,10 @@ git_changes:
 - SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
 - docs/fixes/aut-166-tekton-headless-shell-resume/
 - docs/audits/AUT-166.md
+validated_base_sha: c2e31b6a03c54a72585b620a93ec9939409ee381
+validated_head_sha: e5ede16952e36ee11b0c8087db459014a821b21f
+validated_tree_sha: 3abdbb009b229ca0e60b29a6eb738d7631ddfa8a
+diff_digest: sha256:fe99dce7660cc3bb04ac59fb69014adda29be8e50eee9f9c66618178a379d255
 ---
 
 # Validación — AUT-166 (Argos / Verificación)
