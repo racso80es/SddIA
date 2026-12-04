@@ -14,16 +14,16 @@ checks:
 branch: fix/man-63-gitignore-telemetry-da2
 branch_name: fix/man-63-gitignore-telemetry-da2
 feature_name: man-63-gitignore-telemetry-da2
-created: "2026-12-04"
+created: 2026-12-04
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/man-63-gitignore-telemetry-da2
 tracker_ref: MAN-63
 document_id: PBI-955b0f06
-execution_id: "8dc8c407-d4db-4687-a68d-a9562b71b38b"
+execution_id: 8dc8c407-d4db-4687-a68d-a9562b71b38b
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "bdf67d93b08cd1f1c8978ef72e55435a"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: bdf67d93b08cd1f1c8978ef72e55435a
 git_evidence_source: native_state
 git_manager_invoked: true
 git_changes:
@@ -35,6 +35,10 @@ non_blocking_findings:
 - AC3_FORMAL_RANGE_DIFF_PENDING_POST_COMMIT
 - AC4_DELIVERY_CLOSE_GATE_DEFERRED
 - DOCS_AUDITS_MAN63_OUTSIDE_DOCS_FIXES
+validated_base_sha: 3daf92d6c247062e2ec7187c3944f644df5b02ec
+validated_head_sha: 1fec021911743d05a15df42f000e80fa0780f82a
+validated_tree_sha: 77b50372fea2c666f783d4086047aaab21734d6d
+diff_digest: sha256:2bd4243a3b0d451d3855f5d68e2ef238277369b86c5031595feddd6c5646ad7a
 ---
 
 # Validación — MAN-63 (Argos / Verificación)
