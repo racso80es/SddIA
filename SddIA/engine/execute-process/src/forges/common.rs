@@ -1257,24 +1257,49 @@ pub fn repo_tool_base(repo: &Path, scope: &str) -> PathBuf {
     }
 }
 
-/// Parche quirúrgico: inserta o actualiza `source_sha256` en frontmatter YAML.
+/// Parche quirúrgico: inserta o actualiza solo la línea `source_sha256`.
+/// Preserva el resto del frontmatter byte a byte (sin re-serializar YAML).
 pub fn patch_genome_source_sha256(genome_path: &Path, source_sha256: &str) -> Result<(), String> {
     if source_sha256.trim().is_empty() || !source_sha256.starts_with("sha256:") {
         return Err("source_sha256 inválido (esperado prefijo sha256:)".into());
     }
     let text = fs::read_to_string(genome_path).map_err(|e| e.to_string())?;
-    let (yaml, body) = split_md_frontmatter(&text)?;
-    let fm_val: Value = serde_yaml::from_str(&yaml).map_err(|e| e.to_string())?;
-    let mut map = match fm_val {
-        Value::Object(m) => m,
-        _ => return Err("frontmatter no es objeto YAML".into()),
+    let (bom, rest) = if let Some(r) = text.strip_prefix('\u{feff}') {
+        ("\u{feff}", r)
+    } else {
+        ("", text.as_str())
     };
-    map.insert(
-        "source_sha256".into(),
-        Value::String(source_sha256.to_string()),
-    );
-    let new_yaml = serde_yaml::to_string(&Value::Object(map)).map_err(|e| e.to_string())?;
-    let new_text = join_md_frontmatter(&new_yaml, &body);
+    if !rest.starts_with("---") {
+        return Err("frontmatter ausente (sin delimitador inicial)".into());
+    }
+    let after_open = 3usize;
+    let after_open_nl = if rest[after_open..].starts_with("\r\n") {
+        after_open + 2
+    } else if rest[after_open..].starts_with('\n') {
+        after_open + 1
+    } else {
+        after_open
+    };
+    let close_rel = rest[after_open_nl..]
+        .find("\n---\n")
+        .or_else(|| rest[after_open_nl..].find("\n---\r\n"))
+        .ok_or_else(|| "cierre frontmatter ausente (línea ---)".to_string())?;
+    let fm_start = after_open_nl;
+    let fm_end = after_open_nl + close_rel;
+    let fm_interior = &rest[fm_start..fm_end];
+    let replacement = format!("source_sha256: {source_sha256}");
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"(?m)^source_sha256\s*:.*$").expect("regex"));
+    let new_interior = if re.is_match(fm_interior) {
+        re.replace(fm_interior, replacement.as_str()).into_owned()
+    } else if fm_interior.is_empty() {
+        replacement
+    } else if fm_interior.ends_with('\n') {
+        format!("{fm_interior}{replacement}")
+    } else {
+        format!("{fm_interior}\n{replacement}")
+    };
+    let new_text = format!("{bom}{}{new_interior}{}", &rest[..fm_start], &rest[fm_end..]);
     fs::write(genome_path, new_text).map_err(|e| e.to_string())
 }
 
@@ -2362,6 +2387,74 @@ phases:
         assert!(text.contains("f995cc89-22a7-488d-9b25-ddb1e5e3a4a4"));
         let idx = fs::read_to_string(&index).unwrap();
         assert!(idx.contains("| 1.2.0 |"));
+    }
+
+    #[test]
+    fn patch_genome_source_sha256_preserves_quoted_hash_signature() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let path = tmp.path().join("genome.md");
+        let original = "---\nname: demo\nhash_signature: \"sha256:deadbeefcafebabe000000000000000000000000000000000000000000000000\"\nsource_sha256: sha256:olddigest00000000000000000000000000000000000000000000000000000000\nversion: 1.0.0\n---\n\n# body\n";
+        fs::write(&path, original).unwrap();
+        patch_genome_source_sha256(
+            &path,
+            "sha256:newdigest11111111111111111111111111111111111111111111111111111111",
+        )
+        .unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains(
+                "hash_signature: \"sha256:deadbeefcafebabe000000000000000000000000000000000000000000000000\""
+            ),
+            "{text}"
+        );
+        assert!(text.contains(
+            "source_sha256: sha256:newdigest11111111111111111111111111111111111111111111111111111111"
+        ));
+        assert!(!text.contains("sha256:olddigest"));
+        // Resto del frontmatter (salvo source_sha256) idéntico byte a byte.
+        let rest_old = original
+            .lines()
+            .filter(|l| !l.starts_with("source_sha256:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rest_new = text
+            .lines()
+            .filter(|l| !l.starts_with("source_sha256:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(rest_old, rest_new);
+    }
+
+    #[test]
+    fn patch_genome_source_sha256_inserts_missing_key() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let path = tmp.path().join("genome.md");
+        let original = "---\nname: demo\nhash_signature: \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\nversion: 1.0.0\n---\n\n# body\n";
+        fs::write(&path, original).unwrap();
+        patch_genome_source_sha256(
+            &path,
+            "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        )
+        .unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(
+            "hash_signature: \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""
+        ));
+        assert!(text.contains(
+            "source_sha256: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ));
+        assert!(text.contains("version: 1.0.0"));
+    }
+
+    #[test]
+    fn patch_genome_source_sha256_rejects_invalid_digest() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let path = tmp.path().join("genome.md");
+        let original = "---\nhash_signature: \"sha256:cc\"\nsource_sha256: sha256:keep\n---\n\n# body\n";
+        fs::write(&path, original).unwrap();
+        let err = patch_genome_source_sha256(&path, "not-a-digest").unwrap_err();
+        assert!(err.contains("inválido"), "{err}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 }
 

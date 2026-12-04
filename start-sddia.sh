@@ -179,7 +179,7 @@ _ensure_orchestrator() {
     fi
     # Un solo perfil release; Cargo recompila solo si la huella de fuente/deps cambió.
     if [[ -x "$rel_ep" ]]; then
-        CARGO_TARGET_DIR="$target_dir" "$rel_ep" --seal-capsules --inputs '{"profile":"release","write_genome":true,"write_witness":true,"names":["iota-immutable-publisher","event-watcher","send-telegram-notification","telegram-gateway"]}' >/dev/null 2>&1 \
+        CARGO_TARGET_DIR="$target_dir" "$rel_ep" --seal-capsules --inputs '{"profile":"release","write_genome":false,"write_witness":true,"names":["iota-immutable-publisher","event-watcher","send-telegram-notification","telegram-gateway"]}' >/dev/null 2>&1 \
             || echo "  -> [WARN] --seal-capsules parcial (revisar genomas/testigos)"
         # Skills DCC: testigo ELF; write_genome=false (DA-2).
         CARGO_TARGET_DIR="$target_dir" "$rel_ep" --seal-capsules --inputs '{"profile":"release","write_genome":false,"write_witness":true,"names":["git-manager","shell-executor","sddia-evolution-register"]}' >/dev/null 2>&1 \
