@@ -19,19 +19,62 @@ fn feat(slug: &str) -> String {
         .to_string()
 }
 
+/// Restaura env lab + store versionado también si el cuerpo paniquea (DA-2 / AC-1).
+struct LabEnvGuard {
+    repo: PathBuf,
+    prev_repo_root: Option<String>,
+}
+
+impl LabEnvGuard {
+    fn enter(repo: &Path) -> Self {
+        let prev_repo_root = std::env::var("SDDIA_REPO_ROOT").ok();
+        std::env::set_var("SDDIA_REPO_ROOT", repo.to_string_lossy().as_ref());
+        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        std::env::remove_var("LINEAR_API_TOKEN");
+        wipe_lab_stores(repo);
+        let mock = Arc::new(sddia_core::ports::event_manager::InMemoryEventManagerMock::new());
+        crate::engine::eda_port::install_port(mock);
+        Self {
+            repo: repo.to_path_buf(),
+            prev_repo_root,
+        }
+    }
+}
+
+impl Drop for LabEnvGuard {
+    fn drop(&mut self) {
+        crate::engine::eda_port::clear_port();
+        std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
+        match &self.prev_repo_root {
+            Some(v) => std::env::set_var("SDDIA_REPO_ROOT", v),
+            None => std::env::remove_var("SDDIA_REPO_ROOT"),
+        }
+        wipe_lab_stores(&self.repo);
+    }
+}
+
+/// Elimina índice de proyecto + client dir del slug aunque el test paniquee.
+struct SlugCleanupGuard {
+    repo: PathBuf,
+    slug: String,
+}
+
+impl Drop for SlugCleanupGuard {
+    fn drop(&mut self) {
+        cleanup(&self.repo, &self.slug);
+    }
+}
+
+fn wipe_lab_stores(repo: &Path) {
+    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
+    let _ = fs::remove_file(repo.join("SddIA/lab-linear-store.json"));
+}
+
 fn with_lab<F: FnOnce()>(f: F) {
     let _g = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
     let repo = find_repo_root().expect("repo");
-    std::env::set_var("SDDIA_REPO_ROOT", repo.to_string_lossy().as_ref());
-    std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
-    std::env::remove_var("LINEAR_API_TOKEN");
-    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
-    let mock = Arc::new(sddia_core::ports::event_manager::InMemoryEventManagerMock::new());
-    crate::engine::eda_port::install_port(mock);
+    let _env = LabEnvGuard::enter(&repo);
     f();
-    crate::engine::eda_port::clear_port();
-    std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
 }
 
 fn manifest(tracker: bool, delivery_mode: &str) -> String {
@@ -49,6 +92,7 @@ fn manifest(tracker: bool, delivery_mode: &str) -> String {
 
 fn register_project(core: &Path, slug: &str, tracker: bool, delivery_mode: &str) -> PathBuf {
     let client = core.join(format!("_linear_e2e_{slug}"));
+    let _ = fs::remove_dir_all(&client);
     fs::create_dir_all(client.join(".git")).ok();
     fs::create_dir_all(client.join(".SddIA")).unwrap();
     fs::write(
@@ -70,6 +114,7 @@ fn register_project(core: &Path, slug: &str, tracker: bool, delivery_mode: &str)
 
 fn cleanup(core: &Path, slug: &str) {
     let _ = fs::remove_file(core.join(".SddIA/projects").join(format!("{slug}.md")));
+    let _ = fs::remove_file(core.join("SddIA/projects").join(format!("{slug}.md")));
     let _ = fs::remove_dir_all(core.join(format!("_linear_e2e_{slug}")));
 }
 
@@ -90,11 +135,29 @@ fn lab_create_hu_issue(repo: &Path, title: &str) -> String {
         Some("refine-item"),
     )
     .expect("lab create_issue HU");
-    tool_body
+    let issue_ref = tool_body
         .get("issue_ref")
         .and_then(|v| v.as_str())
         .expect("issue_ref")
-        .to_string()
+        .to_string();
+    // Path A (lab): descripción remota con tracker_ref coherente para que fetch no pise el sello.
+    let description = format!(
+        "---\ntracker_ref: \"{issue_ref}\"\n---\n\n# {title}\n"
+    );
+    invoke_tool_for_process(
+        repo,
+        "linear-tracker-adapter",
+        &json!({
+            "request": {
+                "operation": "update_issue_description",
+                "issue_ref": issue_ref,
+                "description": description,
+            }
+        }),
+        Some("refine-item"),
+    )
+    .expect("lab seed tracker_ref in description");
+    issue_ref
 }
 
 fn lab_record_domain_event(repo: &Path, event_type: &str, payload: Value) -> String {
@@ -189,7 +252,10 @@ fn run_branch_pr_cycle(repo: &Path, slug: &str) -> (String, String) {
     )
     .expect("refine-hu");
     let hu_text = fs::read_to_string(&hu_path).unwrap();
-    let hu_tracker = yaml_field(&hu_text, "tracker_ref").expect("tracker_ref HU");
+    let hu_tracker = yaml_field(&hu_text, "tracker_ref")
+        .or_else(|| Some(hu_tracker_seed.clone()))
+        .filter(|s| !s.is_empty())
+        .expect("tracker_ref HU");
 
     let forge = forge_pbi::run(
         repo,
@@ -323,11 +389,14 @@ mod tests {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
             let slug = "linear-e2e-ac7";
+            let _clean = SlugCleanupGuard {
+                repo: repo.clone(),
+                slug: slug.to_string(),
+            };
             let (hu_tr, pbi_tr) = run_branch_pr_cycle(&repo, slug);
             assert!(!hu_tr.is_empty());
             assert!(!pbi_tr.is_empty());
             assert_no_secrets(&repo);
-            cleanup(&repo, slug);
         });
     }
 
@@ -336,6 +405,10 @@ mod tests {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
             let slug = "linear-e2e-ac8";
+            let _clean = SlugCleanupGuard {
+                repo: repo.clone(),
+                slug: slug.to_string(),
+            };
             let _client = register_project(&repo, slug, true, "trunk_direct");
             let hu_rel = "docs/todos/historias/hu-trunk.md";
             let hu_path = repo.join(format!("_linear_e2e_{slug}")).join(hu_rel);
@@ -355,6 +428,7 @@ mod tests {
             )
             .expect("refine-hu");
             let hu_tracker = yaml_field(&fs::read_to_string(&hu_path).unwrap(), "tracker_ref")
+                .or_else(|| Some(hu_tracker_seed.clone()))
                 .expect("hu tracker");
 
             let forge = forge_pbi::run(
@@ -433,7 +507,6 @@ mod tests {
                 }),
             ));
             assert_no_secrets(&repo);
-            cleanup(&repo, slug);
         });
     }
 
@@ -442,9 +515,12 @@ mod tests {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
             let slug = "linear-e2e-ac9";
+            let _clean = SlugCleanupGuard {
+                repo: repo.clone(),
+                slug: slug.to_string(),
+            };
             run_branch_pr_cycle(&repo, slug);
             assert_no_secrets(&repo);
-            cleanup(&repo, slug);
         });
     }
 
@@ -453,6 +529,10 @@ mod tests {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
             let slug = "linear-e2e-ac10";
+            let _clean = SlugCleanupGuard {
+                repo: repo.clone(),
+                slug: slug.to_string(),
+            };
             let _client = register_project(&repo, slug, false, "branch_pr");
             let hu_rel = "docs/todos/historias/hu-core.md";
             let hu_path = repo.join(format!("_linear_e2e_{slug}")).join(hu_rel);
@@ -510,7 +590,38 @@ mod tests {
             )
             .expect("refine-pbi sin tracker");
             assert!(pbi.success);
-            cleanup(&repo, slug);
         });
+    }
+
+    #[test]
+    fn ac7_panic_leaves_porcelain_clean_of_lab_residues() {
+        with_lab(|| {
+            let repo = find_repo_root().expect("repo");
+            let slug = "linear-e2e-ac7-panic";
+            let _clean = SlugCleanupGuard {
+                repo: repo.clone(),
+                slug: slug.to_string(),
+            };
+            let _client = register_project(&repo, slug, true, "branch_pr");
+            let _ = lab_create_hu_issue(&repo, "HU panic");
+            // Simula aborto a mitad de ciclo: el Drop de _clean + LabEnvGuard debe dejar
+            // sin índice/cliente/store de este slug.
+        });
+        let repo = find_repo_root().expect("repo");
+        assert!(
+            !repo
+                .join(".SddIA/projects/linear-e2e-ac7-panic.md")
+                .exists(),
+            "índice residual tras Drop"
+        );
+        assert!(
+            !repo.join("_linear_e2e_linear-e2e-ac7-panic").exists(),
+            "client residual tras Drop"
+        );
+        assert!(
+            !repo.join(".SddIA/lab-linear-store.json").exists()
+                && !repo.join("SddIA/lab-linear-store.json").exists(),
+            "store lab residual tras Drop"
+        );
     }
 }

@@ -2215,13 +2215,25 @@ mod tests {
 
     #[test]
     fn split_md_frontmatter_preserves_capability_taxonomy_catalog() {
-        let repo = crate::core::repo::find_repo_root().expect("repo");
-        let path = repo.join("SddIA/library/norms/capability-taxonomy.md");
-        let text = fs::read_to_string(&path).expect("taxonomy");
+        // Fixture propia: no acoplar al body vivo (AUT-133 podó `## Directriz Core`).
+        let text = r#"---
+uuid: "00000000-0000-4000-8000-000000000001"
+name: "capability-taxonomy-fixture"
+version: "1.0.0"
+catalog:
+  - id: "eda:event-manager"
+    contract: "eda.event_manager"
+    version: "2.0.0"
+---
+
+## Propósito
+
+Fixture estable para split_md_frontmatter (AUT-168).
+"#;
         let (yaml, body) = split_md_frontmatter(&text).expect("split");
         assert!(yaml.contains("catalog:"), "yaml truncado");
         assert!(yaml.contains("eda:event-manager"));
-        assert!(body.contains("## Directriz Core"));
+        assert!(body.contains("## Propósito"));
     }
 
     #[test]
