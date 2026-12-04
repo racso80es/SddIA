@@ -1,7 +1,7 @@
 ---
 uuid: "5a02d313-685d-4464-84c1-ffe16ef6ba6d"
 name: "raw-execution-finished"
-version: "1.1.0"
+version: "1.2.0"
 contract: "events-contract v1.1.0"
 event_family: "telemetry"
 event_type: "Raw_Execution_Finished"
@@ -32,6 +32,7 @@ Telemetría física emitida por el CLI al finalizar el Peaje Termodinámico (cro
 - `execution_id`
 - `workspace_path`
 - `cycle_phase`, `lab_hollow`, `detached_child`, `failed_phase*` — supervivencia / ciclo de vida
+- `execution_telemetry` — objeto `ProcessExecutionTelemetry` (`sddia.process.execution-telemetry` 1.0.0; AUT-163)
 
 ### `telemetry_receipt` (v1.1.0)
 

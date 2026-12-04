@@ -255,11 +255,38 @@ pub fn run(
             }
         }
         super::telemetry_receipt::attach_to_ref_payload(&mut payload, state);
+        let finished_at = iso_now();
+        if !is_exempt(process_name) {
+            if let Some(eid) = execution_id {
+                if let Some(dto) = super::execution_telemetry_peaje::build_peaje_execution_telemetry(
+                    repo,
+                    &telemetry_id,
+                    process_name,
+                    state,
+                    process_inputs,
+                    exit_code,
+                    duration_ms,
+                    &finished_at,
+                ) {
+                    super::execution_telemetry_peaje::attach_execution_telemetry_to_payload(
+                        &mut payload,
+                        &dto,
+                    );
+                    if let Some(err) = super::execution_telemetry_peaje::maybe_persist_execution_telemetry_ledger(
+                        repo,
+                        eid,
+                        &dto,
+                    ) {
+                        result["execution_telemetry_ledger_error"] = json!(err);
+                    }
+                }
+            }
+        }
         let telemetry_event = json!({
             "event_id": telemetry_id,
             "event_type": "Raw_Execution_Finished",
             "event_family": "telemetry",
-            "timestamp": iso_now(),
+            "timestamp": finished_at,
             "emitter_agent": "execute-process",
             "payload": payload,
             "delivery_state": {},
@@ -586,6 +613,38 @@ mod tests {
         assert_eq!(
             pec_branch_from_context(&state, &inputs).as_deref(),
             Some("feat/x")
+        );
+    }
+
+    #[test]
+    fn feature_toll_attaches_execution_telemetry_block() {
+        let (_fs, tmp) = crate::engine::eda_port::test_lab::fs_lab_tempdir();
+        let repo = tmp.path();
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"version":"1.15.0","paths":{"telemetryRoot":".SddIA/telemetry/"},"eda_fractal":{"telemetry":"telemetry","orchestration":"orchestration","domain":"domain"}}"#,
+        )
+        .unwrap();
+        let state = json!({
+            "execution_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "phase_reports": [
+                {"phase_name": "Ejecución", "status": "executed", "elapsed_ms": 10}
+            ]
+        });
+        let inputs = json!({"tracker_ref": "AUT-163", "persist_ref": "docs/features/x"});
+        let toll = run(repo, "feature", &state, &inputs, 0, 50, true);
+        assert!(toll.get("telemetry").is_some());
+        let tele_id = toll["telemetry"]["event_id"].as_str().unwrap();
+        let ev = crate::engine::eda_port::test_lab::ecst_for_event_id(repo, tele_id);
+        let et = ev.pointer("/payload/execution_telemetry");
+        assert!(et.is_some(), "execution_telemetry present");
+        assert_eq!(et.and_then(|v| v.get("tracker_ref")).and_then(|v| v.as_str()), Some("AUT-163"));
+        assert_eq!(
+            et.and_then(|v| v.get("llm_usage"))
+                .and_then(|u| u.get("source"))
+                .and_then(|s| s.as_str()),
+            Some("unavailable")
         );
     }
 

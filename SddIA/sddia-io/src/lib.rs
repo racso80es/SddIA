@@ -1,6 +1,9 @@
 pub mod contracts;
 pub mod cycle_contracts;
 pub mod cycle_emit;
+pub mod execution_telemetry_build;
+pub mod execution_telemetry_contracts;
+pub mod execution_telemetry_emit;
 pub mod process_emit;
 pub mod process_guard_contracts;
 pub mod envelope;
@@ -17,6 +20,16 @@ pub use imprenta::{
     assemble_markdown, materialize_artifact_markdown, materialize_yaml_frontmatter,
     reject_source_code_target, resolve_template_entry,
 };
+pub use execution_telemetry_build::{
+    build_process_execution_telemetry, collect_friction_codes, derive_process_execution_status,
+    project_phase_telemetry, BuildProcessExecutionTelemetryArgs,
+};
+pub use execution_telemetry_contracts::{
+    build_llm_usage_from_provider, execution_telemetry_schema_catalog, map_friction_code,
+    FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto,
+    ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+};
+pub use execution_telemetry_emit::emit_process_execution_telemetry_schema;
 pub use process_emit::{
     emit_process_fractured_schema, emit_process_heartbeat_schema,
     emit_process_loop_fingerprint_schema,

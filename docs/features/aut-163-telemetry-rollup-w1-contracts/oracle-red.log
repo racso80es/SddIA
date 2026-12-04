@@ -1,0 +1,18 @@
+# Ola 0 — oráculos en rojo (pre-forja productiva, 2026-12-04)
+
+## verify-contracts-parity (schema ausente)
+```
+ok: false — sddia.process.execution-telemetry.schema.json ausente (14→13 schemas)
+```
+
+## grep execution_telemetry en genoma
+```
+0 matches under SddIA/ (pre T1)
+```
+
+## thermodynamic REF
+```
+raw-execution-finished.md version 1.1.0 — sin campo execution_telemetry
+```
+
+Baseline hermético capturado antes de T1–T4 en rama feat/aut-163-telemetry-rollup-w1-contracts.

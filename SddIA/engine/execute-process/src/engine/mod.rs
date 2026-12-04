@@ -83,6 +83,8 @@ pub mod suite_execution_requested;
 pub mod aiua_intent;
 pub mod user_preference_change_requested;
 pub mod telemetry_receipt;
+pub mod telemetry_execution_ledger;
+pub mod execution_telemetry_peaje;
 pub mod thermodynamic;
 pub mod lifecycle_phase_action;
 pub mod workspace;
