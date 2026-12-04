@@ -95,6 +95,10 @@ blocking_findings: []
 non_blocking_findings:
 - ARGOS_SHELL_REJECTED_NO_LIVE_CARGO_OR_GIT_STDOUT
 - HANDOFF_EJECUCION_NARRATIVE_STILL_BLOCKED
+validated_base_sha: cc056f1a04cf51d712b675d1895f5926bf1fb014
+validated_head_sha: 4ba6721dfa91ceb437679a593bc8d0f4cad7cceb
+validated_tree_sha: 24388debd0bc78bb0987339a8f6e90c91d767f83
+diff_digest: sha256:ed2a0baaa71f51bdf6983887c17423d7917b0eec5f83d9c86c58d25b67166b5e
 ---
 
 # Validación — aut-165-telemetry-rollup-w3-reactive (`AUT-165`)
