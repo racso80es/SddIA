@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `16143c98-d8a5-49c0-8ebd-f987f793a778` | 2026-12-04 | AUT-166: resume forge skip y oráculos gobernados Tekton headless — Predicado execution.md bloquea forge_already_present con oráculos incompletos; sddia-qa run-cargo-test y Cerbero sin abrir git/cargo crudos. | CANONICO | `SddIA/evolution/16143c98-d8a5-49c0-8ebd-f987f793a778.md` |
 | `f4f25e64-b55a-4ff6-bc25-5290531ea17e` | 2026-12-04 | AUT-165: telemetría reactiva W3 (Session_Closed, cards, clúster sin Linear) — Handlers nativos execute-process + eventos/acciones EDA y extensión sddia-telemetry-rollup para cards/rollups/clúster. | CANONICO | `SddIA/evolution/f4f25e64-b55a-4ff6-bc25-5290531ea17e.md` |
 | `cf0e3121-3bdb-4e9e-ac16-812e23eded4d` | 2026-12-04 | AUT-164: sddia-telemetry-rollup y CLI telemetry-rollup — Agregador determinista ProcessExecutionTelemetry por tracker_ref y ventana since/until. | CANONICO | `SddIA/evolution/cf0e3121-3bdb-4e9e-ac16-812e23eded4d.md` |
 | `39c1a4f6-506d-4311-aa61-eadda18dd5c0` | 2026-12-04 | AUT-167: patch_genome línea-única, run_batch write_genome default false, start-sddia sin mutación genoma. | CANONICO | `SddIA/evolution/39c1a4f6-506d-4311-aa61-eadda18dd5c0.md` |
