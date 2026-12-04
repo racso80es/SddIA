@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `cf0e3121-3bdb-4e9e-ac16-812e23eded4d` | 2026-12-04 | AUT-164: sddia-telemetry-rollup y CLI telemetry-rollup — Agregador determinista ProcessExecutionTelemetry por tracker_ref y ventana since/until. | CANONICO | `SddIA/evolution/cf0e3121-3bdb-4e9e-ac16-812e23eded4d.md` |
 | `39c1a4f6-506d-4311-aa61-eadda18dd5c0` | 2026-12-04 | AUT-167: patch_genome línea-única, run_batch write_genome default false, start-sddia sin mutación genoma. | CANONICO | `SddIA/evolution/39c1a4f6-506d-4311-aa61-eadda18dd5c0.md` |
 | `8fd567cd-67b6-4199-8bb7-ec4808640b7e` | 2026-12-04 | AUT-163 ProcessExecutionTelemetry — REF v1.2.0 y ledger telemetryRoot — Telemetría tipada de fin de ejecución para rollup Ola 2+ con Filtro A en LlmUsage | CANONICO | `SddIA/evolution/8fd567cd-67b6-4199-8bb7-ec4808640b7e.md` |
 | `c0e5ff86-e093-4c72-8fc5-075daa2ef893` | 2026-12-03 | AUT-159 loop_detected guard — Detector agnóstico de bucles y no-progreso (LoopFingerprint, StateDigestPort, record_step) sobre sddia-process-guard | CANONICO | `SddIA/evolution/c0e5ff86-e093-4c72-8fc5-075daa2ef893.md` |

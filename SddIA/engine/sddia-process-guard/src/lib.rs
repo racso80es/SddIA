@@ -8,10 +8,12 @@ pub mod types;
 
 pub use config::GuardConfig;
 pub use guard::engine::ExecutionGuardEngine;
+pub use ports::clock::ClockPort;
 pub use ports::execution_guard::{
     ActivitySignal, ExecutionGuardPort, PulseInput, PulseOutcome, StepInput, StepOutcome,
 };
 pub use ports::state_digest::{DigestContext, DigestError, StateDigestPort};
+pub use testing::fake_clock::FakeClock;
 pub use sddia_io::{LoopFingerprintDto, ProcessFracturedDto, ProcessHeartbeatDto};
 
 #[cfg(test)]

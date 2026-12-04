@@ -24,6 +24,7 @@ mod reseal_diff_validacion;
 mod verify_diff_digest;
 mod verify_domain_subscription_parity;
 mod merge_thermo_timings;
+mod telemetry_rollup;
 mod linear_direct_cycle_e2e_lab;
 mod linear_done_gate_both_e2e_lab;
 mod verify_capability_contracts;
@@ -69,6 +70,7 @@ Comandos:\n\
   evolution-register [--json] [--dry-run] [--request-file <path>] (lee JSON de --request-file, SDDIA_CAPSULE_REQUEST o stdin no-TTY)\n\
   verify-domain-subscription-parity [--json]\n\
   merge-thermo-timings-report [--json]\n\
+  telemetry-rollup --tracker-ref <ID> --json | --since <ISO8601> --until <ISO8601> --json\n\
   verify-tracker-done-pre-push --persist-ref PATH\n\
   verify-diff-digest [--json] [--head SHA] [--target-branch NAME]\n\
   reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n"
@@ -288,6 +290,7 @@ fn main() {
         "merge-thermo-timings-report" => {
             merge_thermo_timings::run(&repo, has_flag(rest, "--json"))
         }
+        "telemetry-rollup" => telemetry_rollup::run(rest),
         "verify-tracker-done-pre-push" => {
             let pref = flag_value(rest, "--persist-ref");
             match pref {

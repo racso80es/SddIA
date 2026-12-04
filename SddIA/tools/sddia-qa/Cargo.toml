@@ -17,6 +17,8 @@ sddia-event-manager-host = { path = "../../sddia-event-manager-host" }
 sddia-eda-catalog = { path = "../../sddia-eda-catalog" }
 sddia-evolution-register = { path = "../../skills/sddia-evolution-register" }
 sddia-io = { path = "../../sddia-io" }
+sddia-telemetry-rollup = { path = "../../engine/sddia-telemetry-rollup" }
+sddia-process-guard = { path = "../../engine/sddia-process-guard" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 uuid = { version = "1", features = ["v4"] }

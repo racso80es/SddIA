@@ -34,6 +34,7 @@ default-members = [
     "ecosystem-health",
     "engine/execute-process",
     "engine/sddia-process-guard",
+    "engine/sddia-telemetry-rollup",
     "infrastructure/adapters/external_capsule_event_adapter",
     "infrastructure/adapters/fs_event_adapter",
     "infrastructure/adapters/redb_event_adapter",
