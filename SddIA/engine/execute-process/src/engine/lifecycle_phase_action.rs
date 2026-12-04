@@ -60,6 +60,48 @@ pub fn persist_forge_artifacts_ready(repo: &Path, inputs: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// AUT-166: strip YAML frontmatter (`---` … `---`) and return the markdown body.
+pub fn strip_markdown_frontmatter(raw: &str) -> &str {
+    let trimmed = raw.trim_start();
+    if !trimmed.starts_with("---") {
+        return raw;
+    }
+    let after_open = &trimmed[3..];
+    let after_open = after_open.strip_prefix('\n').unwrap_or(after_open);
+    match after_open.find("\n---") {
+        Some(idx) => {
+            let rest = &after_open[idx + 4..];
+            rest.strip_prefix('\n').unwrap_or(rest)
+        }
+        None => raw,
+    }
+}
+
+/// AUT-166: canonical markers that mean Ejecución oracles did not complete.
+pub fn execution_body_oracles_incomplete(body: &str) -> bool {
+    let body = strip_markdown_frontmatter(body);
+    let lower = body.to_ascii_lowercase();
+    lower.contains("no ejecutado")
+        || lower.contains("shell rejected")
+        || lower.contains("oráculos pendientes")
+        || lower.contains("oraculos pendientes")
+}
+
+/// `true` when `execution.md` exists under `persist_ref` and its body trips the incomplete predicate.
+pub fn persist_execution_oracles_incomplete(repo: &Path, inputs: &Value) -> bool {
+    let Some(dir) = persist_ref_from_inputs(repo, inputs) else {
+        return false;
+    };
+    let path = dir.join("execution.md");
+    if !path.is_file() {
+        return false;
+    }
+    match fs::read_to_string(&path) {
+        Ok(raw) => execution_body_oracles_incomplete(&raw),
+        Err(_) => false,
+    }
+}
+
 fn read_validacion_global(repo: &Path, inputs: &Value) -> Option<String> {
     let persist = str_field(inputs, "persist_ref")?;
     let pref = PersistRef::parse_existing(&persist).ok()?;
@@ -411,6 +453,9 @@ pub fn maybe_apply_forge_closed(repo: &Path, inputs: &Value, actor: &str) -> Opt
     if !persist_forge_artifacts_ready(repo, inputs) {
         return None;
     }
+    if persist_execution_oracles_incomplete(repo, inputs) {
+        return None;
+    }
     Some(apply_milestone(
         repo,
         inputs,
@@ -644,6 +689,74 @@ mod tests {
             Some("AUT-129")
         );
         assert!(payload.get("pbi_ref").is_none());
+    }
+
+    #[test]
+    fn aut166_execution_body_oracles_incomplete_markers() {
+        assert!(execution_body_oracles_incomplete(
+            "---\nverdict: blocked\n---\n\n# exec\n\n`git status` **NO EJECUTADO (Shell Rejected)**\n"
+        ));
+        assert!(execution_body_oracles_incomplete(
+            "# exec\n\nBaseline: Shell Rejected\n"
+        ));
+        assert!(execution_body_oracles_incomplete(
+            "# exec\n\n## Oráculos pendientes\n- cargo test\n"
+        ));
+        assert!(!execution_body_oracles_incomplete(
+            "---\nverdict: ok\n---\n\n# exec\n\nOráculos: git_status OK; cargo test OK.\n"
+        ));
+    }
+
+    #[test]
+    fn aut166_persist_execution_oracles_incomplete_reads_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let persist = fix("aut-166-oracles");
+        write_file(
+            root,
+            &art(&persist, "execution.md"),
+            "# exec\n\nNO EJECUTADO\n",
+        );
+        let inputs = json!({ "persist_ref": persist });
+        assert!(persist_execution_oracles_incomplete(root, &inputs));
+        write_file(
+            root,
+            &art(&persist, "execution.md"),
+            "# exec\n\nveredicto ok; oráculos citados verdes\n",
+        );
+        assert!(!persist_execution_oracles_incomplete(root, &inputs));
+    }
+
+    #[test]
+    fn aut166_forge_closed_blocked_when_oracles_incomplete() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        file_project(root);
+        write_file(
+            root,
+            "docs/todos/pending/wi.md",
+            "---\ntracker_column: in_progress\nrefinement: refined\n---\n\n# wi\n",
+        );
+        let persist = fix("aut-166-incomplete");
+        write_file(
+            root,
+            &art(&persist, "objectives.md"),
+            "---\npbi_ref: docs/todos/pending/wi.md\n---\n\n# o\n",
+        );
+        write_file(root, &art(&persist, "implementation.md"), "# impl\n");
+        write_file(
+            root,
+            &art(&persist, "execution.md"),
+            "# exec\n\nNO EJECUTADO (Shell Rejected)\n",
+        );
+        let inputs = json!({
+            "project_slug": "demo",
+            "persist_ref": persist,
+            "pbi_ref": "docs/todos/pending/wi.md",
+        });
+        assert!(persist_forge_artifacts_ready(root, &inputs));
+        assert!(persist_execution_oracles_incomplete(root, &inputs));
+        assert!(maybe_apply_forge_closed(root, &inputs, "argos-preflight").is_none());
     }
 
     #[test]

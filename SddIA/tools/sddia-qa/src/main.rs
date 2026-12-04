@@ -22,6 +22,7 @@ mod wasi_ci_smoke;
 mod workspace_prune;
 mod reseal_diff_validacion;
 mod verify_diff_digest;
+mod run_cargo_test;
 mod verify_domain_subscription_parity;
 mod merge_thermo_timings;
 mod telemetry_rollup;
@@ -73,7 +74,8 @@ Comandos:\n\
   telemetry-rollup --tracker-ref <ID> --json | --since <ISO8601> --until <ISO8601> --json\n\
   verify-tracker-done-pre-push --persist-ref PATH\n\
   verify-diff-digest [--json] [--head SHA] [--target-branch NAME]\n\
-  reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n"
+  reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n\
+  run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n"
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -309,6 +311,7 @@ fn main() {
         }
         "verify-diff-digest" => verify_diff_digest::run(&repo, rest),
         "reseal-diff-validacion" => reseal_diff_validacion::run(&repo, rest),
+        "run-cargo-test" => run_cargo_test::run(&repo, rest),
         other => {
             eprintln!("comando desconocido: {other}\n{}", usage());
             1
