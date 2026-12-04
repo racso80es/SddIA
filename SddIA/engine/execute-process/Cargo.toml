@@ -21,6 +21,7 @@ serde_json = "1.0"
 serde_yaml = "0.9"
 sddia-core = { path = "../../sddia-core" }
 sddia-process-guard = { path = "../sddia-process-guard" }
+sddia-telemetry-rollup = { path = "../sddia-telemetry-rollup" }
 sw-cycle-persist = { path = "../../library/codexes/codex-software-engineering/crates/sw-cycle-persist" }
 sddia-event-manager-host = { path = "../../sddia-event-manager-host" }
 sddia-eda-catalog = { path = "../../sddia-eda-catalog" }

@@ -22,6 +22,8 @@ Chispas ontológicas (Nivel 3): verdad objetiva del ecosistema (PR, mutaciones g
 
 | Archivo fuente | uuid | name | event_type | version | contract | context | Capabilities |
 |----------------|------|------|------------|---------|----------|---------|--------------|
+| `kaizen-friction-cluster-detected.md` | `be0a1b82-321b-4c10-9bcd-19e5b798f8c4` | kaizen-friction-cluster-detected | Kaizen_Friction_Cluster_Detected | 1.0.0 | events-contract v1.1.0 | ecosystem-evolution | `kaizen_friction_cluster_detected` |
+| `session-closed.md` | `e3201d6f-0f0b-43f6-890a-097339251d0c` | session-closed | Session_Closed | 1.0.0 | events-contract v1.1.0 | ecosystem-evolution | `session_closed` |
 | `tracker-issue-changed.md` | `394d59d7-b041-4fda-ba26-6dbacdd86369` | tracker-issue-changed | Tracker_Issue_Changed | 1.0.0 | events-contract v1.1.0 | tracker-operations | `tracker_issue_changed` |
 | `pbi-cancelled.md` | `1dfdb877-ad6c-4fd5-b977-40aacdaa3fbd` | pbi-cancelled | PBI_Cancelled | 1.0.0 | events-contract v1.1.0 | ecosystem-evolution | `pbi_cancelled` |
 | `hu-refined.md` | `75df5b43-cbfe-436d-a969-1453f80f1e33` | hu-refined | HU_Refined | 1.0.0 | events-contract v1.1.0 | ecosystem-evolution | `hu_refined` |

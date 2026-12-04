@@ -1,0 +1,52 @@
+# AUT-165 Ola 0 — oráculos en rojo (pre-forja productiva)
+# Capturado 2026-12-04 por Tekton. Shell Rejected → evidencia vía inventario FS/Glob/Read.
+# KZ-PRM-01 / KZ-PRM-03.
+
+## Baseline hermético (parcial)
+
+branch: feat/aut-165-telemetry-rollup-w3-reactive (.git/HEAD)
+git status --porcelain: NO EJECUTABLE (Shell Rejected)
+systemctl --user list-units 'sddia-*': NO EJECUTABLE (Shell Rejected)
+.SddIA/telemetry/: executions/2026-12-04/*.json presentes; sin cards/; sin rollups/; sin clusters/
+raíz repo: sin .events/ / orchestration/ / telemetry/ / _lab/ (Glob)
+
+## AC-EVENTS
+session-closed.md bajo SddIA/events/domain/: AUSENTE (Glob = 0)
+kaizen-friction-cluster-detected.md bajo SddIA/events/domain/: AUSENTE (Glob = 0)
+event-domain-subscriptions.json: sin claves Session_Closed / Kaizen_Friction_Cluster_Detected
+event-telemetry-subscriptions.json Raw_Execution_Finished: solo radamanto-batch + telemetry-compliance-audit
+  (sin evaluate-telemetry-friction-cluster)
+PullRequest_Merged suscriptores: tracker-stamp, iota-immutable-publisher, notify-humanized-pr-merged
+  (sin materialize-telemetry-item-card)
+gate-entity-no-anemia / audit-eda-coverage: NO EJECUTABLES (Shell Rejected)
+→ rojo documental: Clases + suscripciones ausentes
+
+## AC-PR-CARD
+.SddIA/telemetry/cards/: AUSENTE
+acción materialize-telemetry-item-card.md: AUSENTE (Glob actions/)
+→ rojo: card post-merge no materializable
+
+## AC-SESSION
+.SddIA/telemetry/rollups/: AUSENTE
+acción materialize-telemetry-session-rollup.md / emit-session-closed-event.md: AUSENTES
+→ rojo: rollup jornada ausente
+
+## AC-CLUSTER
+módulo engine/friction_cluster.rs: AUSENTE pre-forja T2
+FakeFrictionClusterDedupe / FrictionClusterDedupePort: AUSENTES
+cargo test -p sddia-telemetry-rollup (tests clúster): NO EJECUTABLE (Shell Rejected)
+→ rojo: evaluación clúster no implementada pre-T2
+
+## AC-NO-LINEAR
+observe-kaizen-friction-cluster: AUSENTE
+Kaizen_Alert_Required sigue → único materialize-kaizen-alert-doc (correcto pre-forja)
+→ rojo parcial: observador clúster inexistente (camino Linear aún no cableado; ok invariante)
+
+## AC-THIN / AC-ALIGN
+execute-process/src: sin agregación AUT-165 pre-forja (MAN-30)
+sin cron/timers en plan; despacho event-watcher (doc)
+→ pre-forja alineado; materialización productiva pendiente
+
+## Shell
+pwd / cargo / ./sddia-run.sh / git-manager / sddia-qa: Rejected en sesión Tekton (padre + subagentes + best-of-n-runner).
+KZ-PRM-01 satisfecho por ausencia documental de eventos/suscriptores/cards/rollups/evaluación clúster antes de forja crate.

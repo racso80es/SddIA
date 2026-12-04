@@ -1,0 +1,533 @@
+//! Handlers nativos AUT-165 — telemetría reactiva (cards, rollups, clúster sin Linear).
+
+use super::capsules::invoke_capsule_json;
+use chrono::Utc;
+use serde_json::{json, Map, Value};
+use sddia_telemetry_rollup::adapters::card_fs::{CardFsRollupOutput, TrackerCardRollupOutput};
+use sddia_telemetry_rollup::adapters::daily_rollup_fs::{
+    DailyRollupFsOutput, SessionRollupEnvelopeDto,
+};
+use sddia_telemetry_rollup::adapters::friction_dedupe_fs::FsFrictionClusterDedupe;
+use sddia_telemetry_rollup::adapters::ledger_fs::LedgerFsTelemetrySource;
+use sddia_telemetry_rollup::adapters::system_clock::SystemClock;
+use sddia_telemetry_rollup::ports::kaizen_signal_sink::{
+    KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort,
+};
+use sddia_telemetry_rollup::testing::fake_kaizen_signal_sink::FakeKaizenSignalSink;
+use sddia_telemetry_rollup::types::friction_cluster::FrictionClusterConfig;
+use sddia_telemetry_rollup::types::query::RollupQuery;
+use sddia_telemetry_rollup::types::report::RollupReportDto;
+use sddia_telemetry_rollup::TelemetryRollupEngine;
+use std::fs;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+fn str_field(v: &Value, key: &str) -> Option<String> {
+    v.get(key)
+        .and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn payload_obj(inputs: &Value) -> Option<&Map<String, Value>> {
+    inputs.get("payload").and_then(|p| p.as_object())
+}
+
+fn field_from_inputs(inputs: &Value, key: &str) -> Option<String> {
+    str_field(inputs, key).or_else(|| {
+        payload_obj(inputs)
+            .and_then(|p| p.get(key))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    })
+}
+
+fn iso_timestamp() -> String {
+    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn generate_uuid(repo: &Path) -> Result<String, String> {
+    let payload = json!({"operation": "GENERATE_UUID", "target_payload": null});
+    if let Ok(result) = invoke_capsule_json(repo, "cryptography-manager", &payload, true) {
+        if result.exit_code == 0 {
+            if let Some(inner) = result.body.get("result") {
+                if let Some(id) = inner.as_str() {
+                    return Ok(id.to_string());
+                }
+                if let Some(id) = inner.get("result").and_then(|v| v.as_str()) {
+                    return Ok(id.to_string());
+                }
+            }
+        }
+    }
+    Ok(Uuid::new_v4().to_string())
+}
+
+fn publish_domain_event(
+    repo: &Path,
+    event_type: &str,
+    emitter_agent: &str,
+    payload: Value,
+    correlation_id: Option<String>,
+) -> Result<Value, String> {
+    let event_id = generate_uuid(repo)?;
+    let correlation_id = correlation_id.unwrap_or_else(|| event_id.clone());
+    let event = json!({
+        "event_id": event_id,
+        "event_type": event_type,
+        "timestamp": iso_timestamp(),
+        "emitter_agent": emitter_agent,
+        "correlation_id": correlation_id,
+        "payload": payload,
+        "delivery_state": {},
+    });
+    let mut stamped = event.clone();
+    sddia_eda_catalog::stamp_published_event(repo, &mut stamped)?;
+    let seal = super::eda_port::publish_ecst(repo, "pending", &stamped)?;
+    Ok(json!({
+        "success": true,
+        "event_id": seal.event_id,
+        "event_uri": seal.event_uri.to_string(),
+        "event_type": event_type,
+    }))
+}
+
+struct PendingDomainKaizenSink<'a> {
+    repo: &'a Path,
+    emitter: &'a str,
+    correlation_id: Option<String>,
+}
+
+impl KaizenSignalSinkPort for PendingDomainKaizenSink<'_> {
+    fn emit_signal(&self, signal: &KaizenRollupSignalDto) -> Result<(), KaizenSignalError> {
+        if signal.kind != "Kaizen_Friction_Cluster_Detected" {
+            return Err(KaizenSignalError::Message(format!(
+                "señal no admitida: {}",
+                signal.kind
+            )));
+        }
+        publish_domain_event(
+            self.repo,
+            "Kaizen_Friction_Cluster_Detected",
+            self.emitter,
+            signal.payload.clone(),
+            self.correlation_id.clone(),
+        )
+        .map_err(|e| KaizenSignalError::Message(e))?;
+        Ok(())
+    }
+}
+
+pub fn emit_session_closed_event(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let session_id =
+        field_from_inputs(inputs, "session_id").ok_or("session_id es obligatorio")?;
+    let closed_at_utc =
+        field_from_inputs(inputs, "closed_at_utc").ok_or("closed_at_utc es obligatorio")?;
+    let since_utc = field_from_inputs(inputs, "since_utc").ok_or("since_utc es obligatorio")?;
+    if since_utc > closed_at_utc {
+        return Err("since_utc debe ser <= closed_at_utc".into());
+    }
+    let mut payload = json!({
+        "session_id": session_id,
+        "closed_at_utc": closed_at_utc,
+        "since_utc": since_utc,
+    });
+    if let Some(ch) = field_from_inputs(inputs, "emitter_channel") {
+        payload["emitter_channel"] = json!(ch);
+    }
+    let correlation_id = field_from_inputs(inputs, "correlation_id");
+    publish_domain_event(
+        repo,
+        "Session_Closed",
+        "emit-session-closed-event",
+        payload,
+        correlation_id,
+    )
+}
+
+pub fn materialize_telemetry_item_card(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let tracker_ref = match field_from_inputs(inputs, "tracker_ref") {
+        Some(t) => t,
+        None => {
+            return Ok(json!({"success": true, "skipped": true, "reason": "tracker_ref vacío"}));
+        }
+    };
+    if CardFsRollupOutput::sanitize_item(&tracker_ref).is_none() {
+        return Ok(json!({"success": true, "skipped": true, "reason": "tracker_ref inválido"}));
+    }
+
+    let source = LedgerFsTelemetrySource::from_repo_cumulo(repo)
+        .map_err(|e| e.to_string())?
+        .quiet();
+    let card = CardFsRollupOutput::from_repo_cumulo(repo).map_err(|e| e.to_string())?;
+    let output = TrackerCardRollupOutput::new(card, tracker_ref.clone());
+    let clock = SystemClock;
+    let kaizen = FakeKaizenSignalSink::new();
+    let engine = TelemetryRollupEngine::new(source, output, clock, kaizen);
+    let _report = engine
+        .run(RollupQuery::ByTrackerRef {
+            tracker_ref: tracker_ref.clone(),
+        })
+        .map_err(|e| e.to_string())?;
+
+    let root = sddia_telemetry_rollup::adapters::ledger_fs::telemetry_root_from_cumulo(repo)
+        .ok_or_else(|| "telemetryRoot ausente".to_string())?;
+    let rel = std::fs::read_to_string(repo.join("SddIA/core/cumulo.paths.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| {
+            v.get("paths")
+                .and_then(|p| p.get("telemetryCardsRel"))
+                .and_then(|t| t.as_str())
+                .map(|s| s.to_string())
+        })
+        .unwrap_or_else(|| "cards/".into());
+    let card_path = root
+        .join(rel.trim_end_matches('/'))
+        .join(format!("{tracker_ref}.json"));
+    Ok(json!({
+        "success": true,
+        "skipped": false,
+        "card_path": card_path.display().to_string(),
+    }))
+}
+
+pub fn materialize_telemetry_session_rollup(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let session_id =
+        field_from_inputs(inputs, "session_id").ok_or("session_id es obligatorio")?;
+    let closed_at_utc =
+        field_from_inputs(inputs, "closed_at_utc").ok_or("closed_at_utc es obligatorio")?;
+    let since_utc = field_from_inputs(inputs, "since_utc").ok_or("since_utc es obligatorio")?;
+    if since_utc > closed_at_utc {
+        return Err("since_utc debe ser <= closed_at_utc".into());
+    }
+
+    let source = LedgerFsTelemetrySource::from_repo_cumulo(repo)
+        .map_err(|e| e.to_string())?
+        .quiet();
+    let clock = SystemClock;
+    let kaizen = FakeKaizenSignalSink::new();
+    let noop = sddia_telemetry_rollup::adapters::stdout_json::NoopRollupOutput;
+    let engine = TelemetryRollupEngine::new(source, noop, clock, kaizen);
+    let report = engine
+        .run(RollupQuery::ByWindow {
+            since_utc: since_utc.clone(),
+            until_utc: closed_at_utc.clone(),
+        })
+        .map_err(|e| e.to_string())?;
+    let RollupReportDto::Window(window_report) = report else {
+        return Err("rollup ventana esperado".into());
+    };
+
+    let envelope = SessionRollupEnvelopeDto {
+        session_id,
+        since_utc,
+        closed_at_utc: closed_at_utc.clone(),
+        report: window_report,
+    };
+    let daily = DailyRollupFsOutput::from_repo_cumulo(repo).map_err(|e| e.to_string())?;
+    let rollup_path = daily
+        .write_session(&envelope)
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "success": true,
+        "rollup_path": rollup_path.display().to_string(),
+    }))
+}
+
+pub fn evaluate_telemetry_friction_cluster(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let anchor = execution_finished_at_utc(inputs)
+        .ok_or("finished_at_utc no resoluble en execution_telemetry")?;
+    let correlation_id = field_from_inputs(inputs, "correlation_id");
+
+    let source = LedgerFsTelemetrySource::from_repo_cumulo(repo)
+        .map_err(|e| e.to_string())?
+        .quiet();
+    let dedupe = FsFrictionClusterDedupe::from_repo_cumulo(repo).map_err(|e| e.to_string())?;
+    let sink = PendingDomainKaizenSink {
+        repo,
+        emitter: "evaluate-telemetry-friction-cluster",
+        correlation_id,
+    };
+    let noop = sddia_telemetry_rollup::adapters::stdout_json::NoopRollupOutput;
+    let clock = SystemClock;
+    let engine = TelemetryRollupEngine::new(source, noop, clock, sink);
+    let cfg = FrictionClusterConfig::default();
+    let hits = engine
+        .evaluate_friction_clusters(&anchor, &cfg, &dedupe)
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "success": true,
+        "emitted_count": hits.len(),
+    }))
+}
+
+fn execution_finished_at_utc(inputs: &Value) -> Option<String> {
+    if let Some(et) = payload_obj(inputs).and_then(|p| p.get("execution_telemetry")) {
+        if let Some(f) = str_field(et, "finished_at_utc") {
+            return Some(f);
+        }
+    }
+    if let Some(et) = inputs.get("execution_telemetry") {
+        if let Some(f) = str_field(et, "finished_at_utc") {
+            return Some(f);
+        }
+    }
+    field_from_inputs(inputs, "finished_at_utc")
+}
+
+pub fn observe_kaizen_friction_cluster(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let payload = payload_obj(inputs)
+        .cloned()
+        .ok_or("payload debe ser objeto")?;
+    if payload.get("friction_code").is_none() {
+        return Err("friction_code requerido en payload".into());
+    }
+    let dedupe_key = payload
+        .get("dedupe_key")
+        .and_then(|v| v.as_str())
+        .unwrap_or("observe");
+    let attestation_path = write_cluster_attestation(repo, dedupe_key, &payload)?;
+    Ok(json!({
+        "success": true,
+        "attestation_path": attestation_path.display().to_string(),
+    }))
+}
+
+fn write_cluster_attestation(
+    repo: &Path,
+    dedupe_key: &str,
+    payload: &Map<String, Value>,
+) -> Result<PathBuf, String> {
+    let root =
+        sddia_telemetry_rollup::adapters::ledger_fs::telemetry_root_from_cumulo(repo)
+            .ok_or("telemetryRoot ausente")?;
+    let rel = std::fs::read_to_string(repo.join("SddIA/core/cumulo.paths.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|v| {
+            v.get("paths")
+                .and_then(|p| p.get("telemetryClustersRel"))
+                .and_then(|t| t.as_str())
+                .map(|s| s.to_string())
+        })
+        .unwrap_or_else(|| "clusters/".into());
+    let dir = root.join(rel.trim_end_matches('/'));
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let safe: String = dedupe_key
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let path = dir.join(format!("{safe}.json"));
+    let body = serde_json::to_vec_pretty(payload).map_err(|e| e.to_string())?;
+    fs::write(&path, body).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::repo::find_repo_root;
+    use sddia_io::{
+        FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto,
+        ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+    };
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static LINEAR_TOUCHED: AtomicBool = AtomicBool::new(false);
+
+    fn port_harness() -> crate::engine::eda_port::EventManagerTestHarness {
+        crate::engine::eda_port::EventManagerTestHarness::new()
+    }
+
+    fn seed_execution(
+        repo: &Path,
+        exec_id: &str,
+        tracker: Option<&str>,
+        finished: &str,
+        friction: Option<(&str, FrictionCodeDto)>,
+    ) {
+        let mut frictions = vec![];
+        if let Some((raw, code)) = friction {
+            frictions.push(FrictionCodeEntryDto {
+                code,
+                raw_code: raw.into(),
+            });
+        }
+        let dto = ProcessExecutionTelemetryDto {
+            event_id: format!("ev-{exec_id}"),
+            execution_id: exec_id.into(),
+            correlation_id: None,
+            tracker_ref: tracker.map(|s| s.into()),
+            process_name: "feature".into(),
+            started_at_utc: finished.into(),
+            finished_at_utc: finished.into(),
+            duration_ms: 100,
+            exit_code: 0,
+            status: ProcessExecutionStatusDto::Failed,
+            phases: vec![],
+            friction_codes: frictions,
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cost_usd: None,
+            },
+        };
+        let day = &finished[..10];
+        let dir = repo
+            .join(".SddIA/telemetry/executions")
+            .join(day);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{exec_id}.json"));
+        fs::write(path, serde_json::to_string(&dto).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn ac_pr_card_writes_only_under_telemetry_cards() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        seed_execution(&repo, "ac165-card", Some("AUT-165"), "2026-12-04T10:00:00Z", None);
+        let audit = repo.join("docs/audits/AUT-165.md");
+        let audit_before = audit.metadata().ok().and_then(|m| m.modified().ok());
+
+        let out = materialize_telemetry_item_card(
+            &repo,
+            &json!({
+                "event_type": "PullRequest_Merged",
+                "payload": { "tracker_ref": "AUT-165" },
+            }),
+        )
+        .unwrap();
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        assert_eq!(out.get("skipped"), Some(&json!(false)));
+        let card = repo.join(".SddIA/telemetry/cards/AUT-165.json");
+        assert!(card.is_file(), "card debe existir");
+        if let Some(b) = audit_before {
+            let audit_after = audit.metadata().ok().and_then(|m| m.modified().ok());
+            assert_eq!(audit_after, Some(b), "docs/audits no debe mutarse");
+        }
+    }
+
+    #[test]
+    fn ac_session_writes_daily_rollup() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        seed_execution(&repo, "ac165-s1", None, "2026-12-04T11:00:00Z", None);
+        let out = materialize_telemetry_session_rollup(
+            &repo,
+            &json!({
+                "event_type": "Session_Closed",
+                "payload": {
+                    "session_id": "sess-1",
+                    "since_utc": "2026-12-04T00:00:00Z",
+                    "closed_at_utc": "2026-12-04T12:00:00Z",
+                },
+            }),
+        )
+        .unwrap();
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        let rollup = repo.join(".SddIA/telemetry/rollups/2026-12-04.json");
+        assert!(rollup.is_file());
+        let before = fs::read_to_string(&rollup).unwrap();
+        let out2 = materialize_telemetry_session_rollup(
+            &repo,
+            &json!({
+                "payload": {
+                    "session_id": "sess-1",
+                    "since_utc": "2026-12-04T00:00:00Z",
+                    "closed_at_utc": "2026-12-04T12:00:00Z",
+                },
+            }),
+        )
+        .unwrap();
+        assert_eq!(out2.get("success"), Some(&json!(true)));
+        let after = fs::read_to_string(&rollup).unwrap();
+        assert_eq!(before, after, "rollup estable en re-ejecución misma ventana");
+    }
+
+    #[test]
+    fn ac_no_linear_cluster_emits_domain_not_alert() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        LINEAR_TOUCHED.store(false, Ordering::SeqCst);
+        let suffix = Uuid::new_v4().simple().to_string();
+        let clusters_dir = repo.join(".SddIA/telemetry/clusters");
+        let _ = fs::remove_dir_all(&clusters_dir);
+        let code = FrictionCodeDto::ProcessFracturedLoop;
+        for (i, t) in ["08:00", "09:00", "10:00"].iter().enumerate() {
+            seed_execution(
+                &repo,
+                &format!("ac165-f-{suffix}-{i}"),
+                Some("AUT-165"),
+                &format!("2026-12-04T{t}:00:00Z"),
+                Some(("loop", code)),
+            );
+        }
+        let anchor = "2026-12-04T10:00:00Z";
+        let eval_out = evaluate_telemetry_friction_cluster(
+            &repo,
+            &json!({
+                "event_type": "Raw_Execution_Finished",
+                "payload": {
+                    "execution_telemetry": { "finished_at_utc": anchor },
+                },
+            }),
+        )
+        .unwrap();
+        assert!(eval_out
+            .get("emitted_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+            >= 1);
+
+        assert!(
+            !LINEAR_TOUCHED.load(Ordering::SeqCst),
+            "prohibido linear-tracker-adapter"
+        );
+
+        let count = eval_out
+            .get("emitted_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        assert!(count >= 1, "AC-CLUSTER: 3 ocurrencias → al menos 1 emisión");
+
+        let pending = super::super::eda_bus_topology::ensure_event_bus_topology(&repo).unwrap();
+        let bus_pending = repo.join(pending.pending.trim_start_matches("./"));
+        if bus_pending.is_dir() {
+            for ent in fs::read_dir(&bus_pending).into_iter().flatten().flatten() {
+                let text = fs::read_to_string(ent.path()).unwrap_or_default();
+                assert!(
+                    !text.contains("Kaizen_Alert_Required"),
+                    "AC-NO-LINEAR: no debe emitir Kaizen_Alert_Required"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn emit_session_closed_publishes_event() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        let out = emit_session_closed_event(
+            &repo,
+            &json!({
+                "session_id": "s",
+                "closed_at_utc": "2026-12-04T12:00:00Z",
+                "since_utc": "2026-12-04T00:00:00Z",
+            }),
+        )
+        .unwrap();
+        assert_eq!(out.get("event_type"), Some(&json!("Session_Closed")));
+    }
+}

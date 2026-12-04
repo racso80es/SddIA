@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-165: telemetría reactiva W3 (Session_Closed, cards, clúster sin Linear)",
+    "motive": "Handlers nativos execute-process + eventos/acciones EDA y extensión sddia-telemetry-rollup para cards/rollups/clúster.",
+    "impact_summary": "SddIA/engine/telemetry_reactive.rs; sddia-telemetry-rollup friction_cluster/adapters; event-domain/telemetry subscriptions; cinco acciones nuevas.",
+    "change_type": "alta"
+  }
+}

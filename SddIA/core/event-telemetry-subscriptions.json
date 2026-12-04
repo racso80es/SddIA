@@ -9,6 +9,11 @@
       "agent": "argos",
       "process": "telemetry-compliance-audit",
       "intent": "Cruce recibo vs contrato ED; emisión dominio breach; sello delivery_state."
+    },
+    {
+      "agent": "cumulo",
+      "action": "evaluate-telemetry-friction-cluster",
+      "intent": "AUT-165: ventana deslizante friction_code; emite Kaizen_Friction_Cluster_Detected vía KaizenSignalSinkPort."
     }
   ],
   "Daemon_Heartbeat": [

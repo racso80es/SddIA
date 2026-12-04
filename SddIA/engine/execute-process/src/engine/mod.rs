@@ -64,6 +64,7 @@ pub mod persist_pec_correlation_proof;
 pub mod dlq_kaizen_alert;
 pub mod dlt_telemetry_anchor;
 pub mod notify_humanized_pr_merged;
+pub mod telemetry_reactive;
 pub mod append_mayeuta_hypothesis;
 pub mod handlers;
 pub mod phase_capsules;

@@ -1,3 +1,4 @@
+pub mod friction_cluster;
 pub mod item;
 pub mod llm_coverage;
 pub mod pareto;
