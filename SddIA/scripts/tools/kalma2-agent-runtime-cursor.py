@@ -1063,9 +1063,11 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
                 [
                     "## Oráculos Tekton (MCP gobernado — AUT-166)",
                     "- Baseline git: tool MCP `git_status` → git-manager. Prohibido Shell/`git`/`run_check git`.",
-                    "- Tests: `run_check` con `executable: sddia-qa` y "
-                    "`arguments: ["run-cargo-test", "-p", "<crate>", "--lib", …]` "
-                    "(ruta release admitida si el basename es `sddia-qa`).",
+                    (
+                        "- Tests: `run_check` con `executable: sddia-qa` y "
+                        "arguments tipo run-cargo-test, -p, crate, --lib, filtros "
+                        "(ruta release admitida si el basename es `sddia-qa`)."
+                    ),
                     "- Cerbero deniega `cargo`/`git` crudos; no declares veredicto ok si algún oráculo no corrió.",
                     "- Si un oráculo falla o no hay vía: deja marcadores `NO EJECUTADO` / `Shell Rejected` "
                     "en `execution.md` (el motor impedirá `forge_already_present` en resume).",
