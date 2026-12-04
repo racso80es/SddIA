@@ -57,7 +57,7 @@ checks:
   DOC_EVOLUTION: APTO
 oracle_evidence:
   oracle_red_log: docs/features/aut-164-telemetry-rollup-w2-aggregator/oracle-red.log
-  execution_md_oracles: 'cargo test -p sddia-telemetry-rollup → 15 passed; CLI tracker-ref/window exitCode 0; byte-identical; verify-compiled-capsules stale_count 0'
+  execution_md_oracles: cargo test -p sddia-telemetry-rollup → 15 passed; CLI tracker-ref/window exitCode 0; byte-identical; verify-compiled-capsules stale_count 0
   acceptance_tests_path_assert: 'lib.rs acceptance_tests + percentiles/rework/pareto/llm/window = 15 #[test]'
   evolution_id: cf0e3121-3bdb-4e9e-ac16-812e23eded4d
 git_changes:
@@ -80,6 +80,10 @@ non_blocking_findings:
 - ARGOS_SHELL_REJECTED_NO_LIVE_CARGO_OR_GIT_STDOUT
 - MISSING_ORACLE_GREEN_LOG_FILE
 - HANDOFF_EJECUCION_NARRATIVE_STILL_BLOCKED
+validated_base_sha: 553d4c55e96d2a76b29ecba49271a425185bd86d
+validated_head_sha: 2c3a609df3a6209640f35dfa0bbc317c24f910dc
+validated_tree_sha: b356c6e89e84c6340c3f52100d3de9bd1184f677
+diff_digest: sha256:b0cfb18a39cc81c1df357ef93f374cbe076bcf642dce811c2f1a241f1c9a1ee7
 ---
 
 # Validación — aut-164-telemetry-rollup-w2-aggregator (`AUT-164`)
