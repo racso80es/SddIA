@@ -13,7 +13,7 @@ checks:
 branch: fix/aut-167-cosmetic-md-mutation
 branch_name: fix/aut-167-cosmetic-md-mutation
 feature_name: aut-167-cosmetic-md-mutation
-created: "2026-12-04"
+created: 2026-12-04
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-167-cosmetic-md-mutation
@@ -21,15 +21,19 @@ tracker_ref: AUT-167
 document_id: PBI-CORE-FIX-COSMETIC-MD-MUTATION
 execution_id: e607c45b-eed5-4ab8-8931-b11cca5daeba
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "cd9d3285564340629d25147f85065995"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: cd9d3285564340629d25147f85065995
 git_evidence_source: prosthesis_subprocess
 git_changes:
-  - start-sddia.sh
-  - SddIA/engine/execute-process/src/engine/capsule_seal.rs
-  - SddIA/engine/execute-process/src/forges/common.rs
-  - docs/fixes/aut-167-cosmetic-md-mutation/
-  - docs/audits/AUT-167.md
+- start-sddia.sh
+- SddIA/engine/execute-process/src/engine/capsule_seal.rs
+- SddIA/engine/execute-process/src/forges/common.rs
+- docs/fixes/aut-167-cosmetic-md-mutation/
+- docs/audits/AUT-167.md
+validated_base_sha: 89364a7e77ce40079086f0bc201f1e4a32fcebf2
+validated_head_sha: 73b3ecf664770caa43eba1256fc47d27020de07c
+validated_tree_sha: 45b6133b3552cf5a11a974b21e5b551218107ea6
+diff_digest: sha256:403e98e184184ff13d2c351e5f55d7092284de0e42a9fb594a0cb48a2265cefe
 ---
 
 # Validación — AUT-167 (Argos / Verificación)
