@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-164: sddia-telemetry-rollup y CLI telemetry-rollup",
+    "motive": "Agregador determinista ProcessExecutionTelemetry por tracker_ref y ventana since/until.",
+    "impact_summary": "SddIA/engine/sddia-telemetry-rollup; subcomando sddia-qa telemetry-rollup; reexport ClockPort en sddia-process-guard.",
+    "change_type": "alta"
+  }
+}
