@@ -77,6 +77,9 @@ fn bool_input(v: &Value, key: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
+/// Default fail-closed: omitir `write_genome` no muta genoma (opt-in explícito).
+const RUN_BATCH_WRITE_GENOME_DEFAULT: bool = false;
+
 fn str_input(v: &Value, key: &str, default: &str) -> String {
     v.get(key)
         .and_then(|x| x.as_str())
@@ -219,7 +222,7 @@ fn resolve_seal_targets(
 pub fn run_batch(repo: &Path, inputs: &Value) -> Result<Value, String> {
     let profile = str_input(inputs, "profile", "release");
     let dry_run = bool_input(inputs, "dry_run", false);
-    let write_genome = bool_input(inputs, "write_genome", true);
+    let write_genome = bool_input(inputs, "write_genome", RUN_BATCH_WRITE_GENOME_DEFAULT);
     let write_witness = bool_input(inputs, "write_witness", true);
     let only: Option<Vec<String>> = inputs.get("names").and_then(|v| {
         v.as_array().map(|arr| {
@@ -343,6 +346,27 @@ mod tests {
         let targets =
             resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
         assert_eq!(targets, vec!["linear-tracker-adapter"]);
+    }
+
+    #[test]
+    fn run_batch_write_genome_default_is_false() {
+        assert!(!RUN_BATCH_WRITE_GENOME_DEFAULT);
+        let omitted = json!({});
+        assert!(!bool_input(
+            &omitted,
+            "write_genome",
+            RUN_BATCH_WRITE_GENOME_DEFAULT
+        ));
+    }
+
+    #[test]
+    fn run_batch_write_genome_opt_in_explicit_true() {
+        let explicit = json!({ "write_genome": true });
+        assert!(bool_input(
+            &explicit,
+            "write_genome",
+            RUN_BATCH_WRITE_GENOME_DEFAULT
+        ));
     }
 }
 

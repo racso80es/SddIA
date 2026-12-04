@@ -1,0 +1,20 @@
+# Oráculos AUT-167 — 2026-12-04 (Cursor Tekton)
+
+## cargo test -p execute-process --lib patch_genome_source_sha256
+running 3 tests
+test forges::common::tests::patch_genome_source_sha256_rejects_invalid_digest ... ok
+test forges::common::tests::patch_genome_source_sha256_inserts_missing_key ... ok
+test forges::common::tests::patch_genome_source_sha256_preserves_quoted_hash_signature ... ok
+test result: ok. 3 passed; 0 failed
+
+## cargo test -p execute-process --lib run_batch_write_genome
+running 2 tests
+test engine::capsule_seal::tests::run_batch_write_genome_opt_in_explicit_true ... ok
+test engine::capsule_seal::tests::run_batch_write_genome_default_is_false ... ok
+test result: ok. 2 passed; 0 failed
+
+## AC-4 seal-capsules (start-sddia.sh L182 equivalent, write_genome:false)
+execute-process --seal-capsules names=[iota-immutable-publisher,event-watcher,send-telegram-notification,telegram-gateway]
+exit=0
+git status --porcelain -- SddIA/daemons/event-watcher.md SddIA/tools/iota-immutable-publisher.md SddIA/tools/send-telegram-notification.md SddIA/tools/telegram-gateway.md
+(empty)
