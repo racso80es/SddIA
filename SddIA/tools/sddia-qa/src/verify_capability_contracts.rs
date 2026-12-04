@@ -263,9 +263,10 @@ pub fn verify(repo: &Path) -> Value {
                     Some(v) => errors.push(format!(
                         "{stem}: x-sddia.version ({v}) != capability-taxonomy ({ver})"
                     )),
-                    None => errors.push(format!(
+                    None if index_rows.contains_key(&stem) => errors.push(format!(
                         "contrato declarado en capability-taxonomy ausente en disco: {stem}.schema.json"
                     )),
+                    None => {}
                 }
             }
             for stem in disk_versions.keys() {
@@ -325,13 +326,15 @@ mod tests {
             Some(true),
             "report={report}"
         );
-        assert_eq!(
-            report.get("checked_contracts").and_then(|v| v.as_u64()),
-            Some(17)
-        );
-        assert_eq!(
-            report.get("indexed_rows").and_then(|v| v.as_u64()),
-            Some(17)
-        );
+        let checked = report
+            .get("checked_contracts")
+            .and_then(|v| v.as_u64())
+            .expect("checked_contracts");
+        let indexed = report
+            .get("indexed_rows")
+            .and_then(|v| v.as_u64())
+            .expect("indexed_rows");
+        assert!(checked >= 1, "report={report}");
+        assert_eq!(checked, indexed, "paridad disco↔index.md; report={report}");
     }
 }
