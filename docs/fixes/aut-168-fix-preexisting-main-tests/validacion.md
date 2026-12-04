@@ -1,6 +1,6 @@
 ---
 feature_name: aut-168-fix-preexisting-main-tests
-created: "2026-12-04"
+created: 2026-12-04
 process: bug-fix
 phase: Verificación
 agent: argos
@@ -8,9 +8,13 @@ branch_name: fix/aut-168-fix-preexisting-main-tests
 persist_ref: docs/fixes/aut-168-fix-preexisting-main-tests
 document_id: PBI-CORE-FIX-PREEXISTING-MAIN-TESTS
 tracker_ref: AUT-168
-execution_id: "fc150a90-bed3-4a74-8891-aa20299e3a22"
+execution_id: fc150a90-bed3-4a74-8891-aa20299e3a22
 verdict: ok
 global: APTO
+validated_base_sha: a76b12a3b63cb49568b6c415c2604fe60b91318d
+validated_head_sha: 2946ac8ccd590074b0fa4997514027bdc5e39725
+validated_tree_sha: ddf65ce9adcc5d182d692a46ed96cfec099b7981
+diff_digest: sha256:962c52b842b3859384571f2cc3b5f242112aade81383243ad4974a5e6b765617
 ---
 
 # Validación — AUT-168
