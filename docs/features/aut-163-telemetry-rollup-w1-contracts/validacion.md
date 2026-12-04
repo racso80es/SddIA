@@ -20,11 +20,11 @@ approval_status: aprobado
 delivery_state: ready-for-dcc
 pbi_archived: false
 phases_closed:
-  - ola0-red-oracles-and-hermetic-baseline
-  - contracts-execution-telemetry-schema-parity
-  - builders-friction-llm-status-pure
-  - wire-thermodynamic-ref-v120-ledger
-  - compatibility-gates-close
+- ola0-red-oracles-and-hermetic-baseline
+- contracts-execution-telemetry-schema-parity
+- builders-friction-llm-status-pure
+- wire-thermodynamic-ref-v120-ledger
+- compatibility-gates-close
 checks:
   global: APTO
   branch: APTO
@@ -61,6 +61,10 @@ git_changes:
   branch: feat/aut-163-telemetry-rollup-w1-contracts
   base: main
   source: commit-range-a30f1a89-5ba813aa
+validated_base_sha: 3c6bb82174f958231a66ea84f6cee55a33b461ac
+validated_head_sha: 8c01a088f7f23ef353fa72783bf29e8e1ab605a6
+validated_tree_sha: cf8d20693c67f97b14e80dca9245da567d17c10e
+diff_digest: sha256:282c58184a2d4cc40a9257eb16f4a2148433393afd2985bf5ccd1922252915a2
 ---
 
 # Validación — aut-163-telemetry-rollup-w1-contracts (`AUT-163`)
