@@ -31,6 +31,25 @@
       "agent": "argos",
       "action": "notify-humanized-pr-merged",
       "intent": "Resumen ejecutivo post-merge: metadatos estáticos + síntesis de valor (fail-soft LLM)."
+    },
+    {
+      "agent": "cumulo",
+      "action": "materialize-telemetry-item-card",
+      "intent": "AUT-165: rollup --tracker-ref → .SddIA/telemetry/cards/<ITEM>.json; sin docs/audits/ post-merge."
+    }
+  ],
+  "Session_Closed": [
+    {
+      "agent": "cumulo",
+      "action": "materialize-telemetry-session-rollup",
+      "intent": "AUT-165: rollup ventana since..closed → .SddIA/telemetry/rollups/<YYYY-MM-DD>.json."
+    }
+  ],
+  "Kaizen_Friction_Cluster_Detected": [
+    {
+      "agent": "argos",
+      "action": "observe-kaizen-friction-cluster",
+      "intent": "AUT-165: atestación efímera clúster; sin Linear ni Kaizen_Alert_Required."
     }
   ],
   "Domain_Entity_Created": [

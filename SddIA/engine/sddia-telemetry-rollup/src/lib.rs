@@ -1,4 +1,4 @@
-//! Agregador determinista ProcessExecutionTelemetry (AUT-164).
+//! Agregador determinista ProcessExecutionTelemetry (AUT-164) + clúster fricción reactivo (AUT-165).
 //! Núcleo sin std::fs / std::process / SystemTime / Instant.
 
 pub mod adapters;
@@ -8,10 +8,12 @@ pub mod testing;
 pub mod types;
 
 pub use engine::rollup::TelemetryRollupEngine;
+pub use ports::friction_cluster_dedupe::{FrictionClusterDedupePort, FrictionClusterError};
 pub use ports::kaizen_signal_sink::{KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort};
 pub use ports::rollup_output::{RollupOutputError, RollupOutputPort};
 pub use ports::telemetry_source::{TelemetrySourceError, TelemetrySourcePort};
 pub use sddia_process_guard::{ClockPort, FakeClock};
+pub use types::friction_cluster::{FrictionClusterConfig, FrictionClusterHitDto};
 pub use types::query::RollupQuery;
 pub use types::report::{
     BlockedPhaseCountDto, FrictionCodeCountDto, FrictionParetoEntryDto, ItemRollupReportDto,

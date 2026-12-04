@@ -16,6 +16,11 @@ Contrato normativo de la familia: `actions-contract.md` (no constituye una acci�
 
 | Name | UUID | Versión | Context | Descripción | Capabilities |
 |------|------|---------|---------|-------------|--------------|
+| observe-kaizen-friction-cluster | `9313e6cf-1cbe-423d-9c86-f1b2e0e62589` | 1.0.0 | ecosystem-evolution | Observador dominio de clúster de fricción: atestación efímera bajo `telemetry/clusters/`. | `observe_kaizen_friction_cluster` |
+| evaluate-telemetry-friction-cluster | `3ebfc670-6aad-4731-9a63-048ca9ccd30e` | 1.0.0 | ecosystem-evolution | Suscriptor `Raw_Execution_Finished`: alarma reactiva `Kaizen_Friction_Cluster_Detected` sin Linear. | `evaluate_telemetry_friction_clus` |
+| materialize-telemetry-session-rollup | `4c8249c1-9620-495d-8dc1-98245aaa6d08` | 1.0.0 | ecosystem-evolution | Suscriptor `Session_Closed`: rollup compacto de jornada en `rollups/<YYYY-MM-DD>.json`. | `materialize_telemetry_session_ro` |
+| materialize-telemetry-item-card | `cfe0aa32-6d4a-4ba6-a8f6-90f05bac17d8` | 1.0.0 | ecosystem-evolution | Suscriptor `PullRequest_Merged` (AUT-165): ficha termodinámica en `.SddIA/telemetry/cards/<ITEM>.json`. | `materialize_telemetry_item_card` |
+| emit-session-closed-event | `9552f556-e429-4f2c-b08a-4b5997dbbb61` | 1.0.0 | ecosystem-evolution | Emisor gobernado de `Session_Closed` (AUT-165) para rollup de jornada sin cron. | `emit_session_closed_event` |
 | switch-llm-provider | `a6f5e0a4-ccc5-4076-bf8a-b60cfe1fa684` | 1.0.1 | ecosystem-evolution | Conmuta de forma explícita el proveedor LLM activo de la instancia escribiendo `active_provider` en el fichero de runtime local (`instance.llm_runtime_local` de `cumulo.paths.json`). No existe auto-failover: el cambio... | `switch_llm_provider` |
 | purge-repo-retention | `e4b84b41-c804-4c34-8fea-8b0f6bbcb573` | 1.0.1 | filesystem-ops | Retención repo: dry-run + purga `repo-retention-purger` con jail de candidatos. | `purge_repo_retention` |
 | dispatch-aiua-intent | a1086194-e19c-49b1-88e1-bd828211b3a8 | 2.0.1 | ecosystem-evolution | Traduce un tendón Aiúa (`function_call.name` + `args`) a ECST en `eda_fractal.domain`. | `dispatch_aiua_intent` |
@@ -54,4 +59,9 @@ Ninguno. `actions-contract.md` es el contrato de familia, no una fila del catál
 
 - **Sincronización:** diez definiciones de acción con identidad atómica; reflejadas en sendas filas del catálogo.
 - **Metadatos:** valores de la tabla (incl. **Capabilities**) copiados desde el YAML de cada `{name}.md` al momento de indexación.
+
+
+
+
+
 

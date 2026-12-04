@@ -13,7 +13,7 @@ pub enum KaizenSignalError {
     Message(String),
 }
 
-/// Contrato reservado Ola 3 — Ola 2 inyecta pero no emite en caminos felices.
+/// Contrato Ola 3 — emit_signal en evaluate_friction_clusters; Ola 2 no emite en ítem/ventana.
 pub trait KaizenSignalSinkPort: Send + Sync {
     fn emit_signal(&self, signal: &KaizenRollupSignalDto) -> Result<(), KaizenSignalError>;
 }

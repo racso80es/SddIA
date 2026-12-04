@@ -1,0 +1,18 @@
+## verify-compiled-capsules (post-release + seal witnesses)
+SddIA/target/release/sddia-qa verify-compiled-capsules --json
+success=true binary_count=41 stale_count=0 missing_count=0
+
+## cargo test -p sddia-telemetry-rollup
+19 passed; 0 failed (incl. AC-CLUSTER table-driven)
+
+## cargo test -p execute-process telemetry_reactive
+ac_pr_card_writes_only_under_telemetry_cards — ok
+ac_session_writes_daily_rollup — ok
+ac_no_linear_cluster_emits_domain_not_alert — ok
+emit_session_closed_publishes_event — ok
+
+## gate-entity-no-anemia --json
+violation_count: 0
+
+## audit-eda-coverage --scan --json
+orphan_count: 0

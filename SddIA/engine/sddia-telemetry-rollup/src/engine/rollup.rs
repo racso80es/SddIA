@@ -1,10 +1,13 @@
 //! TelemetryRollupEngine — composition de puertos DI.
 
+use crate::engine::friction_cluster;
 use crate::engine::item::{build_item_report, filter_by_tracker};
 use crate::engine::window::{build_window_report, filter_by_window};
+use crate::ports::friction_cluster_dedupe::FrictionClusterDedupePort;
 use crate::ports::kaizen_signal_sink::KaizenSignalSinkPort;
 use crate::ports::rollup_output::RollupOutputPort;
 use crate::ports::telemetry_source::TelemetrySourcePort;
+use crate::types::friction_cluster::{FrictionClusterConfig, FrictionClusterHitDto};
 use crate::types::query::RollupQuery;
 use crate::types::report::{RollupError, RollupReportDto};
 use sddia_process_guard::ClockPort;
@@ -13,7 +16,6 @@ pub struct TelemetryRollupEngine<S, O, C, K> {
     source: S,
     output: O,
     clock: C,
-    #[allow(dead_code)]
     kaizen: K,
 }
 
@@ -33,7 +35,7 @@ where
         }
     }
 
-    /// Ola 2: inyecta KaizenSignalSinkPort pero no invoca emit_signal en caminos felices.
+    /// Ola 2: inyecta KaizenSignalSinkPort pero no invoca emit_signal en caminos felices (ítem/ventana).
     pub fn run(&self, query: RollupQuery) -> Result<RollupReportDto, RollupError> {
         let all = self.source.load_executions()?;
         let generated_at_utc = self.clock.now_utc();
@@ -59,5 +61,22 @@ where
 
         self.output.emit(&report)?;
         Ok(report)
+    }
+
+    /// Ola 3: evalúa clústeres de fricción y emite vía KaizenSignalSinkPort (con dedupe).
+    pub fn evaluate_friction_clusters(
+        &self,
+        anchor_finished_at_utc: &str,
+        cfg: &FrictionClusterConfig,
+        dedupe: &dyn FrictionClusterDedupePort,
+    ) -> Result<Vec<FrictionClusterHitDto>, RollupError> {
+        let all = self.source.load_executions()?;
+        friction_cluster::evaluate_and_emit(
+            &all,
+            anchor_finished_at_utc,
+            cfg,
+            dedupe,
+            &self.kaizen,
+        )
     }
 }

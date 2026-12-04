@@ -2,7 +2,7 @@
 name = "sddia-telemetry-rollup"
 version = "0.1.0"
 edition = "2021"
-description = "Agregador determinista ProcessExecutionTelemetry (AUT-164 Ola 2)"
+description = "Agregador ProcessExecutionTelemetry + clúster fricción reactivo (AUT-164/165)"
 license = "MIT OR Apache-2.0"
 
 [lib]

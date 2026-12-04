@@ -50,5 +50,6 @@ Clase ECST para sello post-merge en main. Ancla DLT via merge_commit_hash (40 he
 | `tracker-stamp` | tekton | AUT-75: no-op de columna (sellado en origen). Comentario merge fail-soft si aplica. |
 | `iota-immutable-publisher` | cumulo | Anclaje DLT IOTA Rebased. |
 | `notify-humanized-pr-merged` | argos | Resumen ejecutivo post-merge: metadatos estáticos + síntesis de valor (fail-soft LLM). |
+| `materialize-telemetry-item-card` | cumulo | AUT-165: ficha termodinámica en `.SddIA/telemetry/cards/<ITEM>.json`; sin `docs/audits/` post-merge. |
 
 SSOT: `SddIA/core/event-domain-subscriptions.json` → clave `PullRequest_Merged`.

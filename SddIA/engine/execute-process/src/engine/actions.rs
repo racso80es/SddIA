@@ -434,6 +434,19 @@ pub fn try_run_native(repo: &Path, action_name: &str, inputs: &Value) -> Result<
         "append-mayeuta-hypothesis" => super::append_mayeuta_hypothesis::run(repo, inputs)?,
         "persist-pec-correlation-proof" => super::persist_pec_correlation_proof::run(repo, inputs)?,
         "notify-humanized-pr-merged" => super::notify_humanized_pr_merged::run(repo, inputs)?,
+        "emit-session-closed-event" => super::telemetry_reactive::emit_session_closed_event(repo, inputs)?,
+        "materialize-telemetry-item-card" => {
+            super::telemetry_reactive::materialize_telemetry_item_card(repo, inputs)?
+        }
+        "materialize-telemetry-session-rollup" => {
+            super::telemetry_reactive::materialize_telemetry_session_rollup(repo, inputs)?
+        }
+        "evaluate-telemetry-friction-cluster" => {
+            super::telemetry_reactive::evaluate_telemetry_friction_cluster(repo, inputs)?
+        }
+        "observe-kaizen-friction-cluster" => {
+            super::telemetry_reactive::observe_kaizen_friction_cluster(repo, inputs)?
+        }
         "switch-llm-provider" => super::agent_runtime::switch_llm_provider(repo, inputs)?,
         _ => return Ok(None),
     };

@@ -1909,6 +1909,7 @@ dependencies = [
  "sddia-io",
  "sddia-process-guard",
  "sddia-runtime-parity",
+ "sddia-telemetry-rollup",
  "serde",
  "serde_json",
  "serde_yaml",
