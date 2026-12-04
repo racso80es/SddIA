@@ -34,9 +34,9 @@ git_changes:
 - docs/fixes/aut-166-tekton-headless-shell-resume/
 - docs/audits/AUT-166.md
 validated_base_sha: c2e31b6a03c54a72585b620a93ec9939409ee381
-validated_head_sha: e5ede16952e36ee11b0c8087db459014a821b21f
-validated_tree_sha: 3abdbb009b229ca0e60b29a6eb738d7631ddfa8a
-diff_digest: sha256:fe99dce7660cc3bb04ac59fb69014adda29be8e50eee9f9c66618178a379d255
+validated_head_sha: 965e5530ed5886b1469715a6127920da7d077eb7
+validated_tree_sha: 0090c273c3b33afb15bcccd4047c32e3c1a979e1
+diff_digest: sha256:956625f7e72410251232abd91eadc04f70e3f52aad7e16ab39f5e199c323fec2
 ---
 
 # Validación — AUT-166 (Argos / Verificación)
