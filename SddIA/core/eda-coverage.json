@@ -138,6 +138,12 @@
       "last_emitted_event": "Domain_Entity_Updated",
       "last_hash": "sha256:b1714ab5b1814257a8223a7751cb8880be754c9367b04ae6c67082b2e28bf3bb"
     },
+    "1bbdb3e5-02fd-4352-accf-714d33332659": {
+      "correlation_timestamp": "2026-12-05T16:12:46.980Z",
+      "is_covered": true,
+      "last_emitted_event": "Domain_Entity_Created",
+      "last_hash": "sha256:deadbeef"
+    },
     "1bf7bd3e-bb4e-46da-b2d4-36b46802bd01": {
       "correlation_timestamp": "2026-08-29T13:57:35.595Z",
       "is_covered": true,
@@ -710,6 +716,12 @@
     },
     "6c36c4f6-c644-467c-a4bf-d18c6b073b13": {
       "correlation_timestamp": "2026-11-13T12:41:56.209Z",
+      "is_covered": true,
+      "last_emitted_event": "Domain_Entity_Created",
+      "last_hash": "sha256:deadbeef"
+    },
+    "6c3a3a8d-6498-480c-855f-90e5c98e6ca2": {
+      "correlation_timestamp": "2026-12-05T16:11:17.933Z",
       "is_covered": true,
       "last_emitted_event": "Domain_Entity_Created",
       "last_hash": "sha256:deadbeef"
