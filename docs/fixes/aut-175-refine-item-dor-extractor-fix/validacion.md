@@ -27,9 +27,9 @@ git_changes:
 - docs/audits/AUT-175.md
 blocking_findings: []
 validated_base_sha: a7fe0f364cc1333fc63171a77e946e5ac6c7f91e
-validated_head_sha: 771188f45a0b47c2096cdf50df95d3beafaab22c
-validated_tree_sha: 4b5cffba4b6e9a857ed7eaa3caeba60bce9424e0
-diff_digest: sha256:6a3e8937edabbd785de66488f9dd23d896391ac71a65000a7936ac8d08aa276d
+validated_head_sha: 0e33e326af7590f206f6801a9c7bbd32b963a951
+validated_tree_sha: 08c3cf63d71704786b328f748a3f43e219b335af
+diff_digest: sha256:63fe863a8ee57a73ef4fa54f22a05f416c7a93604c6629b25888f5d37c2a6fd2
 ---
 
 # Validación — AUT-175 (Argos / Verificación)
