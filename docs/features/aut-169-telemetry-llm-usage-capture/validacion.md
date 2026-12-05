@@ -1,7 +1,7 @@
 ---
 feature_name: aut-169-telemetry-llm-usage-capture
-created: "2026-12-05"
-updated: "2026-12-05T10:21:30Z"
+created: 2026-12-05
+updated: 2026-12-05T10:21:30Z
 process: feature
 phase: Verificación
 agent: argos
@@ -11,7 +11,7 @@ branch_name: feat/aut-169-telemetry-llm-usage-capture
 persist_ref: docs/features/aut-169-telemetry-llm-usage-capture
 tracker_ref: AUT-169
 document_id: PBI-CORE-TELEMETRY-LLM-USAGE-CAPTURE
-execution_id: "d7e91ee2-ef0b-4d65-a8c8-1c11b120c2dc"
+execution_id: d7e91ee2-ef0b-4d65-a8c8-1c11b120c2dc
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -21,8 +21,8 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-05T10:20:34Z; verify-process-integrity: OK; session TECH/GIT APTO"
-git_evidence_digest: "9ddaeb344d31d181054fd986ce9a583e"
+formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-05T10:20:34Z; verify-process-integrity: OK; session TECH/GIT APTO'
+git_evidence_digest: 9ddaeb344d31d181054fd986ce9a583e
 checks:
   global: APTO
   branch: APTO
@@ -44,12 +44,12 @@ checks:
   DOC_ORACLE_RED_FILE: APTO
 oracle_evidence:
   oracle_red_log: docs/features/aut-169-telemetry-llm-usage-capture/oracle-red.log
-  sddia_io_llm_usage: "6 passed (Filtro A, aliases cached/model/provider)"
-  execute_process_provider_usage: "3 passed (single-phase, multi-phase sum, unavailable)"
-  sddia_telemetry_rollup_lib: "20 passed (does_not_estimate_unavailable, mixed_cached_only_from_literals)"
-  verify_contracts_parity: "{\"ok\":true,\"checked_schemas\":14,\"errors\":[]}"
-  telemetry_rollup_cli_aut169: "exit 0; provider_reported_count:0; unavailable_count:1; totales null (Filtro A)"
-  wrapper_python_unittest_mcp: "NO EJECUTADO — CERBERO_DENY python3; suite presente test_kalma2_runtime_llm_usage.py"
+  sddia_io_llm_usage: 6 passed (Filtro A, aliases cached/model/provider)
+  execute_process_provider_usage: 3 passed (single-phase, multi-phase sum, unavailable)
+  sddia_telemetry_rollup_lib: 20 passed (does_not_estimate_unavailable, mixed_cached_only_from_literals)
+  verify_contracts_parity: '{"ok":true,"checked_schemas":14,"errors":[]}'
+  telemetry_rollup_cli_aut169: exit 0; provider_reported_count:0; unavailable_count:1; totales null (Filtro A)
+  wrapper_python_unittest_mcp: NO EJECUTADO — CERBERO_DENY python3; suite presente test_kalma2_runtime_llm_usage.py
 git_changes:
   branch: feat/aut-169-telemetry-llm-usage-capture
   base: main
@@ -74,6 +74,10 @@ blocking_findings: []
 non_blocking_findings:
 - WRAPPER_PYTHON_UNITTEST_MCP_SHELL_REJECTED
 - RELEASE_BIN_TELEMETRY_ROLLUP_TOKENS_CACHED_TOTAL_NOT_IN_SMOKE_JSON
+validated_base_sha: b88b73283890e5ced99a381a8364485c03b5c791
+validated_head_sha: ac0d38d91ac97962e320ae0ad517ee807bfb89ad
+validated_tree_sha: b54524ad53df0f88e66c69ad457f3013746a0fe3
+diff_digest: sha256:9778bbe4069e1eac46db5e595c4147f08fcf1025ece932fbf9c807ceaa019929
 ---
 
 # Validación — aut-169-telemetry-llm-usage-capture (`AUT-169`)
