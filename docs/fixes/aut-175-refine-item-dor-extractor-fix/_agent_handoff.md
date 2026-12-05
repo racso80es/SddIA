@@ -126,3 +126,17 @@ Materializado: `docs/fixes/aut-175-refine-item-dor-extractor-fix/validacion.md` 
 - AC-4 **APTO**: DA-2 limpio (0 `.SddIA/` en `git_status`); oráculos vía cadena Tekton `execution.md` (`455edfa1`); cargo/KA-TOR no re-ejecutables por MCP (documentado, sin contradicción).
 - Archivo tocado por Argos: solo `validacion.md`.
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-05T06:36:19Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-formal-scan; idempotent-hit"
+```
