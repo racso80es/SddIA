@@ -483,6 +483,26 @@ pub enum ResealOutcome {
     },
 }
 
+/// Correlación Presented (store ∥ fallback validacion.md) para reseal pre-push.
+pub fn presented_id_for_reseal(repo: &Path, branch: &str, persist_ref: &str) -> Option<String> {
+    super::tracker_pbi_meta::presented_event_id_for_branch(repo, branch).or_else(|| {
+        super::tracker_pbi_meta::presented_event_id_from_validacion(repo, persist_ref)
+    })
+}
+
+/// Rollback atómico del commit de reseal (AUT-178).
+pub fn reset_hard_to_sha(repo: &Path, sha: &str) -> Result<(), String> {
+    let status = Command::new("git")
+        .args(["reset", "--hard", sha])
+        .current_dir(repo)
+        .status()
+        .map_err(|e| format!("git reset --hard: {e}"))?;
+    if !status.success() {
+        return Err(format!("git reset --hard {sha} falló"));
+    }
+    Ok(())
+}
+
 /// AUT-42: actualiza sello en working tree y commitea (pre-push PR OPEN).
 pub fn reseal_validacion_for_branch(
     repo: &Path,
@@ -1148,6 +1168,154 @@ mod tests {
         assert!(!persist_ref_is_lab_fixture(&feat("real-fix")));
     }
 
+
+    #[test]
+    fn aut178_reseal_commits_when_presented_absent_without_resealed_event() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        init_repo_main_feat(repo, "feat/r-absent", &feat("r-absent"));
+        fs::write(
+            repo.join(val(&feat("r-absent")).as_str()),
+            "---\nglobal: APTO\n---\n\n# ok\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", val(&feat("r-absent")).as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "val"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let mut seal = compute_diff_seal_at_head(repo, &head, "main", &feat("r-absent")).unwrap();
+        seal.diff_digest = "sha256:deadbeef".into();
+        apply_diff_seal_to_validacion(repo, &feat("r-absent"), &seal).unwrap();
+        Command::new("git")
+            .args(["add", val(&feat("r-absent")).as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "stale-seal"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        fs::write(repo.join("code.txt"), "drift\n").unwrap();
+        Command::new("git")
+            .args(["add", "code.txt"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "drift"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head_before = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        match reseal_validacion_for_branch(
+            repo,
+            &head_before,
+            "feat/r-absent",
+            "main",
+            &feat("r-absent"),
+        )
+        .expect("reseal")
+        {
+            ResealOutcome::Committed { .. } => {}
+            other => panic!("expected Committed seal without Presented, got {other:?}"),
+        }
+        let head_after = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        assert_ne!(
+            head_before, head_after,
+            "sello debe commitearse aunque falte Presented"
+        );
+        let sealed = read_seal_from_validacion_at(repo, &head_after, &feat("r-absent"))
+            .expect("read seal")
+            .expect("seal fields");
+        let computed =
+            compute_diff_seal_at_head(repo, &head_after, "main", &feat("r-absent")).unwrap();
+        assert_eq!(sealed.diff_digest, computed.diff_digest);
+    }
+
+    #[test]
+    fn aut178_reseal_with_presented_commits_when_digest_drifts() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        init_repo_main_feat(repo, "feat/r-ok", &feat("r-ok"));
+        fs::write(
+            repo.join(val(&feat("r-ok")).as_str()),
+            "---\nglobal: APTO\npr_presented_event_id: 11111111-1111-4111-8111-111111111111\n---\n\n# ok\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", val(&feat("r-ok")).as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "val"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let mut seal = compute_diff_seal_at_head(repo, &head, "main", &feat("r-ok")).unwrap();
+        seal.diff_digest = "sha256:deadbeef".into();
+        apply_diff_seal_to_validacion(repo, &feat("r-ok"), &seal).unwrap();
+        Command::new("git")
+            .args(["add", val(&feat("r-ok")).as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "stale-seal"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        fs::write(repo.join("code.txt"), "drift\n").unwrap();
+        Command::new("git")
+            .args(["add", "code.txt"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "drift"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head2 = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        match reseal_validacion_for_branch(repo, &head2, "feat/r-ok", "main", &feat("r-ok"))
+            .expect("reseal")
+        {
+            ResealOutcome::Committed { .. } => {}
+            other => panic!("expected Committed with Presented present, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn aut178_reset_hard_restores_sha() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        init_repo_main_feat(repo, "feat/r-rb", &feat("r-rb"));
+        let before = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        fs::write(repo.join("code.txt"), "x\n").unwrap();
+        Command::new("git")
+            .args(["add", "code.txt"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "ghost"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        assert_ne!(before, git_output(repo, &["rev-parse", "HEAD"]).unwrap());
+        reset_hard_to_sha(repo, &before).expect("reset");
+        assert_eq!(before, git_output(repo, &["rev-parse", "HEAD"]).unwrap());
+    }
+
     #[test]
     fn reseal_commits_when_digest_changes() {
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -1155,7 +1323,7 @@ mod tests {
         init_repo_main_feat(repo, "feat/r", &feat("r"));
         fs::write(
             repo.join(val(&feat("r")).as_str()),
-            "---\nglobal: APTO\n---\n\n# ok\n",
+            "---\nglobal: APTO\npr_presented_event_id: 11111111-1111-4111-8111-111111111111\n---\n\n# ok\n",
         )
         .unwrap();
         Command::new("git")
