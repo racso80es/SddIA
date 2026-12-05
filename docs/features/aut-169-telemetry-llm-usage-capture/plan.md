@@ -30,7 +30,6 @@ execution_id: "d7e91ee2-ef0b-4d65-a8c8-1c11b120c2dc"
 refinement_execution_id: "75587133-9bd5-4e59-abb9-e7162412cb97"
 agent: dedalo
 phase: diseno-blueprint
-status: blueprint-ready
 norm_ref: features-documentation-pattern
 ---
 
