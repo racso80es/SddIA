@@ -4,11 +4,17 @@ created: "2026-12-05"
 process: feature
 purpose: Blueprint de ejecución — captura llm_usage real (wrapper stream-json) + peaje suma + LlmUsage v1.1.0 + rollup cached
 phases:
-  - ola0-red-oracles-and-hermetic-baseline
-  - contract-llm-usage-v110-parity
-  - wrapper-stream-json-usage-parse
-  - peaje-multi-phase-sum-and-rollup-cached
-  - tests-gates-close
+  - id: ola0-red-oracles-and-hermetic-baseline
+    status: done
+  - id: contract-llm-usage-v110-parity
+    status: done
+  - id: wrapper-stream-json-usage-parse
+    status: done
+  - id: peaje-multi-phase-sum-and-rollup-cached
+    status: done
+  - id: tests-gates-close
+    status: done
+status: done
 branch_name: feat/aut-169-telemetry-llm-usage-capture
 persist_ref: docs/features/aut-169-telemetry-llm-usage-capture
 tracker_ref: AUT-169
@@ -38,22 +44,27 @@ Blueprint alineado a `spec.md` y laudos `L-CAPTURE`..`L-SCOPE`. Una tarea ≈ un
 phases:
   - id: ola0_red_oracles
     name: "Ola 0 — baseline hermético y oráculos en rojo"
+    status: done
     intent: "Registrar baseline limpio; capturar fallo esperado AC-1..AC-SCHEMA (wrapper sin usage, schema 1.0.0, peaje last-wins, sin tokens_cached_total) en oracle-red.log antes de genoma productivo."
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: contract_v110
     name: "Contrato LlmUsage v1.1.0 + parity"
+    status: done
     intent: "Extender schema/DTO con cached_tokens/model/provider; bump SCHEMA_VERSION 1.1.0; build_llm_usage_from_provider + alias cache; verify-contracts-parity verde."
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: wrapper_capture
     name: "Wrapper — stream-json + parse usage"
+    status: done
     intent: "Flags --output-format stream-json; parse_cli_structured_stdout + normalize_provider_usage; emitir data.usage solo con literales; tests fixture con/sin tokens."
     delegates_to: ["agent:tekton"]
   - id: peaje_rollup
     name: "Peaje suma multi-fase + rollup cached"
+    status: done
     intent: "provider_usage_from_state suma literales; LlmUsageRollupDto.tokens_cached_total; tests peaje multi-fase + aggregate_llm mixto; cero agregación cards en execute-process."
     delegates_to: ["agent:tekton"]
   - id: tests_gates_close
     name: "Suite AC-4 + gates + cierre documental"
+    status: done
     intent: "AC-1..AC-4 + AC-SCHEMA verdes; implementation/execution/validacion; Git skill:git-manager; sin docs/todos desde Tekton/Argos."
     delegates_to: ["agent:tekton", "agent:argos"]
 ```
