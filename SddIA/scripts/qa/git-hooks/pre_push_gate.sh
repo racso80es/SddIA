@@ -14,6 +14,7 @@ run_evolution_gate() {
 }
 
 # AUT-42: push sobre PR OPEN — QA + re-sello (sin delivery-close-cycle).
+# AUT-178: short-circuit reseal si verify-diff-digest ya ok con atestación vigente.
 handle_pre_push_pr_open() {
   local branch="$1" local_sha="$2" remote_sha="$3"
   local paths delta_class qa_profile qa_payload persist_ref
@@ -52,6 +53,13 @@ handle_pre_push_pr_open() {
     return 0
   fi
   resolve_sddia_qa || return 1
+  # AUT-178: atestación vigente + digest OK ⇒ no re-commitear ni alterar HEAD.
+  if "$SDDIA_QA_BIN" verify-diff-digest --json \
+    --head "$local_sha" \
+    --target-branch "main"; then
+    echo "SddIA pre-push: skip reseal (verify-diff-digest ok for ${branch}@${local_sha})" >&2
+    return 0
+  fi
   hook_timing_record_process "reseal-diff-validacion"
   if ! "$SDDIA_QA_BIN" reseal-diff-validacion --json \
     --branch "$branch" \

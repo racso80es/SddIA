@@ -54,6 +54,25 @@ pub(crate) fn ppr_documental_triage_blocked(state: &Value) -> bool {
     false
 }
 
+/// AUT-178: reason del skip Imprenta post-Veredicto (`None` ⇒ materializar).
+pub(crate) fn ppr_imprenta_skip_reason(
+    process_name: &str,
+    phase_name: &str,
+    state: &Value,
+    inputs: &Value,
+) -> Option<&'static str> {
+    if process_name != "pull-request-review" || phase_name != "Veredicto y bloqueo" {
+        return None;
+    }
+    if ppr_verdict_skip_llm(process_name, phase_name, state) {
+        return Some("documental_triage_blocked");
+    }
+    if super::qa_profile::is_docs_only_profile(inputs) {
+        return Some("qa_profile_docs_only");
+    }
+    None
+}
+
 /// Solo fase «Veredicto y bloqueo» de PPR cuando el triaje documental ya bloqueó.
 pub(crate) fn ppr_verdict_skip_llm(process_name: &str, phase_name: &str, state: &Value) -> bool {
     process_name == "pull-request-review"
@@ -1140,14 +1159,16 @@ fn run_generic(
             phase_t0.elapsed().as_millis() as i64,
         ));
         if process_name == "pull-request-review" && phase_name == "Veredicto y bloqueo" {
-            // AUT-141: sin LLM de Veredicto (triaje documental blocked) no exigir verdict.json.
-            if ppr_verdict_skip_llm(process_name, phase_name, &state) {
+            // AUT-141/AUT-178: triaje blocked o docs-only no exigen verdict.json / Imprenta.
+            if let Some(reason) =
+                ppr_imprenta_skip_reason(process_name, phase_name, &state, &inputs_mut)
+            {
                 if let Some(obj) = state.as_object_mut() {
                     obj.insert(
                         "validacion_imprenta".into(),
                         json!({
                             "skipped": true,
-                            "reason": "documental_triage_blocked",
+                            "reason": reason,
                         }),
                     );
                 }
@@ -1448,6 +1469,49 @@ mod tests {
             "feature",
             &json!({"status": "failed"})
         ));
+    }
+
+    #[test]
+    fn aut178_docs_only_skips_imprenta_without_verdict_json() {
+        let state = json!({
+            "phase_reports": [
+                {"phase_name": "Triaje documental", "status": "executed"}
+            ]
+        });
+        let inputs = json!({"qa_profile": "docs-only"});
+        assert_eq!(
+            ppr_imprenta_skip_reason(
+                "pull-request-review",
+                "Veredicto y bloqueo",
+                &state,
+                &inputs
+            ),
+            Some("qa_profile_docs_only")
+        );
+        assert!(!ppr_verdict_skip_llm(
+            "pull-request-review",
+            "Veredicto y bloqueo",
+            &state
+        ));
+    }
+
+    #[test]
+    fn aut178_full_profile_does_not_skip_imprenta_gate() {
+        let state = json!({
+            "phase_reports": [
+                {"phase_name": "Triaje documental", "status": "executed"}
+            ]
+        });
+        let inputs = json!({"qa_profile": "full"});
+        assert_eq!(
+            ppr_imprenta_skip_reason(
+                "pull-request-review",
+                "Veredicto y bloqueo",
+                &state,
+                &inputs
+            ),
+            None
+        );
     }
 
     #[test]
