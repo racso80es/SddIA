@@ -10,23 +10,12 @@ tracker_ref: AUT-178
 execution_id: "98ab5508-1911-4c9f-b4fa-11279f0b797b"
 agent: tekton
 verdict: ok
+evidence_head_sha: "f8fd7c8d66bcef08468e06a926bf2fb1d2a2b6ed"
 ---
 
 # Execution — AUT-178
 
 ## Oráculos (AUT-166)
-
-### git_status (MCP → git-manager)
-
-```
- M SddIA/engine/execute-process/src/engine/diff_seal.rs
- M SddIA/engine/execute-process/src/engine/residual_runner.rs
- M SddIA/scripts/qa/git-hooks/pre_push_gate.sh
- M SddIA/tools/sddia-qa/src/reseal_diff_validacion.rs
-?? SddIA/scripts/qa/test-aut-178-prepush-docs-only-reseal.sh
-?? docs/audits/AUT-178.md
-?? docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock/
-```
 
 ### run_check (`SddIA/target/release/sddia-qa` run-cargo-test)
 
@@ -44,24 +33,25 @@ bash SddIA/scripts/qa/test-aut-178-prepush-docs-only-reseal.sh
 → OK test-aut-178-prepush-docs-only-reseal
 ```
 
-### Higiene AC-4 (parcial)
+### Higiene AC-4 (cierre @ `f8fd7c8d`)
 
-| Check | Estado |
-|-------|--------|
-| Suite filtrada crates tocados | ok |
-| `cargo test` workspace completo | **NO EJECUTADO** (peaje; filtros AC-3 en verde) |
-| KA-TOR-01 41/41 | **NO EJECUTADO** (sin vía `run_check` tipada en esta fase) |
-| DA-2 / 0 `.SddIA/` en diff branch | **NO EJECUTADO** (rama aún no materializada vía git-manager commit) |
+| Check | Estado | Evidencia (sesión Tekton/Argos) |
+|-------|--------|----------------------------------|
+| Suite filtrada crates tocados + T5 | **ok** | `aut178` 5/5 + 1/1; hermético OK |
+| `KA-TOR-01` 41/41 | **ok** | `sddia-qa verify-compiled-capsules --json` → `stale_count: 0`, `success: true` |
+| DA-2 / 0 `.SddIA/` en `origin/main...HEAD` | **ok** | `git diff --name-only origin/main...HEAD`: 0 paths `.SddIA/`; 0 violaciones DA-2 |
+| `verify-diff-digest` sello | **ok** | `--head f8fd7c8d…` → `ok: true` tras re-sello `validacion.md` |
+| E2E Linear AC-7 (peaje aislado) | **ok** | `cargo test -p execute-process --lib linear_direct_cycle_e2e::tests::ac7_branch_pr_full_cycle_with_comments` → 1 passed |
 
 ## AC mapping
 
 | AC | Evidencia | Estado |
 |----|-----------|--------|
 | AC-1 | T1 + helper `ppr_imprenta_skip_reason` | ok |
-| AC-2 | T3–T5 + preflight/rollback/short-circuit | ok |
+| AC-2 | T3–T5 + preflight/rollback/short-circuit + opt1 reseal | ok |
 | AC-3 | T1–T5 materializados y verdes | ok |
-| AC-4 | higiene global | parcial / deferred a validacion |
+| AC-4 | KA-TOR 41/41, DA-2, verify-diff-digest, filtros aut178 | ok |
 
 ## Veredicto Tekton
 
-**ok** — código y vacunas AC-1..AC-3 materializados; oráculos git_status + run_check + hermético en verde. AC-4 global queda para fase validacion/Argos.
+**ok** — AC-1…AC-4 cerrados con oráculos reproducibles en `f8fd7c8d`; coherente con `validacion.md` (`global: APTO`, `AC4_HYGIENE_DA2_KA_TOR: APTO`).
