@@ -2,7 +2,7 @@
 feature_name: aut-178-pre-push-docs-only-reseal-deadlock
 created: "2026-12-05"
 process: bug-fix
-phase: design
+phase: execution
 branch_name: fix/aut-178-pre-push-docs-only-reseal-deadlock
 persist_ref: docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock
 document_id: PBI-CORE-PRE-PUSH-DOCS-ONLY-RESEAL-DEADLOCK
@@ -11,19 +11,19 @@ execution_id: "98ab5508-1911-4c9f-b4fa-11279f0b797b"
 phases:
   - id: H1
     name: Gate residual docs-only (AC-1)
-    status: pending
+    status: done
   - id: H2
     name: Atomicidad reseal + soft Presented (AC-2b)
-    status: pending
+    status: done
   - id: H3
     name: Idempotencia pre_push_gate (AC-2a)
-    status: pending
+    status: done
   - id: H4
     name: Vacunas T1–T5 (AC-3)
-    status: pending
+    status: done
   - id: H5
     name: Higiene DA-2 / KA-TOR-01 (AC-4)
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-178
