@@ -18,10 +18,10 @@ phase: Verificación
 persist_ref: docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock
 tracker_ref: AUT-178
 document_id: PBI-CORE-PRE-PUSH-DOCS-ONLY-RESEAL-DEADLOCK
-execution_id: "98ab5508-1911-4c9f-b4fa-11279f0b797b"
+execution_id: 98ab5508-1911-4c9f-b4fa-11279f0b797b
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "f182bf4eef4f7f454e0c589f441f3a1b"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: f182bf4eef4f7f454e0c589f441f3a1b
 git_evidence_source: native_state
 git_changes:
 - SddIA/engine/execute-process/src/engine/residual_runner.rs
@@ -32,7 +32,11 @@ git_changes:
 - docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock/
 - docs/audits/AUT-178.md
 previous_verdict: NO_APTO
-unblock_note: "Re-aduana tras rebuild: KA-TOR-01 stale_count=0 (sddia-qa elf_drift resuelto)"
+unblock_note: 'Re-aduana tras rebuild: KA-TOR-01 stale_count=0 (sddia-qa elf_drift resuelto)'
+validated_base_sha: 46811d8b7038dad9a307ce0adab101ce6dc92381
+validated_head_sha: c1a1a31601209aa5fb94bbc7d70738bd052fe26b
+validated_tree_sha: d86414f0c08b8cc20ffcb5ba04bdd0d4b82bca1c
+diff_digest: sha256:aa5cfd511f847e6fba47e898c1a9d151cb7abb726a5cb14ce4a8af0006175752
 ---
 
 # Validación — AUT-178 (Argos / Verificación)
