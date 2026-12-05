@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-169: captura y rollup de uso LLM (provider_reported / Filtro A)",
+    "motive": "Propagar llm_usage real desde runtime headless y execute-process hacia sobres de ejecución y agregados telemetry-rollup.",
+    "impact_summary": "kalma2-agent-runtime-cursor.py; execution_telemetry_peaje/telemetry_reactive; sddia-io contracts; sddia-telemetry-rollup llm_coverage; schema ProcessExecutionTelemetry v1.1.0; sddia-qa verify_contracts_parity.",
+    "change_type": "feature"
+  }
+}
