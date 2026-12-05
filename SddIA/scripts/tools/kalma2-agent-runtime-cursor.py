@@ -95,6 +95,155 @@ def parse_agent_verdict(transcript: str) -> str | None:
     return last
 
 
+
+
+def _ensure_structured_output_flags(parts: list[str]) -> list[str]:
+    """Añade --output-format stream-json a cursor-agent/agent si falta (usage en cierre)."""
+    if not parts:
+        return parts
+    bin0 = Path(parts[0]).name
+    if bin0 not in ("cursor-agent", "agent"):
+        return parts
+    if "--output-format" in parts:
+        return parts
+    out = list(parts)
+    out.extend(["--output-format", "stream-json"])
+    return out
+
+
+def _as_nonneg_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 0:
+        return value
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return int(value)
+    return None
+
+
+def _as_finite_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        f = float(value)
+        if f == f and f not in (float("inf"), float("-inf")):
+            return f
+    return None
+
+
+def normalize_provider_usage(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    """camelCase/snake_case → canónico; omite claves ausentes; nunca 0 sintético."""
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, Any] = {}
+
+    def take_int(keys: tuple[str, ...], dest: str) -> None:
+        for k in keys:
+            if k not in raw:
+                continue
+            n = _as_nonneg_int(raw.get(k))
+            if n is not None:
+                out[dest] = n
+                return
+
+    def take_float(keys: tuple[str, ...], dest: str) -> None:
+        for k in keys:
+            if k not in raw:
+                continue
+            n = _as_finite_float(raw.get(k))
+            if n is not None:
+                out[dest] = n
+                return
+
+    take_int(("input_tokens", "inputTokens", "prompt_tokens", "tokens_in"), "input_tokens")
+    take_int(("output_tokens", "outputTokens", "completion_tokens", "tokens_out"), "output_tokens")
+    take_int(("total_tokens", "totalTokens"), "total_tokens")
+    take_int(
+        ("cached_tokens", "cacheReadTokens", "cache_read_tokens", "cache_read_input_tokens"),
+        "cached_tokens",
+    )
+    take_float(("cost_usd", "cost"), "cost_usd")
+
+    for attr in ("model", "provider"):
+        v = raw.get(attr)
+        if isinstance(v, str) and v.strip():
+            out[attr] = v.strip()
+
+    return out or None
+
+
+def parse_cli_structured_stdout(stdout: str) -> dict[str, Any]:
+    """Parsea NDJSON stream-json o JSON único; devuelve {text, usage?, model?, provider?}."""
+    result: dict[str, Any] = {"text": ""}
+    raw = stdout or ""
+    lines = [ln for ln in raw.splitlines() if ln.strip()]
+    records: list[dict[str, Any]] = []
+    for ln in lines:
+        try:
+            obj = json.loads(ln)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            records.append(obj)
+
+    if not records:
+        # JSON único multilinea
+        try:
+            obj = json.loads(raw)
+        except json.JSONDecodeError:
+            result["text"] = raw
+            return result
+        if isinstance(obj, dict):
+            records = [obj]
+        else:
+            result["text"] = raw
+            return result
+
+    text_parts: list[str] = []
+    terminal: dict[str, Any] | None = None
+    for rec in records:
+        typ = str(rec.get("type") or "").strip().lower()
+        if typ == "assistant":
+            msg = rec.get("message")
+            if isinstance(msg, dict):
+                content = msg.get("content")
+                if isinstance(content, str) and content.strip():
+                    text_parts.append(content)
+                elif isinstance(content, list):
+                    for part in content:
+                        if isinstance(part, dict) and isinstance(part.get("text"), str):
+                            text_parts.append(part["text"])
+            elif isinstance(rec.get("text"), str):
+                text_parts.append(rec["text"])
+        if typ == "result":
+            terminal = rec
+        elif terminal is None and "usage" in rec and isinstance(rec.get("usage"), dict):
+            terminal = rec
+
+    if terminal is None and records:
+        # formato json único sin type=result
+        terminal = records[-1]
+
+    if terminal is not None:
+        term_text = terminal.get("result")
+        if isinstance(term_text, str) and term_text.strip():
+            text_parts.append(term_text)
+        usage_node = terminal.get("usage")
+        if not isinstance(usage_node, dict):
+            msg = terminal.get("message")
+            if isinstance(msg, dict) and isinstance(msg.get("usage"), dict):
+                usage_node = msg.get("usage")
+        if isinstance(usage_node, dict):
+            result["usage"] = usage_node
+        for attr in ("model", "provider"):
+            v = terminal.get(attr)
+            if isinstance(v, str) and v.strip():
+                result[attr] = v.strip()
+
+    result["text"] = "\n".join(p for p in text_parts if p).strip() or raw
+    return result
+
+
 def is_refine_item_mayeuta_handoff(process: str, phase: str, agent: str = "") -> bool:
     p = (process or "").strip()
     if p != "refine-item":
@@ -335,12 +484,18 @@ def resolve_cli() -> list[str]:
             continue
         if key == "SDDIA_LLM_CLI_COMMAND" and "kalma2-agent-runtime-cursor.py" in raw:
             continue
-        return _ensure_noninteractive_agent_flags(_normalize_infer_argv(split_command(raw)))
+        return _ensure_structured_output_flags(
+            _ensure_noninteractive_agent_flags(_normalize_infer_argv(split_command(raw)))
+        )
     for name in ("cursor-agent", "agent"):
         hit = _which_on_path(name)
         if hit:
-            return _ensure_noninteractive_agent_flags([hit, "--print"])
-    return _ensure_noninteractive_agent_flags(["cursor-agent", "--print"])
+            return _ensure_structured_output_flags(
+                _ensure_noninteractive_agent_flags([hit, "--print"])
+            )
+    return _ensure_structured_output_flags(
+        _ensure_noninteractive_agent_flags(["cursor-agent", "--print"])
+    )
 
 
 TIER_ENV_KEYS = {
@@ -1835,9 +1990,11 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
         )
 
     if ok:
-        verdict = parse_agent_verdict(out or "")
+        parsed = parse_cli_structured_stdout(out or "")
+        assistant_text = str(parsed.get("text") or "").strip() or (out or "")
+        verdict = parse_agent_verdict(assistant_text)
         status = "blocked" if verdict == "blocked" else "executed"
-        message = (out.splitlines()[-1] if out else "ok")[:500]
+        message = (assistant_text.splitlines()[-1] if assistant_text else "ok")[:500]
         write_workspace_transcript(doc, out or "")
         handoff = append_handoff(
             repo,
@@ -1858,6 +2015,13 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
             tekton_git_ev = materialize_tekton_git_evidence_from_transcript(
                 repo, persist, doc, out or ""
             )
+        usage_raw = parsed.get("usage") if isinstance(parsed.get("usage"), dict) else None
+        if isinstance(usage_raw, dict):
+            usage_raw = dict(usage_raw)
+            for attr in ("model", "provider"):
+                if attr not in usage_raw and isinstance(parsed.get(attr), str):
+                    usage_raw[attr] = parsed[attr]
+        usage = normalize_provider_usage(usage_raw)
         data_ok: dict[str, Any] = {
             "status": status,
             "message": message,
@@ -1865,6 +2029,8 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
             "backend": backend,
             "resolved_model": resolved_model,
         }
+        if usage is not None:
+            data_ok["usage"] = usage
         if evidence is not None:
             data_ok["runtime_evidence"] = evidence
         elif tekton_git_ev is not None:

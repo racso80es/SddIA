@@ -1,0 +1,33 @@
+# oracle-red.log — AUT-169 Ola 0 (KZ-PRM-01)
+# captured: 2026-12-05T10:17:00Z
+# execution_id: d7e91ee2-ef0b-4d65-a8c8-1c11b120c2dc
+# status: RED expected before productive genome
+
+## Baseline git (MCP git_status → git-manager)
+- Untracked: docs/audits/AUT-169.md
+- Untracked: docs/features/aut-169-telemetry-llm-usage-capture/
+- No productive code changes yet at capture time.
+
+## AC-1 RED — wrapper without usage
+- File: SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
+- Evidence: resolve_cli() → cursor-agent --print (+ --trust); no --output-format stream-json
+- Evidence: run_agent_phase data_ok keys = status/message/handoff_path/backend/resolved_model (+ runtime_evidence)
+- Missing: data.usage / parse_cli_structured_stdout / normalize_provider_usage
+- Expected fail: CLI metrics cannot reach ledger as provider_reported
+
+## AC-SCHEMA RED — LlmUsage 1.0.0
+- SCHEMA_VERSION = 1.0.0 (execution_telemetry_contracts.rs + schema x-sddia.version)
+- LlmUsageDto lacks cached_tokens / model / provider
+- Expected fail: verify-contracts-parity would reject v1.1.0 fields until bump
+
+## AC-1/AC-2 RED — peaje last-wins
+- File: SddIA/engine/execute-process/src/engine/execution_telemetry_peaje.rs
+- provider_usage_from_state overwrites usage per phase (last-wins); does not sum multi-phase literals
+- Expected fail: multi-phase token totals incorrect for AC-1 aggregation at ledger
+
+## AC-3 RED — rollup without tokens_cached_total
+- LlmUsageRollupDto / aggregate_llm lack tokens_cached_total
+- Unavailable path already honest (does_not_estimate_unavailable green) — extend with cached
+
+## Verdict Ola 0
+RED — oracles document absence of capture/schema/peaje-sum/cached rollup prior to T1–T3.

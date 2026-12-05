@@ -165,7 +165,7 @@ fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
         ("sddia.process.loop-fingerprint", "1.0.0") => {
             Ok(emit_process_loop_fingerprint_schema())
         }
-        ("sddia.process.execution-telemetry", "1.0.0") => {
+        ("sddia.process.execution-telemetry", "1.1.0") => {
             Ok(emit_process_execution_telemetry_schema())
         }
         _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),

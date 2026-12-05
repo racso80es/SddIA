@@ -381,6 +381,9 @@ mod tests {
                 input_tokens: None,
                 output_tokens: None,
                 total_tokens: None,
+                cached_tokens: None,
+                model: None,
+                provider: None,
                 cost_usd: None,
             },
         };
