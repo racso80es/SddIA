@@ -476,8 +476,6 @@ pub enum ResealOutcome {
     SkippedNoScope,
     /// Digest ya alineado con HEAD.
     Unchanged,
-    /// AUT-178/AUT-177: falta Presented local; no mutar HEAD.
-    SkippedPresentedAbsent,
     /// `validacion.md` sellado y commiteado.
     Committed {
         diff_digest: String,
@@ -528,10 +526,6 @@ pub fn reseal_validacion_for_branch(
         {
             return Ok(ResealOutcome::Unchanged);
         }
-    }
-    // AUT-178: preflight Presented antes de mutar/commitear (soft skip AUT-177).
-    if presented_id_for_reseal(repo, branch, persist_ref).is_none() {
-        return Ok(ResealOutcome::SkippedPresentedAbsent);
     }
     apply_diff_seal_to_validacion(repo, persist_ref, &computed)?;
     if reseal_no_commit() {
@@ -1176,7 +1170,7 @@ mod tests {
 
 
     #[test]
-    fn aut178_reseal_skips_when_presented_absent_without_commit() {
+    fn aut178_reseal_commits_when_presented_absent_without_resealed_event() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
         init_repo_main_feat(repo, "feat/r-absent", &feat("r-absent"));
@@ -1230,11 +1224,20 @@ mod tests {
         )
         .expect("reseal")
         {
-            ResealOutcome::SkippedPresentedAbsent => {}
-            other => panic!("expected SkippedPresentedAbsent, got {other:?}"),
+            ResealOutcome::Committed { .. } => {}
+            other => panic!("expected Committed seal without Presented, got {other:?}"),
         }
         let head_after = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
-        assert_eq!(head_before, head_after, "0 commits fantasma");
+        assert_ne!(
+            head_before, head_after,
+            "sello debe commitearse aunque falte Presented"
+        );
+        let sealed = read_seal_from_validacion_at(repo, &head_after, &feat("r-absent"))
+            .expect("read seal")
+            .expect("seal fields");
+        let computed =
+            compute_diff_seal_at_head(repo, &head_after, "main", &feat("r-absent")).unwrap();
+        assert_eq!(sealed.diff_digest, computed.diff_digest);
     }
 
     #[test]

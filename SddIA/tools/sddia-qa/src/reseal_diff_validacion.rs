@@ -1,6 +1,6 @@
 //! AUT-42: re-sello de validacion.md en push sobre PR OPEN (pre-push).
 //! AUT-43: emite PullRequest_Resealed tras re-sello commiteado.
-//! AUT-178: preflight Presented / rollback atómico (sin commits fantasma).
+//! AUT-178: rollback atómico si emit falla; omitir emit si falta Presented (Opción 1).
 
 use execute_process::engine::actions;
 use execute_process::engine::diff_seal::{self, ResealOutcome};
@@ -58,25 +58,6 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         persist_ref,
     ) {
         Ok(outcome) => {
-            if let ResealOutcome::Committed {
-                ref diff_digest,
-                ref validated_head_sha,
-            } = outcome
-            {
-                if let Err(e) = actions::emit_pr_resealed_after_branch_reseal(
-                    repo,
-                    branch,
-                    validated_head_sha,
-                    diff_digest,
-                    Some(persist_ref),
-                ) {
-                    eprintln!("reseal-diff-validacion: emit PullRequest_Resealed: {e}");
-                    if let Err(rb) = diff_seal::reset_hard_to_sha(repo, &head_before) {
-                        eprintln!("reseal-diff-validacion: rollback tras emit falló: {rb}");
-                    }
-                    return 2;
-                }
-            }
             let report = match &outcome {
                 ResealOutcome::SkippedNoScope => serde_json::json!({
                     "outcome": "skipped_no_scope",
@@ -84,17 +65,37 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
                 ResealOutcome::Unchanged => serde_json::json!({
                     "outcome": "unchanged",
                 }),
-                ResealOutcome::SkippedPresentedAbsent => serde_json::json!({
-                    "outcome": "skipped_presented_absent",
-                }),
                 ResealOutcome::Committed {
                     diff_digest,
                     validated_head_sha,
-                } => serde_json::json!({
-                    "outcome": "committed",
-                    "diff_digest": diff_digest,
-                    "validated_head_sha": validated_head_sha,
-                }),
+                } => {
+                    if diff_seal::presented_id_for_reseal(repo, branch, persist_ref).is_some() {
+                        if let Err(e) = actions::emit_pr_resealed_after_branch_reseal(
+                            repo,
+                            branch,
+                            validated_head_sha,
+                            diff_digest,
+                            Some(persist_ref),
+                        ) {
+                            eprintln!("reseal-diff-validacion: emit PullRequest_Resealed: {e}");
+                            if let Err(rb) = diff_seal::reset_hard_to_sha(repo, &head_before) {
+                                eprintln!("reseal-diff-validacion: rollback tras emit falló: {rb}");
+                            }
+                            return 2;
+                        }
+                        serde_json::json!({
+                            "outcome": "committed",
+                            "diff_digest": diff_digest,
+                            "validated_head_sha": validated_head_sha,
+                        })
+                    } else {
+                        serde_json::json!({
+                            "outcome": "resealed_event_skipped_presented_absent",
+                            "diff_digest": diff_digest,
+                            "validated_head_sha": validated_head_sha,
+                        })
+                    }
+                }
             };
             if json_out {
                 println!("{}", serde_json::to_string(&report).unwrap_or_default());
@@ -126,9 +127,12 @@ mod tests {
     }
 
     #[test]
-    fn aut178_skipped_presented_absent_outcome_serializes() {
-        let report = serde_json::json!({"outcome": "skipped_presented_absent"});
-        assert_eq!(report["outcome"], "skipped_presented_absent");
+    fn aut178_resealed_event_skipped_presented_absent_outcome_serializes() {
+        let report = serde_json::json!({"outcome": "resealed_event_skipped_presented_absent"});
+        assert_eq!(
+            report["outcome"],
+            "resealed_event_skipped_presented_absent"
+        );
     }
 }
 
