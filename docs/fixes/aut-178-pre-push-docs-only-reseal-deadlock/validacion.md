@@ -34,9 +34,9 @@ git_changes:
 previous_verdict: NO_APTO
 unblock_note: 'Re-aduana tras rebuild: KA-TOR-01 stale_count=0 (sddia-qa elf_drift resuelto)'
 validated_base_sha: 46811d8b7038dad9a307ce0adab101ce6dc92381
-validated_head_sha: c1a1a31601209aa5fb94bbc7d70738bd052fe26b
-validated_tree_sha: d86414f0c08b8cc20ffcb5ba04bdd0d4b82bca1c
-diff_digest: sha256:aa5cfd511f847e6fba47e898c1a9d151cb7abb726a5cb14ce4a8af0006175752
+validated_head_sha: b8b9ccee4f65c12d688ac228da3228799c4b5932
+validated_tree_sha: d717a0f673091e548545d07d5ce9b93e28262a5f
+diff_digest: sha256:da595d5bcb6a54416d432611845a76d14126f695af9e4762888066c02a423f35
 ---
 
 # Validación — AUT-178 (Argos / Verificación)
