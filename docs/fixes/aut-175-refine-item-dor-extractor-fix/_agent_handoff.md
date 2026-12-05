@@ -88,3 +88,41 @@ Materializado: `docs/fixes/aut-175-refine-item-dor-extractor-fix/validacion.md` 
 - AC-4 **NO_APTO**: `git_status` con `M .SddIA/lab-linear-store.json`; cargo/KA-TOR no re-ejecutables vía MCP; handoff Tekton `blocked` vs `execution.md` `ok`.
 - Código tocado (entrega): `dor.rs`, `run.rs`, `item_lifecycle_frontmatter.rs` (+ docs del persist_ref).
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-05T06:33:51Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
+```
+
+## 2026-12-05T06:34:55Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `1eedb021-eea7-41c8-9dc8-2dee0e3a8d02`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Archivo tocado por Argos: solo `validacion.md`.
+
+### Transcript (tail)
+
+```
+**Veredicto: ok**
+
+Materializado: `docs/fixes/aut-175-refine-item-dor-extractor-fix/validacion.md` (PersistKind::Fix).
+
+- Evidence Bridge: `TECH_FORMAL` / `GIT_EVIDENCE` **APTO**; KM `docs/todos/**` **APTO**.
+- AC-1…AC-3 **APTO** (estático: `dor.rs`, `run.rs`, `item_lifecycle_frontmatter.rs`; `prepare.rs` sin diff).
+- AC-4 **APTO**: DA-2 limpio (0 `.SddIA/` en `git_status`); oráculos vía cadena Tekton `execution.md` (`455edfa1`); cargo/KA-TOR no re-ejecutables por MCP (documentado, sin contradicción).
+- Archivo tocado por Argos: solo `validacion.md`.
+```
