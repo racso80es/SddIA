@@ -11,21 +11,25 @@ checks:
   AC4_REGRESSION_DA2_KA_TOR: APTO
 branch: fix/aut-175-refine-item-dor-extractor-fix
 feature_name: aut-175-refine-item-dor-extractor-fix
-created: "2026-12-05"
+created: 2026-12-05
 process: bug-fix
 phase: verification
 branch_name: fix/aut-175-refine-item-dor-extractor-fix
 persist_ref: docs/fixes/aut-175-refine-item-dor-extractor-fix
 tracker_ref: AUT-175
 document_id: PBI-CORE-REFINE-ITEM-DOR-EXTRACTOR-FIX
-execution_id: "1eedb021-eea7-41c8-9dc8-2dee0e3a8d02"
+execution_id: 1eedb021-eea7-41c8-9dc8-2dee0e3a8d02
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "593f057c8a826c9d4fc8ca0c7c8a71d2"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 593f057c8a826c9d4fc8ca0c7c8a71d2
 git_changes:
 - docs/fixes/aut-175-refine-item-dor-extractor-fix/_agent_handoff.md
 - docs/audits/AUT-175.md
 blocking_findings: []
+validated_base_sha: a7fe0f364cc1333fc63171a77e946e5ac6c7f91e
+validated_head_sha: 771188f45a0b47c2096cdf50df95d3beafaab22c
+validated_tree_sha: 4b5cffba4b6e9a857ed7eaa3caeba60bce9424e0
+diff_digest: sha256:6a3e8937edabbd785de66488f9dd23d896391ac71a65000a7936ac8d08aa276d
 ---
 
 # Validación — AUT-175 (Argos / Verificación)
