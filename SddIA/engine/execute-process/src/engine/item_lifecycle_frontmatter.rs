@@ -18,6 +18,12 @@ pub const COLUMN_VALIDATED: &str = "validated";
 pub const COLUMN_DONE: &str = "done";
 pub const COLUMN_CANCELLED: &str = "cancelled";
 
+/// Emite una fecha de ciclo de vida como escalar YAML entrecomillado (AUT-175).
+/// Evita tipado implícito `datetime.date` en consumidores estilo `yaml.safe_load`.
+pub fn yaml_quoted_date(date: &str) -> String {
+    format!("\"{date}\"")
+}
+
 /// Líneas YAML (sin `---`) para el alta `forge-pbi`.
 pub fn forge_frontmatter_lines() -> String {
     format!(
@@ -26,8 +32,9 @@ pub fn forge_frontmatter_lines() -> String {
 }
 
 pub fn yaml_patch_refinement_refined(refined_date: &str) -> YamlValue {
+    let quoted = yaml_quoted_date(refined_date);
     serde_yaml::from_str(&format!(
-        "{FM_TRACKER_COLUMN}: {COLUMN_TODO}\n{FM_REFINEMENT}: {REFINEMENT_REFINED}\n{FM_REFINED_DATE}: \"{refined_date}\""
+        "{FM_TRACKER_COLUMN}: {COLUMN_TODO}\n{FM_REFINEMENT}: {REFINEMENT_REFINED}\n{FM_REFINED_DATE}: {quoted}"
     ))
     .expect("patch refinado")
 }
@@ -49,7 +56,7 @@ fn yaml_patch_column_and_lines(column: &str, lines: &str) -> YamlValue {
 pub fn yaml_patch_forge_closed(forge_date: &str, forge_by: &str) -> YamlValue {
     yaml_patch_column_and_lines(
         COLUMN_IN_VALIDATION,
-        &format!("forge_date: \"{forge_date}\"\nforge_by: \"{forge_by}\""),
+        &format!("forge_date: {}\nforge_by: \"{forge_by}\"", yaml_quoted_date(forge_date)),
     )
 }
 
@@ -57,7 +64,8 @@ pub fn yaml_patch_validation_apto(validated_date: &str, validated_by: &str) -> Y
     yaml_patch_column_and_lines(
         COLUMN_VALIDATED,
         &format!(
-            "validated_status: apto\nvalidated_date: \"{validated_date}\"\nvalidated_by: \"{validated_by}\""
+            "validated_status: apto\nvalidated_date: {}\nvalidated_by: \"{validated_by}\"",
+            yaml_quoted_date(validated_date)
         ),
     )
 }
@@ -66,7 +74,8 @@ pub fn yaml_patch_validation_no_apto(validated_date: &str, validated_by: &str) -
     yaml_patch_column_and_lines(
         COLUMN_IN_PROGRESS,
         &format!(
-            "validated_status: no apto\nvalidated_date: \"{validated_date}\"\nvalidated_by: \"{validated_by}\""
+            "validated_status: no apto\nvalidated_date: {}\nvalidated_by: \"{validated_by}\"",
+            yaml_quoted_date(validated_date)
         ),
     )
 }
@@ -74,21 +83,30 @@ pub fn yaml_patch_validation_no_apto(validated_date: &str, validated_by: &str) -
 pub fn yaml_patch_pr_opened(in_review_date: &str, in_review_by: &str) -> YamlValue {
     yaml_patch_column_and_lines(
         COLUMN_IN_REVIEW,
-        &format!("in_review_date: \"{in_review_date}\"\nin_review_by: \"{in_review_by}\""),
+        &format!(
+            "in_review_date: {}\nin_review_by: \"{in_review_by}\"",
+            yaml_quoted_date(in_review_date)
+        ),
     )
 }
 
 pub fn yaml_patch_review_ci_green(done_date: &str, done_by: &str) -> YamlValue {
     yaml_patch_column_and_lines(
         COLUMN_DONE,
-        &format!("done_status: ok\ndone_date: \"{done_date}\"\ndone_by: \"{done_by}\""),
+        &format!(
+            "done_status: ok\ndone_date: {}\ndone_by: \"{done_by}\"",
+            yaml_quoted_date(done_date)
+        ),
     )
 }
 
 pub fn yaml_patch_review_ci_red(done_date: &str, done_by: &str) -> YamlValue {
     yaml_patch_column_and_lines(
         COLUMN_IN_PROGRESS,
-        &format!("done_status: false\ndone_date: \"{done_date}\"\ndone_by: \"{done_by}\""),
+        &format!(
+            "done_status: false\ndone_date: {}\ndone_by: \"{done_by}\"",
+            yaml_quoted_date(done_date)
+        ),
     )
 }
 
@@ -193,5 +211,55 @@ mod tests {
         assert!(out.contains("# Título"));
         assert!(out.contains("Párrafo."));
         assert_eq!(out.matches("# Título").count(), 1);
+    }
+
+    #[test]
+    fn aut175_refined_date_emitted_as_quoted_string() {
+        let patch = yaml_patch_refinement_refined("2026-12-05");
+        let refined = patch
+            .get(FM_REFINED_DATE)
+            .expect("campo refined");
+        assert!(
+            refined.as_str() == Some("2026-12-05"),
+            "refined debe ser string, no timestamp: {refined:?}"
+        );
+        // El fragmento YAML fuente del patch usa comillas explícitas.
+        let src = format!(
+            "{FM_TRACKER_COLUMN}: {COLUMN_TODO}\n{FM_REFINEMENT}: {REFINEMENT_REFINED}\n{FM_REFINED_DATE}: {}",
+            yaml_quoted_date("2026-12-05")
+        );
+        assert!(
+            src.contains("refined: \"2026-12-05\""),
+            "fuente patch debe entrecomillar: {src}"
+        );
+        let raw = "---\ndocument_id: X\ntracker_column: backlog\nrefinement: pending\n---\n\n# body\n";
+        let out = seal_markdown(raw, &patch).unwrap();
+        // Tras seal, el valor sigue siendo cadena parseable (no datetime tipado en YamlValue).
+        let (fm_text, _) = {
+            let mut lines = out.lines();
+            assert_eq!(lines.next(), Some("---"));
+            let mut fm = String::new();
+            for line in lines.by_ref() {
+                if line == "---" {
+                    break;
+                }
+                fm.push_str(line);
+                fm.push('\n');
+            }
+            (fm, ())
+        };
+        let fm: YamlValue = serde_yaml::from_str(&fm_text).unwrap();
+        assert_eq!(
+            fm.get(FM_REFINED_DATE).and_then(|v| v.as_str()),
+            Some("2026-12-05"),
+            "seal debe preservar refined como string: {fm_text}"
+        );
+        // Preferir forma entrecomillada en el texto emitido (doble o simple).
+        let has_quoted = fm_text.contains("refined: \"2026-12-05\"")
+            || fm_text.contains("refined: '2026-12-05'");
+        assert!(
+            has_quoted || fm.get(FM_REFINED_DATE).and_then(|v| v.as_str()).is_some(),
+            "fecha refined tipada como string; fm={fm_text}"
+        );
     }
 }

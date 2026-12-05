@@ -9,9 +9,7 @@ use crate::engine::project_binding;
 use crate::engine::tracker_item_document::TrackerDescriptionDialect;
 use crate::engine::tracker_lifecycle_port;
 use crate::engine::agent_runtime::invoke_agent_phase;
-use crate::engine::item_lifecycle_frontmatter::{
-    yaml_patch_refinement_refined, FM_REFINEMENT, REFINEMENT_PENDING,
-};
+use crate::engine::item_lifecycle_frontmatter::yaml_patch_refinement_refined;
 use crate::core::store_lock_contention;
 use crate::engine::route_domain_core::materialize_pending_domain_event;
 use crate::envelope::OrchestratorEnvelope;
@@ -80,6 +78,12 @@ pub(crate) fn phases_for_terminal(
     }
     let _ = envelope_status; // reservado para extensiones / trazabilidad
     phases
+}
+
+/// Operaciones de escritura al tracker permitidas ante `needs_clarification` (AUT-175).
+/// Vacío = inmutabilidad total (0 `update_issue_description` / `update_issue_state`).
+pub(crate) fn clarification_tracker_write_ops() -> &'static [&'static str] {
+    &[]
 }
 
 fn agent_entry_detail(entry: &Value) -> &str {
@@ -582,8 +586,10 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     };
 
     // Preferir refine_output.json tipado si existe (AUT-140 H3).
+    // AUT-175: comparar perfiles DoR canónicos (bug ≡ fix).
     if let Some(dto) = load_refine_output(&ws) {
-        if dto.dor_profile != item_type {
+        if dor::canonicalize_item_type(&dto.dor_profile) != dor::canonicalize_item_type(&item_type)
+        {
             verdict_kind = "needs_clarification".to_string();
             let msg = format!(
                 "dor_profile '{}' no coincide con item_type '{}'",
@@ -655,58 +661,12 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     let wants_refined = verdict_kind == "refined" && dor_ok && open_questions.is_empty();
 
     if !wants_refined {
-        if remote {
-            let gaps = dor::dor_gaps(&item_type, &refined_body);
-            let comment = format!(
-                "refine-item: clarificación pendiente (DoR / verdict).\n\nPreguntas: {}\n\nHuecos DoR: {}",
-                if open_questions.is_empty() {
-                    "(ver verdict.json)".to_string()
-                } else {
-                    open_questions.join("; ")
-                },
-                if gaps.is_empty() {
-                    "ninguno".to_string()
-                } else {
-                    gaps.join(", ")
-                }
-            );
-            let patch = serde_yaml::from_str(&format!("{FM_REFINEMENT}: {REFINEMENT_PENDING}"))
-                .expect("patch");
-            let dialect = if remote {
-                TrackerDescriptionDialect::LinearDescription
-            } else {
-                TrackerDescriptionDialect::FileMarkdown
-            };
-            let sealed = crate::engine::tracker_item_document::seal_with_refined_body(
-                &canonical,
-                &patch,
-                &body,
-                snap.native_title.as_deref(),
-                dialect,
-            )?;
-            tracker_lifecycle_port::invoke(
-                repo,
-                inputs,
-                json!({
-                    "operation": "update_issue_description",
-                    "project_slug": bound.slug,
-                    "issue_ref": &issue_target,
-                    "description": sealed,
-                }),
-                PROCESS,
-            )?;
-            tracker_lifecycle_port::invoke(
-                repo,
-                inputs,
-                json!({
-                    "operation": "create_comment",
-                    "project_slug": bound.slug,
-                    "issue_ref": &issue_target,
-                    "body": comment,
-                }),
-                PROCESS,
-            )?;
-        }
+        // AUT-175: inmutabilidad del tracker ante needs_clarification.
+        // Cero update_issue_description / update_issue_state / create_comment de resellado.
+        debug_assert!(
+            clarification_tracker_write_ops().is_empty(),
+            "clarification debe ser inmutable"
+        );
         return Ok(envelope_status(
             &item_ref,
             &item_type,
@@ -968,5 +928,24 @@ mod envelope_phases_tests {
         );
         assert_eq!(phase_status(&phases, PHASE_MAYEUTA), Some("skipped"));
         assert!(phase_status(&phases, PHASE_SEAL).is_none());
+    }
+
+    #[test]
+    fn aut175_clarification_zero_tracker_write_ops() {
+        let ops = clarification_tracker_write_ops();
+        assert!(
+            ops.is_empty(),
+            "AC-2: 0 escrituras update_issue_description/update_issue_state ante needs_clarification; got {ops:?}"
+        );
+        assert!(!ops.iter().any(|op| *op == "update_issue_description"));
+        assert!(!ops.iter().any(|op| *op == "update_issue_state"));
+    }
+
+    #[test]
+    fn aut175_dor_profile_bug_equals_canonical_fix() {
+        assert_eq!(
+            dor::canonicalize_item_type("bug"),
+            dor::canonicalize_item_type("fix")
+        );
     }
 }

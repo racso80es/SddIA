@@ -46,7 +46,8 @@ fn trim_path_punct(s: &str) -> String {
 
 /// Extrae evidencia técnica locked desde un cuerpo markdown.
 pub fn extract_locked_evidence(body: &str) -> LockedEvidence {
-    let path_re = Regex::new(r"SddIA(?:/[\w.\-]+)+").expect("path re");
+    // Alternancia con `.SddIA` primero para no erosionar el punto inicial (AUT-175 / DA-2).
+    let path_re = Regex::new(r"(?:\.SddIA|SddIA)(?:/[\w.\-]+)+").expect("path re");
     let line_re = Regex::new(r"L\d+(?:[-–—]\d+)?|l\.\d+(?:-\d+)?").expect("line re");
     let sha_re = Regex::new(r"\b[0-9a-fA-F]{7,40}\b").expect("sha re");
     let symbol_re =
@@ -123,7 +124,8 @@ pub fn materialize_refined_body(
     locked: &LockedEvidence,
 ) -> String {
     let mut out = String::new();
-    for title in required_sections(item_type) {
+    let canonical_type = canonicalize_item_type(item_type);
+    for title in required_sections(&canonical_type) {
         let content = sections
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(title))
@@ -140,7 +142,7 @@ pub fn materialize_refined_body(
 }
 
 pub fn required_sections(item_type: &str) -> &'static [&'static str] {
-    match item_type {
+    match canonicalize_item_type(item_type).as_str() {
         "hu" => &[
             "Rol",
             "Necesidad",
@@ -233,6 +235,16 @@ pub fn dor_ok(item_type: &str, body: &str) -> bool {
 
 const ITEM_TYPE_ORDER: &[&str] = &["hu", "fix", "kaizen", "deuda", "spike", "pbi"];
 
+/// Alias de defecto (`bug` / `fix`) → tipo DoR canónico `fix` (AUT-175).
+pub fn canonicalize_item_type(item_type: &str) -> String {
+    let t = item_type.trim();
+    if t.eq_ignore_ascii_case("bug") || t.eq_ignore_ascii_case("fix") {
+        "fix".to_string()
+    } else {
+        t.to_string()
+    }
+}
+
 /// Tipo: frontmatter `type` → `process: bug-fix` → etiquetas vía manifiesto → claves legadas → `pbi`.
 pub fn resolve_item_type(
     fm_type: Option<&str>,
@@ -241,7 +253,7 @@ pub fn resolve_item_type(
     tracker_type_labels: Option<&HashMap<String, String>>,
 ) -> String {
     if let Some(t) = fm_type.map(str::trim).filter(|s| !s.is_empty()) {
-        return t.to_string();
+        return canonicalize_item_type(t);
     }
     if fm_process.map(str::trim) == Some("bug-fix") {
         return "fix".to_string();
@@ -324,6 +336,93 @@ mod tests {
         let body = "## Síntoma\n\ns\n## Reproducción\n### Sub\n\ndetalle\n## Impacto\n\ni\n## Criterio de cierre\n\nc\n";
         assert!(dor_ok("fix", body));
         assert!(!dor_gaps("fix", body).iter().any(|g| g == "Reproducción"));
+    }
+
+    #[test]
+    fn aut175_type_bug_canonicalizes_to_fix() {
+        assert_eq!(canonicalize_item_type("bug"), "fix");
+        assert_eq!(canonicalize_item_type("Bug"), "fix");
+        assert_eq!(canonicalize_item_type("fix"), "fix");
+        assert_eq!(
+            resolve_item_type(Some("bug"), Some("bug-fix"), &[], None),
+            "fix"
+        );
+        assert_eq!(
+            canonicalize_item_type("bug"),
+            canonicalize_item_type("fix")
+        );
+    }
+
+    #[test]
+    fn aut175_dor_profile_bug_matches_item_type_fix() {
+        let body = "## Síntoma\n\ns\n## Reproducción\n\nr\n## Impacto\n\ni\n## Criterio de cierre\n\nc\n";
+        assert!(dor_ok("bug", body));
+        assert_eq!(required_sections("bug"), required_sections("fix"));
+        assert_eq!(
+            canonicalize_item_type("bug"),
+            canonicalize_item_type("fix")
+        );
+        let msg = format!(
+            "dor_profile '{}' no coincide con item_type '{}'",
+            "bug",
+            "fix"
+        );
+        // Tras canónica, no debe considerarse colisión.
+        assert_eq!(
+            canonicalize_item_type("bug"),
+            canonicalize_item_type("fix"),
+            "no colisión: {msg}"
+        );
+    }
+
+    #[test]
+    fn aut175_extract_preserves_dot_sddia_prefix() {
+        let body = "\
+Evidencia:\n\
+.SddIA/lab-linear-store.json\n\
+.SddIA/projects/linear-e2e-ac7.md\n\
+También SddIA/engine/execute-process/src/lib.rs\n";
+        let locked = extract_locked_evidence(body);
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p == ".SddIA/lab-linear-store.json"),
+            "paths={:?}",
+            locked.paths
+        );
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p == ".SddIA/projects/linear-e2e-ac7.md"),
+            "paths={:?}",
+            locked.paths
+        );
+        assert!(
+            !locked
+                .paths
+                .iter()
+                .any(|p| p == "SddIA/lab-linear-store.json"),
+            "no truncar lab-linear-store: {:?}",
+            locked.paths
+        );
+        assert!(
+            !locked
+                .paths
+                .iter()
+                .any(|p| p == "SddIA/projects/linear-e2e-ac7.md"),
+            "no truncar linear-e2e: {:?}",
+            locked.paths
+        );
+        assert!(
+            locked
+                .paths
+                .iter()
+                .any(|p| p.starts_with("SddIA/engine/")),
+            "no-regresión paths canónicos: {:?}",
+            locked.paths
+        );
     }
 
     #[test]
