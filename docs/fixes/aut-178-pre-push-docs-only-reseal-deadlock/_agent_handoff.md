@@ -137,3 +137,17 @@ notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok** (`APTO`)\n\nMaterializado vía MCP: `docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock/validacion.md`.\n\n- R1/R2/R3: **APTO** (cápsula `native_state` + KM sin writes ilegítimos).\n- AC-1…AC-3: **APTO** (código + `aut178` 5/5; `sddia-qa` 61/61; T5 vía cadena Tekton).\n- AC-4: **APTO** — `verify-compiled-capsules` con `stale_count: 0` (desbloqueo del `elf_drift` previo)."}]},"session_id":"91305729-bb8d-45b1-9095-58cad1ca328c"}
 {"type":"result","subtype":"success","duration_ms":267223,"duration_api_ms":267223,"is_error":false,"result":"Audito como Argos en Verificación: primero reviso el esquema MCP y la evidencia del handoff.Reintento con el esquema correcto (`target_path`).Hubo un `NO_APTO` previo por KA-TOR; reaudito contra la evidencia actual y el código.Reejecuto oráculos críticos (KA-TOR, tests, integridad) y contrasto el código del fix.KA-TOR ya está en verde. Contrasteo código, no-regresión, hooks y DA-2.Extraigo del código las superficies AC-1/AC-2 y reviso DA-2 en el porcelain.Los 3 fallos parecen contención redb ambiental; reintento tras liberar el lock.Materializo `validacion.md` con veredicto actualizado: KA-TOR desbloqueado y ACs reconfirmados.**Veredicto: ok** (`APTO`)\n\nMaterializado vía MCP: `docs/fixes/aut-178-pre-push-docs-only-reseal-deadlock/validacion.md`.\n\n- R1/R2/R3: **APTO** (cápsula `native_state` + KM sin writes ilegítimos).\n- AC-1…AC-3: **APTO** (código + `aut178` 5/5; `sddia-qa` 61/61; T5 vía cadena Tekton).\n- AC-4: **APTO** — `verify-compiled-capsules` con `stale_count: 0` (desbloqueo del `elf_drift` previo).","session_id":"91305729-bb8d-45b1-9095-58cad1ca328c","request_id":"23ea8563-c9da-41f4-bf2c-6fbab01ee52b","usage":{"inputTokens":93266,"outputTokens":20720,"cacheReadTokens":1119360,"cacheWriteTokens":0,"reasoningTokens":4847}}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-05T16:18:57Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-formal-scan; idempotent-hit"
+```
