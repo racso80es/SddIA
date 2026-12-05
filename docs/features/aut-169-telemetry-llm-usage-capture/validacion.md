@@ -75,9 +75,9 @@ non_blocking_findings:
 - WRAPPER_PYTHON_UNITTEST_MCP_SHELL_REJECTED
 - RELEASE_BIN_TELEMETRY_ROLLUP_TOKENS_CACHED_TOTAL_NOT_IN_SMOKE_JSON
 validated_base_sha: b88b73283890e5ced99a381a8364485c03b5c791
-validated_head_sha: ac0d38d91ac97962e320ae0ad517ee807bfb89ad
-validated_tree_sha: b54524ad53df0f88e66c69ad457f3013746a0fe3
-diff_digest: sha256:9778bbe4069e1eac46db5e595c4147f08fcf1025ece932fbf9c807ceaa019929
+validated_head_sha: 41ad1c666f33306d2b86d4de4adcd41bed51076b
+validated_tree_sha: 76023dc1cf33fd14f988f00106ad5f7a63f50a2a
+diff_digest: sha256:d799a26c8fd8706fab961674db2d56b9b610bdaf30549e89022f86bc6c0efc79
 ---
 
 # Validación — aut-169-telemetry-llm-usage-capture (`AUT-169`)
