@@ -72,6 +72,9 @@ mod acceptance_tests {
             input_tokens: None,
             output_tokens: None,
             total_tokens: None,
+            cached_tokens: None,
+            model: None,
+            provider: None,
             cost_usd: None,
         }
     }
@@ -147,6 +150,9 @@ mod acceptance_tests {
                     input_tokens: Some(3),
                     output_tokens: Some(7),
                     total_tokens: Some(10),
+                    cached_tokens: None,
+                    model: None,
+                    provider: None,
                     cost_usd: Some(0.01),
                 },
                 vec![PhaseTelemetryDto {

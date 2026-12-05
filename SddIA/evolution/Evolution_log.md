@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `7563794f-27f2-4b21-b9a9-89d345870f93` | 2026-12-05 | AUT-169: captura y rollup de uso LLM (provider_reported / Filtro A) — Propagar llm_usage real desde runtime headless y execute-process hacia sobres de ejecución y agregados telemetry-rollup. | CANONICO | `SddIA/evolution/7563794f-27f2-4b21-b9a9-89d345870f93.md` |
 | `4cef58a9-e8fa-4049-b89e-0ee564305ca3` | 2026-12-05 | AUT-175 refine-item DoR bug/fix paridad y paths .SddIA — Registrar material genómico de execute-process para paridad dor/refine-item y serialización YAML. | CANONICO | `SddIA/evolution/4cef58a9-e8fa-4049-b89e-0ee564305ca3.md` |
 | `f5e7a917-0f57-4308-a7dd-00dfae645a86` | 2026-12-04 | AUT-168: fix tests rojos preexistentes en main (E2E ac7, split_md, verify_capability_contracts) — Correlato evolution para PBI-CORE-FIX-PREEXISTING-MAIN-TESTS / PR #514 tras EVOL_MATERIAL_UNREGISTERED en Aduana evolution. | CANONICO | `SddIA/evolution/f5e7a917-0f57-4308-a7dd-00dfae645a86.md` |
 | `16143c98-d8a5-49c0-8ebd-f987f793a778` | 2026-12-04 | AUT-166: resume forge skip y oráculos gobernados Tekton headless — Predicado execution.md bloquea forge_already_present con oráculos incompletos; sddia-qa run-cargo-test y Cerbero sin abrir git/cargo crudos. | CANONICO | `SddIA/evolution/16143c98-d8a5-49c0-8ebd-f987f793a778.md` |

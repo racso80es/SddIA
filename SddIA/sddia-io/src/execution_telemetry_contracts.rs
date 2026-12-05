@@ -1,4 +1,4 @@
-//! DTOs ProcessExecutionTelemetry (AUT-163).
+//! DTOs ProcessExecutionTelemetry (AUT-163 / AUT-169).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -56,7 +56,13 @@ pub struct LlmUsageDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -91,7 +97,7 @@ pub struct ProcessExecutionTelemetryDto {
 
 impl ProcessExecutionTelemetryDto {
     pub const SCHEMA_ID: &'static str = "sddia.process.execution-telemetry";
-    pub const SCHEMA_VERSION: &'static str = "1.0.0";
+    pub const SCHEMA_VERSION: &'static str = "1.1.0";
 }
 
 pub fn execution_telemetry_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)] {
@@ -129,17 +135,54 @@ fn u64_field(v: &Value, keys: &[&str]) -> Option<u64> {
         if let Some(n) = v.get(*k).and_then(|x| x.as_u64()) {
             return Some(n);
         }
+        if let Some(n) = v.get(*k).and_then(|x| x.as_i64()).filter(|&n| n >= 0) {
+            return Some(n as u64);
+        }
+        if let Some(n) = v
+            .get(*k)
+            .and_then(|x| x.as_f64())
+            .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0)
+        {
+            return Some(n as u64);
+        }
     }
     None
 }
 
 fn f64_field(v: &Value, keys: &[&str]) -> Option<f64> {
     for k in keys {
-        if let Some(n) = v.get(*k).and_then(|x| x.as_f64()) {
+        if let Some(n) = v.get(*k).and_then(|x| x.as_f64()).filter(|n| n.is_finite()) {
             return Some(n);
         }
     }
     None
+}
+
+fn string_field(v: &Value, keys: &[&str]) -> Option<String> {
+    for k in keys {
+        if let Some(s) = v
+            .get(*k)
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(s.to_string());
+        }
+    }
+    None
+}
+
+fn unavailable_llm() -> LlmUsageDto {
+    LlmUsageDto {
+        source: LlmUsageSourceDto::Unavailable,
+        input_tokens: None,
+        output_tokens: None,
+        total_tokens: None,
+        cached_tokens: None,
+        cost_usd: None,
+        model: None,
+        provider: None,
+    }
 }
 
 /// Filtro A: solo literales del proveedor / thermodynamic_cost; nunca `unwrap_or(0)` sintético.
@@ -150,13 +193,30 @@ pub fn build_llm_usage_from_provider(
     let mut input: Option<u64> = None;
     let mut output: Option<u64> = None;
     let mut total: Option<u64> = None;
+    let mut cached: Option<u64> = None;
     let mut cost: Option<f64> = None;
+    let mut model: Option<String> = None;
+    let mut provider: Option<String> = None;
 
     if let Some(u) = usage.filter(|v| v.is_object()) {
-        input = u64_field(u, &["input_tokens", "prompt_tokens", "tokens_in"]);
-        output = u64_field(u, &["output_tokens", "completion_tokens", "tokens_out"]);
-        total = u64_field(u, &["total_tokens"]);
+        input = u64_field(u, &["input_tokens", "inputTokens", "prompt_tokens", "tokens_in"]);
+        output = u64_field(
+            u,
+            &["output_tokens", "outputTokens", "completion_tokens", "tokens_out"],
+        );
+        total = u64_field(u, &["total_tokens", "totalTokens"]);
+        cached = u64_field(
+            u,
+            &[
+                "cached_tokens",
+                "cacheReadTokens",
+                "cache_read_tokens",
+                "cache_read_input_tokens",
+            ],
+        );
         cost = f64_field(u, &["cost_usd", "cost"]);
+        model = string_field(u, &["model"]);
+        provider = string_field(u, &["provider"]);
     }
 
     if let Some(tc) = thermodynamic_cost.filter(|v| v.is_object()) {
@@ -169,23 +229,32 @@ pub fn build_llm_usage_from_provider(
         if total.is_none() {
             total = u64_field(tc, &["total_tokens"]);
         }
+        if cached.is_none() {
+            cached = u64_field(
+                tc,
+                &[
+                    "cached_tokens",
+                    "cacheReadTokens",
+                    "cache_read_tokens",
+                    "cache_read_input_tokens",
+                ],
+            );
+        }
         if cost.is_none() {
             cost = f64_field(tc, &["cost_usd", "cost"]);
         }
+        // thermodynamic_cost legacy: no inventar model/provider desde recibo.
     }
 
     if input.is_none()
         && output.is_none()
         && total.is_none()
+        && cached.is_none()
         && cost.is_none()
+        && model.is_none()
+        && provider.is_none()
     {
-        return LlmUsageDto {
-            source: LlmUsageSourceDto::Unavailable,
-            input_tokens: None,
-            output_tokens: None,
-            total_tokens: None,
-            cost_usd: None,
-        };
+        return unavailable_llm();
     }
 
     if total.is_none() {
@@ -199,7 +268,10 @@ pub fn build_llm_usage_from_provider(
         input_tokens: input,
         output_tokens: output,
         total_tokens: total,
+        cached_tokens: cached,
         cost_usd: cost,
+        model,
+        provider,
     }
 }
 
@@ -228,6 +300,9 @@ mod tests {
         assert_eq!(u.source, LlmUsageSourceDto::Unavailable);
         assert!(u.input_tokens.is_none());
         assert!(u.output_tokens.is_none());
+        assert!(u.cached_tokens.is_none());
+        assert!(u.model.is_none());
+        assert!(u.provider.is_none());
     }
 
     #[test]
@@ -237,6 +312,7 @@ mod tests {
         assert_eq!(u.input_tokens, Some(3));
         assert!(u.output_tokens.is_none());
         assert!(u.total_tokens.is_none());
+        assert!(u.cached_tokens.is_none());
     }
 
     #[test]
@@ -257,5 +333,40 @@ mod tests {
         assert_eq!(u.input_tokens, Some(1));
         assert_eq!(u.output_tokens, Some(4));
         assert_eq!(u.total_tokens, Some(5));
+    }
+
+    #[test]
+    fn llm_usage_cached_model_provider_aliases() {
+        let u = build_llm_usage_from_provider(
+            Some(&json!({
+                "inputTokens": 10,
+                "outputTokens": 2,
+                "cacheReadTokens": 4,
+                "model": "composer-2.5",
+                "provider": "cursor"
+            })),
+            None,
+        );
+        assert_eq!(u.source, LlmUsageSourceDto::ProviderReported);
+        assert_eq!(u.input_tokens, Some(10));
+        assert_eq!(u.output_tokens, Some(2));
+        assert_eq!(u.cached_tokens, Some(4));
+        assert_eq!(u.model.as_deref(), Some("composer-2.5"));
+        assert_eq!(u.provider.as_deref(), Some("cursor"));
+        assert_eq!(u.total_tokens, Some(12));
+    }
+
+    #[test]
+    fn llm_usage_model_only_is_provider_reported() {
+        let u = build_llm_usage_from_provider(Some(&json!({"model": "gpt-test"})), None);
+        assert_eq!(u.source, LlmUsageSourceDto::ProviderReported);
+        assert_eq!(u.model.as_deref(), Some("gpt-test"));
+        assert!(u.input_tokens.is_none());
+        assert!(u.cost_usd.is_none());
+    }
+
+    #[test]
+    fn schema_version_is_v110() {
+        assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
     }
 }

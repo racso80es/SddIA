@@ -54,6 +54,26 @@
             "null"
           ]
         },
+        "cached_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "output_tokens": {
           "format": "uint64",
           "minimum": 0.0,
@@ -220,7 +240,7 @@
   "$id": "sddia.process.execution-telemetry",
   "x-sddia": {
     "schema_id": "sddia.process.execution-telemetry",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "family": "process",
     "emitible": true,
     "bus": "eda://telemetry/"

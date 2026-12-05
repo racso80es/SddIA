@@ -19,6 +19,7 @@ pub struct LlmUsageRollupDto {
     pub coverage: f64,
     pub tokens_prompt_total: Option<u64>,
     pub tokens_completion_total: Option<u64>,
+    pub tokens_cached_total: Option<u64>,
     pub cost_usd_total: Option<f64>,
 }
 
@@ -30,6 +31,7 @@ impl LlmUsageRollupDto {
             coverage: 0.0,
             tokens_prompt_total: None,
             tokens_completion_total: None,
+            tokens_cached_total: None,
             cost_usd_total: None,
         }
     }
