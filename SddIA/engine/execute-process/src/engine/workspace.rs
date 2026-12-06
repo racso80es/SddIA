@@ -78,7 +78,7 @@ pub fn bootstrap_workspace(
     let ws_str = if let Some(existing) = process_inputs.get("workspace_path").and_then(|v| v.as_str()) {
         if !existing.trim().is_empty() {
             let p = PathBuf::from(existing);
-            fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+            fs::create_dir_all(&p).map_err(|e| format!("create_dir_all {}: {e}", p.display()))?;
             p.to_string_lossy().into_owned()
         } else {
             String::new()
@@ -97,7 +97,8 @@ pub fn bootstrap_workspace(
         } else {
             resolve_workspaces_root(repo, &load_paths_config(repo)?).join(&rel)
         };
-        fs::create_dir_all(&ws_path).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&ws_path)
+            .map_err(|e| format!("create_dir_all {}: {e}", ws_path.display()))?;
         ws_path.to_string_lossy().into_owned()
     } else {
         ws_str

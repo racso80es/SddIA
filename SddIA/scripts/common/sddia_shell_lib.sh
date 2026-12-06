@@ -21,7 +21,13 @@ _sddia_discard_foreign_orchestrator_pin() {
   local pin_dir pin_base abs_pin abs_root
   pin_dir="$(dirname "$SDDIA_EXECUTE_PROCESS_BIN")"
   pin_base="$(basename "$SDDIA_EXECUTE_PROCESS_BIN")"
-  abs_pin="$(cd "$pin_dir" 2>/dev/null && pwd)/$pin_base" || return 0
+  if ! cd "$pin_dir" 2>/dev/null; then
+    echo "[CONFIG] SDDIA_EXECUTE_PROCESS_BIN pin_dir inexistente (${pin_dir}); ignorado (F-DEP-09)" >&2
+    unset SDDIA_EXECUTE_PROCESS_BIN
+    return 0
+  fi
+  abs_pin="$(pwd)/$pin_base"
+  cd - >/dev/null 2>&1 || true
   abs_root="$(cd "$repo_root" && pwd)"
   if [[ "$abs_pin" != "$abs_root"/* ]]; then
     echo "[CONFIG] SDDIA_EXECUTE_PROCESS_BIN fuera de ${abs_root}; ignorado (F-DEP-09)" >&2
@@ -46,15 +52,24 @@ _sddia_resolve_orchestrator() {
   local d_ok=0 r_ok=0
   if _sddia_is_native_elf "$debug_bin"; then d_ok=1; fi
   if _sddia_is_native_elf "$release_bin"; then r_ok=1; fi
-  # F-DEP-07: debug solo si es estrictamente más nuevo que release (lab). Empate o stale → release.
+  # AUT-183 / D2: con gate stale inactivo y ambos ELF nativos → preferir release (lanzador canónico).
+  # F-DEP-07 (mtime): solo cuando SDDIA_ALLOW_STALE_RUNTIME ∈ {1,true,yes,on} (lab).
   if [[ "$d_ok" -eq 1 && "$r_ok" -eq 1 ]]; then
-    local dm rm_
-    dm="$(_sddia_elf_mtime "$debug_bin")"
-    rm_="$(_sddia_elf_mtime "$release_bin")"
-    if [[ -n "$dm" && -n "$rm_" && "$dm" -gt "$rm_" ]]; then
-      SDDIA_EXECUTE_PROCESS_BIN="$debug_bin"
-    else
+    local allow_stale=0
+    case "$(printf '%s' "${SDDIA_ALLOW_STALE_RUNTIME:-}" | tr '[:upper:]' '[:lower:]')" in
+      1|true|yes|on) allow_stale=1 ;;
+    esac
+    if [[ "$allow_stale" -eq 0 ]]; then
       SDDIA_EXECUTE_PROCESS_BIN="$release_bin"
+    else
+      local dm rm_
+      dm="$(_sddia_elf_mtime "$debug_bin")"
+      rm_="$(_sddia_elf_mtime "$release_bin")"
+      if [[ -n "$dm" && -n "$rm_" && "$dm" -gt "$rm_" ]]; then
+        SDDIA_EXECUTE_PROCESS_BIN="$debug_bin"
+      else
+        SDDIA_EXECUTE_PROCESS_BIN="$release_bin"
+      fi
     fi
     export SDDIA_EXECUTE_PROCESS_BIN
     return 0

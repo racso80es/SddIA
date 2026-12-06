@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub fn load_paths_config(repo: &Path) -> Result<Value, String> {
     let cfg_path = repo.join("SddIA/core/cumulo.paths.json");
-    let text = fs::read_to_string(&cfg_path).map_err(|e| e.to_string())?;
+    let text = fs::read_to_string(&cfg_path).map_err(|e| format!("{}: {e}", cfg_path.display()))?;
     let mut data: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let local = repo.join(".SddIA/local.paths.json");
     if local.is_file() {

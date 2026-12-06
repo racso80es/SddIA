@@ -110,7 +110,7 @@ fn parse_args() -> Result<(Option<String>, Option<String>, Option<String>, bool,
     }
 
     let process_inputs = if let Some(path) = inputs_file {
-        let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let text = fs::read_to_string(&path).map_err(|e| format!("--inputs-file {path}: {e}"))?;
         let text = text.trim_start_matches('\u{feff}');
         serde_json::from_str(text).map_err(|e| format!("JSON inválido: {e}"))?
     } else {
