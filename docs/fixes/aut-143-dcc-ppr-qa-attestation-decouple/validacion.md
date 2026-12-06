@@ -20,25 +20,29 @@ checks:
 branch: fix/aut-143-dcc-ppr-qa-attestation-decouple
 branch_name: fix/aut-143-dcc-ppr-qa-attestation-decouple
 feature_name: aut-143-dcc-ppr-qa-attestation-decouple
-created: "2026-12-06"
+created: 2026-12-06
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple
 tracker_ref: AUT-143
 document_id: PBI-6a4649fa
 uuid: 5f1b9087-4ff8-4460-8365-1563ae45e5dd
-execution_id: "a3b89606-2b2e-4231-bdd8-3b8c7642e888"
+execution_id: a3b89606-2b2e-4231-bdd8-3b8c7642e888
 agent: argos
 agents: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "10009c40833990649bc93f3a4dc24c0e"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 10009c40833990649bc93f3a4dc24c0e
 git_evidence_source: prosthesis_subprocess
-hash_signature_delivery_close_cycle: "sha256:ca8b3570b3d1facc109c07b65d87f4175707ca61d2571ad6d68aaeb441429378"
+hash_signature_delivery_close_cycle: sha256:ca8b3570b3d1facc109c07b65d87f4175707ca61d2571ad6d68aaeb441429378
 git_changes:
 - SddIA/engine/execute-process/src/engine/delivery_close.rs
 - SddIA/library/codexes/codex-software-engineering/process/delivery-close-cycle.md
 - docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/
 blocking_findings: []
+validated_base_sha: fb59f964d15b22ef8c418aa9021ca418d0cdee74
+validated_head_sha: c1e94f009d0cd5bdd53293583894f5c0c901fcd9
+validated_tree_sha: 225b44070af7283ba08f54e9eabea75646791458
+diff_digest: sha256:99b65c348462088d0e669d36724a774fe5613b9df3f5b3fd333fc3d4922ba537
 ---
 
 # Validación — AUT-143 (Argos / Verificación)
