@@ -1,7 +1,7 @@
 ---
 feature_name: aut-180-kaizen-alert-pattern-dedupe
-created: "2026-12-06"
-updated: "2026-12-06T10:05:00Z"
+created: 2026-12-06
+updated: 2026-12-06T10:05:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -12,7 +12,7 @@ persist_ref: docs/features/aut-180-kaizen-alert-pattern-dedupe
 tracker_provider: linear
 tracker_ref: AUT-180
 document_id: PBI-CORE-KAIZEN-ALERT-PATTERN-DEDUPE
-execution_id: "688a8b8e-7410-4a73-9347-512771c674d7"
+execution_id: 688a8b8e-7410-4a73-9347-512771c674d7
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,8 +22,8 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-06T09:59:23Z; verify-process-integrity: OK; session TECH/GIT APTO"
-git_evidence_digest: "0c7f6c70d53184b23ad5a7bcddc451ce"
+formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-06T09:59:23Z; verify-process-integrity: OK; session TECH/GIT APTO'
+git_evidence_digest: 0c7f6c70d53184b23ad5a7bcddc451ce
 checks:
   global: APTO
   branch: APTO
@@ -69,6 +69,10 @@ blocking_findings: []
 non_blocking_findings:
 - AC_WIP_NO_DEDICATED_UNIT_TEST_OUTCOME
 - LAB_LINEAR_E2E_SPY_NOT_RUN
+validated_base_sha: b991c257fbdb2440879b8fe1fa3f4f4dd43a09e5
+validated_head_sha: 41d5653e77111777f5b083aa43212e6fb0ef371c
+validated_tree_sha: 8aaf3b17010ceceb8352eab722f7e05c11126d1a
+diff_digest: sha256:ee2555ef9d4c8e8cfe784c6f6edf771d4a6009a67dde01b689dd4d386d64d5c9
 ---
 
 # Validación — aut-180-kaizen-alert-pattern-dedupe (`AUT-180`)
