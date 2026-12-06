@@ -112,3 +112,17 @@ ionalContexts":[],"toolCallId":"call-81162230-097b-404a-85a6-9f6611679aa3-24\nfc
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok**\n\nMaterialicé vía MCP: `docs/fixes/aut-183-sddia-run-accept-pr-enoent/validacion.md` (global/checks/git_changes/branch).\n\nEvidence Bridge: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` / `RBAC_AUTHORING_KM_POLICY` → **APTO** (bloque machine + `docs/todos/pending` vacío).\n\nAC-1…AC-3 **APTO**; re-aduana Argos: `sddia_run_wrapper` 5/5, `paths` 15/15, KA-TOR `41==41` stale 0, DA-2 `violations: []`."}]},"session_id":"f6c9dd86-c4b8-42d4-bcfd-c419ba97c43b"}
 {"type":"result","subtype":"success","duration_ms":26677,"duration_api_ms":26677,"is_error":false,"result":"Audito como Argos en Verificación: primero reviso el esquema MCP y la evidencia de runtime en el handoff.Reintento con el esquema correcto (`target_path`) y leo la evidencia del handoff.Reviso artefactos de ejecución, código del fix y autoría KM para emitir el veredicto.Hay divergencia entre handoffs bloqueados y `execution.md` en ok; verifico código y oráculos, y tomo una `validacion.md` de referencia.Oráculos verdes. Verifico superficies H1–H2, paths y DA-2; después materializo `validacion.md`.Evidencia suficiente: Evidence Bridge APTO y oráculos verdes. Materializo `validacion.md`.**Veredicto: ok**\n\nMaterialicé vía MCP: `docs/fixes/aut-183-sddia-run-accept-pr-enoent/validacion.md` (global/checks/git_changes/branch).\n\nEvidence Bridge: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` / `RBAC_AUTHORING_KM_POLICY` → **APTO** (bloque machine + `docs/todos/pending` vacío).\n\nAC-1…AC-3 **APTO**; re-aduana Argos: `sddia_run_wrapper` 5/5, `paths` 15/15, KA-TOR `41==41` stale 0, DA-2 `violations: []`.","session_id":"f6c9dd86-c4b8-42d4-bcfd-c419ba97c43b","request_id":"453bd71b-dd90-474d-9a3b-9adc45c60f03","usage":{"inputTokens":44246,"outputTokens":4762,"cacheReadTokens":200320,"cacheWriteTokens":0,"reasoningTokens":651}}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-06T06:52:59Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-formal-scan; idempotent-hit"
+```
