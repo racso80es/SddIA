@@ -40,9 +40,9 @@ git_changes:
 - docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/
 blocking_findings: []
 validated_base_sha: fb59f964d15b22ef8c418aa9021ca418d0cdee74
-validated_head_sha: c1e94f009d0cd5bdd53293583894f5c0c901fcd9
-validated_tree_sha: 225b44070af7283ba08f54e9eabea75646791458
-diff_digest: sha256:99b65c348462088d0e669d36724a774fe5613b9df3f5b3fd333fc3d4922ba537
+validated_head_sha: 415ef03b1c5bb9a75b90ad3c6c2e90573c8987be
+validated_tree_sha: 3741d3bb7936a273f973896f1a326e78acc63885
+diff_digest: sha256:ef7674b50db6f7d230cc7e2d34d0222b17b2a354da31fb117cb1e47827c7a978
 ---
 
 # Validación — AUT-143 (Argos / Verificación)
