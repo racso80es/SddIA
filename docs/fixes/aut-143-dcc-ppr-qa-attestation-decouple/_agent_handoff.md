@@ -65,3 +65,40 @@ GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
 git_evidence_digest: "10009c40833990649bc93f3a4dc24c0e"
 notes: "tekton-transcript+git-manager-status"
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-06T15:33:30Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-git-apto"
+```
+
+## 2026-12-06T15:34:22Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `a3b89606-2b2e-4231-bdd8-3b8c7642e888`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - **branch:** `fix/aut-143-dcc-ppr-qa-attestation-decouple`.
+
+### Transcript (tail)
+
+```
+633-37\nfc_ea93f787-e29a-9f2a-a70d-9735ac5b3218_0","startedAtMs":"1796571254922","completedAtMs":"1796571255055"},"model_call_id":"ead36e01-26e9-4c3e-b140-5ffaf1534af9-10-zmii","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","timestamp_ms":1796571254724}
+{"type":"tool_call","subtype":"completed","call_id":"call-e30b5dd8-d366-4789-bab9-ba9922a49633-38\nfc_ea93f787-e29a-9f2a-a70d-9735ac5b3218_1","tool_call":{"mcpToolCall":{"args":{"name":"sddia-workspace-server-git_status","args":{},"toolCallId":"call-e30b5dd8-d366-4789-bab9-ba9922a49633-38\nfc_ea93f787-e29a-9f2a-a70d-9735ac5b3218_1","providerIdentifier":"sddia-workspace-server","toolName":"git_status","smartModeApprovalOnly":false,"skipApproval":false,"serverIdentifier":"sddia-workspace-server","symbolicPathArguments":[],"argumentsRepaired":false,"refuseSavedSecrets":false},"result":{"success":{"content":[{"text":{"text":"{\"exitCode\":0,\"result\":{\"data\":{\"errorSummary\":null,\"gitStderr\":\"\",\"gitStdout\":\" M docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/_agent_handoff.md\\n?? docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/validacion.md\\n\"},\"exitCode\":0,\"success\":true},\"success\":true}"}}],"isError":false,"systemReminders":[]}},"description":"Porcelain post-validacion.md"},"hookAdditionalContexts":[],"toolCallId":"call-e30b5dd8-d366-4789-bab9-ba9922a49633-38\nfc_ea93f787-e29a-9f2a-a70d-9735ac5b3218_1","startedAtMs":"1796571254926","completedAtMs":"1796571255093"},"model_call_id":"ead36e01-26e9-4c3e-b140-5ffaf1534af9-10-zmii","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","timestamp_ms":1796571254760}
+{"type":"thinking","subtype":"delta","text":"Done.","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","timestamp_ms":1796571255579}
+{"type":"thinking","subtype":"delta","text":" Provide a ≤8 line summary in Spanish with verdict ok.","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","timestamp_ms":1796571255580}
+{"type":"thinking","subtype":"completed","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","timestamp_ms":1796571255580}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok**\n\nMaterializado vía MCP: `docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/validacion.md` (PersistKind::Fix).\n\n- **global:** APTO — Evidence Bridge R1/R2 copia machine `prosthesis_subprocess` (TECH/GIT APTO); KM R3 APTO (0 writes `docs/todos/**`).\n- **checks:** AC-1…AC-4 APTO; oráculos live T1–T6 + integrity OK.\n- **git_changes:** `delivery_close.rs`, `delivery-close-cycle.md`, persist Fix; porcelain `?? validacion.md`.\n- **branch:** `fix/aut-143-dcc-ppr-qa-attestation-decouple`."}]},"session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008"}
+{"type":"result","subtype":"success","duration_ms":41067,"duration_api_ms":41067,"is_error":false,"result":"Voy a auditar la entrega como Argos: primero leo la evidencia del handoff y el estado del persist_ref vía MCP.Evidencia machine reciente: ambos checks APTO. Reviso artefactos de entrega, código y autoría KM.Verifico el código materializado, el orden del codex y si hubo escrituras ilegítimas en KM.Vacunas T1/T2/T4 verdes. Sigo con T3/T5/T6, codex, integridad y KM.Oráculos T1–T6 e integridad OK; Evidence Bridge APTO. Materializo `validacion.md` vía MCP.**Veredicto: ok**\n\nMaterializado vía MCP: `docs/fixes/aut-143-dcc-ppr-qa-attestation-decouple/validacion.md` (PersistKind::Fix).\n\n- **global:** APTO — Evidence Bridge R1/R2 copia machine `prosthesis_subprocess` (TECH/GIT APTO); KM R3 APTO (0 writes `docs/todos/**`).\n- **checks:** AC-1…AC-4 APTO; oráculos live T1–T6 + integrity OK.\n- **git_changes:** `delivery_close.rs`, `delivery-close-cycle.md`, persist Fix; porcelain `?? validacion.md`.\n- **branch:** `fix/aut-143-dcc-ppr-qa-attestation-decouple`.","session_id":"20ecf9b5-ee6a-43f0-a00d-137bddbcd008","request_id":"ead36e01-26e9-4c3e-b140-5ffaf1534af9","usage":{"inputTokens":45692,"outputTokens":7778,"cacheReadTokens":327808,"cacheWriteTokens":0,"reasoningTokens":1672}}
+```
