@@ -411,7 +411,7 @@ fn resolve_dcc_persist_ref(inputs: &Value) -> Option<String> {
     str_field_dcc(inputs, "persist_ref")
 }
 
-/// Gate QA + árbol cerrado antes de Publicación remota (AUT-38 / AUT-36 CA-1 CA-2).
+/// Gate worktree+topology antes de Publicación remota (AUT-38 / AUT-36 / AUT-143: attestation deferred to accept-pr|pre-push).
 fn capsule_gate_pre_pr_qa(repo: &Path, inputs: &Value, state: &Value) -> Value {
     let mut entry = json!({
         "phase_name": "Gate pre-PR QA",
@@ -423,17 +423,6 @@ fn capsule_gate_pre_pr_qa(repo: &Path, inputs: &Value, state: &Value) -> Value {
         entry["note"] = json!("SDDIA_LAB_SKIP_PRE_PR_QA_GATE");
         return entry;
     }
-    let branch = resolve_dcc_branch(inputs)
-        .or_else(|| {
-            state
-                .get("inputs")
-                .and_then(|i| i.get("branch_name"))
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-        })
-        .unwrap_or_else(|| "HEAD".into());
     let persist = resolve_dcc_persist_ref(inputs).or_else(|| {
         state
             .get("inputs")
@@ -478,19 +467,8 @@ fn capsule_gate_pre_pr_qa(repo: &Path, inputs: &Value, state: &Value) -> Value {
         entry["dirty_root_dirs"] = json!(root_dirs);
         return entry;
     }
-    match qa_attestation::validate_attestation_for_branch_head(repo, &branch) {
-        Ok(hit) => {
-            entry["status"] = json!("executed");
-            entry["qa_attestation_path"] = json!(hit.path.to_string_lossy());
-            entry["qa_profile"] = json!(hit.qa_profile);
-            entry["execution_id"] = json!(hit.execution_id);
-        }
-        Err(detail) => {
-            entry["status"] = json!("blocked");
-            entry["friction_id"] = json!("qa_attestation_required");
-            entry["message"] = json!(detail);
-        }
-    }
+    entry["status"] = json!("executed");
+    entry["qa_attestation_deferred"] = json!("accept-pr|pre-push");
     entry
 }
 
@@ -659,6 +637,9 @@ fn capsule_diff_seal_validacion(repo: &Path, inputs: &Value, state: &Value) -> V
             if let Some(h) = data.get("commit_hash").and_then(|v| v.as_str()) {
                 entry["seal_commit_hash"] = json!(h);
             }
+            // AUT-143: commit muta tree_sha; void atestación previa (no re-emitir desde DCC).
+            let voided = qa_attestation::remove_attestation_for_branch(repo, &branch);
+            entry["qa_attestation_voided"] = json!(voided);
         }
         Err(e) => {
             entry["status"] = json!("blocked");
@@ -1224,7 +1205,7 @@ mod tests {
         let reports = vec![json!({
             "phase_name": "Gate pre-PR QA",
             "status": "blocked",
-            "friction_id": "qa_attestation_required",
+            "friction_id": "worktree_not_closed",
         })];
         emit_dcc_phase_fractures(repo, &reports);
         assert_eq!(pending_fracture_count(repo), 0);
@@ -2038,6 +2019,116 @@ mod tests {
         );
     }
 
+
+    fn aut143_seed_clean_repo(repo: &std::path::Path) {
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        std::process::Command::new("git")
+            .args(["config", "user.email", "t@t"])
+            .current_dir(repo)
+            .status()
+            .ok();
+        std::process::Command::new("git")
+            .args(["config", "user.name", "t"])
+            .current_dir(repo)
+            .status()
+            .ok();
+        std::fs::write(repo.join("README.md"), "seed\n").unwrap();
+        std::process::Command::new("git")
+            .args(["add", "README.md"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        std::process::Command::new("git")
+            .args(["commit", "-qm", "seed"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+    }
+
+    #[test]
+    fn aut143_t1_gate_without_attestation_executes_when_tree_clean() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        aut143_seed_clean_repo(repo);
+        let inputs = json!({
+            "branch_name": "feat/aut-143-t1",
+            "persist_ref": crate::engine::cycle_persist::PersistRef::canonical(
+                crate::engine::cycle_persist::PersistKind::Fix,
+                "aut-143-t1",
+            )
+            .unwrap()
+            .as_relative_path(),
+        });
+        let state = json!({});
+        let entry = capsule_gate_pre_pr_qa(repo, &inputs, &state);
+        assert_eq!(entry["status"], json!("executed"), "entry={entry}");
+        assert!(entry.get("friction_id").is_none() || entry.get("friction_id") != Some(&json!("qa_attestation_required")));
+        assert_eq!(entry["qa_attestation_deferred"], json!("accept-pr|pre-push"));
+    }
+
+    #[test]
+    fn aut143_t2_gate_blocks_dirty_worktree() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        aut143_seed_clean_repo(repo);
+        std::fs::write(repo.join("dirty.txt"), "dirty\n").unwrap();
+        let inputs = json!({
+            "branch_name": "feat/aut-143-t2",
+            "persist_ref": crate::engine::cycle_persist::PersistRef::canonical(
+                crate::engine::cycle_persist::PersistKind::Fix,
+                "aut-143-t2",
+            )
+            .unwrap()
+            .as_relative_path(),
+        });
+        let state = json!({});
+        let entry = capsule_gate_pre_pr_qa(repo, &inputs, &state);
+        assert_eq!(entry["status"], json!("blocked"));
+        assert_eq!(entry["friction_id"], json!("worktree_not_closed"));
+    }
+
+    #[test]
+    fn aut143_t4_seal_voids_prior_attestation_wiring_and_remove() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        aut143_seed_clean_repo(repo);
+        let branch = "feat/aut-143-t4";
+        let path = qa_attestation::attestation_path_for_branch(repo, branch);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"schema":"qa-attestation/1.0","verdict":"aprobado","issuer_process":"pull-request-review","tree_sha":"deadbeef"}"#,
+        )
+        .unwrap();
+        assert!(path.is_file());
+        let voided = qa_attestation::remove_attestation_for_branch(repo, branch);
+        assert!(voided);
+        assert!(!path.is_file());
+        let src = include_str!("delivery_close.rs");
+        assert!(
+            src.contains("remove_attestation_for_branch"),
+            "sello debe invocar remove_attestation_for_branch post-commit"
+        );
+        assert!(
+            src.contains("qa_attestation_voided"),
+            "sello debe reportar qa_attestation_voided"
+        );
+        let err = qa_attestation::validate_for_accept_pr_with_state(
+            repo,
+            &json!({"source_branch": branch, "delta_class": "active"}),
+            None,
+        )
+        .expect_err("accept-pr sin atestación");
+        assert_eq!(err.friction_id, qa_attestation::FRICTION_REQUIRED);
+    }
+
     mod delivery_close_evolution_before_digest {
         #[test]
         fn codex_orders_materializar_evolution_before_diff_seal() {
@@ -2056,6 +2147,13 @@ mod tests {
             assert!(
                 mat < aduana && mat < seal,
                 "Materializar evolution debe preceder a Aduana evolution y al sello diff_digest"
+            );
+            let gate = codex
+                .find("name: Gate pre-PR QA")
+                .expect("fase Gate pre-PR QA");
+            assert!(
+                seal < gate,
+                "Sello diff validacion debe preceder a Gate pre-PR QA (AUT-143)"
             );
             assert!(
                 codex.contains("evolution-write"),
