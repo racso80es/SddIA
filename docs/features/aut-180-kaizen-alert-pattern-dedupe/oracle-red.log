@@ -1,0 +1,50 @@
+# oracle-red.log — AUT-180 Ola 0 (pre-forja)
+# execution_id: 688a8b8e-7410-4a73-9347-512771c674d7
+# captured: 2026-12-06
+# oráculo: SddIA/target/release/sddia-qa run-cargo-test -p execute-process --lib kaizen_alert
+
+## Baseline git (MCP git_status)
+?? docs/audits/AUT-180.md
+?? docs/features/aut-180-kaizen-alert-pattern-dedupe/
+
+## Suite baseline (verde — genoma pre-cambio; ACs nuevos aún no existen)
+running 7 tests
+kaizen_alert_doc_hash_deterministic_and_order_invariant ... ok
+materialize_kaizen_alert_doc_creates_and_idempotent ... ok
+materialize_kaizen_alert_doc_rejects_empty_files ... ok
+materialize_dedupes_open_doc_same_files_different_review ... ok
+(+ 3 dlq_kaizen_alert)
+test result: ok. 7 passed
+
+## AC-HASH (rojo esperado — evidencia de código)
+ASSERT: kaizen_alert_doc_hash("rev-A", files) == kaizen_alert_doc_hash("rev-B", files)
+RESULT: FAIL — hashes distintos (review_id entra en L33-41)
+EVIDENCE: materialize_kaizen_alert_doc.rs kaizen_alert_doc_hash; rama Linear L194-242 usa esa huella
+
+## AC-CANON (rojo esperado — API ausente)
+ASSERT: canonical_target_module(file) == canonical_target_module(dir)
+RESULT: NO EJECUTADO / FAIL — símbolo canonical_target_module no existe pre-forja
+
+## AC-REINC (rojo esperado — grep rama Linear)
+ASSERT: materialize Linear path invoca create_comment + occurrence_count++
+RESULT: FAIL — L194-242 solo list_issues + create_issue; sin create_comment / update_issue_description
+
+## AC-WIP (rojo esperado)
+ASSERT: outcome wip_saturated sin create_issue al tope
+RESULT: FAIL — sin lectura .SddIA/kaizen-alert-wip.json ni conteo WIP
+
+## AC-LIST (rojo esperado)
+ASSERT: caller pagina con after mientras has_next_page
+RESULT: FAIL — un solo list_issues sin after; depende de primera página (adaptador clamp 20)
+
+## AC-LEGACY (parcial)
+file-tracker: kaizen_alert_content_fingerprint + find_open_kaizen_audit_doc OK
+Linear: FAIL — no match dual estable/legado
+
+## AC-ECST (rojo esperado)
+kaizen-alert-required.md v1.1.0 REQUIRED: review_id, alert_justification, implicated_files
+MISSING: validation_layer, target_module, source_tracker_ref para missing_validation_post_fix
+cumulo.instructions.json L27: afirma hash8 = SHA256(review_id + sorted(implicated_files))[:8] única semántica
+
+## Veredicto Ola 0
+rojo documentado — autorizado a forja T1..
