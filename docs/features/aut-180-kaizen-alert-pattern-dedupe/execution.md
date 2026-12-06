@@ -10,6 +10,12 @@ execution_id: "688a8b8e-7410-4a73-9347-512771c674d7"
 agent: tekton
 phase: ejecucion
 verdict: ok
+phases_closed:
+  - ola0-red-oracles-and-hermetic-baseline
+  - ecst-cumulo-contract-align
+  - hash-canon-and-materialize-core
+  - list-pagination-wip-recurrence
+  - tests-gates-close
 ---
 
 # Ejecución — aut-180-kaizen-alert-pattern-dedupe (`AUT-180`)

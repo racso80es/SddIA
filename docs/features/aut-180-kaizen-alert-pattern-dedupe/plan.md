@@ -4,11 +4,16 @@ created: "2026-12-06"
 process: feature
 purpose: Blueprint de ejecución — dedupe estable missing_validation_post_fix, reincidencia Linear y contrapresión WIP
 phases:
-  - ola0-red-oracles-and-hermetic-baseline
-  - ecst-cumulo-contract-align
-  - hash-canon-and-materialize-core
-  - list-pagination-wip-recurrence
-  - tests-gates-close
+  - id: ola0-red-oracles-and-hermetic-baseline
+    status: done
+  - id: ecst-cumulo-contract-align
+    status: done
+  - id: hash-canon-and-materialize-core
+    status: done
+  - id: list-pagination-wip-recurrence
+    status: done
+  - id: tests-gates-close
+    status: done
 branch_name: feat/aut-180-kaizen-alert-pattern-dedupe
 persist_ref: docs/features/aut-180-kaizen-alert-pattern-dedupe
 tracker_ref: AUT-180
@@ -32,27 +37,27 @@ Blueprint alineado a `spec.md` y laudos `L-KIND`..`L-SCOPE`. Una tarea ≈ un co
 
 ```yaml
 phases:
-  - id: ola0_red_oracles
+  - id: ola0-red-oracles-and-hermetic-baseline
     name: "Ola 0 — baseline hermético y oráculos en rojo"
     status: done
     intent: "Registrar evidencia skill:git-manager; capturar fallo esperado AC-HASH..AC-TESTS en oracle-red.log (hash con review_id; rama Linear sin comment/WIP; ECST sin campos post-fix) antes de genoma productivo."
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
-  - id: forge_ecst_cumulo
+  - id: ecst-cumulo-contract-align
     name: "Contrato ECST + mandato Cúmulo"
     status: done
     intent: "Bump kaizen-alert-required.md 1.2.0: REQUIRED validation_layer/target_module/source_tracker_ref para missing_validation_post_fix; actualizar cumulo.instructions.json MANDATO KAIZEN_ALERT_REQUIRED; índice/event docs si aplica; fan-out sin cambio."
     delegates_to: ["agent:tekton", "agent:cumulo"]
-  - id: canon_hash_core
+  - id: hash-canon-and-materialize-core
     name: "Normalización canónica + hash8 estable + match legado"
     status: done
     intent: "canonical_target_module + hash8(alert_kind|validation_layer|canonical_target_module); match dual estable/legado; cuerpo estructurado; tests AC-CANON/AC-HASH/AC-LEGACY unitarios en materialize_kaizen_alert_doc."
     delegates_to: ["agent:tekton"]
-  - id: list_wip_recurrence
+  - id: list-pagination-wip-recurrence
     name: "Paginación list_issues + reincidencia + WIP"
     status: done
     intent: "Bucle after/page_info en caller; create_comment + update_issue_description occurrence_count; tope WIP default 10 + config opcional; outcomes created|recurrence|wip_saturated no bloqueantes."
     delegates_to: ["agent:tekton"]
-  - id: tests_gates_close
+  - id: tests-gates-close
     name: "Suite verde + gates + cierre documental"
     status: done
     intent: "AC-REINC/AC-WIP/AC-LIST verdes en lab mock; KA-TOR-01 limpia; DA-2 = 0; implementation/execution; Argos validacion; Git skill:git-manager; sin semillas docs/todos/ desde Tekton."
