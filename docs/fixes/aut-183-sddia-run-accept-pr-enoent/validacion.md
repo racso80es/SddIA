@@ -22,6 +22,10 @@ agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: 96620690cd0389cfdf5c3f153e44f531
 git_evidence_source: prosthesis_subprocess
+validated_base_sha: 499f9f942f438557468b99efbff052572e8d74f3
+validated_head_sha: e5183750626ba76a22a9425ae6c86b3b5d43643e
+validated_tree_sha: 193caae543bf70f8d883806d7e025da22c2c2536
+diff_digest: sha256:2a91f01b2f2ee5a110eac250dc2ec0f9a5001935b80bd7547624a16b705f2039
 ---
 
 # Validación — AUT-183 (Argos / Verificación)
