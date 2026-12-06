@@ -1198,18 +1198,23 @@ fn run_generic(
                 .last()
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            super::pull_request_review::promote_ppr_verdict_after_veredicto(
+            // AUT-182: exponer reports antes del emit para fail-closed del emisor.
+            state["phase_reports"] = json!(phase_reports);
+            let promoted = super::pull_request_review::promote_ppr_verdict_after_veredicto(
                 repo,
                 &mut state,
                 &inputs_mut,
                 &phase_reports,
                 &veredicto_entry,
             );
-            super::pull_request_review::maybe_emit_qa_attestation_before_handoff(
-                repo,
-                &mut state,
-                &inputs_mut,
-            );
+            // AUT-182 AC-1: solo emitir atestación aprobado si promote honró prior phases clear.
+            if promoted {
+                super::pull_request_review::maybe_emit_qa_attestation_before_handoff(
+                    repo,
+                    &mut state,
+                    &inputs_mut,
+                );
+            }
         }
         // Exponer reports acumulados para barrier Veredicto (ADU-CA1).
         state["phase_reports"] = json!(phase_reports);

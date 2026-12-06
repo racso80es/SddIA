@@ -52,7 +52,7 @@ fn phase_report_name(r: &Value) -> &str {
         .unwrap_or("")
 }
 
-fn ppr_prior_phases_clear(phase_reports: &[Value]) -> bool {
+pub(crate) fn ppr_prior_phases_clear(phase_reports: &[Value]) -> bool {
     for r in phase_reports {
         if phase_report_name(r) == "Veredicto y bloqueo" {
             break;
@@ -443,6 +443,10 @@ fn tech_triage(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, 
                 }
                 Ok(parity) => {
                     checks["runtime_binary_parity"] = json!("NO_APTO");
+                    if let Some(obj) = state.as_object_mut() {
+                        obj.insert("tech_checks".into(), checks.clone());
+                        obj.insert("runtime_binary_parity".into(), parity.clone());
+                    }
                     return Err(format!(
                         "Triaje técnico: runtime_binary_parity no ok: {}",
                         parity.get("stale").cloned().unwrap_or(json!([]))
@@ -450,6 +454,9 @@ fn tech_triage(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, 
                 }
                 Err(e) => {
                     checks["runtime_binary_parity"] = json!("NO_APTO");
+                    if let Some(obj) = state.as_object_mut() {
+                        obj.insert("tech_checks".into(), checks.clone());
+                    }
                     return Err(format!("Triaje técnico: runtime_binary_parity: {e}"));
                 }
             }
@@ -968,6 +975,95 @@ mod tests {
         ));
         assert!(state.get("verdict").is_none());
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// AUT-182 T1: Triaje técnico failed ⇒ promote false.
+    #[test]
+    fn promote_skips_when_tech_triage_failed() {
+        let repo = std::env::temp_dir().join(format!("sddia-ppr-t1-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&repo).unwrap();
+        let mut state = json!({});
+        let inputs = json!({"pr_branch": "fix/aut-182-t1"});
+        let reports = vec![
+            json!({
+                "phase_name": "Triaje técnico",
+                "status": "failed",
+                "message": "runtime_binary_parity: NO_APTO"
+            }),
+            json!({
+                "phase_name": "Veredicto y bloqueo",
+                "status": "executed",
+                "message": "Veredicto fase: ok"
+            }),
+        ];
+        let veredicto = reports[1].clone();
+        assert!(!promote_ppr_verdict_after_veredicto(
+            &repo, &mut state, &inputs, &reports, &veredicto
+        ));
+        assert!(state.get("verdict").is_none());
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// AUT-182 T2: promote false + validacion.md stale APTO ⇒ maybe_emit no escribe.
+    #[test]
+    fn maybe_emit_skips_when_promote_false_despite_stale_validacion() {
+        let dir = std::env::temp_dir().join(format!("sddia-ppr-t2-{}", uuid::Uuid::new_v4()));
+        let persist = dir.join("docs/fixes/aut-182-t2");
+        std::fs::create_dir_all(&persist).unwrap();
+        std::fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .expect("git");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(dir.join("seed.txt"), "x").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+        run_git(&["branch", "-m", "fix/aut-182-t2"]);
+
+        let mut state = json!({
+            "phase_reports": [
+                {
+                    "phase_name": "Triaje técnico",
+                    "status": "failed",
+                    "message": "runtime_binary_parity: NO_APTO"
+                },
+                {
+                    "phase_name": "Veredicto y bloqueo",
+                    "status": "executed",
+                    "message": "Veredicto fase: ok"
+                }
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "fix/aut-182-t2",
+            "persist_ref": "docs/fixes/aut-182-t2"
+        });
+        let reports = state["phase_reports"].as_array().cloned().unwrap();
+        let veredicto = reports.last().cloned().unwrap();
+        assert!(!promote_ppr_verdict_after_veredicto(
+            &dir, &mut state, &inputs, &reports, &veredicto
+        ));
+        // Caller honra bool (H1); además emisor fail-closed (H2) si se invocara.
+        let path = maybe_emit_qa_attestation_before_handoff(&dir, &mut state, &inputs);
+        assert!(path.is_none(), "no attestation when prior Triaje failed");
+        assert_ne!(state.get("qa_attestation_written"), Some(&json!(true)));
+        let attest_dir = dir.join(".SddIA/proofs/qa-attestations");
+        if attest_dir.is_dir() {
+            let n = std::fs::read_dir(&attest_dir).unwrap().count();
+            assert_eq!(n, 0, "zero aprobado attestations on disk");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

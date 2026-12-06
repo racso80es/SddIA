@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `5975bbd6-f435-47bd-8b21-0d89974f4d86` | 2026-12-06 | AUT-182: PPR sin qa-attestation aprobado tras fallo Triaje técnico — Evitar emisión de atestación aprobado cuando Triaje técnico falla (runtime_binary_parity NO_APTO) en pull-request-review. | CANONICO | `SddIA/evolution/5975bbd6-f435-47bd-8b21-0d89974f4d86.md` |
 | `ca7cf284-1069-4e53-b691-7ca13ae29466` | 2026-12-05 | AUT-178: pre-push docs-only vs verdict.json y reseal-diff-validacion atómico — Eliminar deadlock en pre-push cuando qa_profile docs-only omite verdict.json y cuando reseal-diff-validacion dejaba commits fantasma tras fallo de emisión PullRequest_Presented. | CANONICO | `SddIA/evolution/ca7cf284-1069-4e53-b691-7ca13ae29466.md` |
 | `7563794f-27f2-4b21-b9a9-89d345870f93` | 2026-12-05 | AUT-169: captura y rollup de uso LLM (provider_reported / Filtro A) — Propagar llm_usage real desde runtime headless y execute-process hacia sobres de ejecución y agregados telemetry-rollup. | CANONICO | `SddIA/evolution/7563794f-27f2-4b21-b9a9-89d345870f93.md` |
 | `4cef58a9-e8fa-4049-b89e-0ee564305ca3` | 2026-12-05 | AUT-175 refine-item DoR bug/fix paridad y paths .SddIA — Registrar material genómico de execute-process para paridad dor/refine-item y serialización YAML. | CANONICO | `SddIA/evolution/4cef58a9-e8fa-4049-b89e-0ee564305ca3.md` |
