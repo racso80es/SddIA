@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `a3fae746-2ad5-4aa1-ac22-96451eeff4dc` | 2026-12-06 | AUT-180 deduplicación hash8 estable de alertas kaizen — La huella hash8 ligada a review_id no reconocía el mismo patrón de validación faltante entre PRs y saturaba el Backlog. | CANONICO | `SddIA/evolution/a3fae746-2ad5-4aa1-ac22-96451eeff4dc.md` |
 | `1e9ca1a6-49e3-4552-88c5-ee18b8885394` | 2026-12-06 | AUT-183: sddia-run accept-pr ENOENT y resolución orquestador — Blindar lanzador canónico: discard pin foráneo, preferencia release, errores io con path y vacunas Rust ejecutables bajo Cerbero. | CANONICO | `SddIA/evolution/1e9ca1a6-49e3-4552-88c5-ee18b8885394.md` |
 | `5975bbd6-f435-47bd-8b21-0d89974f4d86` | 2026-12-06 | AUT-182: PPR sin qa-attestation aprobado tras fallo Triaje técnico — Evitar emisión de atestación aprobado cuando Triaje técnico falla (runtime_binary_parity NO_APTO) en pull-request-review. | CANONICO | `SddIA/evolution/5975bbd6-f435-47bd-8b21-0d89974f4d86.md` |
 | `ca7cf284-1069-4e53-b691-7ca13ae29466` | 2026-12-05 | AUT-178: pre-push docs-only vs verdict.json y reseal-diff-validacion atómico — Eliminar deadlock en pre-push cuando qa_profile docs-only omite verdict.json y cuando reseal-diff-validacion dejaba commits fantasma tras fallo de emisión PullRequest_Presented. | CANONICO | `SddIA/evolution/ca7cf284-1069-4e53-b691-7ca13ae29466.md` |
