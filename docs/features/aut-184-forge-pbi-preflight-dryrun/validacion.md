@@ -59,6 +59,10 @@ git_changes:
   - docs/features/aut-184-forge-pbi-preflight-dryrun/
 blocking_findings: []
 non_blocking_findings: []
+validated_base_sha: a16846ae9282624adc98cd7ecefa9baeba2f2859
+validated_head_sha: 1801f3fd328314930de0cd7b7fc2cef6f3cb2b69
+validated_tree_sha: 97013cfcf234ff24ccf45950cbf7a6f545745750
+diff_digest: sha256:2e78532c1a87c2ab1cdc02c6205fbc85f0cb1d53c4c8fd6bb11d8c87436905e6
 ---
 
 # Validación — aut-184-forge-pbi-preflight-dryrun (`AUT-184`)
