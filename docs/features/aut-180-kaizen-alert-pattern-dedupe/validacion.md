@@ -70,9 +70,9 @@ non_blocking_findings:
 - AC_WIP_NO_DEDICATED_UNIT_TEST_OUTCOME
 - LAB_LINEAR_E2E_SPY_NOT_RUN
 validated_base_sha: b991c257fbdb2440879b8fe1fa3f4f4dd43a09e5
-validated_head_sha: 41d5653e77111777f5b083aa43212e6fb0ef371c
-validated_tree_sha: 8aaf3b17010ceceb8352eab722f7e05c11126d1a
-diff_digest: sha256:ee2555ef9d4c8e8cfe784c6f6edf771d4a6009a67dde01b689dd4d386d64d5c9
+validated_head_sha: 02979d476ae2c53b7d6034399863fddf7c71474d
+validated_tree_sha: dd3ed467db709e391063afa9a5d29af2e73d8188
+diff_digest: sha256:e8f7c79afa61ba9aee44c9a4e316dec62bddfd0f06b2e5c0d09c1f05ec1151d1
 ---
 
 # Validación — aut-180-kaizen-alert-pattern-dedupe (`AUT-180`)
