@@ -229,6 +229,12 @@ fn assert_no_secrets(repo: &Path) {
     }
 }
 
+fn pbi_raw_idea(seed: &str) -> String {
+    format!(
+        "{seed}\n\n## Objetivo\n\nx\n\n## Alcance\n\ny\n\n## Criterios de aceptación\n\nz\n\n## Dependencias\n\nw\n"
+    )
+}
+
 fn run_branch_pr_cycle(repo: &Path, slug: &str) -> (String, String) {
     let _client = register_project(repo, slug, true, "branch_pr");
     let hu_rel = "docs/todos/historias/hu-e2e.md";
@@ -261,7 +267,7 @@ fn run_branch_pr_cycle(repo: &Path, slug: &str) -> (String, String) {
         repo,
         &json!({
             "project_slug": slug,
-            "raw_idea": "PBI lab E2E",
+            "raw_idea": pbi_raw_idea("PBI lab E2E"),
             "process": "feature",
             "historia_ref": hu_rel,
             "parent_ref": hu_tracker,
@@ -435,7 +441,7 @@ mod tests {
                 &repo,
                 &json!({
                     "project_slug": slug,
-                    "raw_idea": "trunk",
+                    "raw_idea": pbi_raw_idea("trunk"),
                     "process": "feature",
                     "historia_ref": hu_rel,
                     "parent_ref": hu_tracker,
@@ -550,12 +556,13 @@ mod tests {
                 &repo,
                 &json!({
                     "project_slug": slug,
-                    "raw_idea": "sin tracker",
+                    "raw_idea": pbi_raw_idea("sin tracker"),
                     "process": "feature",
                     "historia_ref": hu_rel,
                 }),
             )
             .expect("forge sin tracker");
+            assert!(forge.success);
             assert!(
                 forge
                     .data
