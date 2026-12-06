@@ -124,3 +124,17 @@ firmar validacion.md en persist_ref"},"hookAdditionalContexts":[],"toolCallId":"
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok**\n\n- Materialicé `docs/fixes/aut-182-ppr-no-attestation-on-triaje-fail/validacion.md` vía MCP.\n- Evidence Bridge: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` / `RBAC_AUTHORING_KM_POLICY` → **APTO**.\n- AC-1…AC-3 **APTO**: H1 residual + H2 emisor verificados; T1–T5 re-ejecutados ok; KA-TOR-01 `41==41`, `stale_count: 0`.\n- Sin writes KM (`docs/todos/**`); `_agent_handoff.md` no reescrito."}]},"session_id":"e9e96ae5-f53c-4dd8-9c84-9225c72048f0"}
 {"type":"result","subtype":"success","duration_ms":37523,"duration_api_ms":37523,"is_error":false,"result":"Actúo como Argos en verificación: primero leo el handoff machine y las herramientas MCP del workspace.Los esquemas MCP usan `target_path`; rehago la lectura del persist y la evidencia.Evidencia machine reciente: TECH y GIT en APTO. Audito entrega, código y estado git.Verifico el código del fix y re-ejecuto oráculos gobernados.T1 en verde. Sigo con T2–T5, KA-TOR y el gate en residual.Busco el formato de `validacion.md` en fixes similares y materializo el artefacto.Materializo `validacion.md` con veredicto APTO y la evidencia re-auditada.**Veredicto: ok**\n\n- Materialicé `docs/fixes/aut-182-ppr-no-attestation-on-triaje-fail/validacion.md` vía MCP.\n- Evidence Bridge: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` / `RBAC_AUTHORING_KM_POLICY` → **APTO**.\n- AC-1…AC-3 **APTO**: H1 residual + H2 emisor verificados; T1–T5 re-ejecutados ok; KA-TOR-01 `41==41`, `stale_count: 0`.\n- Sin writes KM (`docs/todos/**`); `_agent_handoff.md` no reescrito.","session_id":"e9e96ae5-f53c-4dd8-9c84-9225c72048f0","request_id":"191464bd-192d-42e9-a658-e274a5640937","usage":{"inputTokens":43385,"outputTokens":6746,"cacheReadTokens":290688,"cacheWriteTokens":0,"reasoningTokens":1641}}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-06T06:20:21Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-formal-scan; idempotent-hit"
+```
