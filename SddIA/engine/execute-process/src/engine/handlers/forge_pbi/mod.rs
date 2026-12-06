@@ -1,5 +1,7 @@
 //! Sellado lab de `forge-pbi`: formato físico y registro en el tracker.
 
+mod preflight;
+
 use super::super::capsules::invoke_tool_for_process;
 use super::super::project_binding::{self, TrackerConfig};
 use super::super::route_domain_core::materialize_pending_domain_event;
@@ -733,6 +735,96 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         raw_idea,
         forge_dialect,
     );
+    let dry_run = match preflight::parse_dry_run(inputs) {
+        Ok(v) => v,
+        Err(issue) => {
+            return Ok(OrchestratorEnvelope {
+                success: false,
+                status_code: 1,
+                data: Some(json!({
+                    "ok": false,
+                    "errors": [issue.to_json()],
+                    "warnings": [],
+                    "duplicate_matches": [],
+                    "create_issue_invoked": false,
+                    "dry_run": false,
+                })),
+                error: Some(issue.code.clone()),
+                execution_report: Some(json!({
+                    "phases": [
+                        {"phase_name": "Recepcion", "status": "failed", "agent_tier": "reflexivo", "note": issue.code},
+                    ]
+                })),
+                exit_code: 1,
+            });
+        }
+    };
+    let item_type = preflight::resolve_forge_item_type(inputs, &draft);
+    let duplicate_matches = prior
+        .as_ref()
+        .map(|p| {
+            vec![json!({
+                "tracker_ref": p.tracker_ref,
+                "document_id": p.document_id,
+                "forge_key": forge_key,
+            })]
+        })
+        .unwrap_or_default();
+    let report = preflight::run_forge_preflight(&draft, &item_type, duplicate_matches);
+    if dry_run {
+        let mut data = report.to_json();
+        data["create_issue_invoked"] = json!(false);
+        data["dry_run"] = json!(true);
+        data["document_id"] = json!(document_id);
+        data["uuid"] = json!(entity_uuid);
+        return Ok(OrchestratorEnvelope {
+            success: report.ok,
+            status_code: if report.ok { 0 } else { 1 },
+            data: Some(data),
+            error: if report.ok {
+                None
+            } else {
+                report.errors.first().map(|e| e.code.clone())
+            },
+            execution_report: Some(json!({
+                "phases": [
+                    {"phase_name": "Recepcion", "status": "executed", "agent_tier": "reflexivo"},
+                    {
+                        "phase_name": "Registro en tracker",
+                        "status": "skipped",
+                        "handler": PROCESS_NAME,
+                        "note": "dry_run",
+                    },
+                ]
+            })),
+            exit_code: if report.ok { 0 } else { 1 },
+        });
+    }
+    if !report.ok && prior.is_none() {
+        let mut data = report.to_json();
+        data["create_issue_invoked"] = json!(false);
+        data["dry_run"] = json!(false);
+        data["document_id"] = json!(document_id);
+        data["uuid"] = json!(entity_uuid);
+        return Ok(OrchestratorEnvelope {
+            success: false,
+            status_code: 1,
+            data: Some(data),
+            error: report.errors.first().map(|e| e.code.clone()),
+            execution_report: Some(json!({
+                "phases": [
+                    {"phase_name": "Recepcion", "status": "executed", "agent_tier": "reflexivo"},
+                    {
+                        "phase_name": "Registro en tracker",
+                        "status": "failed",
+                        "handler": PROCESS_NAME,
+                        "note": "preflight",
+                    },
+                ]
+            })),
+            exit_code: 1,
+        });
+    }
     let tracker = if prior.is_some() {
         TrackerPhase {
             tracker_ref: prior.as_ref().map(|p| p.tracker_ref.clone()),
@@ -1060,6 +1152,25 @@ mod tests {
         assert_eq!(tipo_label_key(&json!({}), "feature"), None);
     }
 
+
+    fn pbi_raw_idea(seed: &str) -> String {
+        format!(
+            "{seed}\n\n## Objetivo\n\nx\n\n## Alcance\n\ny\n\n## Criterios de aceptación\n\nz\n\n## Dependencias\n\nw\n"
+        )
+    }
+
+    fn fix_raw_idea(seed: &str) -> String {
+        format!(
+            "{seed}\n\n## Síntoma\n\ns\n\n## Reproducción\n\nr\n\n## Impacto\n\ni\n\n## Criterio de cierre\n\nc\n"
+        )
+    }
+
+    fn kaizen_raw_idea(seed: &str) -> String {
+        format!(
+            "{seed}\n\n## Fricción\n\nf\n\n## Propuesta\n\np\n\n## Métrica de mejora\n\nm\n"
+        )
+    }
+
     fn write_git_root(root: &Path) {
         fs::create_dir_all(root.join(".git")).unwrap();
     }
@@ -1117,7 +1228,7 @@ mod tests {
             &core,
             &json!({
                 "project_slug": slug,
-                "raw_idea": "idea",
+                "raw_idea": pbi_raw_idea("idea"),
                 "process": "feature",
             }),
         )
@@ -1149,7 +1260,7 @@ mod tests {
                 &core,
                 &json!({
                     "project_slug": slug,
-                    "raw_idea": "idea lab",
+                    "raw_idea": fix_raw_idea("idea lab"),
                     "process": "bug-fix",
                     "parent_ref": "OSC-HU-1",
                 }),
@@ -1184,7 +1295,7 @@ mod tests {
                 &core,
                 &json!({
                     "project_slug": slug,
-                    "raw_idea": "idea",
+                    "raw_idea": pbi_raw_idea("idea"),
                     "process": "feature",
                     "historia_ref": "docs/todos/historias/no-tracker.md",
                 }),
@@ -1207,7 +1318,7 @@ mod tests {
                 &core,
                 &json!({
                     "project_slug": slug,
-                    "raw_idea": "idea lab",
+                    "raw_idea": fix_raw_idea("idea lab"),
                     "process": "bug-fix",
                     "historia_ref": "OSC-HU-1",
                 }),
@@ -1309,7 +1420,7 @@ mod tests {
             seed_parent(&core, "LAB-PARENT-LOCK");
             let inputs = json!({
                 "project_slug": slug,
-                "raw_idea": "misma idea lock",
+                "raw_idea": fix_raw_idea("misma idea lock"),
                 "process": "bug-fix",
                 "parent_ref": "LAB-PARENT-LOCK",
             });
@@ -1366,7 +1477,7 @@ mod tests {
             let _ = fs::remove_dir_all(&ledger_dir);
             let parent = "OSC-PARENT-SCAN";
             let process = "bug-fix";
-            let raw_idea = "idea scan unica";
+            let raw_idea = fix_raw_idea("idea scan unica");
             seed_parent(&core, parent);
             let inputs = json!({
                 "project_slug": slug,
@@ -1391,4 +1502,157 @@ mod tests {
             cleanup_project_index(&core, slug);
         });
     }
+
+    #[test]
+    fn ac3a_dry_run_invalid_draft_no_create() {
+        with_lab(|| {
+            let core = find_repo_root().expect("repo");
+            let slug = "forge-ac3a-dry";
+            register_lab_project(&core, slug, true);
+            seed_parent(&core, "OSC-HU-AC3A");
+            let before = create_count(&core);
+            let out = run(
+                &core,
+                &json!({
+                    "project_slug": slug,
+                    "raw_idea": "solo titulo sin DoR",
+                    "process": "feature",
+                    "tipo": "kaizen",
+                    "parent_ref": "OSC-HU-AC3A",
+                    "dry_run": true,
+                }),
+            )
+            .expect("run");
+            assert!(!out.success);
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("create_issue_invoked")).and_then(|v| v.as_bool()),
+                Some(false)
+            );
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("dry_run")).and_then(|v| v.as_bool()),
+                Some(true)
+            );
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("ok")).and_then(|v| v.as_bool()),
+                Some(false)
+            );
+            assert!(out
+                .data
+                .as_ref()
+                .and_then(|d| d.get("errors"))
+                .and_then(|v| v.as_array())
+                .is_some_and(|a| !a.is_empty()));
+            assert_eq!(create_count(&core), before);
+            cleanup_project_index(&core, slug);
+        });
+    }
+
+    #[test]
+    fn ac3b_dry_run_valid_draft_ok_no_create() {
+        with_lab(|| {
+            let core = find_repo_root().expect("repo");
+            let slug = "forge-ac3b-dry";
+            let client = register_lab_project(&core, slug, true);
+            let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
+            seed_parent(&core, "OSC-HU-AC3B");
+            let before = create_count(&core);
+            let out = run(
+                &core,
+                &json!({
+                    "project_slug": slug,
+                    "raw_idea": kaizen_raw_idea("dry run valido"),
+                    "process": "feature",
+                    "tipo": "kaizen",
+                    "parent_ref": "OSC-HU-AC3B",
+                    "dry_run": true,
+                }),
+            )
+            .expect("run");
+            assert!(out.success, "{out:?}");
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("ok")).and_then(|v| v.as_bool()),
+                Some(true)
+            );
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("create_issue_invoked")).and_then(|v| v.as_bool()),
+                Some(false)
+            );
+            assert_eq!(create_count(&core), before);
+            let ledger = client.join(".SddIA/state/forge-pbi");
+            let ledger_empty = !ledger.exists()
+                || fs::read_dir(&ledger).map(|d| d.count()).unwrap_or(0) == 0;
+            assert!(ledger_empty, "dry_run no debe escribir ledger");
+            cleanup_project_index(&core, slug);
+        });
+    }
+
+    #[test]
+    fn ac3c_dry_run_false_preserves_normal_create() {
+        with_lab(|| {
+            let core = find_repo_root().expect("repo");
+            let slug = "forge-ac3c-write";
+            let client = register_lab_project(&core, slug, true);
+            let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
+            seed_parent(&core, "OSC-HU-AC3C");
+            let out = run(
+                &core,
+                &json!({
+                    "project_slug": slug,
+                    "raw_idea": fix_raw_idea("alta normal"),
+                    "process": "bug-fix",
+                    "parent_ref": "OSC-HU-AC3C",
+                    "dry_run": false,
+                }),
+            )
+            .expect("run");
+            assert!(out.success, "{out:?}");
+            let tr = data_str(&out, "tracker_ref");
+            assert!(tr.starts_with("OSC-"), "got {tr}");
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("create_issue_invoked")).and_then(|v| v.as_bool()),
+                Some(true)
+            );
+            assert_eq!(create_count(&core), 1);
+            let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
+            cleanup_project_index(&core, slug);
+        });
+    }
+
+    #[test]
+    fn ac1_write_mode_preflight_blocks_create_issue() {
+        with_lab(|| {
+            let core = find_repo_root().expect("repo");
+            let slug = "forge-ac1-block";
+            register_lab_project(&core, slug, true);
+            seed_parent(&core, "OSC-HU-AC1B");
+            let before = create_count(&core);
+            let out = run(
+                &core,
+                &json!({
+                    "project_slug": slug,
+                    "raw_idea": "kaizen incompleto\n\n## Propuesta\n\np\n\n## Métrica de mejora\n\nm\n",
+                    "process": "feature",
+                    "tipo": "kaizen",
+                    "parent_ref": "OSC-HU-AC1B",
+                }),
+            )
+            .expect("run");
+            assert!(!out.success);
+            assert_eq!(
+                out.data.as_ref().and_then(|d| d.get("create_issue_invoked")).and_then(|v| v.as_bool()),
+                Some(false)
+            );
+            assert!(out
+                .data
+                .as_ref()
+                .and_then(|d| d.get("errors"))
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .any(|e| e.get("code").and_then(|c| c.as_str()) == Some("DOR_GAP:Fricción")));
+            assert_eq!(create_count(&core), before);
+            cleanup_project_index(&core, slug);
+        });
+    }
+
 }

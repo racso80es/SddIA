@@ -1,6 +1,6 @@
 //! Proceso `refine-item` — refinamiento real de ítems de backlog (AUT-19).
 
-mod dor;
+pub(crate) mod dor;
 mod prepare;
 mod renamed;
 mod run;

@@ -11,10 +11,16 @@ inputs:
 - process: feature | bug-fix | refactorization
 - historia_ref: tracker_ref padre, identificador opaco de tracker:lifecycle
 - tipo: 'Opcional: kaizen | deuda | spike (además de process bug-fix → fix)'
+- dry_run: 'Opcional bool (default false). Si true: preflight+anti-duplicados; 0 create_issue / 0 ledger / 0 PBI_Forged; DTO diagnóstico'
 name: forge-pbi
 outputs:
 - artifact_path: Referencia opaca del alta devuelta por tracker:lifecycle
 - event_path: Ruta del evento PBI_Forged
+- ok: 'Diagnóstico preflight (dry_run / fallo): true si errors vacío'
+- errors: 'Lista de issues de preflight {code,message,path?}'
+- warnings: 'Issues no bloqueantes'
+- duplicate_matches: 'Priors / anti-duplicados informativos'
+- create_issue_invoked: 'false garantizado si dry_run true o rechazo preflight'
 phases:
 - intent: Mayeuta expande la idea (tier reflexivo en contrato de agente).
   name: Recepcion
@@ -30,7 +36,7 @@ phases:
   name: Sellado
   id: sellado
 uuid: c4e8a1b2-7d3f-4a96-8c15-2f6e9b0d4a71
-version: 1.0.2
+version: 1.0.3
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 ---
 
