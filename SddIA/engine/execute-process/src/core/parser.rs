@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 pub fn parse_frontmatter(md_path: &Path) -> Result<HashMap<String, Value>, String> {
-    let text = fs::read_to_string(md_path).map_err(|e| e.to_string())?;
+    let text = fs::read_to_string(md_path)
+        .map_err(|e| format!("read_to_string {}: {e}", md_path.display()))?;
     let parts: Vec<&str> = text.split("---").collect();
     if parts.len() < 3 {
         return Ok(HashMap::new());

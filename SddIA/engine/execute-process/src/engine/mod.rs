@@ -106,6 +106,8 @@ mod eda_contract_parity;
 mod linear_direct_cycle_e2e;
 #[cfg(test)]
 mod linear_done_gate_both_e2e;
+#[cfg(test)]
+mod sddia_run_wrapper_tests;
 
 use crate::core::resolver::load_process_def;
 use crate::envelope::OrchestratorEnvelope;

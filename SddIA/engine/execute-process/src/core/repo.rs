@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 
 /// Localiza la raíz del workspace (presencia de `SddIA/core/cumulo.paths.json`).
 pub fn find_repo_root() -> Result<PathBuf, String> {
-    let mut dir = std::env::current_dir().map_err(|e| e.to_string())?;
+    let mut dir =
+        std::env::current_dir().map_err(|e| format!("std::env::current_dir: {e}"))?;
     loop {
         if dir.join("SddIA/core/cumulo.paths.json").is_file() {
             return Ok(dir);

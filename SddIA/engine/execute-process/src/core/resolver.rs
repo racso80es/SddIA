@@ -79,8 +79,10 @@ fn resolve_in_root(root: &Path, process_name: &str) -> Result<Option<PathBuf>, S
     let mut by_name: Option<PathBuf> = None;
     let mut by_alias: Option<PathBuf> = None;
 
-    for entry in std::fs::read_dir(root).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
+    for entry in std::fs::read_dir(root)
+        .map_err(|e| format!("read_dir {}: {e}", root.display()))?
+    {
+        let entry = entry.map_err(|e| format!("read_dir {} entry: {e}", root.display()))?;
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
