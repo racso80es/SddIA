@@ -60,9 +60,9 @@ git_changes:
 blocking_findings: []
 non_blocking_findings: []
 validated_base_sha: a16846ae9282624adc98cd7ecefa9baeba2f2859
-validated_head_sha: f6a03401386714dbc7ad4efdc57c201f93bbf0ef
-validated_tree_sha: 34dee1a89458b9a8297e4ad84132fb9378ce2620
-diff_digest: sha256:83950c8869e2999c349eabe0b8f2b0b74b0c87dcc0fa60d727234eaefaeed20b
+validated_head_sha: a981739ff587e67ef710ab9eeb2cb5e50e625b78
+validated_tree_sha: dfc7590eb2fc9b9a5d0c224c82ada7eff3aba902
+diff_digest: sha256:27c42c05b8635281fd8bf086ec53fee994b784bcc5b68ae6bb62a76f6a23955b
 ---
 
 # Validación — aut-184-forge-pbi-preflight-dryrun (`AUT-184`)
