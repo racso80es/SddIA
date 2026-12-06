@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `43d10043-2d27-4169-8876-52845518d756` | 2026-12-06 | AUT-143: desacople Gate pre-PR QA de qa-attestation/1.0 — Correlato evolution del diff material en delivery-close-cycle y delivery_close tras EVOL_MATERIAL_UNREGISTERED (diff material sin evolution correlacionada). | CANONICO | `SddIA/evolution/43d10043-2d27-4169-8876-52845518d756.md` |
 | `a3fae746-2ad5-4aa1-ac22-96451eeff4dc` | 2026-12-06 | AUT-180 deduplicación hash8 estable de alertas kaizen — La huella hash8 ligada a review_id no reconocía el mismo patrón de validación faltante entre PRs y saturaba el Backlog. | CANONICO | `SddIA/evolution/a3fae746-2ad5-4aa1-ac22-96451eeff4dc.md` |
 | `1e9ca1a6-49e3-4552-88c5-ee18b8885394` | 2026-12-06 | AUT-183: sddia-run accept-pr ENOENT y resolución orquestador — Blindar lanzador canónico: discard pin foráneo, preferencia release, errores io con path y vacunas Rust ejecutables bajo Cerbero. | CANONICO | `SddIA/evolution/1e9ca1a6-49e3-4552-88c5-ee18b8885394.md` |
 | `5975bbd6-f435-47bd-8b21-0d89974f4d86` | 2026-12-06 | AUT-182: PPR sin qa-attestation aprobado tras fallo Triaje técnico — Evitar emisión de atestación aprobado cuando Triaje técnico falla (runtime_binary_parity NO_APTO) en pull-request-review. | CANONICO | `SddIA/evolution/5975bbd6-f435-47bd-8b21-0d89974f4d86.md` |
