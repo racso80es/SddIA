@@ -332,6 +332,12 @@ pub(crate) fn ppr_verdict_aprobado(repo: &Path, state: &Value, inputs: &Value) -
 }
 
 pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<PathBuf, String> {
+    // AUT-182 AC-1/2: fail-closed si phase_reports muestran fase previa failed/blocked.
+    if let Some(reports) = state.get("phase_reports").and_then(|v| v.as_array()) {
+        if !super::pull_request_review::ppr_prior_phases_clear(reports) {
+            return Err("prior_phase_failed".into());
+        }
+    }
     if !ppr_verdict_aprobado(repo, state, inputs) {
         return Err("verdict not aprobado".into());
     }
@@ -988,5 +994,129 @@ mod tests {
         });
         let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block trunk gate NO_APTO");
         assert!(err.contains("apto_coherence_trunk_gate"));
+    }
+
+    /// AUT-182 T3: try_write bloquea con Triaje failed aunque validacion stale diga APTO.
+    #[test]
+    fn try_write_from_ppr_blocks_when_tech_triage_failed() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut-182-t3"));
+        fs::create_dir_all(&persist).expect("mkdir");
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .expect("write validacion");
+        let state = json!({
+            "verdict": "aprobado",
+            "phase_reports": [
+                {
+                    "phase_name": "Triaje técnico",
+                    "status": "failed",
+                    "message": "runtime_binary_parity: NO_APTO"
+                },
+                {
+                    "phase_name": "Veredicto y bloqueo",
+                    "status": "executed",
+                    "message": "ok"
+                }
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut-182-t3",
+            "persist_ref": feat("aut-182-t3")
+        });
+        let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block prior_phase_failed");
+        assert!(err.contains("prior_phase_failed"), "err={err}");
+        let attest = attestation_path_for_branch(repo, "feat/aut-182-t3");
+        assert!(!attest.is_file(), "no aprobado attestation written");
+    }
+
+    /// AUT-182 T4: atestación previa de otro HEAD permanece intacta ante denegación.
+    #[test]
+    fn try_write_preserves_prior_attestation_on_triaje_fail() {
+        let (tmp, _tree) = init_repo_with_branch("fix/aut-182-t4");
+        let repo = tmp.path();
+        let branch = "fix/aut-182-t4";
+        let path = write_attestation(
+            repo,
+            branch,
+            &json!({
+                "schema": SCHEMA,
+                "branch": branch,
+                "head_sha": "OLDHEADSHA",
+                "tree_sha": "oldtree",
+                "verdict": "aprobado",
+                "qa_profile": PROFILE_FULL,
+                "issued_at": Utc::now().to_rfc3339(),
+                "ttl_secs": TTL_SECS,
+                "correlation_id": "c-old",
+                "execution_id": "e-old",
+                "issuer_process": ISSUER_PROCESS,
+            }),
+        );
+        let before = fs::read(&path).expect("read prior");
+        let persist = repo.join(feat("aut-182-t4"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "phase_reports": [{
+                "phase_name": "Triaje técnico",
+                "status": "failed",
+                "message": "runtime_binary_parity: NO_APTO"
+            }]
+        });
+        let inputs = json!({
+            "pr_branch": branch,
+            "persist_ref": feat("aut-182-t4")
+        });
+        let err = try_write_from_ppr(repo, &state, &inputs).expect_err("denied");
+        assert!(err.contains("prior_phase_failed"));
+        let after = fs::read(&path).expect("read after deny");
+        assert_eq!(before, after, "prior attestation bytes intact");
+        let doc: Value = serde_json::from_slice(&after).unwrap();
+        assert_eq!(doc["head_sha"], "OLDHEADSHA");
+    }
+
+    /// AUT-182 T5: camino feliz prior clear + aprobado sigue escribiendo (no-regresión).
+    #[test]
+    fn try_write_from_ppr_happy_path_with_clear_phase_reports() {
+        let (tmp, _tree) = init_repo_with_branch("feat/aut-182-t5");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut-182-t5"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed", "message": "ok"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut-182-t5",
+            "persist_ref": feat("aut-182-t5")
+        });
+        let path = try_write_from_ppr(repo, &state, &inputs).expect("write aprobado");
+        assert!(path.is_file());
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["verdict"], "aprobado");
+        assert_eq!(doc["issuer_process"], ISSUER_PROCESS);
     }
 }
