@@ -1,0 +1,21 @@
+# oracle-red.log — AUT-184 Ola 0 (baseline previo a genoma productivo)
+# Fecha: 2026-12-06
+# execution_id: ba6fa5b0-ab5a-46ff-8151-d01d9f613d6a
+
+## Baseline verificado (pre-cambio)
+- refine_item/mod.rs: `mod dor;` privado (sin pub(crate))
+- forge_pbi::run: sin preflight DoR/YAML/DA-2/catálogo/efímeros; sin input dry_run
+- forge-pbi.md: version 1.0.2 sin dry_run
+- git_status (MCP): ?? docs/audits/AUT-184.md; ?? docs/features/aut-184-forge-pbi-preflight-dryrun/
+
+## Asserts en rojo (esperados antes de T1/T2)
+1. AC-1a: draft kaizen sin ## Fricción → aún NO produce DOR_GAP ni bloquea create_issue
+2. AC-1b: effort_est duplicado en FM → serde_yaml colapsa; sin YAML_DUPLICATE_KEY
+3. AC-1c: ruta de instancia sin punto (SddIA/ + workspaces/foo) en cuerpo → sin DA2_INSTANCE_PATH
+4. AC-1d: effort_est: XL → sin CATALOG_EFFORT
+5. AC-2: CA con 61/61 + cápsulas → sin EPHEMERAL_CAPSULE_COUNT
+6. AC-3: dry_run ausente del contrato/handler → no DTO ok/errors/warnings/duplicate_matches
+
+## Nota
+Captura documental de rojo; tras materializar preflight+dry_run los oráculos verdes se
+capturan en execution.md vía sddia-qa run-cargo-test --lib.
