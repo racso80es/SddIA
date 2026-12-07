@@ -12,18 +12,22 @@ checks:
 branch: fix/aut-194-ppr-presented-dedupe-no-poison-on-fail
 branch_name: fix/aut-194-ppr-presented-dedupe-no-poison-on-fail
 feature_name: aut-194-ppr-presented-dedupe-no-poison-on-fail
-created: "2026-12-07"
+created: 2026-12-07
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-194-ppr-presented-dedupe-no-poison-on-fail
 tracker_ref: AUT-194
 document_id: PBI-CORE-PPR-PRESENTED-DEDUPE-NO-POISON-ON-FAIL
-execution_id: "b756e8dc-0eab-401c-ad08-be0cf4641512"
+execution_id: b756e8dc-0eab-401c-ad08-be0cf4641512
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "57133dc3953d883959fdf2c42b291c1b"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 57133dc3953d883959fdf2c42b291c1b
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
+validated_base_sha: 9a1e2ace81837553292819cafc98b97ea504581e
+validated_head_sha: 1f5169fc877f2302a4625476cece04816d2f9738
+validated_tree_sha: effeaf92b932283d14c94d9db8cce523dc913354
+diff_digest: sha256:8ecec9c8fd604f808b447ad91ed707c0e7f9533eec428d797894b5a8944cde58
 ---
 
 # Validación — AUT-194 (Argos / Verificación)
