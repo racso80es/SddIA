@@ -19,6 +19,8 @@ use super::dlt_telemetry_anchor::{
     telemetry_iota_skip_config, SKIP_STATUS,
 };
 use super::invoke_orchestrator::{invoke_process_full, resolve_orchestrator_bin};
+use super::qa_attestation;
+use super::qa_profile::{self, PROFILE_DOCS_ONLY, PROFILE_FULL};
 use chrono::Utc;
 use crate::engine::eda_port::{self};
 use serde_json::{json, Map, Value};
@@ -1444,8 +1446,38 @@ fn persist_ppr_dedupe_proof(
     Ok(path)
 }
 
+
+/// AUT-194: cobertura de `qa-attestation/1.0` para auto-sanado de lápidas en Local_QA.
+/// No fuerza `delta_class=active` (peaje accept-pr); si `tree_sha` falla → no cubre.
+fn ppr_dedupe_attestation_covers(
+    repo: &Path,
+    branch: &str,
+    head_commit: &str,
+    event: &Value,
+) -> bool {
+    let Ok(tree_sha) = qa_attestation::tree_sha_for_commit(repo, head_commit) else {
+        return false;
+    };
+    let path = qa_attestation::attestation_path_for_branch(repo, branch);
+    let delta_class = event
+        .get("payload")
+        .and_then(|p| p.get("delta_class"))
+        .and_then(|v| v.as_str());
+    let Ok(hit) = qa_attestation::validate_attestation_file(&path, &tree_sha, delta_class) else {
+        return false;
+    };
+    let requested = qa_profile::qa_profile_from_event_payload(event)
+        .unwrap_or_else(|| PROFILE_FULL.to_string());
+    if requested == PROFILE_DOCS_ONLY {
+        hit.qa_profile == PROFILE_DOCS_ONLY || hit.qa_profile == PROFILE_FULL
+    } else {
+        hit.qa_profile == PROFILE_FULL
+    }
+}
+
 /// ADU-CA3/CA4: gate pre-dispatch. `Ok(Some(hex))` = acquired; `Ok(None)` = fail-open;
 /// `Err((status, reason, code))` = skip durable.
+/// AUT-194: lock en vuelo siempre skip; Local_QA puede auto-sanar `{hex}.json` sin atestación vigente.
 pub(crate) fn try_acquire_ppr_dedupe(
     repo: &Path,
     branch: &str,
@@ -1457,17 +1489,10 @@ pub(crate) fn try_acquire_ppr_dedupe(
     let _ = fs::create_dir_all(&dir);
     let proof_path = dir.join(format!("{hex}.json"));
     let lock_path = dir.join(format!("{hex}.lock"));
-    if proof_path.is_file() || lock_path.is_file() {
-        let holder = fs::read_to_string(&lock_path).ok().or_else(|| {
-            fs::read_to_string(&proof_path)
-                .ok()
-                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-                .and_then(|v| {
-                    v.get("holder_event_id")
-                        .and_then(|x| x.as_str())
-                        .map(str::to_string)
-                })
-        });
+
+    // AC-3: lock en vuelo → skip determinista (sin sanar).
+    if lock_path.is_file() {
+        let holder = fs::read_to_string(&lock_path).ok();
         let _ = persist_ppr_dedupe_proof(
             repo,
             branch,
@@ -1483,6 +1508,39 @@ pub(crate) fn try_acquire_ppr_dedupe(
             0,
         ));
     }
+
+    // AC-2: lápida presente — Local_QA sin atestación que cubra → auto-sanar.
+    if proof_path.is_file() {
+        let should_sanitize = is_local_qa_event(event)
+            && !ppr_dedupe_attestation_covers(repo, branch, head_commit, event);
+        if should_sanitize {
+            let _ = fs::remove_file(&proof_path);
+        } else {
+            let holder = fs::read_to_string(&proof_path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|v| {
+                    v.get("holder_event_id")
+                        .and_then(|x| x.as_str())
+                        .map(str::to_string)
+                });
+            let _ = persist_ppr_dedupe_proof(
+                repo,
+                branch,
+                head_commit,
+                &hex,
+                "hit",
+                event,
+                holder.as_deref(),
+            );
+            return Err((
+                "skipped-ppr-dedupe".into(),
+                Some("ppr_dedupe_branch_commit".into()),
+                0,
+            ));
+        }
+    }
+
     match OpenOptions::new().write(true).create_new(true).open(&lock_path) {
         Ok(mut f) => {
             let eid = event.get("event_id").and_then(|v| v.as_str()).unwrap_or("");
@@ -1501,17 +1559,22 @@ pub(crate) fn try_acquire_ppr_dedupe(
     }
 }
 
+/// AUT-194 AC-1: sella `{hex}.json` solo si dispatch terminal OK + exit 0; siempre limpia lock.
 pub(crate) fn release_ppr_dedupe(
     repo: &Path,
     branch: &str,
     head_commit: &str,
     hex: &str,
     event: &Value,
+    status: &str,
+    exit_code: i32,
 ) {
     let dir = resolve_eda_proofs_dir(repo).join(PPR_DEDUPE_NS);
     let lock_path = dir.join(format!("{hex}.lock"));
-    let holder = event.get("event_id").and_then(|v| v.as_str());
-    let _ = persist_ppr_dedupe_proof(repo, branch, head_commit, hex, "complete", event, holder);
+    if process_dispatch_terminal(status) && exit_code == 0 {
+        let holder = event.get("event_id").and_then(|v| v.as_str());
+        let _ = persist_ppr_dedupe_proof(repo, branch, head_commit, hex, "complete", event, holder);
+    }
     let _ = fs::remove_file(&lock_path);
 }
 
@@ -1904,7 +1967,7 @@ pub(crate) fn dispatch_subscriber_with_ports(
                                     process_key,
                                     Value::Object(process_inputs),
                                 );
-                                release_ppr_dedupe(repo, branch, &head, &hex, event);
+                                release_ppr_dedupe(repo, branch, &head, &hex, event, &status, exit_code);
                                 if process_dispatch_terminal(&status) {
                                     return (sid, status, None, exit_code);
                                 }
@@ -3621,7 +3684,7 @@ mod blocking_tests {
         let hex = try_acquire_ppr_dedupe(repo, branch, commit, &ev1)
             .expect("acquire")
             .expect("lock");
-        release_ppr_dedupe(repo, branch, commit, &hex, &ev1);
+        release_ppr_dedupe(repo, branch, commit, &hex, &ev1, "success", 0);
         let ev2 = json!({
             "event_id": "22222222-2222-4222-8222-222222222222",
             "event_type": "PullRequest_Presented",
@@ -3665,6 +3728,8 @@ mod blocking_tests {
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             &hex1,
             &ev1,
+            "success",
+            0,
         );
         let ev2 = json!({"event_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"});
         let hex2 = try_acquire_ppr_dedupe(
@@ -3682,7 +3747,305 @@ mod blocking_tests {
             "dddddddddddddddddddddddddddddddddddddddd",
             &hex2,
             &ev2,
+            "success",
+            0,
         );
+    }
+
+    fn ppr_dedupe_lab_repo(branch: &str) -> (tempfile::TempDir, String, String) {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(repo)
+            .status()
+            .expect("git init");
+        let _ = std::process::Command::new("git")
+            .args(["config", "user.email", "t@t"])
+            .current_dir(repo)
+            .status();
+        let _ = std::process::Command::new("git")
+            .args(["config", "user.name", "t"])
+            .current_dir(repo)
+            .status();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
+        )
+        .unwrap();
+        fs::write(repo.join("seed.txt"), "seed\n").unwrap();
+        std::process::Command::new("git")
+            .args(["add", "seed.txt"])
+            .current_dir(repo)
+            .status()
+            .expect("add");
+        std::process::Command::new("git")
+            .args(["commit", "-qm", "seed"])
+            .current_dir(repo)
+            .status()
+            .expect("commit");
+        let _ = std::process::Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(repo)
+            .status();
+        let _ = std::process::Command::new("git")
+            .args(["checkout", "-qb", branch])
+            .current_dir(repo)
+            .status();
+        let head = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(repo)
+            .output()
+            .expect("rev-parse");
+        let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
+        let tree = qa_attestation::tree_sha_for_commit(repo, &head).expect("tree");
+        (tmp, head, tree)
+    }
+
+    fn write_ppr_attestation(repo: &std::path::Path, branch: &str, tree: &str, profile: &str, issued_at: &str) {
+        let path = qa_attestation::attestation_path_for_branch(repo, branch);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        let doc = json!({
+            "schema": qa_attestation::SCHEMA,
+            "branch": branch,
+            "head_sha": "unused",
+            "tree_sha": tree,
+            "verdict": "aprobado",
+            "qa_profile": profile,
+            "issued_at": issued_at,
+            "ttl_secs": qa_attestation::TTL_SECS,
+            "correlation_id": "c",
+            "execution_id": "e-aut194",
+            "issuer_process": qa_attestation::ISSUER_PROCESS,
+        });
+        fs::write(&path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+    }
+
+    fn ppr_dedupe_proofs_dir(repo: &std::path::Path) -> std::path::PathBuf {
+        resolve_eda_proofs_dir(repo).join("ppr-presented-dedupe")
+    }
+
+    #[test]
+    fn ppr_dedupe_t1_failed_release_leaves_no_tombstone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
+        )
+        .unwrap();
+        let branch = "fix/aut194-t1";
+        let commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let ev = json!({
+            "event_id": "a1940001-0001-4001-8001-000000000001",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, commit, &ev)
+            .expect("acquire")
+            .expect("lock");
+        let dir = ppr_dedupe_proofs_dir(repo);
+        assert!(dir.join(format!("{hex}.lock")).is_file());
+        release_ppr_dedupe(repo, branch, commit, &hex, &ev, "failed", 1);
+        assert!(!dir.join(format!("{hex}.json")).is_file(), "no tombstone on fail");
+        assert!(!dir.join(format!("{hex}.lock")).is_file(), "lock cleaned");
+        // blocked / non-terminal
+        let hex2 = try_acquire_ppr_dedupe(repo, branch, commit, &ev)
+            .expect("re-acquire")
+            .expect("lock");
+        release_ppr_dedupe(repo, branch, commit, &hex2, &ev, "blocked", 0);
+        assert!(!dir.join(format!("{hex2}.json")).is_file(), "no tombstone on blocked");
+        assert!(!dir.join(format!("{hex2}.lock")).is_file());
+    }
+
+    #[test]
+    fn ppr_dedupe_t2_success_release_seals_tombstone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
+        )
+        .unwrap();
+        let branch = "fix/aut194-t2";
+        let commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let ev = json!({
+            "event_id": "a1940002-0002-4002-8002-000000000002",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, commit, &ev)
+            .expect("acquire")
+            .expect("lock");
+        release_ppr_dedupe(repo, branch, commit, &hex, &ev, "success", 0);
+        let proof = ppr_dedupe_proofs_dir(repo).join(format!("{hex}.json"));
+        assert!(proof.is_file(), "tombstone sealed on success");
+        let body: Value = serde_json::from_str(&fs::read_to_string(&proof).unwrap()).unwrap();
+        assert_eq!(
+            body.get("kind").and_then(|v| v.as_str()),
+            Some("ppr-presented-dedupe-complete")
+        );
+        assert!(!ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock")).is_file());
+    }
+
+    #[test]
+    fn ppr_dedupe_t3_local_qa_without_attestation_sanitizes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
+        )
+        .unwrap();
+        let branch = "fix/aut194-t3";
+        let commit = "cccccccccccccccccccccccccccccccccccccccc";
+        let poison = json!({
+            "event_id": "a1940003-0003-4003-8003-000000000003",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, commit, &poison)
+            .unwrap()
+            .unwrap();
+        release_ppr_dedupe(repo, branch, commit, &hex, &poison, "success", 0);
+        assert!(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.json")).is_file());
+        let local_qa = json!({
+            "event_id": "a1940003-1111-4111-8111-000000000003",
+            "event_type": "Local_QA_Requested",
+            "payload": {"qa_profile": "full"}
+        });
+        let got = try_acquire_ppr_dedupe(repo, branch, commit, &local_qa)
+            .expect("sanitize acquire")
+            .expect("lock after sanitize");
+        assert_eq!(got, hex);
+        assert!(!ppr_dedupe_proofs_dir(repo).join(format!("{hex}.json")).is_file());
+        assert!(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock")).is_file());
+        let _ = fs::remove_file(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock")));
+    }
+
+    #[test]
+    fn ppr_dedupe_t4_expired_attestation_sanitizes() {
+        let branch = "fix/aut194-t4";
+        let (tmp, head, tree) = ppr_dedupe_lab_repo(branch);
+        let repo = tmp.path();
+        let poison = json!({
+            "event_id": "a1940004-0004-4004-8004-000000000004",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, &head, &poison)
+            .unwrap()
+            .unwrap();
+        release_ppr_dedupe(repo, branch, &head, &hex, &poison, "success", 0);
+        let old = (chrono::Utc::now()
+            - std::time::Duration::from_secs(qa_attestation::TTL_SECS + 30))
+            .to_rfc3339();
+        write_ppr_attestation(repo, branch, &tree, PROFILE_FULL, &old);
+        let local_qa = json!({
+            "event_id": "a1940004-1111-4111-8111-000000000004",
+            "event_type": "Local_QA_Requested",
+            "payload": {"qa_profile": "full"}
+        });
+        let got = try_acquire_ppr_dedupe(repo, branch, &head, &local_qa)
+            .expect("expired sanitize")
+            .expect("lock");
+        assert_eq!(got, hex);
+        let _ = fs::remove_file(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock")));
+    }
+
+    #[test]
+    fn ppr_dedupe_t5_docs_only_to_full_upgrade_sanitizes() {
+        let branch = "fix/aut194-t5";
+        let (tmp, head, tree) = ppr_dedupe_lab_repo(branch);
+        let repo = tmp.path();
+        let poison = json!({
+            "event_id": "a1940005-0005-4005-8005-000000000005",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, &head, &poison)
+            .unwrap()
+            .unwrap();
+        release_ppr_dedupe(repo, branch, &head, &hex, &poison, "success", 0);
+        write_ppr_attestation(
+            repo,
+            branch,
+            &tree,
+            PROFILE_DOCS_ONLY,
+            &chrono::Utc::now().to_rfc3339(),
+        );
+        let local_qa = json!({
+            "event_id": "a1940005-1111-4111-8111-000000000005",
+            "event_type": "Local_QA_Requested",
+            "payload": {"qa_profile": "full"}
+        });
+        let got = try_acquire_ppr_dedupe(repo, branch, &head, &local_qa)
+            .expect("upgrade sanitize")
+            .expect("lock");
+        assert_eq!(got, hex);
+        let _ = fs::remove_file(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock")));
+    }
+
+    #[test]
+    fn ppr_dedupe_t6_local_qa_with_valid_attestation_skips() {
+        let branch = "fix/aut194-t6";
+        let (tmp, head, tree) = ppr_dedupe_lab_repo(branch);
+        let repo = tmp.path();
+        let first = json!({
+            "event_id": "a1940006-0006-4006-8006-000000000006",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, &head, &first)
+            .unwrap()
+            .unwrap();
+        release_ppr_dedupe(repo, branch, &head, &hex, &first, "success", 0);
+        write_ppr_attestation(
+            repo,
+            branch,
+            &tree,
+            PROFILE_FULL,
+            &chrono::Utc::now().to_rfc3339(),
+        );
+        let local_qa = json!({
+            "event_id": "a1940006-1111-4111-8111-000000000006",
+            "event_type": "Local_QA_Requested",
+            "payload": {"qa_profile": "full"}
+        });
+        let skip = try_acquire_ppr_dedupe(repo, branch, &head, &local_qa).expect_err("dedupe");
+        assert_eq!(skip.0, "skipped-ppr-dedupe");
+        assert!(ppr_dedupe_proofs_dir(repo).join(format!("{hex}.json")).is_file());
+    }
+
+    #[test]
+    fn ppr_dedupe_t7_inflight_lock_skips_without_sanitize() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
+        )
+        .unwrap();
+        let branch = "fix/aut194-t7";
+        let commit = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+        let holder = json!({
+            "event_id": "a1940007-0007-4007-8007-000000000007",
+            "event_type": "PullRequest_Presented",
+        });
+        let hex = try_acquire_ppr_dedupe(repo, branch, commit, &holder)
+            .unwrap()
+            .unwrap();
+        let lock = ppr_dedupe_proofs_dir(repo).join(format!("{hex}.lock"));
+        assert!(lock.is_file());
+        let local_qa = json!({
+            "event_id": "a1940007-1111-4111-8111-000000000007",
+            "event_type": "Local_QA_Requested",
+            "payload": {"qa_profile": "full"}
+        });
+        let skip = try_acquire_ppr_dedupe(repo, branch, commit, &local_qa).expect_err("lock");
+        assert_eq!(skip.0, "skipped-ppr-dedupe");
+        assert!(lock.is_file(), "lock must remain");
     }
 
     #[test]
