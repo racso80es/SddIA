@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `bc96b45f-9040-4a6a-b99a-14fe06d0a79c` | 2026-12-07 | AUT-194: PPR presented dedupe sin envenenar estado tras fallo PPR — Correlato evolution del cambio material en route_domain_core (release condicional de lápida dedupe y auto-sanado Local_QA ante qa-attestation/1.0). | CANONICO | `SddIA/evolution/bc96b45f-9040-4a6a-b99a-14fe06d0a79c.md` |
 | `8f1b298a-27ad-47ae-a961-c436904cde42` | 2026-12-07 | AUT-187: start-sddia re-sella release_pkgs ∩ LIVE_ORGANS — Tras cargo build --release en ignición, órganos vivos compilados no se re-sellaban y KA-TOR reportaba elf_drift en sddia-qa y daemons. | CANONICO | `SddIA/evolution/8f1b298a-27ad-47ae-a961-c436904cde42.md` |
 | `34c7e48b-35f9-4d9f-99a2-534204d5cca7` | 2026-12-07 | AUT-186: runtime_recycle diff-tree merge y sellado transitivo path — F4 accept-pr detecta rutas en merge --no-ff y re-sella dependientes path inversos (sddia-qa). | CANONICO | `SddIA/evolution/34c7e48b-35f9-4d9f-99a2-534204d5cca7.md` |
 | `68c80016-b9d4-42c6-93fe-a5470823ce94` | 2026-12-07 | AUT-185: DCC corte temprano fail-closed ante aduanas previas — Evitar push/PR/PullRequest_Presented tras blocked/failed en aduanas pre-remotas. | CANONICO | `SddIA/evolution/68c80016-b9d4-42c6-93fe-a5470823ce94.md` |
