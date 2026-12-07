@@ -5,11 +5,11 @@ process: feature
 purpose: Blueprint de ejecución — corte temprano fail-closed en delivery_close::run (AUT-185)
 phases:
   - id: ola0-red-oracles-baseline
-    status: pending
+    status: done
   - id: halt-wire-and-helpers
-    status: pending
+    status: done
   - id: tests-gates-close
-    status: pending
+    status: done
 branch_name: feat/aut-185-dcc-fail-closed-early-abort
 persist_ref: docs/features/aut-185-dcc-fail-closed-early-abort
 tracker_ref: AUT-185
@@ -35,17 +35,17 @@ Blueprint alineado a `spec.md` y laudos `L-SCOPE-HALT`…`L-SCOPE-OUT`. Esfuerzo
 phases:
   - id: ola0-red-oracles-baseline
     name: "Ola 0 — baseline hermético y oráculos en rojo"
-    status: pending
+    status: done
     intent: "Evidencia skill:git-manager; demostrar que aduana previa blocked no corta el bucle hoy; capturar asserts AC-1/AC-2 en rojo → oracle-red.log antes de genoma productivo."
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: halt-wire-and-helpers
     name: "Halt unificado + helpers + nota códice"
-    status: pending
+    status: done
     intent: "Implementar halt_reason / dcc_pre_remote_phase / dcc_early_abort_reason / dcc_skip_report en delivery_close::run; preservar prior_push_not_ok para suite/push; nota fail-closed en delivery-close-cycle.md sin tocar phases[]; vacunas AC-1..AC-4."
     delegates_to: ["agent:tekton"]
   - id: tests-gates-close
     name: "Suite verde + gates + cierre documental"
-    status: pending
+    status: done
     intent: "AC-1..AC-5 verdes vía sddia-qa run-cargo-test --lib; KA-TOR-01 simbólica limpia; implementation/execution; Argos validacion; Git skill:git-manager; sin docs/todos/ desde Tekton/Argos."
     delegates_to: ["agent:tekton", "agent:argos"]
 ```
