@@ -78,8 +78,10 @@ pub fn compute_crate_source_digest(crate_dir: &Path) -> Result<String, String> {
     Ok(format!("sha256:{}", hex::encode(hasher.finalize())))
 }
 
-fn collect_path_dep_dirs(crate_dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let path_re = Regex::new(r#"path\s*=\s*"([^"]+)""#).map_err(|e| e.to_string())?;
+/// Cierre forward de dependencias path (incluye el propio crate).
+pub fn collect_path_dep_dirs(crate_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    // path = "..." en Cargo.toml (mismo SSOT que digest bundle / runtime-parity).
+    let path_re = Regex::new("path\\s*=\\s*\"([^\"]+)\"").map_err(|e| e.to_string())?;
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut queue = vec![crate_dir.to_path_buf()];
     let mut ordered = Vec::new();
@@ -212,5 +214,29 @@ mod tests {
         fs::write(crate_dir.join("src/main.rs"), "fn main() { println!(\"y\"); }\n").unwrap();
         let d2 = compute_crate_source_digest(&crate_dir).unwrap();
         assert_ne!(d1, d2);
+    }
+
+    #[test]
+    fn collect_path_dep_dirs_follows_path_deps() {
+        let td = tempfile::tempdir().unwrap();
+        let leaf = td.path().join("leaf");
+        let root = td.path().join("root");
+        fs::create_dir_all(leaf.join("src")).unwrap();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(
+            leaf.join("Cargo.toml"),
+            "[package]\nname = \"leaf\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(leaf.join("src/lib.rs"), "").unwrap();
+        fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"root\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nleaf = { path = \"../leaf\" }\n",
+        )
+        .unwrap();
+        fs::write(root.join("src/lib.rs"), "").unwrap();
+        let dirs = collect_path_dep_dirs(&root).unwrap();
+        assert!(dirs.len() >= 2, "esperado root+leaf; got {dirs:?}");
+        assert!(dirs.iter().any(|d| d.ends_with("leaf")));
     }
 }

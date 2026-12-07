@@ -2,6 +2,7 @@
 
 use super::capsules::invoke_git_manager;
 use super::git_porcelain;
+use super::capsule_digest;
 use super::capsule_paths::{
     compute_capsule_source_digest, load_compiled_capsule_roots, locate_capsule_crate_dir,
     resolve_capsule_genome, write_capsule_witness,
@@ -157,6 +158,54 @@ pub fn paths_to_capsule_names(_repo: &Path, paths: &[String]) -> BTreeSet<String
     names
 }
 
+fn crate_dir_repo_rel(repo: &Path, crate_dir: &Path) -> String {
+    let canon_repo = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+    let canon_crate = fs::canonicalize(crate_dir).unwrap_or_else(|_| crate_dir.to_path_buf());
+    canon_crate
+        .strip_prefix(&canon_repo)
+        .unwrap_or(&canon_crate)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn path_intersects_crate_dir(repo: &Path, path: &str, crate_dir: &Path) -> bool {
+    let rel = crate_dir_repo_rel(repo, crate_dir);
+    if rel.is_empty() {
+        return false;
+    }
+    let p = path.replace('\\', "/");
+    p == rel || p.starts_with(&format!("{rel}/"))
+}
+
+/// Expande targets de sellado con órganos cuyo cierre path forward intersecta paths tocados (AC-2).
+pub(crate) fn expand_seal_targets_with_inverse_path_deps(
+    repo: &Path,
+    paths: &[String],
+    derived: &mut BTreeSet<String>,
+    inventory: &[CapsuleInventoryEntry],
+) {
+    if paths.is_empty() {
+        return;
+    }
+    for entry in inventory {
+        if derived.contains(&entry.name) {
+            continue;
+        }
+        let Some(crate_dir) = entry.crate_dir.as_ref() else {
+            continue;
+        };
+        let Ok(dep_dirs) = capsule_digest::collect_path_dep_dirs(crate_dir) else {
+            continue;
+        };
+        let intersects = dep_dirs
+            .iter()
+            .any(|dep| paths.iter().any(|p| path_intersects_crate_dir(repo, p, dep)));
+        if intersects {
+            derived.insert(entry.name.clone());
+        }
+    }
+}
+
 fn active_diff_paths(repo: &Path, base_branch: &str) -> Result<Vec<String>, String> {
     let origin_ref = format!("origin/{base_branch}");
     let ref_spec = if std::process::Command::new("git")
@@ -208,7 +257,8 @@ fn resolve_seal_targets(
     }
     let base = str_input(inputs, "base_branch", "main");
     let paths = active_diff_paths(repo, &base)?;
-    let derived = paths_to_capsule_names(repo, &paths);
+    let mut derived = paths_to_capsule_names(repo, &paths);
+    expand_seal_targets_with_inverse_path_deps(repo, &paths, &mut derived, inventory);
     if derived.is_empty() {
         return Ok(Vec::new());
     }
@@ -346,6 +396,45 @@ mod tests {
         let targets =
             resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
         assert_eq!(targets, vec!["linear-tracker-adapter"]);
+    }
+
+    /// T3 — sin names: cambio en execute-process incluye sddia-qa (dependiente path inverso).
+    #[test]
+    fn aut186_inverse_path_deps_expand_sddia_qa_when_execute_process_changes() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let inventory = inventory_indexed_capsules(&repo);
+        assert!(
+            inventory.iter().any(|e| e.name == "sddia-qa"),
+            "inventario debe incluir sddia-qa"
+        );
+        let paths = vec!["SddIA/engine/execute-process/src/lib.rs".into()];
+        let mut derived = paths_to_capsule_names(&repo, &paths);
+        assert!(derived.contains("execute-process"));
+        expand_seal_targets_with_inverse_path_deps(&repo, &paths, &mut derived, &inventory);
+        assert!(
+            derived.contains("sddia-qa"),
+            "esperado sddia-qa en targets; got {derived:?}"
+        );
+        assert!(derived.contains("execute-process"));
+    }
+
+    /// T4 — names explícitos: no fuerza expansión a sddia-qa (D4).
+    #[test]
+    fn aut186_explicit_names_skip_inverse_path_expansion() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let inventory = inventory_indexed_capsules(&repo);
+        let only = Some(vec!["execute-process".into()]);
+        let targets =
+            resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
+        assert_eq!(targets, vec!["execute-process"]);
+        assert!(!targets.iter().any(|t| t == "sddia-qa"));
+    }
+
+    /// T5 — no-regresión mapeo directo + escape hatch.
+    #[test]
+    fn aut186_no_regression_paths_map_and_escape_hatch() {
+        ac4_paths_to_capsule_names_maps_crate_dirs();
+        ac4_explicit_names_filter_preserves_escape_hatch();
     }
 
     #[test]
