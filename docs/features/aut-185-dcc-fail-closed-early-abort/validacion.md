@@ -12,7 +12,7 @@ persist_ref: docs/features/aut-185-dcc-fail-closed-early-abort
 tracker_provider: linear
 tracker_ref: AUT-185
 document_id: PBI-CORE-DCC-FAIL-CLOSED-EARLY-ABORT
-execution_id: "2bcf6dda-24f1-495a-91a3-fb716b922da3"
+execution_id: 2bcf6dda-24f1-495a-91a3-fb716b922da3
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -60,7 +60,11 @@ git_changes:
   - docs/features/aut-185-dcc-fail-closed-early-abort/
 blocking_findings: []
 non_blocking_findings:
-  - "KA-TOR-01 live verify-compiled-capsules: stale_count=2 (source_drift post-edición execute-process + sddia-qa); esperado hasta rebuild release vía PPR/CI. Vacunas --lib verdes; sin missing."
+- 'KA-TOR-01 live verify-compiled-capsules: stale_count=2 (source_drift post-edición execute-process + sddia-qa); esperado hasta rebuild release vía PPR/CI. Vacunas --lib verdes; sin missing.'
+validated_base_sha: 2b03cfecb4095760b06116afd6da4c0d57346672
+validated_head_sha: 50e2b03279afef3e5d85b28d4d6d87fede737ffa
+validated_tree_sha: 678f1251905d40539eb70b83a3ce24006e06de52
+diff_digest: sha256:8beca397ea6a3183983d61b89a0b65a7356af86795c7ac70410961927e3bae71
 ---
 
 # Validación — aut-185-dcc-fail-closed-early-abort (`AUT-185`)
