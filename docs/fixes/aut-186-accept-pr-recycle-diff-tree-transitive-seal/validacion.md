@@ -28,6 +28,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/capsule_seal.rs
 - SddIA/engine/execute-process/src/engine/capsule_digest.rs
 - docs/fixes/aut-186-accept-pr-recycle-diff-tree-transitive-seal/
+validated_base_sha: ac54be17c2fcb0dcb089775ddfae10750345626f
+validated_head_sha: fd63e9ae571964eaf391a297258e8b7da27a53a2
+validated_tree_sha: c7e93d29497d0eb6740c37ffb038878997d97fa2
+diff_digest: sha256:55d683a8819ea0d7e1a90c8031d7f7ee0c8696171deb12e05f92a84797149b22
 ---
 
 # Validación — AUT-186 (Argos / Verificación)
