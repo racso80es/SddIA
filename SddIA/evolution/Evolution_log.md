@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `68c80016-b9d4-42c6-93fe-a5470823ce94` | 2026-12-07 | AUT-185: DCC corte temprano fail-closed ante aduanas previas — Evitar push/PR/PullRequest_Presented tras blocked/failed en aduanas pre-remotas. | CANONICO | `SddIA/evolution/68c80016-b9d4-42c6-93fe-a5470823ce94.md` |
 | `556b5963-022a-44dd-a91b-cbf7511ae351` | 2026-12-06 | Fixtures DoR del ciclo lineal E2E — El preflight de forge-pbi rechaza borradores PBI sin las cuatro secciones DoR; los labs del ciclo directo pasaban raw_idea sin ellas y ac10 no afirmaba success. | CANONICO | `SddIA/evolution/556b5963-022a-44dd-a91b-cbf7511ae351.md` |
 | `ff99f6d0-e9c3-401b-8962-21f0ba653970` | 2026-12-06 | AUT-184 preflight determinista y dry_run en forge-pbi — Ejecutar DoR, YAML sin claves duplicadas, gate DA-2, catálogo Fase 1 y detector de recuentos efímeros de cápsulas antes de create_issue, con dry_run sin escritura. | CANONICO | `SddIA/evolution/ff99f6d0-e9c3-401b-8962-21f0ba653970.md` |
 | `43d10043-2d27-4169-8876-52845518d756` | 2026-12-06 | AUT-143: desacople Gate pre-PR QA de qa-attestation/1.0 — Correlato evolution del diff material en delivery-close-cycle y delivery_close tras EVOL_MATERIAL_UNREGISTERED (diff material sin evolution correlacionada). | CANONICO | `SddIA/evolution/43d10043-2d27-4169-8876-52845518d756.md` |

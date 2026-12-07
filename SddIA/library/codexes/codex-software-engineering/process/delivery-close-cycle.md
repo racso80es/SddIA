@@ -131,6 +131,7 @@ Salidas propagadas al envelope del proceso: `event_id`, `event_uri`, `pr_url`.
 
 ## Notas operativas
 
+* **Fail-closed early abort (AUT-185):** si cualquier aduana **previa** a Publicación remota termina `blocked`/`failed`, el bucle marca el resto de fases como `skipped` con `reason: prior_aduana_not_ok:<phase_name>` (nombre exacto de la fase causal) — sin push, PR ni `PullRequest_Presented`. `Gate suite pre-PR` y `Publicación remota` conservan `prior_push_not_ok` (contrato observable previo).
 * La fase **Impacto SddIA condicional** debe evaluarse como no-op documentado cuando no aplique (`source_process` distinto de `feature` / `bug-fix` / `refactorization`, o sin cambios bajo `SddIA/`), sin bloquear el resto del ciclo.
 * **Materializar evolution (MAN-58):** fase dedicada **antes** de «Aduana evolution» y del sello `diff_digest`. Única vía de materialización nueva: `SddIA/target/debug/sddia-qa evolution-write --json` con intent `sddia.evolution.intent` (cero redacción manual de UUID/`relacionado`/`hash_integrity`). Commit del registro vía `skill:git-manager` antes del sello. Si ya hay cobertura material, no-op. Lab: `SDDIA_LAB_SKIP_EVOLUTION_WRITE`.
 * **Aduana evolution:** ejecutar `gate-evolution --json --range --sync-base` tras materialización. Bloquear si `EVOL_MATERIAL_UNREGISTERED` / `EVOL_HASH_MISMATCH`. El registro debe estar commitado **antes** del sello `diff_digest` en «Sello diff validacion». No emitir `System_Fracture_Detected` (gate accionable, F4b). CI usa `--require-synced-base` (AEL-CA13).

@@ -837,6 +837,7 @@ fn dcc_lab_binary_missing_suppresses_fracture(
     )
 }
 
+#[cfg(test)]
 fn dcc_post_push_phase(phase_name: &str) -> bool {
     matches!(
         phase_name,
@@ -846,6 +847,75 @@ fn dcc_post_push_phase(phase_name: &str) -> bool {
 
 fn dcc_push_terminal_halt(status: &str) -> bool {
     matches!(status, "failed" | "blocked")
+}
+
+
+/// Fases del manifiesto estrictamente anteriores a Publicación remota (AUT-185).
+fn dcc_pre_remote_phase(phase_name: &str) -> bool {
+    !matches!(
+        phase_name,
+        "Publicación remota"
+            | "Apertura en forja"
+            | "Sello Presentación ECST"
+            | "Higiene local"
+    )
+}
+
+fn dcc_early_abort_reason(phase_name: &str) -> String {
+    if phase_name == "Gate suite pre-PR" {
+        "prior_push_not_ok".to_string()
+    } else {
+        format!("prior_aduana_not_ok:{phase_name}")
+    }
+}
+
+fn dcc_skip_report(phase_name: &str, reason: &str) -> Value {
+    json!({
+        "phase_name": phase_name,
+        "status": "skipped",
+        "skipped": true,
+        "reason": reason,
+    })
+}
+
+/// Tras execute_phase: reason de halt tipado, o None para continuar (AUT-185).
+fn dcc_halt_reason_after_phase(phase_name: &str, status: &str) -> Option<String> {
+    if !dcc_push_terminal_halt(status) {
+        return None;
+    }
+    if phase_name == "Publicación remota" {
+        return Some("prior_push_not_ok".to_string());
+    }
+    if dcc_pre_remote_phase(phase_name) {
+        return Some(dcc_early_abort_reason(phase_name));
+    }
+    None
+}
+
+/// Wire puro del bucle halt (testeable sin I/O): status_for simula execute_phase.
+#[cfg(test)]
+fn dcc_run_halt_wire(
+    phase_names: &[&str],
+    status_for: impl Fn(&str) -> &str,
+) -> Vec<Value> {
+    let mut reports = Vec::new();
+    let mut halt_reason: Option<String> = None;
+    for phase_name in phase_names {
+        if let Some(reason) = halt_reason.as_deref() {
+            reports.push(dcc_skip_report(phase_name, reason));
+            continue;
+        }
+        let st = status_for(phase_name);
+        let entry = json!({
+            "phase_name": phase_name,
+            "status": st,
+        });
+        if let Some(r) = dcc_halt_reason_after_phase(phase_name, st) {
+            halt_reason = Some(r);
+        }
+        reports.push(entry);
+    }
+    reports
 }
 
 fn current_branch_from_list(stdout: &str) -> Option<String> {
@@ -1040,32 +1110,17 @@ pub fn run(
     resolve_symbolic_head_branch(repo, &mut inputs_mut)?;
 
     let mut phase_reports: Vec<Value> = Vec::new();
-    let mut halt_after_push = false;
+    let mut halt_reason: Option<String> = None;
     for phase in phases {
         let phase_name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        if halt_after_push
-            && (dcc_post_push_phase(phase_name) || phase_name == "Publicación remota")
-        {
-            phase_reports.push(json!({
-                "phase_name": phase_name,
-                "status": "skipped",
-                "skipped": true,
-                "reason": "prior_push_not_ok",
-            }));
+        if let Some(reason) = halt_reason.as_deref() {
+            phase_reports.push(dcc_skip_report(phase_name, reason));
             continue;
         }
         let entry = execute_phase(repo, phase, &inputs_mut, &mut state);
-        if phase_name == "Gate suite pre-PR" {
-            let st = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
-            if dcc_push_terminal_halt(st) {
-                halt_after_push = true;
-            }
-        }
-        if phase_name == "Publicación remota" {
-            let st = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
-            if dcc_push_terminal_halt(st) {
-                halt_after_push = true;
-            }
+        let st = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        if let Some(r) = dcc_halt_reason_after_phase(phase_name, st) {
+            halt_reason = Some(r);
         }
         phase_reports.push(entry);
     }
@@ -1857,6 +1912,135 @@ mod tests {
         })];
         emit_dcc_phase_fractures(repo, &reports);
         assert_eq!(pending_fracture_count(repo), 0);
+    }
+
+    #[test]
+    fn dcc_pre_remote_phase_table() {
+        assert!(dcc_pre_remote_phase("Snapshot final"));
+        assert!(dcc_pre_remote_phase("Aduana evolution"));
+        assert!(dcc_pre_remote_phase("Gate pre-PR QA"));
+        assert!(dcc_pre_remote_phase("Gate suite pre-PR"));
+        assert!(dcc_pre_remote_phase("Sello diff validacion"));
+        assert!(!dcc_pre_remote_phase("Publicación remota"));
+        assert!(!dcc_pre_remote_phase("Apertura en forja"));
+        assert!(!dcc_pre_remote_phase("Sello Presentación ECST"));
+        assert!(!dcc_pre_remote_phase("Higiene local"));
+    }
+
+    #[test]
+    fn dcc_early_abort_reason_suite_vs_aduana() {
+        assert_eq!(dcc_early_abort_reason("Gate suite pre-PR"), "prior_push_not_ok");
+        assert_eq!(
+            dcc_early_abort_reason("Aduana evolution"),
+            "prior_aduana_not_ok:Aduana evolution"
+        );
+        assert_eq!(
+            dcc_early_abort_reason("Gate pre-PR QA"),
+            "prior_aduana_not_ok:Gate pre-PR QA"
+        );
+    }
+
+    #[test]
+    fn dcc_early_abort_aduana_evolution_skips_remote_and_forge() {
+        let phases = [
+            "Aduana evolution",
+            "Aduana EDA genómica",
+            "Publicación remota",
+            "Apertura en forja",
+            "Sello Presentación ECST",
+            "Higiene local",
+        ];
+        let reports = dcc_run_halt_wire(&phases, |name| match name {
+            "Aduana evolution" => "blocked",
+            _ => "executed",
+        });
+        assert_eq!(reports[0]["status"], "blocked");
+        let reason = "prior_aduana_not_ok:Aduana evolution";
+        for r in &reports[1..] {
+            assert_eq!(r["status"], "skipped", "{r}");
+            assert_eq!(r["skipped"], true);
+            assert_eq!(r["reason"], reason);
+        }
+        assert_eq!(reports[2]["phase_name"], "Publicación remota");
+        assert_eq!(reports[3]["phase_name"], "Apertura en forja");
+        assert_eq!(reports[4]["phase_name"], "Sello Presentación ECST");
+    }
+
+    #[test]
+    fn dcc_early_abort_gate_pre_pr_qa_names_causal_phase() {
+        let phases = [
+            "Gate pre-PR QA",
+            "Gate suite pre-PR",
+            "Publicación remota",
+            "Apertura en forja",
+            "Sello Presentación ECST",
+        ];
+        let reports = dcc_run_halt_wire(&phases, |name| match name {
+            "Gate pre-PR QA" => "blocked",
+            _ => "executed",
+        });
+        let reason = "prior_aduana_not_ok:Gate pre-PR QA";
+        for r in &reports[1..] {
+            assert_eq!(r["status"], "skipped");
+            assert_eq!(r["reason"], reason);
+        }
+        assert!(reports[1..]
+            .iter()
+            .all(|r| r["status"] != "executed" && r["status"] != "failed"));
+    }
+
+    #[test]
+    fn dcc_suite_blocked_preserves_prior_push_not_ok() {
+        let phases = [
+            "Gate suite pre-PR",
+            "Publicación remota",
+            "Apertura en forja",
+            "Sello Presentación ECST",
+            "Higiene local",
+        ];
+        let reports = dcc_run_halt_wire(&phases, |name| match name {
+            "Gate suite pre-PR" => "blocked",
+            _ => "executed",
+        });
+        for r in &reports[1..] {
+            assert_eq!(r["status"], "skipped");
+            assert_eq!(r["reason"], "prior_push_not_ok");
+        }
+    }
+
+    #[test]
+    fn dcc_push_blocked_skips_post_push_prior_push_not_ok_wire() {
+        let phases = [
+            "Publicación remota",
+            "Apertura en forja",
+            "Sello Presentación ECST",
+            "Higiene local",
+        ];
+        let reports = dcc_run_halt_wire(&phases, |name| match name {
+            "Publicación remota" => "blocked",
+            _ => "executed",
+        });
+        assert_eq!(reports[0]["status"], "blocked");
+        for r in &reports[1..] {
+            assert_eq!(r["status"], "skipped");
+            assert_eq!(r["reason"], "prior_push_not_ok");
+        }
+    }
+
+    #[test]
+    fn dcc_nominal_path_no_early_skips() {
+        let phases = [
+            "Snapshot final",
+            "Aduana evolution",
+            "Gate suite pre-PR",
+            "Publicación remota",
+            "Apertura en forja",
+            "Sello Presentación ECST",
+            "Higiene local",
+        ];
+        let reports = dcc_run_halt_wire(&phases, |_| "executed");
+        assert!(reports.iter().all(|r| r["status"] == "executed"));
+        assert!(reports.iter().all(|r| r.get("skipped").is_none()));
     }
 
     #[test]
