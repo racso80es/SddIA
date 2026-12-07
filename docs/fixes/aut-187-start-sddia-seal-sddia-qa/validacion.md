@@ -26,6 +26,10 @@ git_changes:
 - start-sddia.sh
 - SddIA/sddia-runtime-parity/src/lib.rs
 - docs/fixes/aut-187-start-sddia-seal-sddia-qa/
+validated_base_sha: a826285181486a1e09aa0e2a853bcb5235a0e76c
+validated_head_sha: 9ec115ea9f493ac1a916e0df44f70152e01a9111
+validated_tree_sha: 83443abfbcc8e70740b52fc003f048fd15bc55f1
+diff_digest: sha256:6fa211bd34c90ee6b56c75913260383f7792a9a3bb6d1b7e3e0d32e2ecafe7b4
 ---
 
 # Validación — AUT-187 (Argos / Verificación — re-aduana post reseal)
