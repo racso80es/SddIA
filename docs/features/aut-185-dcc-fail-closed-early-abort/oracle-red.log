@@ -1,0 +1,27 @@
+# oracle-red.log — AUT-185 Ola 0 (pre-genoma)
+# execution_id: 2bcf6dda-24f1-495a-91a3-fb716b922da3
+# captured: 2026-12-07
+
+## Baseline git (MCP git_status → git-manager)
+?? docs/audits/AUT-185.md
+?? docs/features/aut-185-dcc-fail-closed-early-abort/
+
+## Evidencia de hueco (código actual delivery_close::run)
+- Flag `halt_after_push: bool` solo se enciende tras `Gate suite pre-PR` o `Publicación remota`
+  si `dcc_push_terminal_halt(status)` (failed|blocked).
+- Skip post-halt solo aplica a `dcc_post_push_phase` || `Publicación remota` con
+  `reason: "prior_push_not_ok"`.
+- Aduanas pre-remote ≠ suite (p. ej. `Aduana evolution`, `Gate pre-PR QA`,
+  `Sello diff validacion`) en blocked/failed NO setean halt → el bucle sigue
+  invocando execute_phase en fases posteriores (sellos, push, forja, Presentación).
+
+## Asserts AC-1 / AC-2 en ROJO (contrato esperado aún ausente)
+EXPECT: tras `Aduana evolution` status=blocked, fases posteriores incl.
+  Publicación remota / Apertura en forja / Sello Presentación ECST →
+  status=skipped, skipped=true, reason="prior_aduana_not_ok:Aduana evolution".
+ACTUAL (pre-T1): no existe helper `dcc_pre_remote_phase` / `dcc_early_abort_reason`;
+  no hay `prior_aduana_not_ok:*` en el wire; no hay vacuna que falle el loop.
+ORACLE: ROJO — genoma productivo pendiente (T1).
+
+## Nota
+Captura documental KZ-PRM-01 antes de mutar delivery_close.rs.
