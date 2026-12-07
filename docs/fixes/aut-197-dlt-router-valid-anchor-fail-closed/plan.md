@@ -42,11 +42,11 @@ Blueprint Tekton. Orden: **H1 → H2 → H3 → H4**.
 
 `aut197_t1`…`aut197_t7` verdes vía `sddia-qa run-cargo-test -- -p execute-process --lib aut197_t`.
 
-## H4 — Higiene — blocked
+## H4 — Higiene — done
 
 - Suite filtrada dlt/iota/batch verde.
 - DA-2: 0 `.SddIA/` en diff de código.
-- KA-TOR-01: `success: false`, `stale_count: 2` (`execute-process:source_drift`) — requiere rebuild release fuera de Cerbero MCP.
+- KA-TOR-01: `success: true`, `stale_count: 0` tras rebuild release + sellado testigos locales.
 
 ## No hacer
 
