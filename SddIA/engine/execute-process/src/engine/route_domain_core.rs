@@ -618,21 +618,17 @@ fn capsule_error_trace(body: &Value, ok: bool) -> String {
 }
 
 fn is_valid_iota_anchor(ds: &Map<String, Value>) -> bool {
+    // AUT-197 / AC-1: solo digest real. Nunca contains_key(cumulo*) ni merkle sin digest.
+    let digest_ok = ds
+        .get("transaction_digest")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .map(digest_is_valid)
+        .unwrap_or(false);
     if ds.get("merkle_anchored").and_then(|v| v.as_bool()) == Some(true) {
-        if let Some(d) = ds.get("transaction_digest").and_then(|v| v.as_str()).map(str::trim) {
-            return !d.is_empty() && d != "batched-digest";
-        }
-        return true;
+        return digest_ok;
     }
-    if let Some(d) = ds.get("transaction_digest").and_then(|v| v.as_str()).map(str::trim) {
-        if !d.is_empty() && d != "batched-digest" {
-            return true;
-        }
-        if d == "batched-digest" {
-            return false;
-        }
-    }
-    ds.contains_key("cumulo.iota-immutable-publisher") || ds.contains_key("cumulo")
+    digest_ok
 }
 
 fn resolve_eda_proofs_dir(repo: &Path) -> PathBuf {
@@ -956,8 +952,22 @@ fn try_drain_dlt_reanchor_queue(repo: &Path, bus: &EventBusTopology) {
         Ok(Ok(result)) => {
             let body = result.body;
             if body.get("success").and_then(|v| v.as_bool()).unwrap_or(false) {
-                apply_merkle_batch_success(repo, bus, &uuids, &paths_by_uuid, &body);
-                true
+                let digest_ok = body
+                    .get("result")
+                    .and_then(|r| r.get("transaction_digest"))
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .map(digest_is_valid)
+                    .unwrap_or(false);
+                if digest_ok {
+                    apply_merkle_batch_success(repo, bus, &uuids, &paths_by_uuid, &body);
+                    true
+                } else {
+                    let causa = "batch-preseal-missing-digest";
+                    stamp_batch_anchor_error(repo, bus, &paths_by_uuid, &uuids, causa);
+                    emit_dlt_batch_fracture(repo, causa);
+                    false
+                }
             } else {
                 let causa = capsule_error_trace(&body, false);
                 stamp_batch_anchor_error(repo, bus, &paths_by_uuid, &uuids, &causa);
@@ -1179,15 +1189,32 @@ fn apply_batch_iota_preseal(
                     .and_then(|r| r.get("merkle_proofs"))
                     .and_then(|v| v.as_array())
                     .cloned();
-                stamp_batch_iota_preseal(
-                    repo,
-                    bus,
-                    event_paths_by_uuid,
-                    &uuids_to_anchor,
-                    digest.as_deref(),
-                    merkle_root.as_deref(),
-                    proofs.as_deref(),
-                );
+                // AUT-197 / AC-2: success de cápsula sin digest válido → fail-closed (no stamp merkle).
+                if digest.as_deref().map(digest_is_valid).unwrap_or(false) {
+                    stamp_batch_iota_preseal(
+                        repo,
+                        bus,
+                        event_paths_by_uuid,
+                        &uuids_to_anchor,
+                        digest.as_deref(),
+                        merkle_root.as_deref(),
+                        proofs.as_deref(),
+                    );
+                } else {
+                    let causa = match digest.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                        Some(d) => format!("batch-preseal-invalid-digest:{d}"),
+                        None => "batch-preseal-missing-digest".to_string(),
+                    };
+                    eprintln!("[route_domain_batch] pre-sellado Merkle sin digest válido: {causa}");
+                    stamp_batch_anchor_error(
+                        repo,
+                        bus,
+                        event_paths_by_uuid,
+                        &uuids_to_anchor,
+                        &causa,
+                    );
+                    emit_dlt_batch_fracture(repo, &causa);
+                }
             } else {
                 let causa = capsule_error_trace(&body, false);
                 eprintln!("[route_domain_batch] pre-sellado Merkle falló: {causa}");
@@ -2055,13 +2082,22 @@ pub(crate) fn dispatch_subscriber_with_ports(
         let (ok, feedback, code, digest) = if batch_mode_iota {
             if let Some(ds) = event.get("delivery_state").and_then(|v| v.as_object()) {
                 if is_valid_iota_anchor(ds) {
+                    // AC-1 garantiza digest válido; batched-preanchored solo con Some(digest).
                     let d = ds
                         .get("transaction_digest")
                         .and_then(|v| v.as_str())
                         .map(str::trim)
-                        .filter(|s| !s.is_empty() && *s != "batched-digest")
+                        .filter(|s| digest_is_valid(s))
                         .map(str::to_string);
-                    (true, "batched-preanchored".into(), 0, d)
+                    match d {
+                        Some(digest) => (true, "batched-preanchored".into(), 0, Some(digest)),
+                        None => (
+                            false,
+                            batch_anchor_error_trace(event),
+                            1,
+                            None,
+                        ),
+                    }
                 } else {
                     (
                         false,
@@ -2086,32 +2122,38 @@ pub(crate) fn dispatch_subscriber_with_ports(
         }
         if ok {
             let digest = digest.filter(|d| digest_is_valid(d));
-            if is_telemetry_captured(event) && digest.is_none() {
-                return (
-                    sid,
-                    "failed".into(),
-                    Some("invalid-digest".into()),
-                    1,
-                );
+            // AUT-197 / AC-2: jamás success ni cumulo=success sin digest real.
+            if digest.is_none() {
+                let causa = if is_telemetry_captured(event) {
+                    "invalid-digest".to_string()
+                } else if batch_mode_iota {
+                    batch_anchor_error_trace(event)
+                } else {
+                    "invalid-digest".to_string()
+                };
+                if !is_telemetry_captured(event) {
+                    emit_dlt_batch_fracture(repo, &causa);
+                }
+                return (sid, "failed".into(), Some(causa), 1);
             }
-            if let Some(d) = digest.as_deref() {
-                apply_digest_to_delivery_state(event, d);
-                if is_telemetry_captured(event) {
-                    if let Err(e) = persist_dlt_telemetry_proof(repo, event, d) {
+            let d = digest.as_deref().expect("digest checked");
+            apply_digest_to_delivery_state(event, d);
+            if is_telemetry_captured(event) {
+                if let Err(e) = persist_dlt_telemetry_proof(repo, event, d) {
+                    return (sid, "failed".into(), Some(e), 1);
+                }
+            }
+            if is_external_public_interest(&event_type) {
+                if let Some(id) = event.get("event_id").and_then(|v| v.as_str()) {
+                    if let Err(e) = persist_external_dlt_seal(repo, id, d) {
                         return (sid, "failed".into(), Some(e), 1);
                     }
                 }
-                if is_external_public_interest(&event_type) {
-                    if let Some(id) = event.get("event_id").and_then(|v| v.as_str()) {
-                        if let Err(e) = persist_external_dlt_seal(repo, id, d) {
-                            return (sid, "failed".into(), Some(e), 1);
-                        }
-                    }
-                }
-            } else if let Some(ds) = event.get_mut("delivery_state").and_then(|v| v.as_object_mut()) {
-                ds.insert("cumulo".to_string(), json!("success"));
             }
             return (sid, "success".into(), None, code);
+        }
+        if batch_mode_iota {
+            emit_dlt_batch_fracture(repo, &feedback);
         }
         return (sid, "failed".into(), Some(feedback), code);
     }
@@ -2973,6 +3015,190 @@ mod blocking_tests {
             .unwrap_or("");
         assert!(digest.starts_with("lab-sim-"), "digest={digest}");
         assert!(is_valid_iota_anchor(ds));
+    }
+
+    // --- AUT-197 vacunas T1–T7 ---
+
+    #[test]
+    fn aut197_t1_pending_failed_or_key_only_are_invalid_anchors() {
+        let pending = json!({"cumulo.iota-immutable-publisher": "pending"}).as_object().cloned().unwrap();
+        assert!(!is_valid_iota_anchor(&pending));
+        let failed = json!({"cumulo": "failed"}).as_object().cloned().unwrap();
+        assert!(!is_valid_iota_anchor(&failed));
+        let empty = json!({"cumulo": "success"}).as_object().cloned().unwrap();
+        assert!(!is_valid_iota_anchor(&empty));
+        let no_digest = json!({"merkle_anchored": true}).as_object().cloned().unwrap();
+        assert!(!is_valid_iota_anchor(&no_digest));
+    }
+
+    #[test]
+    fn aut197_t2_digest_and_merkle_rules() {
+        let ok = json!({"transaction_digest": "8TaP3rFM27J76NDzKoGRPd72ysAr7TWSkJdKnk5HpAdG"})
+            .as_object()
+            .cloned()
+            .unwrap();
+        assert!(is_valid_iota_anchor(&ok));
+        let merkle = json!({
+            "merkle_anchored": true,
+            "transaction_digest": "lab-sim-deadbeef000000000001"
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        assert!(is_valid_iota_anchor(&merkle));
+        let batched = json!({"transaction_digest": "batched-digest"})
+            .as_object()
+            .cloned()
+            .unwrap();
+        assert!(!is_valid_iota_anchor(&batched));
+        let blank = json!({"transaction_digest": "   "}).as_object().cloned().unwrap();
+        assert!(!is_valid_iota_anchor(&blank));
+    }
+
+    #[test]
+    fn aut197_t3_ecst_pending_keeps_needs_anchor() {
+        // Spec: siembra pending ⇒ is_valid=false ⇒ needs_anchor no se apaga.
+        let ds = json!({
+            "cumulo.iota-immutable-publisher": "pending"
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let mut needs_anchor = true;
+        if is_valid_iota_anchor(&ds) {
+            needs_anchor = false;
+        }
+        assert!(needs_anchor, "pending must not skip preseal");
+    }
+
+    #[test]
+    fn aut197_t4_batch_mode_invalid_anchor_fail_closed_with_fracture() {
+        let _fs = lab_filesystem_eda();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_bus":{"pending":"lab-bus/pending"}}"#,
+        )
+        .unwrap();
+        let mut event = json!({
+            "event_id": "a1970000-0000-4000-8000-000000000004",
+            "event_type": "PullRequest_Merged",
+            "emitter_agent": "lab",
+            "payload": {
+                "pr_url": "https://github.com/example/repo/pull/197",
+                "branch_name": "fix/aut-197",
+                "merge_commit_hash": "a1b2c3d4e5f6789012345678901234567890abcd"
+            },
+            "delivery_state": {
+                "cumulo.iota-immutable-publisher": "pending"
+            }
+        });
+        let sub = json!({
+            "agent": "cumulo",
+            "tool": "iota-immutable-publisher"
+        });
+        let (_sid, status, err, code) = dispatch_subscriber(repo, &sub, &mut event, true);
+        assert_eq!(status, "failed", "err={err:?}");
+        assert_eq!(code, 1);
+        assert!(err.as_deref().unwrap_or("").contains("batch-anchor-failed"));
+        let cumulo = event
+            .pointer("/delivery_state/cumulo")
+            .and_then(|v| v.as_str());
+        assert_ne!(cumulo, Some("success"));
+        let fracture = crate::engine::eda_port::test_lab::find_pending_by_event_type(
+            repo,
+            "System_Fracture_Detected",
+        );
+        assert!(fracture.is_some(), "expected emit_dlt_batch_fracture");
+    }
+
+    #[test]
+    fn aut197_t5_seal_roundtrip_via_event_manager_port() {
+        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let prev = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
+        std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA");
+        let digest = "8TaP3rFM27J76NDzKoGRPd72ysAr7TWSkJdKnk5HpAdG";
+        persist_external_dlt_seal(repo, "aut197-seal-evt", digest).expect("seal_dlt");
+        let seal = crate::engine::eda_port::get_dlt_seal(repo, "aut197-seal-evt").expect("get_dlt_seal");
+        assert_eq!(seal.digest, digest);
+        assert_eq!(seal.tx_hash, digest);
+        assert_eq!(seal.scope, "external_public_interest");
+        match prev {
+            Some(v) => std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", v),
+            None => std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA"),
+        }
+    }
+
+    #[test]
+    fn aut197_t6_lab_sim_digest_coherent_with_valid_anchor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let uuid = "a1970000-0000-4000-8000-000000000006";
+        let pending = repo.join("lab-bus/pending");
+        fs::create_dir_all(&pending).unwrap();
+        let event_path = pending.join(format!("{uuid}.json"));
+        fs::write(
+            &event_path,
+            r#"{"event_id":"a1970000-0000-4000-8000-000000000006","event_type":"PullRequest_Merged","delivery_state":{}}"#,
+        )
+        .unwrap();
+        let bus = test_reanchor_bus();
+        let mut paths = HashMap::new();
+        paths.insert(uuid.to_string(), event_path.clone());
+        let prev = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
+        std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
+        apply_batch_iota_preseal(
+            repo,
+            &bus,
+            vec!["{}".into()],
+            vec![uuid.to_string()],
+            &paths,
+        );
+        match prev {
+            Some(v) => std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", v),
+            None => std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA"),
+        }
+        let body: Value = serde_json::from_str(&fs::read_to_string(&event_path).unwrap()).unwrap();
+        let ds = body["delivery_state"].as_object().expect("delivery_state");
+        let digest = ds.get("transaction_digest").and_then(|v| v.as_str()).unwrap_or("");
+        assert!(digest.starts_with("lab-sim-"), "digest={digest}");
+        assert!(is_valid_iota_anchor(ds));
+        assert_eq!(ds.get("cumulo"), Some(&json!("success")));
+    }
+
+    #[test]
+    fn aut197_t7_transient_enetunreach_still_suppressed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_bus":{"pending":"lab-bus/pending"}}"#,
+        )
+        .unwrap();
+        let causa =
+            "iota-relay-publish-error: status=500 fetch failed | cause: ENETUNREACH";
+        assert!(dlt_transient_error_trace(causa));
+        emit_dlt_batch_fracture(repo, causa);
+        let pending = repo.join("lab-bus/pending");
+        if pending.is_dir() {
+            for ent in fs::read_dir(&pending).unwrap() {
+                let p = ent.unwrap().path();
+                if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let body: Value = serde_json::from_str(&fs::read_to_string(&p).unwrap()).unwrap();
+                assert_ne!(
+                    body.get("event_type").and_then(|v| v.as_str()),
+                    Some("System_Fracture_Detected"),
+                    "ENETUNREACH must remain suppressed"
+                );
+            }
+        }
     }
 
     #[test]
