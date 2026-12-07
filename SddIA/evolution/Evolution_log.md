@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `ae84ccc2-4d70-4f78-83db-fef4e2471980` | 2026-12-07 | AUT-197: is_valid_iota_anchor fail-closed y batched-preanchored sin digest — Corregir no-op silencioso DLT en route_domain_batch cuando delivery_state pending marca ancla válida sin transaction_digest. | CANONICO | `SddIA/evolution/ae84ccc2-4d70-4f78-83db-fef4e2471980.md` |
 | `bc96b45f-9040-4a6a-b99a-14fe06d0a79c` | 2026-12-07 | AUT-194: PPR presented dedupe sin envenenar estado tras fallo PPR — Correlato evolution del cambio material en route_domain_core (release condicional de lápida dedupe y auto-sanado Local_QA ante qa-attestation/1.0). | CANONICO | `SddIA/evolution/bc96b45f-9040-4a6a-b99a-14fe06d0a79c.md` |
 | `8f1b298a-27ad-47ae-a961-c436904cde42` | 2026-12-07 | AUT-187: start-sddia re-sella release_pkgs ∩ LIVE_ORGANS — Tras cargo build --release en ignición, órganos vivos compilados no se re-sellaban y KA-TOR reportaba elf_drift en sddia-qa y daemons. | CANONICO | `SddIA/evolution/8f1b298a-27ad-47ae-a961-c436904cde42.md` |
 | `34c7e48b-35f9-4d9f-99a2-534204d5cca7` | 2026-12-07 | AUT-186: runtime_recycle diff-tree merge y sellado transitivo path — F4 accept-pr detecta rutas en merge --no-ff y re-sella dependientes path inversos (sddia-qa). | CANONICO | `SddIA/evolution/34c7e48b-35f9-4d9f-99a2-534204d5cca7.md` |
