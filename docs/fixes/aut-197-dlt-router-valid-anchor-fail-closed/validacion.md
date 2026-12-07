@@ -12,18 +12,22 @@ checks:
 branch: fix/aut-197-dlt-router-valid-anchor-fail-closed
 branch_name: fix/aut-197-dlt-router-valid-anchor-fail-closed
 feature_name: aut-197-dlt-router-valid-anchor-fail-closed
-created: "2026-12-07"
+created: 2026-12-07
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-197-dlt-router-valid-anchor-fail-closed
 tracker_ref: AUT-197
 document_id: PBI-CORE-DLT-ROUTER-VALID-ANCHOR-FAIL-CLOSED
-execution_id: "b47e9759-db8d-44b5-bd6b-b8c3256de243"
+execution_id: b47e9759-db8d-44b5-bd6b-b8c3256de243
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "de46de8e1aa2d11cf9fb542af70a6337"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: de46de8e1aa2d11cf9fb542af70a6337
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
+validated_base_sha: 70188c371198501d6f4735c41c8bb4658fb0cb07
+validated_head_sha: 9f3bc43077cd9555d05fcba73458ba549194326c
+validated_tree_sha: c93778957ec7a50efc23088fad7f252cc4e66005
+diff_digest: sha256:20afdfe1632be164177eefe86c32cc5c194bfd0cc28e8db46280965bda5d29ea
 ---
 
 # Validación — AUT-197 (Argos / Verificación)
