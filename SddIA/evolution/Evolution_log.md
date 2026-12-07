@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `8f1b298a-27ad-47ae-a961-c436904cde42` | 2026-12-07 | AUT-187: start-sddia re-sella release_pkgs ∩ LIVE_ORGANS — Tras cargo build --release en ignición, órganos vivos compilados no se re-sellaban y KA-TOR reportaba elf_drift en sddia-qa y daemons. | CANONICO | `SddIA/evolution/8f1b298a-27ad-47ae-a961-c436904cde42.md` |
 | `34c7e48b-35f9-4d9f-99a2-534204d5cca7` | 2026-12-07 | AUT-186: runtime_recycle diff-tree merge y sellado transitivo path — F4 accept-pr detecta rutas en merge --no-ff y re-sella dependientes path inversos (sddia-qa). | CANONICO | `SddIA/evolution/34c7e48b-35f9-4d9f-99a2-534204d5cca7.md` |
 | `68c80016-b9d4-42c6-93fe-a5470823ce94` | 2026-12-07 | AUT-185: DCC corte temprano fail-closed ante aduanas previas — Evitar push/PR/PullRequest_Presented tras blocked/failed en aduanas pre-remotas. | CANONICO | `SddIA/evolution/68c80016-b9d4-42c6-93fe-a5470823ce94.md` |
 | `556b5963-022a-44dd-a91b-cbf7511ae351` | 2026-12-06 | Fixtures DoR del ciclo lineal E2E — El preflight de forge-pbi rechaza borradores PBI sin las cuatro secciones DoR; los labs del ciclo directo pasaban raw_idea sin ellas y ac10 no afirmaba success. | CANONICO | `SddIA/evolution/556b5963-022a-44dd-a91b-cbf7511ae351.md` |
