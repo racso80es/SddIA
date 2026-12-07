@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `a757cbad-5155-4f44-aaf2-b9a73dcf38cb` | 2026-12-07 | AUT-170: CLI telemetry-session-close y lectura rollup --date — Interfaz canónica para Session_Closed y consumo compacto en prompts sin payloads ad-hoc. | CANONICO | `SddIA/evolution/a757cbad-5155-4f44-aaf2-b9a73dcf38cb.md` |
 | `ae84ccc2-4d70-4f78-83db-fef4e2471980` | 2026-12-07 | AUT-197: is_valid_iota_anchor fail-closed y batched-preanchored sin digest — Corregir no-op silencioso DLT en route_domain_batch cuando delivery_state pending marca ancla válida sin transaction_digest. | CANONICO | `SddIA/evolution/ae84ccc2-4d70-4f78-83db-fef4e2471980.md` |
 | `bc96b45f-9040-4a6a-b99a-14fe06d0a79c` | 2026-12-07 | AUT-194: PPR presented dedupe sin envenenar estado tras fallo PPR — Correlato evolution del cambio material en route_domain_core (release condicional de lápida dedupe y auto-sanado Local_QA ante qa-attestation/1.0). | CANONICO | `SddIA/evolution/bc96b45f-9040-4a6a-b99a-14fe06d0a79c.md` |
 | `8f1b298a-27ad-47ae-a961-c436904cde42` | 2026-12-07 | AUT-187: start-sddia re-sella release_pkgs ∩ LIVE_ORGANS — Tras cargo build --release en ignición, órganos vivos compilados no se re-sellaban y KA-TOR reportaba elf_drift en sddia-qa y daemons. | CANONICO | `SddIA/evolution/8f1b298a-27ad-47ae-a961-c436904cde42.md` |
