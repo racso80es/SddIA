@@ -25,9 +25,9 @@ git_evidence_digest: de46de8e1aa2d11cf9fb542af70a6337
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
 validated_base_sha: 70188c371198501d6f4735c41c8bb4658fb0cb07
-validated_head_sha: 030ae10dba8d227503464a2bd6069d5853c798d8
-validated_tree_sha: 62f6b025dbf28142ac560adbd7c47506813ceeb1
-diff_digest: sha256:20afdfe1632be164177eefe86c32cc5c194bfd0cc28e8db46280965bda5d29ea
+validated_head_sha: aec82841c2fa3a4e9760ca913ef432dac41bf8b8
+validated_tree_sha: 0671a3571b54cb70f0c77dc7cd19fba0a6f0c8ac
+diff_digest: sha256:ec55c93a4fe8bc7b0b8ac4ab568aa9d5b71b84fbab141963f1aba02314d34add
 ---
 
 # Validación — AUT-197 (Argos / Verificación)
