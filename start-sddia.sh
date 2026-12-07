@@ -184,6 +184,9 @@ _ensure_orchestrator() {
         # Skills DCC: testigo ELF; write_genome=false (DA-2).
         CARGO_TARGET_DIR="$target_dir" "$rel_ep" --seal-capsules --inputs '{"profile":"release","write_genome":false,"write_witness":true,"names":["git-manager","shell-executor","sddia-evolution-register"]}' >/dev/null 2>&1 \
             || echo "  -> [WARN] --seal-capsules skills DCC parcial (testigo; genoma intacto)"
+        # Órganos vivos residuales de release_pkgs ∩ LIVE_ORGANS (AUT-187): testigo ELF; write_genome=false (DA-2).
+        CARGO_TARGET_DIR="$target_dir" "$rel_ep" --seal-capsules --inputs '{"profile":"release","write_genome":false,"write_witness":true,"names":["sddia-qa","iota-publish-relay","telegram-watcher","github-bridge-watcher","email-watcher"]}' >/dev/null 2>&1 \
+            || echo "  -> [WARN] --seal-capsules órganos vivos residuales parcial (testigo; genoma intacto)"
     fi
     export SDDIA_CAPSULE_ANCHOR="${SDDIA_CAPSULE_ANCHOR:-1}"
     _sddia_resolve_orchestrator "$REPO_ROOT" || return 1

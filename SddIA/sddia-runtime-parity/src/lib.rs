@@ -463,3 +463,140 @@ mod tests {
         );
     }
 }
+
+
+/// AUT-187: parse helpers for start-sddia.sh ignition seal coverage.
+#[cfg(test)]
+mod start_sddia_seal_vaccine {
+    use super::LIVE_ORGANS;
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn repo_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root")
+    }
+
+    fn start_sddia_script() -> String {
+        let path = repo_root().join("start-sddia.sh");
+        fs::read_to_string(&path).unwrap_or_else(|e| panic!("leer {}: {e}", path.display()))
+    }
+
+    /// Extract bash array body of `release_pkgs=(...)` (first match).
+    pub(crate) fn parse_release_pkgs(script: &str) -> Vec<String> {
+        let marker = "release_pkgs=(";
+        let start = script
+            .find(marker)
+            .unwrap_or_else(|| panic!("release_pkgs=( no encontrado"));
+        let after = &script[start + marker.len()..];
+        let end = after
+            .find(')')
+            .unwrap_or_else(|| panic!("cierre ) de release_pkgs no encontrado"));
+        after[..end]
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| l.trim_matches(&['"', '\''][..]).to_string())
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
+
+    /// Union of `"names":[...]` arrays that appear next to `--seal-capsules`.
+    pub(crate) fn parse_seal_capsule_names(script: &str) -> HashSet<String> {
+        let mut names = HashSet::new();
+        let mut search_from = 0;
+        while let Some(rel) = script[search_from..].find("--seal-capsules") {
+            let abs = search_from + rel;
+            let window = &script[abs..abs.saturating_add(800).min(script.len())];
+            if let Some(n_rel) = window.find("\"names\"") {
+                let after_key = &window[n_rel..];
+                if let Some(lb) = after_key.find('[') {
+                    if let Some(rb) = after_key[lb..].find(']') {
+                        let body = &after_key[lb + 1..lb + rb];
+                        for part in body.split(',') {
+                            let n = part.trim().trim_matches('"').trim();
+                            if !n.is_empty() {
+                                names.insert(n.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            search_from = abs + "--seal-capsules".len();
+        }
+        names
+    }
+
+    pub(crate) fn missing_live_release_seals(
+        release_pkgs: &[String],
+        sealed: &HashSet<String>,
+    ) -> Vec<String> {
+        let live: HashSet<&str> = LIVE_ORGANS.iter().copied().collect();
+        let mut missing = Vec::new();
+        for pkg in release_pkgs {
+            if live.contains(pkg.as_str()) && !sealed.contains(pkg) {
+                missing.push(pkg.clone());
+            }
+        }
+        missing.sort();
+        missing
+    }
+
+    #[test]
+    fn t1_parses_release_pkgs_and_seal_names_from_start_sddia() {
+        let script = start_sddia_script();
+        let pkgs = parse_release_pkgs(&script);
+        assert!(
+            pkgs.contains(&"sddia-qa".into()) && pkgs.contains(&"execute-process".into()),
+            "release_pkgs parse incompleto: {pkgs:?}"
+        );
+        let sealed = parse_seal_capsule_names(&script);
+        assert!(
+            sealed.contains("execute-process") && sealed.contains("git-manager"),
+            "seal names parse incompleto: {sealed:?}"
+        );
+    }
+
+    #[test]
+    fn t2_release_pkgs_intersect_live_organs_subseteq_seal_names() {
+        let script = start_sddia_script();
+        let pkgs = parse_release_pkgs(&script);
+        let sealed = parse_seal_capsule_names(&script);
+        let missing = missing_live_release_seals(&pkgs, &sealed);
+        assert!(
+            missing.is_empty(),
+            "AUT-187: release_pkgs ∩ LIVE_ORGANS sin --seal-capsules: {missing:?}; sealed={sealed:?}"
+        );
+        for expected in [
+            "sddia-qa",
+            "iota-publish-relay",
+            "telegram-watcher",
+            "github-bridge-watcher",
+            "email-watcher",
+        ] {
+            assert!(
+                sealed.contains(expected),
+                "falta órgano vivo residual en seal: {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn t3_negative_oracle_detects_removed_seal_name() {
+        let script = start_sddia_script();
+        let pkgs = parse_release_pkgs(&script);
+        let mut sealed = parse_seal_capsule_names(&script);
+        assert!(
+            sealed.remove("sddia-qa"),
+            "precondición: sddia-qa debe estar sellado en start-sddia.sh"
+        );
+        let missing = missing_live_release_seals(&pkgs, &sealed);
+        assert!(
+            missing.iter().any(|m| m == "sddia-qa"),
+            "T3: al quitar sddia-qa del set sellado debe fallar la inclusión; missing={missing:?}"
+        );
+    }
+}
