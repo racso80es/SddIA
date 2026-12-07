@@ -1103,30 +1103,81 @@ fn stamp_batch_iota_preseal(
         } else {
             repo.join(&event_path)
         };
-        if let Ok(text) = fs::read_to_string(&event_path) {
-            if let Ok(mut event) = serde_json::from_str::<Value>(&text) {
-                if let Some(obj) = event.as_object_mut() {
-                    if !obj.contains_key("delivery_state") {
-                        obj.insert("delivery_state".to_string(), json!({}));
-                    }
-                    if let Some(ds) = obj
-                        .get_mut("delivery_state")
-                        .and_then(|v| v.as_object_mut())
-                    {
-                        ds.insert("cumulo".to_string(), json!("success"));
-                        ds.insert("merkle_anchored".to_string(), json!(true));
-                        ds.remove("last_batch_anchor_error");
-                        if let Some(d) = digest {
-                            ds.insert("transaction_digest".to_string(), json!(d));
-                        }
-                        if let Some(root) = merkle_root {
-                            ds.insert("merkle_root".to_string(), json!(root));
-                        }
-                    }
+        let mut event = fs::read_to_string(&event_path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        if event.is_none() {
+            event = eda_port::load_dispatched(repo, uuid, Path::new(""))
+                .ok()
+                .flatten();
+        }
+        let Some(mut event) = event else {
+            continue;
+        };
+        if let Some(obj) = event.as_object_mut() {
+            if !obj.contains_key("delivery_state") {
+                obj.insert("delivery_state".to_string(), json!({}));
+            }
+            if let Some(ds) = obj
+                .get_mut("delivery_state")
+                .and_then(|v| v.as_object_mut())
+            {
+                ds.insert("cumulo".to_string(), json!("success"));
+                ds.insert("merkle_anchored".to_string(), json!(true));
+                ds.remove("last_batch_anchor_error");
+                if let Some(d) = digest {
+                    ds.insert("transaction_digest".to_string(), json!(d));
                 }
-                let _ = write_json_atomic(&event_path, &event);
+                if let Some(root) = merkle_root {
+                    ds.insert("merkle_root".to_string(), json!(root));
+                }
             }
         }
+        if let Some(parent) = event_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = write_json_atomic(&event_path, &event);
+    }
+}
+
+/// Tras pre-sellado Merkle en `pending/*.json`, fusiona ancla en el ECST cargado desde store
+/// (`publish_ecst` es no-op si el `event_id` ya existe).
+fn merge_batch_preseal_from_pending_file(
+    repo: &Path,
+    bus: &EventBusTopology,
+    event_uuid: &str,
+    event: &mut Value,
+) {
+    let path = repo.join(&bus.pending).join(format!("{event_uuid}.json"));
+    let Ok(text) = fs::read_to_string(&path) else {
+        return;
+    };
+    let Ok(stored) = serde_json::from_str::<Value>(&text) else {
+        return;
+    };
+    let Some(src) = stored.get("delivery_state").and_then(|v| v.as_object()) else {
+        return;
+    };
+    if !is_valid_iota_anchor(src) {
+        return;
+    }
+    if let Some(ds) = event.get_mut("delivery_state").and_then(|v| v.as_object_mut()) {
+        for key in [
+            "transaction_digest",
+            "merkle_anchored",
+            "merkle_root",
+            "cumulo",
+        ] {
+            if let Some(v) = src.get(key) {
+                ds.insert(key.to_string(), v.clone());
+            }
+        }
+        ds.remove("last_batch_anchor_error");
+    } else if let Some(obj) = event.as_object_mut() {
+        obj.insert(
+            "delivery_state".to_string(),
+            stored.get("delivery_state").cloned().unwrap_or(json!({})),
+        );
     }
 }
 
@@ -2515,6 +2566,10 @@ pub fn route_domain_event(repo: &Path, event_uri: &str, batch_mode_iota: bool) -
         }
     };
 
+    if batch_mode_iota {
+        merge_batch_preseal_from_pending_file(repo, &bus, &parsed_uri.event_id, &mut event);
+    }
+
     if let Err(err) = sddia_eda_catalog::stamp_published_event(repo, &mut event) {
         return json!({
             "success": false,
@@ -3168,6 +3223,82 @@ mod blocking_tests {
         assert!(digest.starts_with("lab-sim-"), "digest={digest}");
         assert!(is_valid_iota_anchor(ds));
         assert_eq!(ds.get("cumulo"), Some(&json!("success")));
+    }
+
+    #[test]
+    fn aut197_t8_preseal_ecst_sync_enables_batch_iota_lab_sim() {
+        let _g = super::super::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev_sim = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
+        std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
+
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join(".SddIA/runtime")).unwrap();
+        let _redb = eda_port::test_lab::redb_eda_for(repo);
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_bus":{"store":".SddIA/runtime/eda-store.redb","pending":"lab-bus/pending","subscriptions":"SddIA/core/event-domain-subscriptions.json"}}"#,
+        )
+        .unwrap();
+
+        let event_id = "a1970000-0000-4000-8000-000000000008";
+        let uuid = event_id.to_string();
+        let pending = repo.join("lab-bus/pending");
+        fs::create_dir_all(&pending).unwrap();
+        let event_path = pending.join(format!("{uuid}.json"));
+        let event = json!({
+            "event_id": event_id,
+            "event_type": "PullRequest_Merged",
+            "emitter_agent": "iota-ci-smoke",
+            "payload": {
+                "source_branch": "feat/e1-iota-ci-smoke",
+                "target_branch": "main",
+                "merge_commit_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "author": "iota-ci-smoke@sddia.local",
+                "security_clearance": "lab-smoke"
+            },
+            "delivery_state": {
+                "cumulo.iota-immutable-publisher": "pending"
+            }
+        });
+        eda_port::record_ecst(repo, "domain", &event).expect("domain ecst");
+        fs::write(&event_path, serde_json::to_string(&event).unwrap()).unwrap();
+
+        let bus = test_reanchor_bus();
+        let mut paths = HashMap::new();
+        paths.insert(uuid.clone(), event_path.clone());
+        super::apply_batch_iota_preseal(
+            repo,
+            &bus,
+            vec!["{}".into()],
+            vec![uuid],
+            &paths,
+        );
+
+        let mut loaded = super::load_route_ecst_by_id(repo, event_id).expect("ecst load");
+        super::merge_batch_preseal_from_pending_file(repo, &bus, event_id, &mut loaded);
+        let ds = loaded["delivery_state"].as_object().expect("delivery_state");
+        let digest = ds
+            .get("transaction_digest")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        assert!(digest.starts_with("lab-sim-"), "digest={digest}");
+        assert!(super::is_valid_iota_anchor(ds));
+
+        let sub = json!({"agent": "cumulo", "tool": "iota-immutable-publisher"});
+        let mut routed = loaded;
+        let (_sid, status, err, code) =
+            super::dispatch_subscriber(repo, &sub, &mut routed, true);
+        assert_eq!(status, "success", "{err:?}");
+        assert_eq!(code, 0);
+        eda_port::clear_port();
+        match prev_sim {
+            Some(v) => std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", v),
+            None => std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA"),
+        }
     }
 
     #[test]
