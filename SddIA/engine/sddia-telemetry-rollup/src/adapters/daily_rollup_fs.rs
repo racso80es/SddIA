@@ -41,6 +41,11 @@ impl DailyRollupFsOutput {
         Ok(Self::new(root.join(rel.trim_end_matches('/'))))
     }
 
+    /// Ruta esperada del rollup diario para una fecha calendario `YYYY-MM-DD` (UTC).
+    pub fn path_for_calendar_date(&self, date: &str) -> PathBuf {
+        self.rollups_dir.join(format!("{date}.json"))
+    }
+
     pub fn write_session(
         &self,
         envelope: &SessionRollupEnvelopeDto,
