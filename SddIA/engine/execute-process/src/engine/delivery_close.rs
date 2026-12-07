@@ -837,6 +837,7 @@ fn dcc_lab_binary_missing_suppresses_fracture(
     )
 }
 
+#[cfg(test)]
 fn dcc_post_push_phase(phase_name: &str) -> bool {
     matches!(
         phase_name,
@@ -892,6 +893,7 @@ fn dcc_halt_reason_after_phase(phase_name: &str, status: &str) -> Option<String>
 }
 
 /// Wire puro del bucle halt (testeable sin I/O): status_for simula execute_phase.
+#[cfg(test)]
 fn dcc_run_halt_wire(
     phase_names: &[&str],
     status_for: impl Fn(&str) -> &str,
