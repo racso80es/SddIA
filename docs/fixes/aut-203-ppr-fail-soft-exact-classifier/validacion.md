@@ -35,6 +35,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/pull_request_review.rs
 - docs/fixes/aut-203-ppr-fail-soft-exact-classifier/
 - docs/audits/AUT-203.md
+validated_base_sha: 624b81ef9bdb00133f20c20601fbb939fe5038f6
+validated_head_sha: e42386c594fd490da97d43295698494b690dda98
+validated_tree_sha: 958297386e6e12a13408bc13de94b0f1459c134e
+diff_digest: sha256:27d9b58180cf875db7a63b7c91cd3a3aff96abfd6d373919d8fe235d479028e7
 ---
 
 # Validación — AUT-203 (Argos / Verificación)
