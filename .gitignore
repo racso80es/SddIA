@@ -36,6 +36,8 @@ docs/events/
 .SddIA/state/tracker-outbound/
 .SddIA/state/active-executions.json
 .SddIA/state/active-executions.json.tmp
+# Anti-duplicado DLQ Kaizen (AUT-117/AUT-188; DA-2 — estado de instancia, no versionar)
+.SddIA/state/dlq-kaizen-alerts.json
 
 # Registro de oráculos LLM de instancia (L-VAULT; esquema en Core)
 .SddIA/llm-registry.json

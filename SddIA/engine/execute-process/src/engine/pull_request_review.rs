@@ -204,8 +204,9 @@ pub fn restore_persist_ref_worktree(repo: &Path, persist_ref: &str) -> Result<Va
     }))
 }
 
-/// AUT-141 AC-3: restaurar mutaciones PPR fuera de persist_ref (allowlist).
-pub const PPR_EPHEMERAL_STATE_PATHS: &[&str] = &[".SddIA/state/dlq-kaizen-alerts.json"];
+/// AUT-141 AC-3 / AUT-188: allowlist de restore desde HEAD post-PPR.
+/// Vacía: `dlq-kaizen-alerts.json` es estado de instancia (gitignore + untrack); no restaurar.
+pub const PPR_EPHEMERAL_STATE_PATHS: &[&str] = &[];
 
 pub fn restore_ppr_ephemeral_state(repo: &Path) -> Result<Value, String> {
     let mut restored = Vec::new();
@@ -1196,7 +1197,17 @@ mod tests {
     }
 
     #[test]
-    fn restore_ppr_ephemeral_state_cleans_dirty_tracked_alerts() {
+    fn restore_ppr_ephemeral_state_skips_unlisted_or_empty_allowlist() {
+        // AUT-188 AC-3 (opción A): allowlist vacía → dirty intact; restored vacío.
+        assert!(
+            !PPR_EPHEMERAL_STATE_PATHS.contains(&".SddIA/state/dlq-kaizen-alerts.json"),
+            "dlq-kaizen-alerts.json must not be in PPR_EPHEMERAL_STATE_PATHS"
+        );
+        assert!(
+            PPR_EPHEMERAL_STATE_PATHS.is_empty(),
+            "PPR_EPHEMERAL_STATE_PATHS must be empty after AUT-188"
+        );
+
         let dir = std::env::temp_dir().join(format!("sddia-ppr-eph-{}", uuid::Uuid::new_v4()));
         let alerts = dir.join(".SddIA/state");
         std::fs::create_dir_all(&alerts).unwrap();
@@ -1215,17 +1226,25 @@ mod tests {
         run_git(&["add", "."]);
         run_git(&["commit", "-q", "-m", "init"]);
 
-        std::fs::write(alerts.join("dlq-kaizen-alerts.json"), "{\"dirty\":true}\n").unwrap();
+        let dirty = "{\"dirty\":true}\n";
+        std::fs::write(alerts.join("dlq-kaizen-alerts.json"), dirty).unwrap();
 
         let rep = restore_ppr_ephemeral_state(&dir).expect("restore ephemeral");
         assert_eq!(rep["status"], "executed");
         assert_eq!(
             std::fs::read_to_string(alerts.join("dlq-kaizen-alerts.json")).unwrap(),
-            "{\"sealed\":true}\n"
+            dirty,
+            "empty allowlist must leave dirty alerts intact"
         );
         let restored = rep["restored"].as_array().expect("restored arr");
         assert!(
-            restored.iter().any(|v| v.as_str() == Some(".SddIA/state/dlq-kaizen-alerts.json")),
+            restored.is_empty(),
+            "empty allowlist must restore nothing: {rep}"
+        );
+        assert!(
+            !restored
+                .iter()
+                .any(|v| v.as_str() == Some(".SddIA/state/dlq-kaizen-alerts.json")),
             "{rep}"
         );
         let _ = std::fs::remove_dir_all(&dir);
