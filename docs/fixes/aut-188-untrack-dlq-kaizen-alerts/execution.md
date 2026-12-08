@@ -29,3 +29,23 @@ verdict: executed
 | AC-2 | `git rm --cached`; `git ls-files` vacío; `test -f` disco | OK |
 | AC-3 | `PPR_EPHEMERAL_STATE_PATHS` vacío; test `restore_ppr_ephemeral_state_skips_unlisted_or_empty_allowlist` | OK |
 | AC-4 | `run-cargo-test`; KA-TOR-01 `success: true`, `stale_count: 0` | OK |
+
+## Evidencia oráculos (stdout materializado — Tekton relay)
+
+### `sddia-qa run-cargo-test`
+
+```json
+{"argv":["test","-p","execute-process","--lib","restore_ppr_ephemeral"],"exit_code":0,"ok":true,"stdout_tail":"test engine::pull_request_review::tests::restore_ppr_ephemeral_state_skips_unlisted_or_empty_allowlist ... ok","stderr_tail":"test result: ok. 1 passed; 0 failed;"}
+```
+
+### `sddia-qa verify-compiled-capsules` (KA-TOR-01)
+
+```json
+{"success":true,"binary_count":41,"crate_count":41,"stale_count":0,"missing_count":0}
+```
+
+### Índice / ignore
+
+- `git check-ignore -v .SddIA/state/dlq-kaizen-alerts.json` → regla `.gitignore:40`
+- `git ls-files .SddIA/state/dlq-kaizen-alerts.json` → (vacío)
+- `test -f .SddIA/state/dlq-kaizen-alerts.json` → OK
