@@ -38,9 +38,9 @@ git_changes:
 - .SddIA/state/dlq-kaizen-alerts.json
 - docs/fixes/aut-188-untrack-dlq-kaizen-alerts/
 validated_base_sha: 1c8a1d83f41f5e51e250a40402e573a456d24409
-validated_head_sha: e7ec591dd4ddb792fe022c0b41cedd09c8f0933d
-validated_tree_sha: 1f79bb30e0382ff6f446c2251ff5e1555e2f0793
-diff_digest: sha256:3ceed250a3f02a2ec605bc09024d11c4b83f3852d2eaebb66f908a1bff0ed371
+validated_head_sha: ec188a80bc2c2fc762b7262a81578e525d665bc8
+validated_tree_sha: a041503779cde1b935b9b9658194afbc7a775289
+diff_digest: sha256:cfdbc6ab0a15297b938c1278112593cb822093d116a3f5cabd4dd29f84646221
 ---
 
 # Validación — AUT-188 (Argos / Verificación)
