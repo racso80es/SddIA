@@ -20,25 +20,27 @@ phase: Verificación
 persist_ref: docs/fixes/aut-188-untrack-dlq-kaizen-alerts
 tracker_ref: AUT-188
 document_id: PBI-CORE-UNTRACK-DLQ-KAIZEN-ALERTS
-execution_id: "016fe3ee-6e00-49c1-a18f-c75b21e18238"
+execution_id: 016fe3ee-6e00-49c1-a18f-c75b21e18238
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "00380f95209a9056dca6a937172a68b6"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 00380f95209a9056dca6a937172a68b6
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: ide_tekton_relay
 oracle_code_commit: ab7cba733762545e65806a7774e906a1b86e372e
 blocking_findings: []
 non_blocking_findings:
-  - ARGOS_SHELL_REJECTED_NO_LIVE_READUANA
-  - PRIOR_TEKTON_BLOCKED_SUPERSEDED_BY_IDE_RELAY
+- ARGOS_SHELL_REJECTED_NO_LIVE_READUANA
+- PRIOR_TEKTON_BLOCKED_SUPERSEDED_BY_IDE_RELAY
 git_changes:
-  - .gitignore
-  - SddIA/engine/execute-process/src/engine/pull_request_review.rs
-  - .SddIA/state/dlq-kaizen-alerts.json
-  - docs/fixes/aut-188-untrack-dlq-kaizen-alerts/
+- .gitignore
+- SddIA/engine/execute-process/src/engine/pull_request_review.rs
+- .SddIA/state/dlq-kaizen-alerts.json
+- docs/fixes/aut-188-untrack-dlq-kaizen-alerts/
 validated_base_sha: 1c8a1d83f41f5e51e250a40402e573a456d24409
-validated_head_sha: 353c335475d037bd314fef7fa33c09ba9580fcd5
+validated_head_sha: e7ec591dd4ddb792fe022c0b41cedd09c8f0933d
+validated_tree_sha: 1f79bb30e0382ff6f446c2251ff5e1555e2f0793
+diff_digest: sha256:3ceed250a3f02a2ec605bc09024d11c4b83f3852d2eaebb66f908a1bff0ed371
 ---
 
 # Validación — AUT-188 (Argos / Verificación)
