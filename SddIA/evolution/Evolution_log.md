@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `a57250fe-c76f-4342-b5a7-7665ab9fc7b9` | 2026-12-08 | AUT-188: PPR allowlist vacía; dlq-kaizen-alerts fuera de Git — Estado de instancia no versionado; supersedes AUT-141 restore de alertas DLQ. | CANONICO | `SddIA/evolution/a57250fe-c76f-4342-b5a7-7665ab9fc7b9.md` |
 | `c62f532d-fa54-4e04-af12-02c134850ca7` | 2026-12-08 | AUT-198 CI: LabHumanizedNotifyPort para eda-iota-smoke-simulate — Evitar fallo argos.notify-humanized-pr-merged cuando CI no publica send-telegram/gemini. | CANONICO | `SddIA/evolution/c62f532d-fa54-4e04-af12-02c134850ca7.md` |
 | `fd059d2f-081b-48a4-bebd-5b9d26877ee1` | 2026-12-08 | AUT-198: fail-closed IOTA smoke/physical y audit sello DLT — Eliminar falsos verdes en CI simulado/físico y alertar merges sin sello post-cutoff. | CANONICO | `SddIA/evolution/fd059d2f-081b-48a4-bebd-5b9d26877ee1.md` |
 | `a757cbad-5155-4f44-aaf2-b9a73dcf38cb` | 2026-12-07 | AUT-170: CLI telemetry-session-close y lectura rollup --date — Interfaz canónica para Session_Closed y consumo compacto en prompts sin payloads ad-hoc. | CANONICO | `SddIA/evolution/a757cbad-5155-4f44-aaf2-b9a73dcf38cb.md` |
