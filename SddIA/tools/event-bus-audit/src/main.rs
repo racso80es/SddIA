@@ -347,12 +347,121 @@ fn is_fracture_stale_detail(detail: &str) -> bool {
     detail.contains("event_type=System_Fracture_Detected;")
 }
 
+/// Cutoff inclusivo post AUT-197: PRs #503..=#522 fuera de alerta DLT.
+const AUT197_PR_CUTOFF_INCLUSIVE: u64 = 522;
+const AUT197_PR_CUTOFF_FLOOR_INCLUSIVE: u64 = 503;
+
+#[derive(Clone, Copy, Debug)]
+struct DltSealAuditPolicy {
+    grace: chrono::Duration,
+    cutoff_inclusive: u64,
+    now: DateTime<Utc>,
+}
+
+fn dlt_seal_grace_from_input(req: &Value) -> chrono::Duration {
+    if let Some(mins) = req
+        .get("dlt_seal_grace_minutes")
+        .and_then(|v| v.as_i64().or_else(|| v.as_u64().map(|u| u as i64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+    {
+        return chrono::Duration::minutes(mins.max(1));
+    }
+    let hours = num_input(req, "dlt_seal_grace_hours", 1);
+    chrono::Duration::hours(hours)
+}
+
+fn extract_pr_number(ecst: &Value) -> Option<u64> {
+    let payload = ecst.get("payload").unwrap_or(ecst);
+    for key in ["pr_number", "number"] {
+        if let Some(n) = payload
+            .get(key)
+            .and_then(|v| v.as_u64().or_else(|| v.as_i64().map(|i| i as u64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        {
+            return Some(n);
+        }
+        if let Some(n) = ecst
+            .get(key)
+            .and_then(|v| v.as_u64().or_else(|| v.as_i64().map(|i| i as u64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        {
+            return Some(n);
+        }
+    }
+    let url = payload
+        .get("pr_url")
+        .or_else(|| payload.get("pull_request_url"))
+        .or_else(|| ecst.get("pr_url"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let re = Regex::new(r"/pull/(\d+)").ok()?;
+    re.captures(url)
+        .and_then(|c| c.get(1))
+        .and_then(|m| m.as_str().parse().ok())
+}
+
+fn pr_merged_t0(ecst: &Value) -> Option<DateTime<Utc>> {
+    let payload = ecst.get("payload").unwrap_or(ecst);
+    if let Some(raw) = payload.get("merged_at").and_then(|v| v.as_str()) {
+        if let Some(ts) = parse_timestamp(raw) {
+            return Some(ts);
+        }
+    }
+    ecst.get("timestamp")
+        .and_then(|v| v.as_str())
+        .and_then(parse_timestamp)
+}
+
+fn audit_pr_merged_dlt_seals<P: sddia_core::ports::event_manager::EventManagerPort + ?Sized>(
+    port: &P,
+    domain_rows: &[AuditEventRow],
+    policy: DltSealAuditPolicy,
+    state: &mut ScanState,
+) {
+    use sddia_core::ports::event_manager::GetDltSealRequest;
+
+    for row in domain_rows {
+        if row.event_type != "PullRequest_Merged" {
+            continue;
+        }
+        let Some(pr_number) = extract_pr_number(&row.ecst) else {
+            continue; // skipped_no_pr_number
+        };
+        if pr_number <= policy.cutoff_inclusive {
+            continue; // #503..=cutoff (default 522) fuera
+        }
+        let Some(t0) = pr_merged_t0(&row.ecst) else {
+            continue;
+        };
+        let age = policy.now.signed_duration_since(t0);
+        if age < policy.grace {
+            continue;
+        }
+        let seal_status = match port.get_dlt_seal(GetDltSealRequest {
+            event_id: row.event_id.clone(),
+        }) {
+            Ok(seal) if !seal.digest.trim().is_empty() => continue,
+            Ok(_) => "empty",
+            Err(_) => "absent",
+        };
+        state.anomalies.push(Anomaly {
+            kind: "pr_merged_missing_dlt_seal".into(),
+            path: row.event_id.clone(),
+            detail: format!(
+                "pr_number={pr_number}; age={age}; grace={}; seal={seal_status}",
+                policy.grace
+            ),
+        });
+    }
+}
+
 fn needs_kaizen_actionable(
     circuit_alert: bool,
     actionable_stale_pending_count: u64,
     active_dlq_signatures: u64,
+    missing_dlt_seal_count: u64,
 ) -> bool {
-    circuit_alert || actionable_stale_pending_count > 0 || active_dlq_signatures > 0
+    circuit_alert
+        || actionable_stale_pending_count > 0
+        || active_dlq_signatures > 0
+        || missing_dlt_seal_count > 0
 }
 
 fn validate_ecst_event(
@@ -861,7 +970,7 @@ fn store_family_for_ecst(ecst: &Value) -> AuditFamily {
     }
 }
 
-fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths) -> ScanState {
+fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths, dlt_policy: Option<DltSealAuditPolicy>) -> ScanState {
     use sddia_core::ports::event_manager::{
         DeliveryStatus as PortDeliveryStatus, GetEventRequest, ListDeliveriesRequest,
         ListDlqRequest, ListPendingRequest,
@@ -957,6 +1066,9 @@ fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths) -> ScanState {
     }
 
         audit_domain_delivery_signals(repo, &domain_rows, &all_deliveries, &mut state);
+        if let Some(policy) = dlt_policy {
+            audit_pr_merged_dlt_seals(port, &domain_rows, policy, &mut state);
+        }
         #[cfg(test)]
         if bus_paths.pending.is_dir() {
             let fractures = collect_residual_fractures(&domain_rows);
@@ -978,10 +1090,10 @@ fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths) -> ScanState {
     }
 }
 
-fn run_audit(repo: &Path, stale_threshold_hours: i64) -> Result<(ScanState, BusPaths), String> {
+fn run_audit(repo: &Path, stale_threshold_hours: i64, dlt_policy: Option<DltSealAuditPolicy>) -> Result<(ScanState, BusPaths), String> {
     let paths = resolve_bus_paths(repo)?;
     if sddia_event_manager_host::with_productive_port(repo, "audit_run", |_| Ok(())).is_ok() {
-        return Ok((audit_state_from_store(repo, &paths), paths));
+        return Ok((audit_state_from_store(repo, &paths, dlt_policy), paths));
     }
     #[cfg(not(test))]
     {
@@ -1276,6 +1388,19 @@ fn main() {
     let req = read_stdin_json();
     let stale_threshold_hours = num_input(&req, "stale_threshold_hours", 24);
     let emit_kaizen_alert = bool_input(&req, "emit_kaizen_alert", true);
+    let dlt_cutoff = req
+        .get("dlt_seal_pr_cutoff_inclusive")
+        .and_then(|v| v.as_u64().or_else(|| v.as_i64().map(|i| i as u64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(AUT197_PR_CUTOFF_INCLUSIVE);
+    let _dlt_floor = req
+        .get("dlt_seal_pr_cutoff_floor_inclusive")
+        .and_then(|v| v.as_u64().or_else(|| v.as_i64().map(|i| i as u64)).or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .unwrap_or(AUT197_PR_CUTOFF_FLOOR_INCLUSIVE);
+    let dlt_policy = Some(DltSealAuditPolicy {
+        grace: dlt_seal_grace_from_input(&req),
+        cutoff_inclusive: dlt_cutoff,
+        now: Utc::now(),
+    });
 
     let repo = match get_repo_root() {
         Ok(r) => r,
@@ -1285,7 +1410,7 @@ fn main() {
         }
     };
 
-    let (state, paths) = match run_audit(&repo, stale_threshold_hours) {
+    let (state, paths) = match run_audit(&repo, stale_threshold_hours, dlt_policy) {
         Ok(v) => v,
         Err(e) => {
             emit_error(&e, 1);
@@ -1376,10 +1501,16 @@ fn main() {
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false)),
     );
+    let missing_dlt_seal_count = state
+        .anomalies
+        .iter()
+        .filter(|a| a.kind == "pr_merged_missing_dlt_seal")
+        .count() as u64;
     let needs_kaizen = needs_kaizen_actionable(
         circuit_alert,
         summary.actionable_stale_pending_count,
         active_dlq_signatures,
+        missing_dlt_seal_count,
     );
 
     let mut kaizen_event_id = None;
@@ -1388,14 +1519,15 @@ fn main() {
     if emit_kaizen_alert && needs_kaizen {
         let review_id = Uuid::new_v4().to_string();
         let justification = format!(
-            "Auditoría event-bus-audit: circuit_alert={} actionable_stale={} (total_stale={}, fracture_stale={}) non_ecst_sink={} structural={} dead-letter={}",
+            "Auditoría event-bus-audit: circuit_alert={} actionable_stale={} (total_stale={}, fracture_stale={}) non_ecst_sink={} structural={} dead-letter={} pr_merged_missing_dlt_seal={}",
             circuit_alert,
             summary.actionable_stale_pending_count,
             summary.stale_pending_count,
             summary.fracture_stale_pending_count,
             summary.non_ecst_sink_count,
             structural_error_count,
-            summary.dead_letter_count
+            summary.dead_letter_count,
+            missing_dlt_seal_count
         );
         let mut implicated: Vec<String> = state
             .anomalies
@@ -1404,9 +1536,16 @@ fn main() {
                 a.kind == "PURGE_BLACKHOLE"
                     || (a.kind == "EMPTY_SUBSCRIBERS" && a.path.contains("orchestration"))
                     || (a.kind == "stale_pending" && !is_fracture_stale_detail(&a.detail))
+                    || a.kind == "pr_merged_missing_dlt_seal"
             })
             .take(50)
-            .map(|a| a.path.clone())
+            .map(|a| {
+                if a.kind == "pr_merged_missing_dlt_seal" {
+                    format!("{} ({})", a.path, a.detail)
+                } else {
+                    a.path.clone()
+                }
+            })
             .collect();
         if active_dlq_signatures > 0 {
             for (err_key, count) in state.dead_letter_errors.iter().take(20) {
@@ -1607,9 +1746,9 @@ mod tests {
 
     #[test]
     fn needs_kaizen_ignores_historical_dl_and_fracture_stale() {
-        assert!(!needs_kaizen_actionable(false, 0, 0));
-        assert!(needs_kaizen_actionable(true, 0, 0));
-        assert!(needs_kaizen_actionable(false, 1, 0));
+        assert!(!needs_kaizen_actionable(false, 0, 0, 0));
+        assert!(needs_kaizen_actionable(true, 0, 0, 0));
+        assert!(needs_kaizen_actionable(false, 1, 0, 0));
         assert!(is_fracture_stale_detail(
             "event_type=System_Fracture_Detected; pending age 26h > threshold 24h"
         ));
@@ -1620,9 +1759,10 @@ mod tests {
 
     #[test]
     fn aut117_active_dlq_signatures_trigger_needs_kaizen() {
-        assert!(needs_kaizen_actionable(false, 0, 1));
-        assert!(needs_kaizen_actionable(false, 0, 3));
-        assert!(!needs_kaizen_actionable(false, 0, 0));
+        assert!(needs_kaizen_actionable(false, 0, 1, 0));
+        assert!(needs_kaizen_actionable(false, 0, 3, 0));
+        assert!(!needs_kaizen_actionable(false, 0, 0, 0));
+        assert!(needs_kaizen_actionable(false, 0, 0, 1));
     }
 
     #[test]
@@ -1645,7 +1785,7 @@ mod tests {
             json!({"event_id": "evt-dl", "event_type": "Domain_Probe"}),
         );
         port_move_to_dlq(&dir, "evt-dl", "boom");
-        let (state, _) = run_audit(&dir, 24).unwrap();
+        let (state, _) = run_audit(&dir, 24, None).unwrap();
         assert_eq!(state.counts.get("dead-letter").copied(), Some(1));
         assert_eq!(state.dead_letter_errors.get("boom").copied(), Some(1));
         assert!(!dir.join(".events").exists());
@@ -1737,7 +1877,7 @@ mod tests {
             "evt-core-cumulo",
             json!({"event_id": "evt-core-cumulo", "event_type": "Domain_Probe"}),
         );
-        let (state, paths) = run_audit(&dir, 24).expect("audit");
+        let (state, paths) = run_audit(&dir, 24, None).expect("audit");
         assert!(
             paths.pending.as_os_str().is_empty(),
             "pending debe estar vacío con Cúmulo de tablas: {:?}",
@@ -1795,7 +1935,7 @@ mod tests {
         fs::create_dir_all(db.parent().unwrap()).unwrap();
         fs::write(&db, b"not-a-redb-database").unwrap();
         let paths = test_repo_bus_paths(&dir);
-        let state = audit_state_from_store(&dir, &paths);
+        let state = audit_state_from_store(&dir, &paths, None);
         assert!(
             state
                 .anomalies
@@ -1979,7 +2119,7 @@ mod tests {
         );
 
         let paths = test_repo_bus_paths(&dir);
-        let state = audit_state_from_store(&dir, &paths);
+        let state = audit_state_from_store(&dir, &paths, None);
         let residual = state
             .anomalies
             .iter()
@@ -1989,4 +2129,161 @@ mod tests {
         assert!(residual.detail.contains(fracture_id));
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn ac3a_pr_523_past_grace_missing_seal_detected() {
+        use sddia_core::ports::event_manager::InMemoryEventManagerMock;
+        let mock = InMemoryEventManagerMock::new();
+        let now = Utc::now();
+        let merged = (now - chrono::Duration::hours(2)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let row = AuditEventRow {
+            event_id: "evt-523".into(),
+            event_type: "PullRequest_Merged".into(),
+            ecst: json!({
+                "event_id": "evt-523",
+                "event_type": "PullRequest_Merged",
+                "timestamp": merged,
+                "payload": { "pr_number": 523, "merged_at": merged }
+            }),
+        };
+        let mut state = ScanState::default();
+        audit_pr_merged_dlt_seals(
+            &mock,
+            &[row],
+            DltSealAuditPolicy {
+                grace: chrono::Duration::minutes(1),
+                cutoff_inclusive: AUT197_PR_CUTOFF_INCLUSIVE,
+                now,
+            },
+            &mut state,
+        );
+        assert!(
+            state.anomalies.iter().any(|a| a.kind == "pr_merged_missing_dlt_seal"),
+            "{:?}",
+            state.anomalies
+        );
+    }
+
+    #[test]
+    fn ac3b_cutoff_503_to_522_no_anomaly() {
+        use sddia_core::ports::event_manager::InMemoryEventManagerMock;
+        let mock = InMemoryEventManagerMock::new();
+        let now = Utc::now();
+        let merged = (now - chrono::Duration::hours(5)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let mut state = ScanState::default();
+        for pr in [503u64, 510, 522] {
+            let row = AuditEventRow {
+                event_id: format!("evt-{pr}"),
+                event_type: "PullRequest_Merged".into(),
+                ecst: json!({
+                    "event_id": format!("evt-{pr}"),
+                    "event_type": "PullRequest_Merged",
+                    "timestamp": merged,
+                    "payload": { "pr_number": pr, "merged_at": merged }
+                }),
+            };
+            audit_pr_merged_dlt_seals(
+                &mock,
+                &[row],
+                DltSealAuditPolicy {
+                    grace: chrono::Duration::minutes(1),
+                    cutoff_inclusive: AUT197_PR_CUTOFF_INCLUSIVE,
+                    now,
+                },
+                &mut state,
+            );
+        }
+        assert!(
+            state
+                .anomalies
+                .iter()
+                .all(|a| a.kind != "pr_merged_missing_dlt_seal"),
+            "{:?}",
+            state.anomalies
+        );
+    }
+
+    #[test]
+    fn ac3c_pr_523_within_grace_no_anomaly() {
+        use sddia_core::ports::event_manager::InMemoryEventManagerMock;
+        let mock = InMemoryEventManagerMock::new();
+        let now = Utc::now();
+        let merged = (now - chrono::Duration::seconds(30))
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string();
+        let row = AuditEventRow {
+            event_id: "evt-grace".into(),
+            event_type: "PullRequest_Merged".into(),
+            ecst: json!({
+                "event_id": "evt-grace",
+                "event_type": "PullRequest_Merged",
+                "timestamp": merged,
+                "payload": { "pr_number": 600, "merged_at": merged }
+            }),
+        };
+        let mut state = ScanState::default();
+        audit_pr_merged_dlt_seals(
+            &mock,
+            &[row],
+            DltSealAuditPolicy {
+                grace: chrono::Duration::hours(1),
+                cutoff_inclusive: AUT197_PR_CUTOFF_INCLUSIVE,
+                now,
+            },
+            &mut state,
+        );
+        assert!(state.anomalies.is_empty(), "{:?}", state.anomalies);
+    }
+
+    #[test]
+    fn ac3d_missing_seal_triggers_needs_kaizen_and_extract_pr_url() {
+        assert!(needs_kaizen_actionable(false, 0, 0, 1));
+        let ecst = json!({
+            "event_type": "PullRequest_Merged",
+            "payload": { "pr_url": "https://github.com/org/repo/pull/777" }
+        });
+        assert_eq!(extract_pr_number(&ecst), Some(777));
+        assert!(AUT197_PR_CUTOFF_FLOOR_INCLUSIVE <= AUT197_PR_CUTOFF_INCLUSIVE);
+    }
+
+    #[test]
+    fn ac3_seal_present_skips_anomaly() {
+        use sddia_core::ports::event_manager::{
+            EventManagerPort, InMemoryEventManagerMock, SealDltRequest,
+        };
+        let mock = InMemoryEventManagerMock::new();
+        mock.seal_dlt(SealDltRequest {
+            event_id: "evt-ok".into(),
+            tx_hash: "lab-sim-x".into(),
+            digest: "lab-sim-x".into(),
+            scope: "external_public_interest".into(),
+        })
+        .unwrap();
+        let now = Utc::now();
+        let merged = (now - chrono::Duration::hours(3)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let row = AuditEventRow {
+            event_id: "evt-ok".into(),
+            event_type: "PullRequest_Merged".into(),
+            ecst: json!({
+                "event_id": "evt-ok",
+                "event_type": "PullRequest_Merged",
+                "timestamp": merged,
+                "payload": { "pr_number": 900, "merged_at": merged }
+            }),
+        };
+        let mut state = ScanState::default();
+        audit_pr_merged_dlt_seals(
+            &mock,
+            &[row],
+            DltSealAuditPolicy {
+                grace: chrono::Duration::minutes(1),
+                cutoff_inclusive: AUT197_PR_CUTOFF_INCLUSIVE,
+                now,
+            },
+            &mut state,
+        );
+        assert!(state.anomalies.is_empty(), "{:?}", state.anomalies);
+    }
+
+
 }
