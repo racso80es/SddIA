@@ -69,9 +69,9 @@ blocking_findings: []
 non_blocking_findings:
 - 'gate-evolution --range: EVOL_MATERIAL_UNREGISTERED en event-bus-audit + sddia-qa (5 paths); correlato evolution pendiente de DCC/PPR — no es AC de AUT-198.'
 validated_base_sha: 8ac2a31b94dd5e2dc3f3546d49cc31dde0d7adfb
-validated_head_sha: 73c45fc9de245a081ba0a4b8051bfbba75e2012d
-validated_tree_sha: 04e1fc94c4b82a03d696e658bdd6ac0d8d7003e8
-diff_digest: sha256:0c10726920a1ccfd10f4f4f17e5a20df144d3733dafe67e952b656998f8cdadc
+validated_head_sha: cd4a4ba1308ff32e0841f6103db9266009ddfb9e
+validated_tree_sha: 86127aa3455e78324dc4479aec26baae96b4b1f2
+diff_digest: sha256:27b7e1f982e59aacd69384d9e5536cb41fd36d91d63f9a89b4a876262420c326
 ---
 
 # Validación — aut-198-dlt-ci-smoke-and-audit-observability (`AUT-198`)
