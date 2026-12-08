@@ -241,10 +241,34 @@ jobs:
           chmod +x SddIA/target/debug/sddia-qa SddIA/target/debug/event-watcher SddIA/target/debug/execute-process SddIA/target/debug/iota-immutable-publisher
           SddIA/target/debug/sddia-qa run-iota-ci-smoke --simulate --json
 
-  eda-iota-physical:
+  # AUT-198 AC-2: secrets.* no válido en if de job; gate → skipped nativo (spec §2.2).
+  iota-wallet-secret-gate:
     needs: native-build
     if: >-
       needs.native-build.result == 'success' &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          IOTA_WALLET_SECRET: ${{ secrets.IOTA_WALLET_SECRET }}
+        run: |
+          if [ -n "${IOTA_WALLET_SECRET}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  eda-iota-physical:
+    needs: [native-build, iota-wallet-secret-gate]
+    if: >-
+      needs.native-build.result == 'success' &&
+      needs.iota-wallet-secret-gate.result == 'success' &&
+      needs.iota-wallet-secret-gate.outputs.present == 'true' &&
       (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
@@ -261,10 +285,6 @@ jobs:
         env:
           IOTA_WALLET_SECRET: ${{ secrets.IOTA_WALLET_SECRET }}
         run: |
-          if [ -z "${IOTA_WALLET_SECRET}" ]; then
-            echo "IOTA_WALLET_SECRET no configurado — omitiendo anclaje físico Testnet"
-            exit 0
-          fi
           chmod +x SddIA/target/debug/sddia-qa SddIA/target/debug/event-watcher SddIA/target/debug/execute-process SddIA/target/debug/iota-immutable-publisher
           SddIA/target/debug/sddia-qa run-iota-ci-smoke --require-physical --json
 

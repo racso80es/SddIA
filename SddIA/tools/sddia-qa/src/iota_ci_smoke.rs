@@ -3,6 +3,9 @@ use execute_process::engine::eda_bus_topology::{
     ensure_event_bus_topology, list_witnesses, EventBusTopology,
 };
 use serde_json::{json, Value};
+use sddia_qa::iota_ci_smoke_asserts::{
+    assert_transaction_digest, require_dlt_seal, router_success_to_result, SmokeDigestMode,
+};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -35,7 +38,11 @@ fn truthy_env(name: &str) -> bool {
 }
 
 fn wallet_available(repo: &Path) -> bool {
-    if !std::env::var("IOTA_WALLET_SECRET").unwrap_or_default().trim().is_empty() {
+    if !std::env::var("IOTA_WALLET_SECRET")
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
         return true;
     }
     let wallet = repo.join(".SddIA/.dev/wallet.key");
@@ -55,10 +62,7 @@ fn load_fixture(repo: &Path) -> Result<Value, String> {
         .get("correlation_id")
         .and_then(|v| v.as_str())
         .unwrap_or("iota-ci-smoke");
-    let mut payload = template
-        .get("payload")
-        .cloned()
-        .unwrap_or(json!({}));
+    let mut payload = template.get("payload").cloned().unwrap_or(json!({}));
     if let Some(obj) = payload.as_object_mut() {
         obj.entry("merge_commit_hash")
             .or_insert(json!("0".repeat(40)));
@@ -115,11 +119,10 @@ fn route_event(repo: &Path, rel_path: &str, simulate_lab: bool) -> Result<Value,
         });
     }
     let body: Value = serde_json::from_str(line).map_err(|e| format!("JSON event-watcher: {e}"))?;
-    if body.get("success") == Some(&json!(false)) {
-        if simulate_lab {
-            // LAB simulate: validar solo IOTA; otros suscriptores pueden fallar (Linear/outbound mock).
-            return Ok(body);
-        }
+    let success = body.get("success") != Some(&json!(false));
+    // AUT-198 AC-1: fail-closed — simulate_lab no traga success:false.
+    let _ = simulate_lab;
+    router_success_to_result(success).map_err(|_| {
         let err = body
             .get("error")
             .and_then(|v| v.as_str())
@@ -128,8 +131,8 @@ fn route_event(repo: &Path, rel_path: &str, simulate_lab: bool) -> Result<Value,
             .pointer("/data/delivery_status")
             .cloned()
             .unwrap_or(json!({}));
-        return Err(format!("{err}; delivery_status={ds}"));
-    }
+        format!("{err}; delivery_status={ds}")
+    })?;
     Ok(body)
 }
 
@@ -195,7 +198,10 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
                 "{IOTA_SUBSCRIBER} status={cumulo_status:?} delivery_status={delivery_status}"
             ));
         }
-        let digest = data.get("transaction_digest").and_then(|v| v.as_str()).map(str::to_string);
+        let digest = data
+            .get("transaction_digest")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
         let mode = if require_physical {
             "physical"
         } else if simulate {
@@ -203,17 +209,32 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         } else {
             "default"
         };
-        if require_physical {
-            let d = digest.as_deref().unwrap_or("");
-            if d.is_empty() {
-                return Err("transaction_digest ausente en modo físico".into());
-            }
-            if d.starts_with("lab-sim-") {
-                return Err(format!("digest simulado en modo físico: {d}"));
-            }
+
+        let mut dlt_seal_json = None;
+        if simulate || require_physical {
+            let digest_mode = if require_physical {
+                SmokeDigestMode::Physical
+            } else {
+                SmokeDigestMode::Simulate
+            };
+            let checked = assert_transaction_digest(digest.as_deref(), digest_mode)?;
+            let seal = sddia_event_manager_host::with_productive_port(
+                repo,
+                "iota_smoke_get_dlt_seal",
+                |port| require_dlt_seal(port, &event_id, Some(checked.as_str()), digest_mode),
+            )?;
+            dlt_seal_json = Some(json!({
+                "event_id": seal.event_id,
+                "tx_hash": seal.tx_hash,
+                "digest": seal.digest,
+                "scope": seal.scope,
+            }));
         }
+
         let witnesses = list_witnesses(repo, &bus, "processed_subscribers", &event_id);
-        let witness_ok = witnesses.iter().any(|p| p.to_string_lossy().contains(IOTA_SUBSCRIBER));
+        let witness_ok = witnesses
+            .iter()
+            .any(|p| p.to_string_lossy().contains(IOTA_SUBSCRIBER));
         cleanup_smoke(repo, &bus, &event_id);
         Ok(json!({
             "success": true,
@@ -222,6 +243,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
             "event_type": event.get("event_type"),
             "delivery_status": delivery_status,
             "transaction_digest": digest,
+            "dlt_seal": dlt_seal_json,
             "witness_processed": witness_ok,
             "event_uri": data
                 .get("event_uri")

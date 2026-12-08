@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2021"
 description = "Aduana QA SddIA — verificadores y smokes CI sin Python"
 
+[lib]
+name = "sddia_qa"
+path = "src/lib.rs"
+
 [[bin]]
 name = "sddia-qa"
 path = "src/main.rs"

@@ -1,0 +1,34 @@
+# oracle-red.log — AUT-198 Ola 0 (2026-12-08)
+# Baseline hermético antes de genoma productivo. Expectativa: rojo / bypass documentado.
+
+## AC-1 — iota_ci_smoke simulate traga success:false
+FILE: SddIA/tools/sddia-qa/src/iota_ci_smoke.rs
+EVIDENCE: route_event L118-121
+  if body.success == false {
+    if simulate_lab { return Ok(body); }  // BYPASS — falso verde en --simulate
+    ...
+  }
+EVIDENCE: post-route solo exige cumulo.iota-immutable-publisher == success;
+  digest validado solo si require_physical; sin get_dlt_seal.
+STATUS: RED (bypass + asserts incompletos)
+
+## AC-2 — eda-iota-physical exit 0 sin secreto
+FILE: .github/workflows/sddia-index-qa.yml job eda-iota-physical
+EVIDENCE:
+  if [ -z "${IOTA_WALLET_SECRET}" ]; then
+    echo "… omitiendo …"
+    exit 0   # FALSO VERDE — conclusion success, no skipped
+  fi
+STATUS: RED (omisión = success)
+NOTE: GHA no admite secrets.* en if de job; Ola 1 usará fallback §2.2 (gate outputs → skipped).
+
+## AC-3 — event-bus-audit sin regla get_dlt_seal / PullRequest_Merged
+FILE: SddIA/tools/event-bus-audit/src/main.rs
+EVIDENCE: needs_kaizen_actionable = circuit | actionable_stale | active_dlq;
+  Kaizen por PURGE_BLACKHOLE / EMPTY_SUBSCRIBERS / stale; test iota-relay-unreachable;
+  cero llamadas a get_dlt_seal; cero kind pr_merged_missing_dlt_seal.
+STATUS: RED (regla ausente)
+
+## Oráculo mecánico Ola 0
+Assert documental: bypass simulate + physical exit 0 + audit sin sello → fallan AC-1/2/3.
+No se forja genoma hasta este log materializado (KZ-PRM-01).
