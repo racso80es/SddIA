@@ -110,3 +110,40 @@ run_cargo_test_ok: true
 ka_tor_success: true
 ka_tor_stale_count: 0
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-08T08:52:00Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
+```
+
+## 2026-12-08T08:53:34Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `016fe3ee-6e00-49c1-a18f-c75b21e18238`
+- correlation_id: ``
+- pbi_ref: `AUT-188`
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Tip auditado: `353c335` (código `ab7cba73`).
+
+### Transcript (tail)
+
+```
+-bca8-6ad2b38f142a-36\nfc_496541e8-a56f-4428-bb03-e0d641aa2736_0","startedAtMs":"1796720012203"},"model_call_id":"0461585a-be43-4782-864f-691cc86f623e-8-ivcv","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","timestamp_ms":1796720012265}
+{"type":"tool_call","subtype":"completed","call_id":"call-8e9dfe81-4ed8-4a5a-bca8-6ad2b38f142a-36\nfc_496541e8-a56f-4428-bb03-e0d641aa2736_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"3","content":"Escribir validacion.md (global/checks/git/branch)","status":"TODO_STATUS_COMPLETED","createdAt":"1796719931602","updatedAt":"1796720012205","dependencies":[]}],"merge":true},"result":{"success":{"todos":[{"id":"1","content":"Leer handoff/spec/impl/exec + plantilla validacion","status":"TODO_STATUS_COMPLETED","createdAt":"1796719931602","updatedAt":"1796719996368","dependencies":[]},{"id":"2","content":"Auditar AC-1..4 vs diff y evidencia runtime","status":"TODO_STATUS_COMPLETED","createdAt":"1796719931602","updatedAt":"1796719996368","dependencies":[]},{"id":"3","content":"Escribir validacion.md (global/checks/git/branch)","status":"TODO_STATUS_COMPLETED","createdAt":"1796719931602","updatedAt":"1796720012206","dependencies":[]}],"totalCount":3,"wasMerge":true}}},"hookAdditionalContexts":[],"toolCallId":"call-8e9dfe81-4ed8-4a5a-bca8-6ad2b38f142a-36\nfc_496541e8-a56f-4428-bb03-e0d641aa2736_0","startedAtMs":"1796720012203","completedAtMs":"1796720012206"},"model_call_id":"0461585a-be43-4782-864f-691cc86f623e-8-ivcv","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","timestamp_ms":1796720012265}
+{"type":"thinking","subtype":"delta","text":"Provide","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","timestamp_ms":1796720014023}
+{"type":"thinking","subtype":"delta","text":" concise Spanish summary ≤8 lines as requested.","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","timestamp_ms":1796720014024}
+{"type":"thinking","subtype":"completed","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","timestamp_ms":1796720014024}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok**\n\n- Materializado `docs/fixes/aut-188-untrack-dlq-kaizen-alerts/validacion.md` (`global: APTO`).\n- R1/R2/R3: **APTO** (copia handoff/sesión + KM sin writes en `docs/todos/`).\n- AC-1…AC-3: **APTO** (gitignore L40; índice sin path + JSON en disco; allowlist `&=[]` + vacuna).\n- AC-4: **APTO** — copia `ide_tekton_relay` + stdout JSON en `execution.md` (41==41, stale/missing 0); Argos Shell Rejected (sin re-aduana live).\n- Tip auditado: `353c335` (código `ab7cba73`)."}]},"session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9"}
+{"type":"result","subtype":"success","duration_ms":90170,"duration_api_ms":90170,"is_error":false,"result":"Audito como Argos en Verificación: leo evidencia runtime, handoff y el diff de la entrega.Hay un relay Tekton posterior con oráculos. Cruzo artefactos, diff y plantilla de `validacion.md`.Cruzo código, índice y KM; el relay ya materializó oráculos en handoff/`execution.md`.Intento re-aduana de oráculos AC-4 y confirmo tip/rama.Shell sigue Rejected. Verifico tip/rama vía FS y el bloque machine del relay.Evidencia estructural + relay `ide_tekton_relay` con oráculos materializados. Shell Rejected: no re-aduana live. Escribo `validacion.md`.**Veredicto: ok**\n\n- Materializado `docs/fixes/aut-188-untrack-dlq-kaizen-alerts/validacion.md` (`global: APTO`).\n- R1/R2/R3: **APTO** (copia handoff/sesión + KM sin writes en `docs/todos/`).\n- AC-1…AC-3: **APTO** (gitignore L40; índice sin path + JSON en disco; allowlist `&=[]` + vacuna).\n- AC-4: **APTO** — copia `ide_tekton_relay` + stdout JSON en `execution.md` (41==41, stale/missing 0); Argos Shell Rejected (sin re-aduana live).\n- Tip auditado: `353c335` (código `ab7cba73`).","session_id":"9e08550c-b452-45c8-a5d0-6a030e7ac3a9","request_id":"0461585a-be43-4782-864f-691cc86f623e","usage":{"inputTokens":40441,"outputTokens":9989,"cacheReadTokens":292352,"cacheWriteTokens":0,"reasoningTokens":3956}}
+```
