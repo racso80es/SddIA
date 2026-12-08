@@ -2,6 +2,7 @@
 
 use super::capsules::{invoke_git_manager, invoke_tool_capsule_json};
 use serde_json::{json, Value};
+use sddia_io::outbound_lab::lab_mock_outbound_enabled;
 use std::env;
 use std::path::Path;
 
@@ -319,6 +320,19 @@ pub trait HumanizedNotifyPort {
     fn send_telegram(&self, repo: &Path, message: &str) -> Result<(), String>;
 }
 
+/// Laboratorio / CI smoke: sin spawn de `gemini-http-infer` ni `send-telegram-notification`.
+pub struct LabHumanizedNotifyPort;
+
+impl HumanizedNotifyPort for LabHumanizedNotifyPort {
+    fn infer_synthesis(&self, _repo: &Path, _event: &Value) -> SynthesisOutcome {
+        SynthesisOutcome::OmittedInferUnavailable
+    }
+
+    fn send_telegram(&self, _repo: &Path, _message: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 pub struct ProdHumanizedNotifyPort;
 
 impl HumanizedNotifyPort for ProdHumanizedNotifyPort {
@@ -348,7 +362,11 @@ pub fn run_from_event_with_port(
 }
 
 pub fn run_from_event(repo: &Path, event: &Value) -> Result<NotifyOutcome, String> {
-    run_from_event_with_port(repo, event, &ProdHumanizedNotifyPort)
+    if lab_mock_outbound_enabled() {
+        run_from_event_with_port(repo, event, &LabHumanizedNotifyPort)
+    } else {
+        run_from_event_with_port(repo, event, &ProdHumanizedNotifyPort)
+    }
 }
 
 /// Camino genérico `try_run_native` (solo payload): envelope ausente → sin correlación.
@@ -461,6 +479,33 @@ mod tests {
         assert!(p.contains("SUBJECT: Merge branch 'feat/x'"));
         assert!(p.contains("truncated=true totalFilesChanged=40"));
         assert!(p.contains("FILES: a.rs, b.rs"));
+    }
+
+    #[test]
+    fn aut198_lab_port_notify_succeeds_without_outbound_capsules() {
+        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let tmp = tempfile::tempdir().unwrap();
+        let outcome = run_from_event_with_port(tmp.path(), &fixture_event(), &LabHumanizedNotifyPort)
+            .expect("lab notify");
+        assert!(matches!(outcome, NotifyOutcome::Sent { .. }));
+        match prev {
+            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
+            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
+        }
+    }
+
+    #[test]
+    fn aut198_run_from_event_uses_lab_port_when_mock_outbound() {
+        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let tmp = tempfile::tempdir().unwrap();
+        let outcome = run_from_event(tmp.path(), &fixture_event()).expect("run_from_event lab");
+        assert!(matches!(outcome, NotifyOutcome::Sent { synthesized: false }));
+        match prev {
+            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
+            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
+        }
     }
 
     #[test]
