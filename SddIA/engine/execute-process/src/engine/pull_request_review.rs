@@ -247,18 +247,34 @@ pub fn restore_ppr_ephemeral_state(repo: &Path) -> Result<Value, String> {
 }
 
 /// Fricción no causal de sub-fase PPR (API externa, timeout, bridge git soft).
+///
+/// AUT-203: deny-first ante drift causal de `runtime_binary_parity`; el token
+/// genérico `bridge` queda sustituido por patrones acotados de fricción transitoria.
 pub(crate) fn is_ppr_fail_soft_friction(err: &str) -> bool {
     let e = err.to_lowercase();
+    // L1 — Nunca fail-soft ante parity causal (incluye kalma2-bridge:*_drift).
+    if e.contains("runtime_binary_parity")
+        || e.contains("source_drift")
+        || e.contains("elf_drift")
+        || e.contains("live_drift")
+    {
+        return false;
+    }
     e.contains("timeout")
         || e.contains("timed out")
         || e.contains("rate limit")
         || e.contains("api")
         || e.contains("soft")
-        || e.contains("bridge")
         || e.contains("lectura")
         || e.contains("evidence")
         || e.contains("network")
         || e.contains("temporarily")
+        // L2 — Bridge solo con anclas de fricción transitoria (prohibido contains("bridge")).
+        || e.contains("soft bridge")
+        || e.contains("bridge evidence")
+        || e.contains("bridge timeout")
+        || e.contains("bridge timed out")
+        || e.contains("bridge network")
 }
 
 /// Ejecuta fase nativa de PPR. `None` = fase no cubierta (seguir residual).
@@ -1122,12 +1138,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// T1 — Drift causal parity (incl. órgano kalma2-bridge) nunca es fail-soft.
     #[test]
-    fn ppr_fail_soft_friction_patterns() {
+    fn ppr_fail_soft_friction_t1_parity_drift_never_soft() {
+        let base = "Triaje técnico: runtime_binary_parity no ok: ";
+        for reason in [
+            "kalma2-bridge:source_drift",
+            "kalma2-bridge:elf_drift",
+            "kalma2-bridge:live_drift",
+            "sddia-qa:systemd_live_drift",
+        ] {
+            let msg = format!("{base}[\"{reason}\"]");
+            assert!(
+                !is_ppr_fail_soft_friction(&msg),
+                "expected hard fail for {reason}: {msg}"
+            );
+        }
+        assert!(!is_ppr_fail_soft_friction(
+            "runtime_binary_parity: source_drift detected"
+        ));
+    }
+
+    /// T2 — Fricción transitoria bridge/API sigue soft.
+    #[test]
+    fn ppr_fail_soft_friction_t2_transient_bridge_network() {
         assert!(is_ppr_fail_soft_friction("GitHub API timeout"));
         assert!(is_ppr_fail_soft_friction("soft bridge evidence"));
+        assert!(is_ppr_fail_soft_friction("bridge network unreachable"));
+        assert!(is_ppr_fail_soft_friction("bridge timeout after 30s"));
+    }
+
+    /// T3 — Integrity formal y organ-bridge sin patrón acotado no son soft.
+    #[test]
+    fn ppr_fail_soft_friction_t3_integrity_and_bare_organ() {
         assert!(!is_ppr_fail_soft_friction(
             "Triaje técnico formal: verify-process-integrity falló"
+        ));
+        // Solo nombre de órgano: sin deny L1 ni ancla L2 → no fail-soft por "bridge".
+        assert!(!is_ppr_fail_soft_friction(
+            "handler kalma2-bridge returned unexpected status"
         ));
     }
 
