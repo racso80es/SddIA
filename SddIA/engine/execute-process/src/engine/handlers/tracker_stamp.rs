@@ -565,6 +565,17 @@ fn stamp_done_with_hu_roll_up(
     Ok(true)
 }
 
+
+/// Controla si `stamp_todo_transition` reescribe description remota (AUT-204).
+/// `Skip` evita la carrera refine → fetch stale → clobber del cuerpo sellado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DescriptionSync {
+    /// Re-fetch + patch `tracker_column` (callers históricos sin sealed previo).
+    Sync,
+    /// Solo estado + comentario; description ya escrita en origen (refine seal).
+    Skip,
+}
+
 fn stamp_todo_transition(
     repo: &Path,
     tc: &TrackerConfig,
@@ -573,6 +584,7 @@ fn stamp_todo_transition(
     payload: &Value,
     source: &str,
     comment: &str,
+    description_sync: DescriptionSync,
 ) -> Result<(bool, Option<String>), String> {
     if !tc.state_map.contains_key("todo") {
         return Ok((false, Some("warn: state_map sin todo".into())));
@@ -595,13 +607,15 @@ fn stamp_todo_transition(
     };
     run(&|| update_state_if_not_discarded(repo, tc, issue_ref, fetch, "todo", source))?;
     run(&|| tool_comment(repo, issue_ref, comment, tc.project_id.as_deref(), source))?;
-    let _ = sync_item_tracker_column_remote(
-        repo,
-        payload,
-        issue_ref,
-        super::super::item_lifecycle_frontmatter::COLUMN_TODO,
-        tc,
-    );
+    if description_sync == DescriptionSync::Sync {
+        let _ = sync_item_tracker_column_remote(
+            repo,
+            payload,
+            issue_ref,
+            super::super::item_lifecycle_frontmatter::COLUMN_TODO,
+            tc,
+        );
+    }
     Ok((true, None))
 }
 
@@ -652,7 +666,7 @@ pub(crate) fn stamp_event(repo: &Path, event: &Value) -> Result<(bool, Option<St
         let doc = yaml_field_in_repo(repo, &hu_ref, "document_id").unwrap_or_default();
         let ver = yaml_field_in_repo(repo, &hu_ref, "version").unwrap_or_else(|| "1.0.0".into());
         let comment = format!("HU refinada: {doc} v{ver}");
-        return stamp_todo_transition(repo, &tc, &issue_ref, &fetch, &payload_val, source, &comment);
+        return stamp_todo_transition(repo, &tc, &issue_ref, &fetch, &payload_val, source, &comment, DescriptionSync::Sync);
     }
 
     if event_type == "PBI_Cancelled" {
@@ -746,6 +760,7 @@ pub(crate) fn stamp_event(repo: &Path, event: &Value) -> Result<(bool, Option<St
                 &payload_val,
                 source,
                 &comment,
+                DescriptionSync::Sync,
             );
         }
         "PBI_Forged" => {
@@ -1094,6 +1109,7 @@ pub(crate) fn seal_refined_todo_at_origin(
         payload,
         source_process,
         comment,
+        DescriptionSync::Skip,
     ) {
         Ok((true, _)) => Ok(()),
         Ok((false, Some(note))) if note.starts_with("warn:") => Err(note),
@@ -1927,5 +1943,123 @@ mod tests {
             assert!(!text.contains("tracker-operations"), "{rel}");
             assert!(!text.contains("tool:"), "{rel}");
         }
+    }
+
+    #[test]
+    fn aut204_stale_column_sync_would_clobber_sealed_body() {
+        let sealed = "---\n\
+document_id: PBI-CORE-REFINE-ITEM-LINEAR-SEAL-RACE\n\
+tracker_column: todo\n\
+refinement: refined\n\
+refined: \"2026-12-09\"\n\
+refined_by: mayeuta\n\
+refinement_execution_id: ffa58aa5-1d80-4d98-91bc-a940445c5e1b\n\
+tracker_ref: AUT-194\n\
+---\n\n\
+## Síntoma\n\nok\n\n\
+## Evidencia técnica (locked)\n\n\
+run.rs\n";
+        let stale = "---\n\
+document_id: PBI-CORE-REFINE-ITEM-LINEAR-SEAL-RACE\n\
+tracker_column: backlog\n\
+refinement: pending\n\
+---\n\n\
+## Síntoma\n\nok\n";
+        assert!(sealed.contains("tracker_column: todo"));
+        assert!(sealed.contains("refinement: refined"));
+        assert!(sealed.contains("refinement_execution_id:"));
+        assert!(sealed.contains("## Evidencia técnica (locked)"));
+        assert!(!sealed.contains("refinement: pending"));
+
+        let clobbered = crate::engine::item_lifecycle_frontmatter::seal_markdown(
+            stale,
+            &crate::engine::item_lifecycle_frontmatter::yaml_patch_tracker_column(
+                crate::engine::item_lifecycle_frontmatter::COLUMN_TODO,
+            ),
+        )
+        .expect("patch");
+        assert!(
+            clobbered.contains("tracker_column: todo"),
+            "sync solo sube columna"
+        );
+        assert!(
+            clobbered.contains("refinement: pending"),
+            "clobber conserva pending obsoleto"
+        );
+        assert!(
+            !clobbered.contains("refinement: refined"),
+            "clobber pierde refined"
+        );
+        assert!(
+            !clobbered.contains("refinement_execution_id:"),
+            "clobber pierde execution_id"
+        );
+        assert!(
+            !clobbered.contains("## Evidencia técnica (locked)"),
+            "clobber pierde evidencia locked"
+        );
+    }
+
+    #[test]
+    fn aut204_origin_seal_skips_remote_description_sync() {
+        with_lab(|| {
+            let repo = find_repo_root().expect("repo");
+            let log = repo.join(".SddIA/state/tracker-outbound/LAB-PBI-OK.jsonl");
+            let before = std::fs::read_to_string(&log).unwrap_or_default();
+            let inputs = json!({});
+            let payload = json!({
+                "tracker_ref": "LAB-PBI-OK",
+                "pbi_ref": "docs/todos/pending/x.md",
+            });
+            seal_refined_todo_at_origin(
+                &repo,
+                &inputs,
+                "LAB-PBI-OK",
+                &payload,
+                "PBI refinado: x v1.0.0",
+                "refine-item",
+            )
+            .expect("seal");
+            let after = std::fs::read_to_string(&log).unwrap_or_default();
+            let fresh = after.trim_start_matches(&before);
+            assert!(
+                !fresh.contains("\"operation\":\"update_issue_description\"")
+                    && !fresh.contains("\"operation\": \"update_issue_description\""),
+                "AUT-204: seal-at-origin no debe reescribir description; fresh={fresh}"
+            );
+            // Lab puede no appendar jsonl según mock; lo crítico es 0 description rewrite.
+            let _ = fresh;
+        });
+    }
+
+    #[test]
+    fn aut204_refine_patch_preserves_todo_refined_and_locked() {
+        use crate::engine::item_lifecycle_frontmatter::{
+            seal_markdown, yaml_patch_refinement_refined, COLUMN_TODO, FM_REFINEMENT,
+            FM_TRACKER_COLUMN, REFINEMENT_REFINED,
+        };
+        use serde_yaml::Value as YamlValue;
+        let raw = "---\ndocument_id: X\ntracker_column: backlog\nrefinement: pending\n---\n\n## Síntoma\n\nok\n\n## Evidencia técnica (locked)\n\nrun.rs\n";
+        let mut patch = yaml_patch_refinement_refined("2026-12-09");
+        if let Some(map) = patch.as_mapping_mut() {
+            map.insert(
+                YamlValue::String("refined_by".into()),
+                YamlValue::String("mayeuta".into()),
+            );
+            map.insert(
+                YamlValue::String("refinement_execution_id".into()),
+                YamlValue::String("ffa58aa5-1d80-4d98-91bc-a940445c5e1b".into()),
+            );
+            map.insert(
+                YamlValue::String("tracker_ref".into()),
+                YamlValue::String("AUT-194".into()),
+            );
+        }
+        let sealed = seal_markdown(raw, &patch).expect("seal");
+        assert!(sealed.contains(&format!("{FM_TRACKER_COLUMN}: {COLUMN_TODO}")));
+        assert!(sealed.contains(&format!("{FM_REFINEMENT}: {REFINEMENT_REFINED}")));
+        assert!(sealed.contains("refinement_execution_id: ffa58aa5-1d80-4d98-91bc-a940445c5e1b"));
+        assert!(sealed.contains("## Evidencia técnica (locked)"));
+        assert!(!sealed.contains("refinement: pending"));
     }
 }
