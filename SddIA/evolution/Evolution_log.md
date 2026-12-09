@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `761fe4d7-12bd-49e8-a777-4111c2fe71aa` | 2026-12-09 | fix/aut-213-dcc-evol-auto-seal — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/761fe4d7-12bd-49e8-a777-4111c2fe71aa.md` |
 | `48a44c5c-3181-4628-80e0-e7dd752271aa` | 2026-12-09 | AUT-204: refine-item seal race Linear description revert — Eliminar carrera entre update_issue_description y seal_refined_todo_at_origin que dejaba refinement pending en Linear. | CANONICO | `SddIA/evolution/48a44c5c-3181-4628-80e0-e7dd752271aa.md` |
 | `1e4c06ed-9c59-408f-9f90-efda325d72e5` | 2026-12-08 | AUT-203: is_ppr_fail_soft_friction deny-first ante drift KA-TOR-01 — Eliminar falso positivo e.contains("bridge") en pull-request-review cuando runtime_binary_parity falla citando kalma2-bridge:source_drift. | CANONICO | `SddIA/evolution/1e4c06ed-9c59-408f-9f90-efda325d72e5.md` |
 | `a57250fe-c76f-4342-b5a7-7665ab9fc7b9` | 2026-12-08 | AUT-188: PPR allowlist vacía; dlq-kaizen-alerts fuera de Git — Estado de instancia no versionado; supersedes AUT-141 restore de alertas DLQ. | CANONICO | `SddIA/evolution/a57250fe-c76f-4342-b5a7-7665ab9fc7b9.md` |
