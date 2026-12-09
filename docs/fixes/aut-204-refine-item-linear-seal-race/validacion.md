@@ -27,6 +27,10 @@ git_changes:
 - docs/audits/AUT-204.md
 - docs/fixes/aut-204-refine-item-linear-seal-race/
 blocking_findings: []
+validated_base_sha: e81a353ef6a34f28a60d82a1dcb5700edf21c875
+validated_head_sha: 00eb5ac65bbaf51198e13227a73ce5b89f40fa39
+validated_tree_sha: a4447c9f3d6230a2ebf8276a77da4febe6842375
+diff_digest: sha256:f821232264e6149db313cfd72d80503ecd7abcbe3bde7a2123d6ffe4e8e079d3
 ---
 
 # Validación — AUT-204 (Argos / Verificación)
