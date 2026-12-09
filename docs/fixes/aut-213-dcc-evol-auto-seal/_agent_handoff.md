@@ -194,3 +194,39 @@ SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib 
   "stdout_tail": "\nrunning 5 tests\n[HEAD desacoplado 42d90c27] test: aut-213 material probe\n 1 file changed, 1 insertion(+)\n create mode 100644 SddIA/tools/_aut213_auto_seal_probe.txt\ntest engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only ... ok\ntest engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_4_lab_skip_evolution_write ... ok\ntest engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_2_ineligible_source_process_noop ... ok\ntest engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_3_explicit_intent_file_precedes_synthetic ... ok\ntest engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_helpers_intent_paths_noop ... ok\n\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1140 filtered out; finished in 1.59s\n\n"
 }
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-09T19:14:32Z"
+source: native_state
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+formal_evidence_detail: "verify-process-integrity: OK"
+notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
+```
+
+## 2026-12-09T19:15:28Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `dbc4baff-481d-4974-a719-b1e7e8a3bcf3`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Argos Shell Rejected: sin re-run local ni `validated_*` SHAs (no inventados)
+
+### Transcript (tail)
+
+```
+e en esta sesión Argos (Shell Rejected).\n\n**Superficie de entrega:**\n\n- `SddIA/Cargo.lock`\n- `SddIA/engine/execute-process/src/engine/phase_capsules.rs`\n- `SddIA/library/codexes/codex-software-engineering/process/delivery-close-cycle.md`\n- `SddIA/skills/sddia-evolution-register/Cargo.toml`\n- `SddIA/skills/sddia-evolution-register/src/lib.rs`\n- `docs/audits/AUT-213.md` ← auditoría LLM (no KM)\n- `docs/fixes/aut-213-dcc-evol-auto-seal/` ← persist_ref (+ este `validacion.md`)\n\n**KM:** ningún path `docs/todos/**` en porcelain de entrega → `RBAC_AUTHORING_KM_POLICY: APTO`.\n\n**DA-2:** ningún path `.SddIA/` dirty en porcelain conocido (workspace runtime fuera de git).\n\n## branch\n\n| Campo | Valor |\n|-------|-------|\n| branch_name | `fix/aut-213-dcc-evol-auto-seal` |\n| Origen | semilla / `implementation.md` / `execution.md` / prompt runtime |\n| Estado | Fix materializado; oráculos con cadena de custodia cerrada |\n| validated_* SHAs | **no materializados** — sin re-run git-manager en sesión Argos (Shell Rejected); no inventados |\n\n## Veredicto Argos\n\n**ok** — `APTO`. Evidence Bridge (`native_state`) y KM en verde; AC-1/2/3 estructurales y oráculos custodiados aptos; aduana fail-closed intacta.\n","message":"Wrote contents to /home/racso/Proyectos/SddIA/docs/fixes/aut-213-dcc-evol-auto-seal/validacion.md"}}},"hookAdditionalContexts":[],"toolCallId":"call-c56417b9-ed51-4207-bee2-65e6ed4ca829-24\nfc_3aeaaaf1-2785-9b4b-8769-cd2c0b5c8013_0","startedAtMs":"1796843724657","completedAtMs":"1796843725299"},"model_call_id":"ead2862b-ec58-4815-baea-661830f991f7-4-nik4","session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f","timestamp_ms":1796843725356}
+{"type":"thinking","subtype":"delta","text":"I've","session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f","timestamp_ms":1796843726578}
+{"type":"thinking","subtype":"delta","text":" completed the validation. Summarize in ≤8 lines as requested.","session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f","timestamp_ms":1796843726596}
+{"type":"thinking","subtype":"completed","session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f","timestamp_ms":1796843726597}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok** (`global: APTO`)\n\n- Tocados: `docs/fixes/aut-213-dcc-evol-auto-seal/validacion.md`\n- Evidence Bridge: `TECH_FORMAL` / `GIT_EVIDENCE` **APTO** (copia machine `native_state` 19:14:32Z); KM **APTO**\n- AC-1/2/3 **APTO** (escape YAML, auto-seal+commit `SddIA/evolution/`, aduana fail-closed)\n- Oráculos: custodia Tekton cerrada — `t_yaml_` 4/4, `auto_seal` 5/5, KA-TOR `stale_count: 0` (handoff ≡ `execution.md`)\n- Argos Shell Rejected: sin re-run local ni `validated_*` SHAs (no inventados)"}]},"session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f"}
+{"type":"result","subtype":"success","duration_ms":52163,"duration_api_ms":52163,"is_error":false,"result":"Audito la entrega como Argos (fase Verificación). Leo evidencia de runtime, handoff y el estado del fix.Hay custodia oráculo nueva en el handoff. Contraste ACs, `validacion.md` previo y código; reintento shell.Shell denegado: audito con evidencia materializada. Contraste estático AC-1/2/3 y formato APTO.Custodia oráculo cerrada y alineada. Selle `validacion.md` con `APTO`.**Veredicto: ok** (`global: APTO`)\n\n- Tocados: `docs/fixes/aut-213-dcc-evol-auto-seal/validacion.md`\n- Evidence Bridge: `TECH_FORMAL` / `GIT_EVIDENCE` **APTO** (copia machine `native_state` 19:14:32Z); KM **APTO**\n- AC-1/2/3 **APTO** (escape YAML, auto-seal+commit `SddIA/evolution/`, aduana fail-closed)\n- Oráculos: custodia Tekton cerrada — `t_yaml_` 4/4, `auto_seal` 5/5, KA-TOR `stale_count: 0` (handoff ≡ `execution.md`)\n- Argos Shell Rejected: sin re-run local ni `validated_*` SHAs (no inventados)","session_id":"ad9b7982-62af-4c8b-a7ba-5ab77aa1f29f","request_id":"ead2862b-ec58-4815-baea-661830f991f7","usage":{"inputTokens":47249,"outputTokens":5881,"cacheReadTokens":173184,"cacheWriteTokens":0,"reasoningTokens":1799}}
+```
