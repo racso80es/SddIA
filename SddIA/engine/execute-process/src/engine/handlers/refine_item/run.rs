@@ -753,6 +753,9 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         } else {
             seal_payload["pbi_ref"] = json!(item_ref);
         }
+        // AUT-204: description ya es SSOT (`sealed` con tracker_column:todo + refined + locked).
+        // `seal_refined_todo_at_origin` solo muta estado/comentario (DescriptionSync::Skip);
+        // no re-fetch→patch description para evitar clobber de `refinement: pending`.
         if let Err(e) = super::super::tracker_stamp::seal_refined_todo_at_origin(
             repo,
             inputs,
