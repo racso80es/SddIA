@@ -33,6 +33,10 @@ git_changes:
 - docs/audits/AUT-213.md
 - docs/fixes/aut-213-dcc-evol-auto-seal/
 blocking_findings: []
+validated_base_sha: 0f8c4fd8c22a72ac02a8cd6537d5f302885d1abb
+validated_head_sha: bd86dac3c5a61daa6b65a0a1eb07ede24f466261
+validated_tree_sha: fe8a2eb9b831852b1fdacbd8986c36a50b712ec2
+diff_digest: sha256:a39ac003674c6894be06fa13862b5fc12d622d31ae53cf69fbb2994108364a30
 ---
 
 # Validación — AUT-213 (Argos / Verificación)
