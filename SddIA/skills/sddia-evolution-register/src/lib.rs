@@ -660,6 +660,30 @@ fn existing_ids(registry: &Value) -> Vec<String> {
     ids
 }
 
+/// Escapes a string for inclusion inside a YAML 1.1 double-quoted scalar.
+fn yaml_escape_double_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// H1 body text: human-readable, first line only (newlines degrade Markdown headings).
+fn h1_from_desc(desc: &str) -> String {
+    desc.lines().next().unwrap_or(desc).to_string()
+}
+
 fn render_detail(
     id: &str,
     fecha: &str,
@@ -671,17 +695,19 @@ fn render_detail(
 ) -> (String, String) {
     let rel = relacionado
         .iter()
-        .map(|r| format!("  - \"{}\"", r.replace('"', "\\\"")))
+        .map(|r| format!("  - \"{}\"", yaml_escape_double_quoted(r)))
         .collect::<Vec<_>>()
         .join("\n");
     let ver = contrato_version.trim();
     let ver = if ver.is_empty() { "1.1.2" } else { ver };
+    let esc = yaml_escape_double_quoted(desc);
+    let h1 = h1_from_desc(desc);
     let draft = format!(
-        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{esc}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {h1}\n"
     );
     let hash = canonical_hash(&draft);
     let detail = format!(
-        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{desc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {desc}\n"
+        "---\ncontrato_version: \"{ver}\"\nid_cambio: \"{id}\"\nfecha: \"{fecha}\"\ntipo_operacion: {tipo}\ndescripcion_breve: \"{esc}\"\nhash_integrity: \"{hash}\"\n{extra_yaml}relacionado:\n{rel}\n---\n\n# {h1}\n"
     );
     (detail, hash)
 }
@@ -1335,5 +1361,74 @@ mod tests {
         let prod = src.split("#[cfg(test)]").next().unwrap();
         assert!(!prod.contains("Command::new(\"git\")"));
         assert!(!prod.contains("git diff"));
+    }
+
+    fn assert_render_detail_yaml_roundtrip(desc: &str) {
+        let id = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+        let (detail, hash) = render_detail(
+            id,
+            "2026-12-09",
+            "modificacion",
+            desc,
+            &["SddIA/norms/foo.md".into()],
+            "",
+            "1.1.2",
+        );
+        assert!(hash.starts_with("sha256:"), "hash={hash}");
+        let fm_raw = detail
+            .trim_start_matches("---")
+            .split("\n---\n")
+            .next()
+            .expect("frontmatter");
+        let fm: serde_yaml::Value =
+            serde_yaml::from_str(fm_raw).unwrap_or_else(|e| panic!("YAML inválido: {e}\n{detail}"));
+        let got = fm
+            .get("descripcion_breve")
+            .and_then(|v| v.as_str())
+            .unwrap_or_else(|| panic!("descripcion_breve ausente\n{detail}"));
+        assert_eq!(got, desc, "detail=\n{detail}");
+        let rec = json!({
+            "path": format!("SddIA/evolution/{id}.md"),
+            "filename": format!("{id}.md"),
+            "in_diff": true,
+            "frontmatter": {
+                "contrato_version": "1.1.2",
+                "id_cambio": id,
+                "fecha": "2026-12-09",
+                "tipo_operacion": "modificacion",
+                "descripcion_breve": got,
+                "hash_integrity": hash,
+                "relacionado": ["SddIA/norms/foo.md"]
+            },
+            "raw": detail
+        });
+        let invalid = validate_canonical(&rec);
+        assert!(
+            invalid
+                .as_ref()
+                .map(|(c, _)| c.as_str() != REASON_INVALID)
+                .unwrap_or(true),
+            "EVOL_RECORD_INVALID: {invalid:?}\n{detail}"
+        );
+    }
+
+    #[test]
+    fn t_yaml_1_render_detail_escapes_double_quote() {
+        assert_render_detail_yaml_roundtrip(r#"fix "quoted" motive"#);
+    }
+
+    #[test]
+    fn t_yaml_2_render_detail_escapes_backslash() {
+        assert_render_detail_yaml_roundtrip(r"path\to\file");
+    }
+
+    #[test]
+    fn t_yaml_3_render_detail_escapes_newline() {
+        assert_render_detail_yaml_roundtrip("line1\nline2");
+    }
+
+    #[test]
+    fn t_yaml_4_render_detail_escapes_mixed_specials() {
+        assert_render_detail_yaml_roundtrip("title: \"x\" \\ path\n# comment");
     }
 }

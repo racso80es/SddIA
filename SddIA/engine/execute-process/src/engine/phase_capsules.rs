@@ -632,8 +632,109 @@ pub fn evolution_gate_args() -> [&'static str; 4] {
 }
 
 
-/// Prerrequisito documental/opcional: materializar evolution vía `evolution-write` ANTES del sello diff.
-/// No bloquea si no hay intent (prerequisito documental). Lab: `SDDIA_LAB_SKIP_EVOLUTION_WRITE`.
+fn evolution_write_is_noop(body: &Value) -> bool {
+    let skipped = body
+        .pointer("/result/skipped")
+        .map(|v| {
+            v.as_bool() == Some(true)
+                || v.as_str().map(|s| !s.trim().is_empty()).unwrap_or(false)
+        })
+        .unwrap_or(false);
+    let idempotent = body
+        .pointer("/result/idempotent")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    skipped || idempotent
+}
+
+fn evolution_paths_from_write(body: &Value) -> Vec<String> {
+    let mut files = Vec::new();
+    if let Some(id) = body
+        .pointer("/result/id_cambio")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        files.push(format!("SddIA/evolution/{id}.md"));
+    }
+    files.push("SddIA/evolution/Evolution_log.md".into());
+    files
+}
+
+fn synthesize_dcc_evolution_intent(inputs: &Value) -> Value {
+    let title = str_field(inputs, "branch_name")
+        .or_else(|| str_field(inputs, "persist_ref"))
+        .unwrap_or_else(|| "delivery-close-cycle".into());
+    let impact = str_field(inputs, "tracker_ref")
+        .or_else(|| str_field(inputs, "persist_ref"))
+        .unwrap_or_else(|| "genomic material".into());
+    json!({
+        "schema": "sddia.evolution.intent",
+        "version": "1.0.0",
+        "data": {
+            "title": title,
+            "motive": "auto-seal DCC: material SddIA/ sin registro cubierto",
+            "impact_summary": impact,
+            "change_type": "modificacion"
+        }
+    })
+}
+
+fn run_evolution_write_request_file(
+    repo: &Path,
+    bin: &Path,
+    path: &str,
+) -> Result<(Value, i32), String> {
+    let out = std::process::Command::new(bin)
+        .args(["evolution-write", "--json", "--request-file", path])
+        .current_dir(repo)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let body: Value = serde_json::from_str(stdout.trim()).unwrap_or(json!({}));
+    Ok((body, out.status.code().unwrap_or(1)))
+}
+
+fn run_evolution_write_stdin(repo: &Path, bin: &Path, payload: &Value) -> Result<(Value, i32), String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let raw = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+    let mut child = Command::new(bin)
+        .args(["evolution-write", "--json"])
+        .current_dir(repo)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("evolution-write spawn: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(raw.as_bytes())
+            .map_err(|e| format!("evolution-write stdin: {e}"))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("evolution-write wait: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let body: Value = serde_json::from_str(stdout.trim()).unwrap_or(json!({}));
+    Ok((body, out.status.code().unwrap_or(1)))
+}
+
+fn commit_evolution_materialization(repo: &Path, body: &Value) -> Result<Value, String> {
+    let files = evolution_paths_from_write(body);
+    invoke_git_manager(
+        repo,
+        "commit",
+        &json!({
+            "message": "delivery-close: materializar evolution",
+            "files": files,
+        }),
+    )
+}
+
+/// Prerrequisito DCC: materializar evolution vía `evolution-write` + commit acotado
+/// a `SddIA/evolution/` ANTES de Aduana / sello diff. Auto-sintetiza intent si ausente
+/// y `source_process` ∈ {feature, bug-fix, refactorization}. Lab: `SDDIA_LAB_SKIP_EVOLUTION_WRITE`.
 pub fn capsule_evolution_write_before_digest(
     repo: &Path,
     inputs: &Value,
@@ -660,52 +761,107 @@ pub fn capsule_evolution_write_before_digest(
             .map(str::to_string)
     });
 
-    let mut wrote = false;
-    if let Some(path) = intent_file {
-        match resolve_sddia_qa_bin(repo) {
-            Ok(bin) => {
-                let out = std::process::Command::new(&bin)
-                    .args(["evolution-write", "--json", "--request-file", &path])
-                    .current_dir(repo)
-                    .output();
-                match out {
-                    Ok(o) => {
-                        let stdout = String::from_utf8_lossy(&o.stdout);
-                        let body: Value = serde_json::from_str(stdout.trim()).unwrap_or(json!({}));
-                        if let Some(obj) = state.as_object_mut() {
-                            obj.insert("evolution_write".into(), body.clone());
-                        }
-                        let success = body.get("success").and_then(|v| v.as_bool()).unwrap_or(false)
-                            || o.status.success();
-                        wrote = success;
-                        entry["intent_file"] = json!(path);
-                        entry["exitCode"] = json!(o.status.code().unwrap_or(1));
-                        if !success {
-                            entry["status"] = json!("blocked");
-                            entry["friction_id"] = json!("F-DCC-EVOLUTION-WRITE-REQUIRED");
-                            entry["message"] = json!(body
-                                .get("message")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("evolution-write falló; registro debe existir/commiteado antes de Sello diff"));
-                            return entry;
-                        }
-                    }
-                    Err(e) => {
-                        entry["status"] = json!("failed");
-                        entry["error"] = json!(e.to_string());
-                        return entry;
-                    }
-                }
-            }
-            Err(e) => {
-                entry["status"] = json!("failed");
-                entry["error"] = json!(e);
-                return entry;
-            }
-        }
+    let source_process = str_field(inputs, "source_process").unwrap_or_default();
+    let auto_seal_eligible = matches!(
+        source_process.as_str(),
+        "feature" | "bug-fix" | "refactorization"
+    );
+
+    if intent_file.is_none() && !auto_seal_eligible {
+        entry["status"] = json!("executed");
+        entry["wrote"] = json!(false);
+        entry["message"] = json!(
+            "Materializar evolution no-op: sin evolution_intent_file y source_process fuera de feature|bug-fix|refactorization"
+        );
+        return entry;
     }
 
-    let gate_blocked_unregistered = state
+    let bin = match resolve_sddia_qa_bin(repo) {
+        Ok(b) => b,
+        Err(e) => {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(e);
+            return entry;
+        }
+    };
+
+    let write_outcome = if let Some(ref path) = intent_file {
+        entry["intent_file"] = json!(path);
+        entry["intent_mode"] = json!("explicit");
+        run_evolution_write_request_file(repo, &bin, path)
+    } else {
+        entry["intent_mode"] = json!("synthetic");
+        let intent = synthesize_dcc_evolution_intent(inputs);
+        run_evolution_write_stdin(repo, &bin, &intent)
+    };
+
+    let (body, exit_code) = match write_outcome {
+        Ok(v) => v,
+        Err(e) => {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(e);
+            return entry;
+        }
+    };
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("evolution_write".into(), body.clone());
+    }
+    entry["exitCode"] = json!(exit_code);
+
+    let success = body.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+    if !success {
+        entry["status"] = json!("blocked");
+        entry["friction_id"] = json!("F-DCC-EVOLUTION-WRITE-REQUIRED");
+        entry["wrote"] = json!(false);
+        entry["message"] = json!(body
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("evolution-write falló; registro debe existir/commiteado antes de Sello diff"));
+        return entry;
+    }
+
+    if evolution_write_is_noop(&body) {
+        if prior_evol_material_unregistered(state) {
+            entry["status"] = json!("blocked");
+            entry["friction_id"] = json!("F-DCC-EVOLUTION-WRITE-REQUIRED");
+            entry["wrote"] = json!(false);
+            entry["message"] = json!(
+                "EVOL_MATERIAL_UNREGISTERED previo sin evolution-write efectivo; materializar intent sddia.evolution.intent antes del sello diff_digest"
+            );
+            return entry;
+        }
+        entry["status"] = json!("executed");
+        entry["wrote"] = json!(false);
+        entry["message"] = json!(
+            "Materializar evolution no-op: evolution-write skipped/idempotent (sin material genómico o ya cubierto)"
+        );
+        return entry;
+    }
+
+    match commit_evolution_materialization(repo, &body) {
+        Ok(data) => {
+            entry["status"] = json!("executed");
+            entry["wrote"] = json!(true);
+            entry["evolution_commit"] = data;
+            entry["message"] = json!(
+                "Materializar evolution: registro escrito y commit acotado a SddIA/evolution/ vía skill:git-manager"
+            );
+            entry
+        }
+        Err(e) => {
+            entry["status"] = json!("blocked");
+            entry["friction_id"] = json!("F-DCC-EVOLUTION-WRITE-REQUIRED");
+            entry["wrote"] = json!(false);
+            entry["message"] = json!(format!(
+                "evolution-write OK pero commit SddIA/evolution/ falló: {e}"
+            ));
+            entry
+        }
+    }
+}
+
+fn prior_evol_material_unregistered(state: &Value) -> bool {
+    state
         .pointer("/evolution_gate/result/reason_codes")
         .and_then(|v| v.as_array())
         .map(|arr| {
@@ -722,23 +878,7 @@ pub fn capsule_evolution_write_before_digest(
                         .any(|c| c.as_str() == Some("EVOL_MATERIAL_UNREGISTERED"))
                 })
         })
-        .unwrap_or(false);
-
-    if gate_blocked_unregistered && !wrote {
-        entry["status"] = json!("blocked");
-        entry["friction_id"] = json!("F-DCC-EVOLUTION-WRITE-REQUIRED");
-        entry["message"] = json!(
-            "EVOL_MATERIAL_UNREGISTERED previo sin evolution-write; materializar intent sddia.evolution.intent antes del sello diff_digest"
-        );
-        return entry;
-    }
-
-    entry["status"] = json!("executed");
-    entry["message"] = json!(
-        "Prerequisito documental: el registro evolution debe existir y estar commitado antes de Sello diff validacion (vía sddia-qa evolution-write + skill:git-manager). Sin intent no se bloquea."
-    );
-    entry["wrote"] = json!(wrote);
-    entry
+        .unwrap_or(false)
 }
 
 /// Materializa registro evolution vía `sddia-qa evolution-write` si `evolution_intent` está en inputs.
@@ -2836,5 +2976,271 @@ mod feature_dcc_parent_fail_soft_tests {
         let v = crate::engine::phase_terminal::aggregate_execution_terminal(&reports, &json!({}));
         assert!(v.success);
         assert_eq!(v.status_code, 0);
+    }
+}
+
+#[cfg(test)]
+mod evolution_write_before_digest_auto_seal_tests {
+    use super::{
+        capsule_evolution_write_before_digest, evolution_gate_args, evolution_paths_from_write,
+        evolution_write_is_noop, synthesize_dcc_evolution_intent,
+    };
+    use serde_json::json;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::process::Command;
+    use std::sync::{Mutex, OnceLock};
+    use uuid::Uuid;
+
+    /// Serializa mutaciones de `SDDIA_LAB_SKIP_EVOLUTION_WRITE` (proceso, no hilo).
+    fn env_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn repo_root() -> PathBuf {
+        let mut here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        here.pop();
+        here.pop();
+        here.pop();
+        here
+    }
+
+    #[test]
+    fn t_auto_helpers_intent_paths_noop() {
+        let _guard = env_lock();
+        let intent = synthesize_dcc_evolution_intent(&json!({
+            "branch_name": "fix/aut-213",
+            "persist_ref": "docs/fixes/aut-213-dcc-evol-auto-seal",
+            "tracker_ref": "AUT-213",
+            "source_process": "bug-fix"
+        }));
+        assert_eq!(intent["schema"], "sddia.evolution.intent");
+        assert_eq!(intent["version"], "1.0.0");
+        assert_eq!(intent["data"]["title"], "fix/aut-213");
+        assert_eq!(intent["data"]["change_type"], "modificacion");
+        assert!(evolution_write_is_noop(&json!({"result": {"skipped": "L-SELF"}})));
+        assert!(evolution_write_is_noop(&json!({"result": {"idempotent": true}})));
+        assert!(!evolution_write_is_noop(&json!({"result": {"id_cambio": "x"}})));
+        let files = evolution_paths_from_write(&json!({
+            "result": {"id_cambio": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"}
+        }));
+        assert_eq!(
+            files,
+            vec![
+                "SddIA/evolution/aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa.md".to_string(),
+                "SddIA/evolution/Evolution_log.md".to_string()
+            ]
+        );
+        assert_eq!(
+            evolution_gate_args(),
+            ["gate-evolution", "--json", "--range", "--sync-base"]
+        );
+    }
+
+    #[test]
+    fn t_auto_4_lab_skip_evolution_write() {
+        let _guard = env_lock();
+        std::env::set_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE", "1");
+        let repo = repo_root();
+        let mut state = json!({});
+        let entry = capsule_evolution_write_before_digest(
+            &repo,
+            &json!({"source_process": "bug-fix"}),
+            &mut state,
+        );
+        std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
+        assert_eq!(entry.get("status").and_then(|v| v.as_str()), Some("skipped"));
+        assert_eq!(
+            entry.get("reason").and_then(|v| v.as_str()),
+            Some("SDDIA_LAB_SKIP_EVOLUTION_WRITE")
+        );
+    }
+
+    #[test]
+    fn t_auto_2_ineligible_source_process_noop() {
+        let _guard = env_lock();
+        let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
+        let repo = repo_root();
+        let mut state = json!({});
+        let entry = capsule_evolution_write_before_digest(
+            &repo,
+            &json!({"source_process": "delivery-close-cycle"}),
+            &mut state,
+        );
+        assert_eq!(entry.get("status").and_then(|v| v.as_str()), Some("executed"));
+        assert_eq!(entry.get("wrote").and_then(|v| v.as_bool()), Some(false));
+        assert!(state.get("evolution_write").is_none());
+    }
+
+    #[test]
+    fn t_auto_3_explicit_intent_file_precedes_synthetic() {
+        let _guard = env_lock();
+        let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
+        let root = repo_root();
+        let qa = root.join("SddIA/target/debug/sddia-qa");
+        if !qa.is_file() {
+            eprintln!("skip: compilar sddia-qa antes del test T-AUTO-3");
+            return;
+        }
+        let tmp = root
+            .join("target/aut213-intent-files")
+            .join(Uuid::new_v4().to_string());
+        fs::create_dir_all(&tmp).expect("mkdir");
+        let intent_path = tmp.join("intent.json");
+        // Intent inválido a propósito: debe usar --request-file (modo explicit) y fallar contrato.
+        fs::write(
+            &intent_path,
+            r#"{"schema":"sddia.evolution.intent","version":"1.0.0","data":{}}"#,
+        )
+        .expect("write intent");
+        let mut state = json!({});
+        let entry = capsule_evolution_write_before_digest(
+            &root,
+            &json!({
+                "source_process": "bug-fix",
+                "branch_name": "fix/aut-213",
+                "evolution_intent_file": intent_path.to_string_lossy(),
+            }),
+            &mut state,
+        );
+        let _ = fs::remove_dir_all(&tmp);
+        assert_eq!(
+            entry.get("intent_mode").and_then(|v| v.as_str()),
+            Some("explicit")
+        );
+        assert_ne!(
+            entry.get("intent_mode").and_then(|v| v.as_str()),
+            Some("synthetic")
+        );
+        assert_eq!(entry.get("wrote").and_then(|v| v.as_bool()), Some(false));
+    }
+
+    #[test]
+    fn t_auto_1_auto_seal_writes_and_commits_evolution_only() {
+        let _guard = env_lock();
+        let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
+        let root = repo_root();
+        let qa = root.join("SddIA/target/debug/sddia-qa");
+        if !qa.is_file() {
+            eprintln!("skip: compilar sddia-qa antes del test T-AUTO-1");
+            return;
+        }
+        let id = Uuid::new_v4().to_string();
+        let path = root.join("target/aut213-worktrees").join(&id);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        assert!(
+            Command::new("git")
+                .args(["worktree", "add", "-q", path.to_str().expect("wt"), "HEAD"])
+                .current_dir(&root)
+                .status()
+                .expect("worktree")
+                .success()
+        );
+        let target_dst = path.join("SddIA/target");
+        if target_dst.exists() {
+            let _ = fs::remove_dir_all(&target_dst);
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("SddIA/target"), &target_dst).expect("symlink");
+        }
+        let probe = path.join("SddIA/tools/_aut213_auto_seal_probe.txt");
+        fs::create_dir_all(probe.parent().expect("parent")).expect("mkdir probe");
+        fs::write(&probe, "aut-213 probe\n").expect("write probe");
+        assert!(
+            Command::new("git")
+                .args(["add", "SddIA/tools/_aut213_auto_seal_probe.txt"])
+                .current_dir(&path)
+                .status()
+                .expect("git add")
+                .success()
+        );
+        assert!(
+            Command::new("git")
+                .args([
+                    "-c",
+                    "user.email=aut213@test",
+                    "-c",
+                    "user.name=aut213",
+                    "commit",
+                    "-m",
+                    "test: aut-213 material probe",
+                    "--no-verify",
+                ])
+                .current_dir(&path)
+                .status()
+                .expect("git commit")
+                .success()
+        );
+
+        let mut state = json!({});
+        let entry = capsule_evolution_write_before_digest(
+            &path,
+            &json!({
+                "source_process": "bug-fix",
+                "branch_name": format!("fix/aut-213-{id}"),
+                "persist_ref": "docs/fixes/aut-213-dcc-evol-auto-seal",
+                "tracker_ref": "AUT-213",
+            }),
+            &mut state,
+        );
+
+        let (status_out, _) = {
+            let out = Command::new("git")
+                .args(["status", "--porcelain"])
+                .current_dir(&path)
+                .output()
+                .expect("status");
+            (String::from_utf8_lossy(&out.stdout).to_string(), out.status)
+        };
+        let log_out = Command::new("git")
+            .args(["log", "-1", "--name-only", "--pretty=format:"])
+            .current_dir(&path)
+            .output()
+            .expect("log");
+        let log_files = String::from_utf8_lossy(&log_out.stdout).to_string();
+        let _ = Command::new("git")
+            .args(["worktree", "remove", "-f"])
+            .arg(&path)
+            .current_dir(&root)
+            .status();
+
+        assert_eq!(
+            entry.get("intent_mode").and_then(|v| v.as_str()),
+            Some("synthetic"),
+            "entry={entry}"
+        );
+        assert_eq!(
+            entry.get("wrote").and_then(|v| v.as_bool()),
+            Some(true),
+            "entry={entry} state={state}"
+        );
+        assert_eq!(
+            entry.get("status").and_then(|v| v.as_str()),
+            Some("executed"),
+            "entry={entry}"
+        );
+        assert!(
+            status_out.trim().is_empty()
+                || status_out.lines().all(|l| {
+                    let t = l.trim();
+                    t.is_empty()
+                        || t.contains("SddIA/evolution/")
+                        // symlink de harness hacia el target del host (binario sddia-qa)
+                        || t.contains("SddIA/target")
+                }),
+            "worktree dirty fuera de evolution: {status_out}"
+        );
+        assert!(
+            log_files.contains("SddIA/evolution/"),
+            "último commit sin paths evolution: {log_files}"
+        );
+        assert!(
+            !log_files.contains("SddIA/tools/_aut213_auto_seal_probe.txt"),
+            "commit de materialización no debe incluir el probe: {log_files}"
+        );
     }
 }
