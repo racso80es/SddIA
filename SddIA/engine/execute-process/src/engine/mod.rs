@@ -44,6 +44,8 @@ pub mod crypto_broker;
 pub mod domain_mutation;
 #[cfg(test)]
 mod eda_event_token_hygiene;
+#[cfg(test)]
+mod aut218_no_processed_reads;
 pub mod eda_bus;
 pub mod ecst_input_loader;
 pub mod eda_bus_topology;
@@ -61,6 +63,8 @@ pub mod materialize_fracture_pbi;
 pub mod materialize_kaizen_alert_doc;
 pub mod materialize_ci_chronic_failure_pbi;
 pub mod persist_pec_correlation_proof;
+pub mod pr_cycle_proofs;
+pub mod fracture_dedup;
 pub mod dlq_kaizen_alert;
 pub mod dlt_telemetry_anchor;
 pub mod notify_humanized_pr_merged;

@@ -2,7 +2,6 @@
 
 use super::capsules::invoke_capsule_json;
 use super::ecst_validation::validate_domain_mutation_event;
-use super::eda_bus::find_existing_domain_event;
 use super::eda_coverage::{remove_entity_coverage, upsert_entity_coverage};
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -173,7 +172,16 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
 
     if let Some(ref uuid) = entity_uuid {
         if lifecycle != "delete" {
-            if let Some(existing) = find_existing_domain_event(repo, uuid, &lifecycle, event_type)? {
+            let hash_new = inputs
+                .get("hash_signature_new")
+                .and_then(|v| v.as_str());
+            if let Some(existing) = super::eda_bus::find_existing_domain_event_with_hash(
+                repo,
+                uuid,
+                &lifecycle,
+                event_type,
+                hash_new,
+            )? {
                 if existing.get("event_id").and_then(|v| v.as_str()).is_some() {
                     if let Some(hash_sig) = inputs.get("hash_signature_new") {
                         if is_sha256_hash(hash_sig) {

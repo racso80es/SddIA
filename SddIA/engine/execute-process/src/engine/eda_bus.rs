@@ -7,7 +7,6 @@ use sddia_core::ports::event_manager::ListPendingRequest;
 use serde_json::{json, Value};
 #[cfg(test)]
 use std::collections::HashSet;
-#[cfg(test)]
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -114,36 +113,179 @@ pub fn iter_bus_event_files(repo: &Path) -> Result<Vec<PathBuf>, String> {
     }
 }
 
+/// Idempotencia soberana vía índices SSOT / frontmatter / `x-sddia` (AUT-218 §2.6).
+/// `hash_signature_new` opcional: requerido para hit en `update`/`degrade`.
 pub fn find_existing_domain_event(
     repo: &Path,
     entity_uuid: &str,
     lifecycle_operation: &str,
     event_type: &str,
 ) -> Result<Option<Value>, String> {
+    find_existing_domain_event_with_hash(repo, entity_uuid, lifecycle_operation, event_type, None)
+}
+
+pub fn find_existing_domain_event_with_hash(
+    repo: &Path,
+    entity_uuid: &str,
+    lifecycle_operation: &str,
+    event_type: &str,
+    hash_signature_new: Option<&str>,
+) -> Result<Option<Value>, String> {
     let _bus = load_eda_bus(repo)?;
-    let rows = eda_port::load_domain_ecsts(repo, 2000).map_err(|err| err.to_string())?;
-    for body in rows {
-        if body.get("event_type").and_then(|v| v.as_str()) != Some(event_type) {
-            continue;
-        }
-        let Some(payload) = body.get("payload").and_then(|v| v.as_object()) else {
-            continue;
-        };
-        if payload.get("entity_uuid").and_then(|v| v.as_str()) == Some(entity_uuid)
-            && payload.get("lifecycle_operation").and_then(|v| v.as_str()) == Some(lifecycle_operation)
+    let ssot = ssot_entity_by_uuid(repo, entity_uuid);
+    // Idempotencia vía coverage/SSOT (no store histórico). La forja escribe el artefacto
+    // *antes* del emit: no usar "uuid en índice" / "hash en disco" como hit de create/update.
+    let hit = match lifecycle_operation {
+        "create" | "restore" => crate::engine::eda_coverage::is_entity_covered(repo, entity_uuid),
+        "update" | "degrade" => match hash_signature_new {
+            Some(want) => {
+                coverage_last_hash_eq(repo, entity_uuid, want)
+                    || ssot
+                        .as_ref()
+                        .and_then(|s| s.hash.as_deref())
+                        .is_some_and(|disk| disk == want)
+            }
+            None => false,
+        },
+        "delete" | "deprecate" => match ssot.as_ref() {
+            None => true,
+            Some(state) => state.deprecated,
+        },
+        _ => false,
+    };
+    if !hit {
+        return Ok(None);
+    }
+    let event_id = format!("idempotent:{entity_uuid}:{lifecycle_operation}");
+    Ok(Some(json!({
+        "event_id": event_id,
+        "event_uri": format!("eda://domain/{event_id}"),
+        "event_type": event_type,
+    })))
+}
+
+struct SsotEntityState {
+    hash: Option<String>,
+    deprecated: bool,
+}
+
+fn coverage_last_hash_eq(repo: &Path, entity_uuid: &str, want: &str) -> bool {
+    let Ok(cfg) = load_paths_config(repo) else {
+        return false;
+    };
+    let rel = cfg
+        .get("eda_coverage")
+        .and_then(|v| v.as_str())
+        .unwrap_or("SddIA/core/eda-coverage.json");
+    let path = repo.join(rel.trim().replace('\\', "/"));
+    let Ok(text) = fs::read_to_string(&path) else {
+        return false;
+    };
+    let Ok(data) = serde_json::from_str::<Value>(&text) else {
+        return false;
+    };
+    data.pointer(&format!("/coverage_matrix/{entity_uuid}/last_hash"))
+        .and_then(|v| v.as_str())
+        == Some(want)
+}
+
+fn ssot_entity_dirs(repo: &Path) -> Vec<(String, String)> {
+    let mut dirs: Vec<(String, String)> = vec![
+        ("skill".into(), "SddIA/skills".into()),
+        ("event".into(), "SddIA/events".into()),
+        ("process".into(), "SddIA/process".into()),
+        ("agent".into(), "SddIA/agents".into()),
+        ("tool".into(), "SddIA/tools".into()),
+        ("action".into(), "SddIA/actions".into()),
+        ("norm".into(), "SddIA/library/norms".into()),
+        ("codex".into(), "SddIA/library/codexes".into()),
+        ("suite".into(), "SddIA/suites".into()),
+        (
+            "capability-contract".into(),
+            "SddIA/library/norms/capability-contracts".into(),
+        ),
+        ("daemon".into(), "SddIA/daemons".into()),
+    ];
+    if let Ok(cfg) = load_paths_config(repo) {
+        if let Some(arr) = cfg
+            .get("directories")
+            .and_then(|d| d.get("process_domain_roots"))
+            .and_then(|v| v.as_array())
         {
-            let event_id = body
-                .get("event_id")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            return Ok(Some(serde_json::json!({
-                "event_id": body.get("event_id"),
-                "event_uri": format!("eda://domain/{event_id}"),
-                "event_type": body.get("event_type"),
-            })));
+            for item in arr {
+                if let Some(rel) = item.as_str() {
+                    let rel = rel.trim().trim_end_matches('/').replace('\\', "/");
+                    if !rel.is_empty() {
+                        dirs.push(("process".into(), rel));
+                    }
+                }
+            }
         }
     }
-    Ok(None)
+    dirs
+}
+
+fn ssot_entity_by_uuid(repo: &Path, entity_uuid: &str) -> Option<SsotEntityState> {
+    for (class, rel) in ssot_entity_dirs(repo) {
+        let base = repo.join(&rel);
+        let index = base.join("index.md");
+        let Ok(text) = fs::read_to_string(&index) else {
+            continue;
+        };
+        for line in text.lines() {
+            if !line.contains(entity_uuid) {
+                continue;
+            }
+            let name = line
+                .split('|')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .next()
+                .map(|s| {
+                    s.trim_matches('`')
+                        .trim_end_matches(".schema.json")
+                        .trim_end_matches(".md")
+                        .to_string()
+                })?;
+            let is_schema = class == "capability-contract";
+            let artifact = if is_schema {
+                base.join(format!("{name}.schema.json"))
+            } else {
+                base.join(format!("{name}.md"))
+            };
+            if !artifact.is_file() {
+                return Some(SsotEntityState {
+                    hash: None,
+                    deprecated: true,
+                });
+            }
+            if is_schema {
+                let raw = fs::read_to_string(&artifact).ok()?;
+                let v: Value = serde_json::from_str(&raw).ok()?;
+                let hash = v
+                    .pointer("/x-sddia/hash_signature")
+                    .and_then(|h| h.as_str())
+                    .map(str::to_string);
+                let deprecated = v
+                    .pointer("/x-sddia/deprecated")
+                    .and_then(|d| d.as_bool())
+                    .unwrap_or(false);
+                return Some(SsotEntityState { hash, deprecated });
+            }
+            let raw = fs::read_to_string(&artifact).ok()?;
+            let hash = raw.lines().find_map(|l| {
+                let t = l.trim();
+                t.strip_prefix("hash_signature:")
+                    .map(|v| v.trim().trim_matches('"').to_string())
+            });
+            let deprecated = raw.lines().any(|l| {
+                let t = l.trim();
+                t == "deprecated: true" || t == "status: deprecated"
+            });
+            return Some(SsotEntityState { hash, deprecated });
+        }
+    }
+    None
 }
 
 const FRACTAL_FAMILIES: &[&str] = &["telemetry", "orchestration", "domain"];

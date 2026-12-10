@@ -978,10 +978,15 @@ fn pending_tracker_sync_failed_for_ref(
     _bus: &EventBusTopology,
     tracker_ref: &str,
 ) -> bool {
-    let Ok(rows) = eda_port::load_domain_ecsts(repo, 5000) else {
-        return false;
-    };
-    for event in rows {
+    // AUT-218 §2.7: solo vivos pending/dlq — nunca store `processed`.
+    let mut live = Vec::new();
+    if let Ok(rows) = eda_port::list_pending_ecsts_live(repo, 5000) {
+        live.extend(rows);
+    }
+    if let Ok(rows) = eda_port::list_dlq_ecsts_live(repo, 5000) {
+        live.extend(rows);
+    }
+    for event in live {
         if event.get("event_type").and_then(|v| v.as_str()) != Some("Tracker_Sync_Failed") {
             continue;
         }
@@ -990,6 +995,9 @@ fn pending_tracker_sync_failed_for_ref(
             return true;
         }
         if payload_str_field(&payload, "issue_ref").as_deref() == Some(tracker_ref) {
+            return true;
+        }
+        if payload_str_field(&payload, "pbi_ref").as_deref() == Some(tracker_ref) {
             return true;
         }
     }
