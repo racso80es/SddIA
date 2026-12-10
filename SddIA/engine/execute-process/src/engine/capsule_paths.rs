@@ -66,6 +66,30 @@ pub fn load_compiled_capsule_roots(repo: &Path) -> Result<CompiledCapsuleRoots, 
     Ok(roots)
 }
 
+/// Primer ELF `native_root/{profile}/{name}` según `compiled_capsules.profiles`.
+/// Sin inversión lab (`SDDIA_LAB_MOCK_OUTBOUND`); SSOT puro (AUT-214).
+pub fn resolve_native_bin_by_profiles(repo: &Path, name: &str) -> Option<PathBuf> {
+    let roots = load_compiled_capsule_roots(repo).ok()?;
+    for profile in &roots.profiles {
+        let p = roots.native_root.join(profile).join(name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Path canónico del primer profile (mensaje de ausencia), sin exigir existencia.
+pub fn primary_native_bin_path(repo: &Path, name: &str) -> PathBuf {
+    let roots = load_compiled_capsule_roots(repo).unwrap_or_else(|_| default_roots(repo));
+    let profile = roots
+        .profiles
+        .first()
+        .map(String::as_str)
+        .unwrap_or("release");
+    roots.native_root.join(profile).join(name)
+}
+
 fn resolve_capsule_native_legacy(repo: &Path, name: &str) -> Option<PathBuf> {
     let roots = load_compiled_capsule_roots(repo).ok()?;
     // Lab mock: preferir debug sobre release para no enganchar ELF release fosilizado
@@ -73,23 +97,21 @@ fn resolve_capsule_native_legacy(repo: &Path, name: &str) -> Option<PathBuf> {
     let lab = std::env::var("SDDIA_LAB_MOCK_OUTBOUND")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(false);
-    let profiles: Vec<&str> = if lab {
-        let mut ordered: Vec<&str> = Vec::new();
-        for want in ["debug", "release"] {
-            if roots.profiles.iter().any(|p| p == want) {
-                ordered.push(want);
-            }
+    if !lab {
+        return resolve_native_bin_by_profiles(repo, name);
+    }
+    let mut ordered: Vec<&str> = Vec::new();
+    for want in ["debug", "release"] {
+        if roots.profiles.iter().any(|p| p == want) {
+            ordered.push(want);
         }
-        for p in &roots.profiles {
-            if !ordered.iter().any(|o| o == p) {
-                ordered.push(p.as_str());
-            }
+    }
+    for p in &roots.profiles {
+        if !ordered.iter().any(|o| o == p) {
+            ordered.push(p.as_str());
         }
-        ordered
-    } else {
-        roots.profiles.iter().map(|p| p.as_str()).collect()
-    };
-    for profile in profiles {
+    }
+    for profile in ordered {
         let p = roots.native_root.join(profile).join(name);
         if p.is_file() {
             return Some(p);
@@ -305,6 +327,9 @@ mod tests {
         std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
         let p = resolve_capsule_native_legacy(root, "demo-tool").unwrap();
         assert!(p.ends_with("release/demo-tool"));
+        let by_profiles = resolve_native_bin_by_profiles(root, "demo-tool").unwrap();
+        assert!(by_profiles.ends_with("release/demo-tool"));
+        assert!(primary_native_bin_path(root, "demo-tool").ends_with("release/demo-tool"));
     }
 
     #[test]

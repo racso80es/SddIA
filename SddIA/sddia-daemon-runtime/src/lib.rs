@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
@@ -442,25 +442,54 @@ impl Drop for DaemonRuntime {
     }
 }
 
-fn elf_mtime(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
+/// Perfiles/`native_root` desde `compiled_capsules` (cumulo); default `["release","debug"]`.
+fn load_execute_process_profiles(repo: &Path) -> (PathBuf, Vec<String>) {
+    let default_root = repo.join("SddIA/target");
+    let default_profiles = vec!["release".into(), "debug".into()];
+    let cfg_path = repo.join("SddIA/core/cumulo.paths.json");
+    let Ok(raw) = fs::read_to_string(&cfg_path) else {
+        return (default_root, default_profiles);
+    };
+    let Ok(cfg) = serde_json::from_str::<Value>(&raw) else {
+        return (default_root, default_profiles);
+    };
+    let Some(cc) = cfg.get("compiled_capsules") else {
+        return (default_root, default_profiles);
+    };
+    let native_root = cc
+        .get("native_root")
+        .and_then(|v| v.as_str())
+        .map(|s| repo.join(s.trim().trim_start_matches("./")))
+        .unwrap_or(default_root);
+    let profiles = cc
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|p| {
+                    p.as_str()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or(default_profiles);
+    (native_root, profiles)
 }
 
-/// F-DEP-07: `target/debug/execute-process` solo si es estrictamente más nuevo que release.
+/// AUT-214: primer ELF `execute-process` según `compiled_capsules.profiles` (sin mtime).
+/// Revoca F-DEP-07 (preferencia debug por mtime) — alinea live con witness release.
 pub fn resolve_execute_process_elf(repo: &Path) -> Option<PathBuf> {
-    let debug = repo.join("SddIA/target/debug/execute-process");
-    let release = repo.join("SddIA/target/release/execute-process");
-    match (debug.is_file(), release.is_file()) {
-        (true, true) => {
-            let debug_newer = elf_mtime(&debug)
-                .zip(elf_mtime(&release))
-                .is_some_and(|(d, r)| d > r);
-            Some(if debug_newer { debug } else { release })
+    let (native_root, profiles) = load_execute_process_profiles(repo);
+    for profile in &profiles {
+        let p = native_root.join(profile).join("execute-process");
+        if p.is_file() {
+            return Some(p);
         }
-        (true, false) => Some(debug),
-        (false, true) => Some(release),
-        (false, false) => None,
     }
+    None
 }
 
 #[cfg(test)]
@@ -469,6 +498,7 @@ mod tests {
     use std::path::Path;
     use std::thread;
     use std::time::Duration as StdDuration;
+    use std::time::SystemTime;
 
     #[test]
     fn lock_excludes_duplicate_pid() {
@@ -563,18 +593,60 @@ mod tests {
         file.set_modified(when).unwrap();
     }
 
+    fn write_cumulo_profiles(root: &Path) {
+        fs::create_dir_all(root.join("SddIA/core")).unwrap();
+        fs::write(
+            root.join("SddIA/core/cumulo.paths.json"),
+            r#"{"compiled_capsules":{"native_root":"SddIA/target","profiles":["release","debug"]}}"#,
+        )
+        .unwrap();
+    }
+
+    /// T1a: ambos perfiles; debug mtime posterior → sigue release (AUT-214).
     #[test]
-    fn resolve_execute_process_elf_skips_older_debug() {
-        let root = std::env::temp_dir().join(format!("daemon-orch-{}", std::process::id()));
+    fn resolve_execute_process_elf_prefers_release_over_newer_debug() {
+        let root = std::env::temp_dir().join(format!("daemon-orch-t1a-{}", Uuid::new_v4()));
         let _ = fs::remove_dir_all(&root);
+        write_cumulo_profiles(&root);
         let now = SystemTime::now();
         touch_elf(
-            &root.join("SddIA/target/debug/execute-process"),
+            &root.join("SddIA/target/release/execute-process"),
             now - Duration::from_secs(90),
         );
         touch_elf(
+            &root.join("SddIA/target/debug/execute-process"),
+            now,
+        );
+        let got = resolve_execute_process_elf(&root).unwrap();
+        assert!(got.ends_with("release/execute-process"), "{got:?}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// T1b: solo debug → fallback debug.
+    #[test]
+    fn resolve_execute_process_elf_falls_back_to_debug() {
+        let root = std::env::temp_dir().join(format!("daemon-orch-t1b-{}", Uuid::new_v4()));
+        let _ = fs::remove_dir_all(&root);
+        write_cumulo_profiles(&root);
+        touch_elf(
+            &root.join("SddIA/target/debug/execute-process"),
+            SystemTime::now(),
+        );
+        let got = resolve_execute_process_elf(&root).unwrap();
+        assert!(got.ends_with("debug/execute-process"), "{got:?}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// T1c: solo release → release; ninguno → None.
+    #[test]
+    fn resolve_execute_process_elf_release_only_or_none() {
+        let root = std::env::temp_dir().join(format!("daemon-orch-t1c-{}", Uuid::new_v4()));
+        let _ = fs::remove_dir_all(&root);
+        write_cumulo_profiles(&root);
+        assert!(resolve_execute_process_elf(&root).is_none());
+        touch_elf(
             &root.join("SddIA/target/release/execute-process"),
-            now - Duration::from_secs(5),
+            SystemTime::now(),
         );
         let got = resolve_execute_process_elf(&root).unwrap();
         assert!(got.ends_with("release/execute-process"), "{got:?}");
