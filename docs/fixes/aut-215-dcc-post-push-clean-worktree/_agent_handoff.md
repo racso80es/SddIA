@@ -63,3 +63,40 @@ s":"TODO_STATUS_COMPLETED","createdAt":"1796925709762","updatedAt":"179692607043
 ```json
 {"binary_count":41,"crate_count":41,"missing_count":0,"stale_count":0,"success":true}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-10T18:09:27Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "323409bfbe549650b885578b604bce46"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-10T18:10:02Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `6cbbf89e-1182-43ef-a492-9377cb8450bb`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Shell Rejected: sin re-run cargo ni `validated_*_sha` inventados.
+
+### Transcript (tail)
+
+```
+"id":"4","content":"Escribir validacion.md con veredicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926199472","dependencies":[]}],"merge":true}},"hookAdditionalContexts":[],"toolCallId":"call-90b416a6-2c18-4e56-ac41-92a1b14ae920-30\nfc_fec63304-bb4d-4344-a620-5bbfe6bc8bf2_0","startedAtMs":"1796926199471"},"model_call_id":"ece1e958-2cc7-487d-8d5f-959c8a0caf02-6-j44v","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","timestamp_ms":1796926199491}
+{"type":"tool_call","subtype":"completed","call_id":"call-90b416a6-2c18-4e56-ac41-92a1b14ae920-30\nfc_fec63304-bb4d-4344-a620-5bbfe6bc8bf2_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"4","content":"Escribir validacion.md con veredicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926199472","dependencies":[]}],"merge":true},"result":{"success":{"todos":[{"id":"1","content":"Leer spec/impl/execution + ACs","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926188657","dependencies":[]},{"id":"2","content":"Auditar código vs AC-1/2/3 + tests","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926188657","dependencies":[]},{"id":"3","content":"Evidence Bridge R1/R2/R3 + git_changes","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926188657","dependencies":[]},{"id":"4","content":"Escribir validacion.md con veredicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796926176344","updatedAt":"1796926199473","dependencies":[]}],"totalCount":4,"wasMerge":true}}},"hookAdditionalContexts":[],"toolCallId":"call-90b416a6-2c18-4e56-ac41-92a1b14ae920-30\nfc_fec63304-bb4d-4344-a620-5bbfe6bc8bf2_0","startedAtMs":"1796926199471","completedAtMs":"1796926199473"},"model_call_id":"ece1e958-2cc7-487d-8d5f-959c8a0caf02-6-j44v","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","timestamp_ms":1796926199492}
+{"type":"thinking","subtype":"delta","text":"Provide","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","timestamp_ms":1796926200987}
+{"type":"thinking","subtype":"delta","text":" concise Spanish summary ≤8 lines as requested.","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","timestamp_ms":1796926200988}
+{"type":"thinking","subtype":"completed","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","timestamp_ms":1796926200988}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok** (`APTO`)\n\n- Tocados: `docs/fixes/aut-215-dcc-post-push-clean-worktree/validacion.md`.\n- Evidence Bridge: `TECH_FORMAL` / `GIT_EVIDENCE` APTO (digest `323409bf…`); KM `docs/todos/**` limpio → APTO.\n- AC-1/2/3 estáticos OK (freeze + flush Snapshot + higiene handoff); oráculos 9/9 custodiados por Tekton.\n- Shell Rejected: sin re-run cargo ni `validated_*_sha` inventados."}]},"session_id":"d083ca76-027b-447a-90e7-e20dbed56388"}
+{"type":"result","subtype":"success","duration_ms":31329,"duration_api_ms":31329,"is_error":false,"result":"Audito la entrega AUT-215 como Argos (fase Verificación). Cargo reglas locales, evidencia runtime y el estado del fix.Reviso plantilla de `validacion.md`, código L1–L4 y evidencia git materializada.Shell rechazado: audito estático sobre código + evidencia materializada. Profundizo en L1–L4 y superficie de cambio.Evidencia Bridge y ACs en verde. Materializo `validacion.md`.**Veredicto: ok** (`APTO`)\n\n- Tocados: `docs/fixes/aut-215-dcc-post-push-clean-worktree/validacion.md`.\n- Evidence Bridge: `TECH_FORMAL` / `GIT_EVIDENCE` APTO (digest `323409bf…`); KM `docs/todos/**` limpio → APTO.\n- AC-1/2/3 estáticos OK (freeze + flush Snapshot + higiene handoff); oráculos 9/9 custodiados por Tekton.\n- Shell Rejected: sin re-run cargo ni `validated_*_sha` inventados.","session_id":"d083ca76-027b-447a-90e7-e20dbed56388","request_id":"ece1e958-2cc7-487d-8d5f-959c8a0caf02","usage":{"inputTokens":43079,"outputTokens":5092,"cacheReadTokens":229504,"cacheWriteTokens":0,"reasoningTokens":736}}
+```
