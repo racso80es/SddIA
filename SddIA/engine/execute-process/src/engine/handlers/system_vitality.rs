@@ -149,13 +149,8 @@ fn probe_bus_topology(repo: &Path) -> ProbeResult {
 }
 
 fn qa_bin(repo: &Path) -> std::path::PathBuf {
-    for rel in ["SddIA/target/debug/sddia-qa", "SddIA/target/release/sddia-qa"] {
-        let p = repo.join(rel);
-        if p.is_file() {
-            return p;
-        }
-    }
-    repo.join("SddIA/target/debug/sddia-qa")
+    crate::engine::capsule_paths::resolve_native_bin_by_profiles(repo, "sddia-qa")
+        .unwrap_or_else(|| crate::engine::capsule_paths::primary_native_bin_path(repo, "sddia-qa"))
 }
 
 fn probe_tools_index(repo: &Path) -> ProbeResult {
@@ -439,6 +434,52 @@ pub fn run(repo: &Path, _inputs: &Value) -> Result<OrchestratorEnvelope, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, SystemTime};
+
+    fn write_cumulo_profiles(repo: &Path) {
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"compiled_capsules":{"native_root":"SddIA/target","profiles":["release","debug"]}}"#,
+        )
+        .unwrap();
+    }
+
+    fn touch_qa(path: &std::path::PathBuf, when: SystemTime) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, b"\x7fELF").unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(when).unwrap();
+    }
+
+    /// T2a: ambos perfiles; debug más nuevo → release/sddia-qa.
+    #[test]
+    fn qa_bin_prefers_release_over_newer_debug() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        write_cumulo_profiles(repo);
+        let now = SystemTime::now();
+        touch_qa(
+            &repo.join("SddIA/target/release/sddia-qa"),
+            now - Duration::from_secs(90),
+        );
+        touch_qa(&repo.join("SddIA/target/debug/sddia-qa"), now);
+        let got = qa_bin(repo);
+        assert!(got.ends_with("release/sddia-qa"), "{got:?}");
+    }
+
+    /// T2b: solo debug → fallback debug.
+    #[test]
+    fn qa_bin_falls_back_to_debug() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        write_cumulo_profiles(repo);
+        touch_qa(&repo.join("SddIA/target/debug/sddia-qa"), SystemTime::now());
+        let got = qa_bin(repo);
+        assert!(got.ends_with("debug/sddia-qa"), "{got:?}");
+    }
 
     #[test]
     fn cerbero_red_when_execution_contexts_missing() {

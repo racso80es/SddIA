@@ -527,16 +527,13 @@ pub fn capsule_eda_genomic_audit_gate(
 }
 
 fn resolve_sddia_qa_bin(repo: &Path) -> Result<PathBuf, String> {
-    for rel in [
-        "SddIA/target/debug/sddia-qa",
-        "SddIA/target/release/sddia-qa",
-    ] {
-        let p = repo.join(rel);
-        if p.is_file() {
-            return Ok(p);
-        }
-    }
-    Err("sddia-qa no encontrado (compilar: cd SddIA && cargo build -p sddia-qa)".into())
+    super::capsule_paths::resolve_native_bin_by_profiles(repo, "sddia-qa").ok_or_else(|| {
+        let primary = super::capsule_paths::primary_native_bin_path(repo, "sddia-qa");
+        format!(
+            "sddia-qa no encontrado en {} (compilar: cd SddIA && cargo build --release -p sddia-qa)",
+            primary.display()
+        )
+    })
 }
 
 /// Peaje anti-anemia in-process sobre entidades tocadas en `base_ref...HEAD`; `Some` = bloqueo.
@@ -3242,5 +3239,60 @@ mod evolution_write_before_digest_auto_seal_tests {
             !log_files.contains("SddIA/tools/_aut213_auto_seal_probe.txt"),
             "commit de materialización no debe incluir el probe: {log_files}"
         );
+    }
+}
+
+#[cfg(test)]
+mod resolve_sddia_qa_profile_precedence_tests {
+    use super::resolve_sddia_qa_bin;
+    use std::fs;
+    use std::path::Path;
+    use std::time::{Duration, SystemTime};
+
+    fn write_cumulo_profiles(repo: &Path) {
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"compiled_capsules":{"native_root":"SddIA/target","profiles":["release","debug"]}}"#,
+        )
+        .unwrap();
+    }
+
+    fn touch_qa(path: &Path, when: SystemTime) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, b"\x7fELF").unwrap();
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(when).unwrap();
+    }
+
+    /// T3a: ambos perfiles; debug más nuevo → Ok(release/sddia-qa).
+    #[test]
+    fn resolve_sddia_qa_bin_prefers_release_over_newer_debug() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        write_cumulo_profiles(repo);
+        let now = SystemTime::now();
+        touch_qa(
+            &repo.join("SddIA/target/release/sddia-qa"),
+            now - Duration::from_secs(90),
+        );
+        touch_qa(&repo.join("SddIA/target/debug/sddia-qa"), now);
+        let got = resolve_sddia_qa_bin(repo).unwrap();
+        assert!(got.ends_with("release/sddia-qa"), "{got:?}");
+    }
+
+    /// T3b: solo debug → Ok(debug); ninguno → Err.
+    #[test]
+    fn resolve_sddia_qa_bin_fallback_debug_or_err() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        write_cumulo_profiles(repo);
+        let err = resolve_sddia_qa_bin(repo).unwrap_err();
+        assert!(err.contains("sddia-qa no encontrado"), "{err}");
+        touch_qa(&repo.join("SddIA/target/debug/sddia-qa"), SystemTime::now());
+        let got = resolve_sddia_qa_bin(repo).unwrap();
+        assert!(got.ends_with("debug/sddia-qa"), "{got:?}");
     }
 }
