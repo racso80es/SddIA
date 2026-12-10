@@ -28,6 +28,10 @@ git_changes:
 - docs/audits/AUT-216.md
 - docs/fixes/aut-216-accept-pr-event-json-root-leak/
 blocking_findings: []
+validated_base_sha: 5fd490b3235280a17036c6e365398f14ad6c6eef
+validated_head_sha: a39c986c6d34e4cdbd061b892992239eae183241
+validated_tree_sha: 67acee718baa3454a3870696b12132aecb44973f
+diff_digest: sha256:5a5a43682af673399ef2bded4ca3d5f09d654a8b313d51ad86816b14741dae8c
 ---
 
 # Validación — AUT-216 (Argos / Verificación)
