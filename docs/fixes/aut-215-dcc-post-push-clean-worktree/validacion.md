@@ -33,6 +33,10 @@ git_changes:
 - docs/audits/AUT-215.md
 - docs/fixes/aut-215-dcc-post-push-clean-worktree/
 blocking_findings: []
+validated_base_sha: 41116ef7da852162e44af2ca24c716e1b8cad1ab
+validated_head_sha: bf0b937bfe395a9ff09937c17cae826a534e2b74
+validated_tree_sha: fabe20c257dbb99aa9ec45324db8154f245b6fad
+diff_digest: sha256:8ac5c8897049e3d07489937ef3abf0157aa4f20b3bad1e3cfcaab954d5766c2f
 ---
 
 # Validación — AUT-215 (Argos / Verificación)
