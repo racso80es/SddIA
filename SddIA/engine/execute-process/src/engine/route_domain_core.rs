@@ -795,37 +795,60 @@ fn stamp_batch_anchor_error(
     causa: &str,
 ) {
     for uuid in uuids {
-        let event_path = event_paths_by_uuid.get(uuid).cloned().unwrap_or_else(|| {
-            PathBuf::from(&bus.pending).join(format!("{uuid}.json"))
-        });
-        let event_path = if event_path.is_absolute() {
-            event_path
-        } else {
-            repo.join(&event_path)
-        };
-        #[cfg(test)]
-        {
-            if let Ok(text) = fs::read_to_string(&event_path) {
-                if let Ok(mut event) = serde_json::from_str::<Value>(&text) {
-                    if let Some(obj) = event.as_object_mut() {
-                        if !obj.contains_key("delivery_state") {
-                            obj.insert("delivery_state".to_string(), json!({}));
+        let pending_rel = event_paths_by_uuid
+            .get(uuid)
+            .cloned()
+            .or_else(|| resolve_batch_pending_event_path(bus, uuid));
+        if let Some(rel) = pending_rel.filter(|_| bus_pending_fs_active(bus)) {
+            let event_path = if rel.is_absolute() {
+                rel
+            } else {
+                repo.join(&rel)
+            };
+            // Defensa: no sintetizar ni escribir `<repo_root>/<uuid>.json`.
+            let leak = repo.join(format!("{uuid}.json"));
+            if event_path == leak {
+                upsert_batch_iota_preseal_attestation(
+                    repo,
+                    uuid,
+                    &json!({ "last_batch_anchor_error": causa }),
+                );
+                let proofs_path = resolve_eda_proofs_dir(repo).join(format!("{uuid}.json"));
+                enqueue_dlt_reanchor(repo, uuid, &proofs_path, causa);
+                continue;
+            }
+            #[cfg(test)]
+            {
+                if let Ok(text) = fs::read_to_string(&event_path) {
+                    if let Ok(mut event) = serde_json::from_str::<Value>(&text) {
+                        if let Some(obj) = event.as_object_mut() {
+                            if !obj.contains_key("delivery_state") {
+                                obj.insert("delivery_state".to_string(), json!({}));
+                            }
+                            if let Some(ds) =
+                                obj.get_mut("delivery_state").and_then(|v| v.as_object_mut())
+                            {
+                                ds.insert(
+                                    "last_batch_anchor_error".to_string(),
+                                    json!(causa),
+                                );
+                            }
                         }
-                        if let Some(ds) =
-                            obj.get_mut("delivery_state").and_then(|v| v.as_object_mut())
-                        {
-                            ds.insert(
-                                "last_batch_anchor_error".to_string(),
-                                json!(causa),
-                            );
-                        }
+                        let _ = write_json_atomic(&event_path, &event);
                     }
-                    let _ = write_json_atomic(&event_path, &event);
                 }
             }
+            enqueue_dlt_reanchor(repo, uuid, &event_path, causa);
+        } else {
+            // Modo EventManagerPort: error en proofs; reanchor apunta a proofs (no raíz).
+            upsert_batch_iota_preseal_attestation(
+                repo,
+                uuid,
+                &json!({ "last_batch_anchor_error": causa }),
+            );
+            let proofs_path = resolve_eda_proofs_dir(repo).join(format!("{uuid}.json"));
+            enqueue_dlt_reanchor(repo, uuid, &proofs_path, causa);
         }
-        let _ = causa;
-        enqueue_dlt_reanchor(repo, uuid, &event_path, causa);
     }
 }
 
@@ -1071,6 +1094,63 @@ fn lab_sim_iota_digest() -> String {
     format!("lab-sim-{}", &Uuid::new_v4().simple().to_string()[..24])
 }
 
+/// AUT-216 / D1: pending FS legacy activo (no modo EventManagerPort).
+fn bus_pending_fs_active(bus: &EventBusTopology) -> bool {
+    let pending = bus.pending.trim();
+    !pending.is_empty() && eda_port::is_filesystem_rel(pending)
+}
+
+/// AUT-216 / D1: `Some(pending/{uuid}.json)` solo si FS pending activo; `None` en modo puerto.
+fn resolve_batch_pending_event_path(bus: &EventBusTopology, uuid: &str) -> Option<PathBuf> {
+    if !bus_pending_fs_active(bus) {
+        return None;
+    }
+    Some(PathBuf::from(bus.pending.trim()).join(format!("{uuid}.json")))
+}
+
+/// Upsert no destructivo de atestación preseal bajo `.SddIA/proofs/<uuid>.json`.
+fn upsert_batch_iota_preseal_attestation(repo: &Path, uuid: &str, attestation: &Value) {
+    let proofs_dir = resolve_eda_proofs_dir(repo);
+    let _ = fs::create_dir_all(&proofs_dir);
+    let proof_path = proofs_dir.join(format!("{uuid}.json"));
+    let existing = if proof_path.is_file() {
+        fs::read_to_string(&proof_path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    } else {
+        None
+    };
+    let root = match existing {
+        Some(Value::Object(mut map)) => {
+            if let Some(prev) = map.get("batch_iota_preseal").and_then(|v| v.as_object()) {
+                let mut merged = prev.clone();
+                if let Some(att) = attestation.as_object() {
+                    for (k, v) in att {
+                        merged.insert(k.clone(), v.clone());
+                    }
+                } else {
+                    map.insert("batch_iota_preseal".to_string(), attestation.clone());
+                    let body = Value::Object(map);
+                    let _ = write_json_atomic(&proof_path, &body);
+                    return;
+                }
+                map.insert("batch_iota_preseal".to_string(), Value::Object(merged));
+            } else {
+                map.insert("batch_iota_preseal".to_string(), attestation.clone());
+            }
+            Value::Object(map)
+        }
+        Some(other) => json!({
+            "merkle_proof": other,
+            "batch_iota_preseal": attestation,
+        }),
+        None => json!({
+            "batch_iota_preseal": attestation,
+        }),
+    };
+    let _ = write_json_atomic(&proof_path, &root);
+}
+
 fn stamp_batch_iota_preseal(
     repo: &Path,
     bus: &EventBusTopology,
@@ -1084,6 +1164,7 @@ fn stamp_batch_iota_preseal(
     if proofs.is_some() {
         let _ = fs::create_dir_all(&proofs_dir);
     }
+    let fs_active = bus_pending_fs_active(bus);
     for (i, uuid) in uuids.iter().enumerate() {
         if let Some(proofs) = proofs {
             if let Some(proof) = proofs.get(i) {
@@ -1094,18 +1175,30 @@ fn stamp_batch_iota_preseal(
                 );
             }
         }
-        let event_path = event_paths_by_uuid
+
+        let pending_rel = event_paths_by_uuid
             .get(uuid)
             .cloned()
-            .unwrap_or_else(|| PathBuf::from(&bus.pending).join(format!("{uuid}.json")));
-        let event_path = if event_path.is_absolute() {
-            event_path
+            .or_else(|| resolve_batch_pending_event_path(bus, uuid));
+        let pending_abs = pending_rel.map(|p| {
+            if p.is_absolute() {
+                p
+            } else {
+                repo.join(p)
+            }
+        });
+
+        let mut event = if fs_active {
+            pending_abs
+                .as_ref()
+                .and_then(|event_path| {
+                    fs::read_to_string(event_path)
+                        .ok()
+                        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                })
         } else {
-            repo.join(&event_path)
+            None
         };
-        let mut event = fs::read_to_string(&event_path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
         if event.is_none() {
             event = eda_port::load_dispatched(repo, uuid, Path::new(""))
                 .ok()
@@ -1133,29 +1226,74 @@ fn stamp_batch_iota_preseal(
                 }
             }
         }
-        if let Some(parent) = event_path.parent() {
-            let _ = fs::create_dir_all(parent);
+
+        let attestation = event
+            .get("delivery_state")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+
+        if fs_active {
+            if let Some(ref event_path) = pending_abs {
+                // Defensa: nunca materializar `<repo_root>/<uuid>.json`.
+                let leak = repo.join(format!("{uuid}.json"));
+                if event_path == &leak {
+                    upsert_batch_iota_preseal_attestation(repo, uuid, &attestation);
+                } else {
+                    if let Some(parent) = event_path.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    let _ = write_json_atomic(event_path, &event);
+                }
+            }
+        } else {
+            // Modo EventManagerPort: atestación en proofs (+ seal_dlt); sin JSON en raíz.
+            upsert_batch_iota_preseal_attestation(repo, uuid, &attestation);
+            if let Some(d) = digest.filter(|s| digest_is_valid(s)) {
+                if let Err(e) = persist_external_dlt_seal(repo, uuid, d) {
+                    eprintln!("[stamp_batch_iota_preseal] seal_dlt fail-soft uuid={uuid}: {e}");
+                }
+            }
         }
-        let _ = write_json_atomic(&event_path, &event);
     }
 }
 
-/// Tras pre-sellado Merkle en `pending/*.json`, fusiona ancla en el ECST cargado desde store
+/// Tras pre-sellado Merkle, fusiona ancla en el ECST cargado desde store
 /// (`publish_ecst` es no-op si el `event_id` ya existe).
+/// AUT-216: FS pending → lee `{pending}/{uuid}.json`; modo puerto → `.SddIA/proofs/{uuid}.json`.
 fn merge_batch_preseal_from_pending_file(
     repo: &Path,
     bus: &EventBusTopology,
     event_uuid: &str,
     event: &mut Value,
 ) {
-    let path = repo.join(&bus.pending).join(format!("{event_uuid}.json"));
-    let Ok(text) = fs::read_to_string(&path) else {
+    let src_val = if bus_pending_fs_active(bus) {
+        let path = repo
+            .join(bus.pending.trim())
+            .join(format!("{event_uuid}.json"));
+        let Ok(text) = fs::read_to_string(&path) else {
+            return;
+        };
+        let Ok(stored) = serde_json::from_str::<Value>(&text) else {
+            return;
+        };
+        stored.get("delivery_state").cloned()
+    } else {
+        let proof_path = resolve_eda_proofs_dir(repo).join(format!("{event_uuid}.json"));
+        let Ok(text) = fs::read_to_string(&proof_path) else {
+            return;
+        };
+        let Ok(stored) = serde_json::from_str::<Value>(&text) else {
+            return;
+        };
+        stored
+            .get("batch_iota_preseal")
+            .cloned()
+            .or_else(|| stored.get("delivery_state").cloned())
+    };
+    let Some(src_val) = src_val else {
         return;
     };
-    let Ok(stored) = serde_json::from_str::<Value>(&text) else {
-        return;
-    };
-    let Some(src) = stored.get("delivery_state").and_then(|v| v.as_object()) else {
+    let Some(src) = src_val.as_object() else {
         return;
     };
     if !is_valid_iota_anchor(src) {
@@ -1174,10 +1312,7 @@ fn merge_batch_preseal_from_pending_file(
         }
         ds.remove("last_batch_anchor_error");
     } else if let Some(obj) = event.as_object_mut() {
-        obj.insert(
-            "delivery_state".to_string(),
-            stored.get("delivery_state").cloned().unwrap_or(json!({})),
-        );
+        obj.insert("delivery_state".to_string(), src_val);
     }
 }
 
@@ -3332,6 +3467,172 @@ mod blocking_tests {
         }
     }
 
+    // --- AUT-216 vacunas T-ROOT / T-MERGE / T-FS / T-BATCH ---
+
+    fn test_port_mode_bus() -> EventBusTopology {
+        EventBusTopology {
+            pending: String::new(),
+            processing: String::new(),
+            processing_subscribers: String::new(),
+            processed: String::new(),
+            processed_subscribers: String::new(),
+            dead_letter: String::new(),
+            dead_letter_subscribers: String::new(),
+            subscriptions: "SddIA/core/event-domain-subscriptions.json".into(),
+        }
+    }
+
+    #[test]
+    fn aut216_t_root_1_stamp_port_mode_no_repo_root_json() {
+        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let uuid = "c2160000-0000-4000-8000-000000000001";
+        let event = json!({
+            "event_id": uuid,
+            "event_type": "PullRequest_Merged",
+            "emitter_agent": "lab",
+            "payload": {},
+            "delivery_state": {}
+        });
+        eda_port::record_ecst(repo, "domain", &event).expect("record_ecst");
+
+        let bus = test_port_mode_bus();
+        let paths = HashMap::new();
+        let digest = "8TaP3rFM27J76NDzKoGRPd72ysAr7TWSkJdKnk5HpAdG";
+        let merkle_proof = json!({"leaf_index": 0, "siblings": ["ab"]});
+        stamp_batch_iota_preseal(
+            repo,
+            &bus,
+            &paths,
+            &[uuid.to_string()],
+            Some(digest),
+            Some("merkle-root-aut216"),
+            Some(std::slice::from_ref(&merkle_proof)),
+        );
+
+        assert!(
+            !repo.join(format!("{uuid}.json")).exists(),
+            "AC-3: no <repo_root>/<uuid>.json"
+        );
+        let proof_path = repo.join(".SddIA/proofs").join(format!("{uuid}.json"));
+        assert!(proof_path.is_file(), "proof under .SddIA/proofs/");
+        let body: Value =
+            serde_json::from_str(&fs::read_to_string(&proof_path).unwrap()).unwrap();
+        let preseal = body
+            .get("batch_iota_preseal")
+            .and_then(|v| v.as_object())
+            .expect("batch_iota_preseal");
+        assert_eq!(
+            preseal.get("transaction_digest").and_then(|v| v.as_str()),
+            Some(digest)
+        );
+        assert_eq!(preseal.get("merkle_anchored"), Some(&json!(true)));
+        // Cuerpo merkle preservado (objeto → clave en raíz; no destructivo).
+        assert!(
+            body.get("leaf_index").is_some() || body.get("merkle_proof").is_some(),
+            "merkle proof body retained: {body}"
+        );
+        let seal = eda_port::get_dlt_seal(repo, uuid).expect("seal_dlt");
+        assert_eq!(seal.digest, digest);
+    }
+
+    #[test]
+    fn aut216_t_merge_1_port_mode_merges_from_proofs() {
+        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let uuid = "c2160000-0000-4000-8000-000000000002";
+        let event = json!({
+            "event_id": uuid,
+            "event_type": "PullRequest_Merged",
+            "emitter_agent": "lab",
+            "payload": {},
+            "delivery_state": {
+                "cumulo.iota-immutable-publisher": "pending"
+            }
+        });
+        eda_port::record_ecst(repo, "domain", &event).expect("record_ecst");
+
+        let bus = test_port_mode_bus();
+        let paths = HashMap::new();
+        let digest = "8TaP3rFM27J76NDzKoGRPd72ysAr7TWSkJdKnk5HpAdG";
+        stamp_batch_iota_preseal(
+            repo,
+            &bus,
+            &paths,
+            &[uuid.to_string()],
+            Some(digest),
+            None,
+            None,
+        );
+
+        assert!(!repo.join(format!("{uuid}.json")).exists());
+        let mut loaded = event.clone();
+        merge_batch_preseal_from_pending_file(repo, &bus, uuid, &mut loaded);
+        let ds = loaded["delivery_state"].as_object().expect("delivery_state");
+        assert_eq!(
+            ds.get("transaction_digest").and_then(|v| v.as_str()),
+            Some(digest)
+        );
+        assert!(is_valid_iota_anchor(ds));
+        assert!(!repo.join(format!("{uuid}.json")).exists());
+    }
+
+    #[test]
+    fn aut216_t_fs_1_legacy_pending_still_writes_under_pending() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let uuid = "c2160000-0000-4000-8000-000000000003";
+        let pending = repo.join("lab-bus/pending");
+        fs::create_dir_all(&pending).unwrap();
+        let event_path = pending.join(format!("{uuid}.json"));
+        fs::write(
+            &event_path,
+            r#"{"event_id":"c2160000-0000-4000-8000-000000000003","event_type":"PullRequest_Merged","delivery_state":{}}"#,
+        )
+        .unwrap();
+        let bus = test_reanchor_bus();
+        let mut paths = HashMap::new();
+        paths.insert(uuid.to_string(), event_path.clone());
+        let digest = "8TaP3rFM27J76NDzKoGRPd72ysAr7TWSkJdKnk5HpAdG";
+        stamp_batch_iota_preseal(
+            repo,
+            &bus,
+            &paths,
+            &[uuid.to_string()],
+            Some(digest),
+            None,
+            None,
+        );
+        assert!(event_path.is_file(), "legacy pending path written");
+        assert!(
+            !repo.join(format!("{uuid}.json")).exists(),
+            "no root leak in FS mode"
+        );
+        let body: Value =
+            serde_json::from_str(&fs::read_to_string(&event_path).unwrap()).unwrap();
+        assert_eq!(
+            body["delivery_state"]["transaction_digest"].as_str(),
+            Some(digest)
+        );
+    }
+
+    #[test]
+    fn aut216_t_batch_1_resolve_path_none_when_pending_empty() {
+        let bus = test_port_mode_bus();
+        assert!(!bus_pending_fs_active(&bus));
+        assert!(resolve_batch_pending_event_path(&bus, "c2160000-0000-4000-8000-000000000004").is_none());
+        let fs_bus = test_reanchor_bus();
+        assert!(bus_pending_fs_active(&fs_bus));
+        let p = resolve_batch_pending_event_path(&fs_bus, "c2160000-0000-4000-8000-000000000004")
+            .expect("fs path");
+        assert_eq!(
+            p,
+            PathBuf::from("lab-bus/pending/c2160000-0000-4000-8000-000000000004.json")
+        );
+    }
+
     #[test]
     fn resolve_dlt_reanchor_respects_cumulo() {
         let tmp = tempfile::tempdir().unwrap();
@@ -4996,10 +5297,10 @@ pub fn route_domain_batch(repo: &std::path::Path, event_uris: Vec<String>) -> Va
             batch_errors.push(format!("missing event_id: {path_str}"));
             continue;
         };
-        event_paths_by_uuid.insert(
-            event_uuid.to_string(),
-            PathBuf::from(&bus.pending).join(format!("{event_uuid}.json")),
-        );
+        // AUT-216 / D4: solo mapear path FS cuando pending legacy está activo.
+        if let Some(path) = resolve_batch_pending_event_path(&bus, event_uuid) {
+            event_paths_by_uuid.insert(event_uuid.to_string(), path);
+        }
         let payload = event.get("payload").cloned().unwrap_or(json!({}));
         let origin_topology = resolve_origin_topology(&payload);
 
