@@ -82,3 +82,40 @@ ext":"head -n 16 docs/refactors/aut-218-eda-decouple-late-readers/clarify.md"},{
 - backend: `host`
 - status: `executed`
 - message: AC-1..AC-4 verdes en host (`sddia-qa run-cargo-test`, KA-TOR-01, seal testigos). `execution.md` actualizado. Rutas absolutas en transcript histórico → `<REPO_ROOT>` (DA-2).
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-10T19:29:28Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "d9f0a9246a7bf4d46447398363b9551b"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-10T19:32:45Z — Verificación
+- process: `refactorization`
+- agents: `argos`
+- execution_id: `7b27c71f-d807-4bc0-8ff8-dffc0a8215b9`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Shell Rejected en Argos → sin re-run live; no se inventó stdout git-manager.
+
+### Transcript (tail)
+
+```
+ue}},"hookAdditionalContexts":[],"toolCallId":"call-d0d9bebc-5f16-4684-a3f5-71e2bf025b99-72\nfc_7b844f5a-4012-976b-b7f9-142d42b009db_0","startedAtMs":"1796931162962"},"model_call_id":"6312f5a6-9cc6-47b2-bc5d-7a2127c038c5-12-5g94","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","timestamp_ms":1796931162999}
+{"type":"tool_call","subtype":"completed","call_id":"call-d0d9bebc-5f16-4684-a3f5-71e2bf025b99-72\nfc_7b844f5a-4012-976b-b7f9-142d42b009db_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"2","content":"Materializar validacion.md bajo persist_ref","status":"TODO_STATUS_COMPLETED","createdAt":"1796930979999","updatedAt":"1796931162965","dependencies":[]}],"merge":true},"result":{"success":{"todos":[{"id":"1","content":"Auditar AC-1..4 + evidence bridge (TECH/GIT/KM)","status":"TODO_STATUS_COMPLETED","createdAt":"1796930979999","updatedAt":"1796931153325","dependencies":[]},{"id":"2","content":"Materializar validacion.md bajo persist_ref","status":"TODO_STATUS_COMPLETED","createdAt":"1796930979999","updatedAt":"1796931162965","dependencies":[]}],"totalCount":2,"wasMerge":true}}},"hookAdditionalContexts":[],"toolCallId":"call-d0d9bebc-5f16-4684-a3f5-71e2bf025b99-72\nfc_7b844f5a-4012-976b-b7f9-142d42b009db_0","startedAtMs":"1796931162962","completedAtMs":"1796931162965"},"model_call_id":"6312f5a6-9cc6-47b2-bc5d-7a2127c038c5-12-5g94","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","timestamp_ms":1796931162999}
+{"type":"thinking","subtype":"delta","text":"Provide","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","timestamp_ms":1796931163592}
+{"type":"thinking","subtype":"delta","text":" concise Spanish summary ≤8 lines with verdict ok.","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","timestamp_ms":1796931163635}
+{"type":"thinking","subtype":"completed","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","timestamp_ms":1796931163635}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok**\n\n- Materialicé `docs/refactors/aut-218-eda-decouple-late-readers/validacion.md` (`global: APTO`, checks TECH/GIT/KM/branch/git_changes + AC-1..4).\n- Evidence Bridge copiado: TECH=`APTO`, GIT=`APTO` (digest `d9f0a924…`); KM APTO (0 AUT-218 bajo `docs/todos/**`).\n- AC-1/2 estáticos OK (0 `load_domain_ecsts(` en corpus de 6 módulos; proof-first `orphan_merge`).\n- AC-3/4 desde oráculos host sellados (`/tmp/aut218_oracles.json`, KA-TOR-01 `41/41` success).\n- Shell Rejected en Argos → sin re-run live; no se inventó stdout git-manager."}]},"session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2"}
+{"type":"result","subtype":"success","duration_ms":192998,"duration_api_ms":192998,"is_error":false,"result":"Audito la entrega como Argos (Verificación): cargo reglas locales, evidencia runtime y el estado del refactor.Evidencia runtime APTO. Audito ACs, plantilla de `validacion.md` y autoría KM.Shell rechazado; continúo con lectura directa de evidencia git y re-auditoría de ACs.Shell sigue bloqueado. Inventariaré evidencia vía refs/git y auditoría estática; para oráculos, usaré el bridge + `execution.md`.Evidencia suficiente: bridge TECH/GIT APTO, oráculos en `/tmp`, AC-1 estático limpio. Materializo `validacion.md`.**Veredicto: ok**\n\n- Materialicé `docs/refactors/aut-218-eda-decouple-late-readers/validacion.md` (`global: APTO`, checks TECH/GIT/KM/branch/git_changes + AC-1..4).\n- Evidence Bridge copiado: TECH=`APTO`, GIT=`APTO` (digest `d9f0a924…`); KM APTO (0 AUT-218 bajo `docs/todos/**`).\n- AC-1/2 estáticos OK (0 `load_domain_ecsts(` en corpus de 6 módulos; proof-first `orphan_merge`).\n- AC-3/4 desde oráculos host sellados (`/tmp/aut218_oracles.json`, KA-TOR-01 `41/41` success).\n- Shell Rejected en Argos → sin re-run live; no se inventó stdout git-manager.","session_id":"f1d6ce90-af45-4fcd-8dd3-d7c3a29b88b2","request_id":"6312f5a6-9cc6-47b2-bc5d-7a2127c038c5","usage":{"inputTokens":67810,"outputTokens":11367,"cacheReadTokens":578816,"cacheWriteTokens":0,"reasoningTokens":3768}}
+```
