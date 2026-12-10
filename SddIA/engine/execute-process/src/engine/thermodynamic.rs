@@ -392,6 +392,7 @@ pub fn run(
         repo,
         process_name,
         process_inputs,
+        state,
         success,
         exit_code,
     );

@@ -158,6 +158,74 @@ pub fn maybe_emit_qa_attestation_before_handoff(
     }
 }
 
+/// AUT-215 AC-2: sanea **solo** `<persist_ref>/_agent_handoff.md`.
+/// Tracked dirty → `git restore --source=HEAD --worktree`; untracked/`!!` → `remove_file`.
+/// No toca el resto de `persist_ref` (p. ej. `validacion.md`).
+pub fn sanitize_persist_handoff(repo: &Path, persist_ref: &str) -> Result<Value, String> {
+    let rel = persist_ref
+        .trim()
+        .trim_start_matches("./")
+        .trim_end_matches('/');
+    if rel.is_empty() {
+        return Ok(json!({"skipped": true, "reason": "persist_ref_empty"}));
+    }
+    let handoff_rel = format!("{rel}/_agent_handoff.md");
+    let handoff = repo.join(&handoff_rel);
+    if !handoff.exists() {
+        return Ok(json!({
+            "status": "executed",
+            "handler": "sanitize-persist-handoff",
+            "persist_ref": rel,
+            "action": "absent",
+        }));
+    }
+    let porcelain = Command::new("git")
+        .args(["status", "--porcelain", "--", &handoff_rel])
+        .current_dir(repo)
+        .output()
+        .map_err(|e| format!("git status handoff: {e}"))?;
+    let line = String::from_utf8_lossy(&porcelain.stdout);
+    let trimmed = line.trim_start();
+    if trimmed.is_empty() {
+        return Ok(json!({
+            "status": "executed",
+            "handler": "sanitize-persist-handoff",
+            "persist_ref": rel,
+            "action": "clean",
+        }));
+    }
+    if trimmed.starts_with("??") || trimmed.starts_with("!!") {
+        std::fs::remove_file(&handoff).map_err(|e| format!("remove handoff: {e}"))?;
+        return Ok(json!({
+            "status": "executed",
+            "handler": "sanitize-persist-handoff",
+            "persist_ref": rel,
+            "action": "removed_untracked",
+        }));
+    }
+    let restore = Command::new("git")
+        .args([
+            "restore",
+            "--source=HEAD",
+            "--worktree",
+            "--",
+            &handoff_rel,
+        ])
+        .current_dir(repo)
+        .output()
+        .map_err(|e| format!("git restore handoff: {e}"))?;
+    if !restore.status.success() {
+        let stderr = String::from_utf8_lossy(&restore.stderr);
+        return Err(format!("git restore handoff falló: {stderr}"));
+    }
+    Ok(json!({
+        "status": "executed",
+        "handler": "sanitize-persist-handoff",
+        "persist_ref": rel,
+        "action": "restored_tracked",
+    }))
+}
+
 /// AC-3 (AUT-134): PPR es auditoría de solo lectura sobre PR sellado — revertir mutaciones locales.
 pub fn restore_persist_ref_worktree(repo: &Path, persist_ref: &str) -> Result<Value, String> {
     let rel = persist_ref
@@ -182,25 +250,15 @@ pub fn restore_persist_ref_worktree(repo: &Path, persist_ref: &str) -> Result<Va
         let stderr = String::from_utf8_lossy(&restore.stderr);
         return Err(format!("git restore persist_ref falló: {stderr}"));
     }
-    let handoff = repo.join(rel).join("_agent_handoff.md");
-    let mut removed_handoff = false;
-    if handoff.is_file() {
-        let porcelain = Command::new("git")
-            .args(["status", "--porcelain", "--", &format!("{rel}/_agent_handoff.md")])
-            .current_dir(repo)
-            .output()
-            .map_err(|e| format!("git status handoff: {e}"))?;
-        let line = String::from_utf8_lossy(&porcelain.stdout);
-        if line.trim_start().starts_with("??") || line.trim_start().starts_with("!!") {
-            let _ = std::fs::remove_file(&handoff);
-            removed_handoff = true;
-        }
-    }
+    let handoff_hygiene = sanitize_persist_handoff(repo, rel)?;
+    let removed_handoff = handoff_hygiene.get("action").and_then(|v| v.as_str())
+        == Some("removed_untracked");
     Ok(json!({
         "status": "executed",
         "handler": "ppr-restore-persist-worktree",
         "persist_ref": rel,
         "removed_untracked_handoff": removed_handoff,
+        "handoff_hygiene": handoff_hygiene,
     }))
 }
 
@@ -1204,6 +1262,163 @@ mod tests {
         assert_eq!(out["accept_pr_handoff"], false);
         assert_eq!(out["accept_pr_handoff_status"], "blocked");
         assert_eq!(out["friction_id"], "apto_coherence_trunk_gate");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-HYG-1: handoff tracked dirty → restore HEAD.
+    #[test]
+    fn t_hyg_1_sanitize_restores_tracked_dirty_handoff() {
+        let dir = std::env::temp_dir().join(format!("sddia-hyg1-{}", uuid::Uuid::new_v4()));
+        let persist = dir.join("docs/fixes/aut-215-hyg");
+        std::fs::create_dir_all(&persist).unwrap();
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .expect("git");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("_agent_handoff.md"), "handoff-v1\n").unwrap();
+        std::fs::write(persist.join("validacion.md"), "sealed\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+        std::fs::write(persist.join("_agent_handoff.md"), "dirty-handoff\n").unwrap();
+        std::fs::write(persist.join("validacion.md"), "dirty-validacion\n").unwrap();
+
+        let rep = sanitize_persist_handoff(&dir, "docs/fixes/aut-215-hyg").expect("sanitize");
+        assert_eq!(rep["action"], "restored_tracked");
+        assert_eq!(
+            std::fs::read_to_string(persist.join("_agent_handoff.md")).unwrap(),
+            "handoff-v1\n"
+        );
+        // Solo handoff: validacion dirty intacta.
+        assert_eq!(
+            std::fs::read_to_string(persist.join("validacion.md")).unwrap(),
+            "dirty-validacion\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-HYG-2: handoff untracked → remove_file; porcelain limpio en ese path.
+    #[test]
+    fn t_hyg_2_sanitize_removes_untracked_handoff() {
+        let dir = std::env::temp_dir().join(format!("sddia-hyg2-{}", uuid::Uuid::new_v4()));
+        let persist = dir.join("docs/fixes/aut-215-hyg2");
+        std::fs::create_dir_all(&persist).unwrap();
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .expect("git");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("validacion.md"), "sealed\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+        let handoff = persist.join("_agent_handoff.md");
+        std::fs::write(&handoff, "ephemeral\n").unwrap();
+
+        let rep = sanitize_persist_handoff(&dir, "docs/fixes/aut-215-hyg2").expect("sanitize");
+        assert_eq!(rep["action"], "removed_untracked");
+        assert!(!handoff.exists());
+        let porcelain = Command::new("git")
+            .args([
+                "status",
+                "--porcelain",
+                "--",
+                "docs/fixes/aut-215-hyg2/_agent_handoff.md",
+            ])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&porcelain.stdout).trim().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-INT-1 (AC-3): freeze peaje + higiene handoff → porcelain limpio en audits/handoff.
+    #[test]
+    fn t_int_1_post_dcc_porcelain_clean_audits_and_handoff() {
+        use super::super::llm_interaction_audit::{
+            append_interaction, lifecycle_audit_fs_frozen, maybe_record_process_peaje,
+            InteractionRow,
+        };
+        let dir = std::env::temp_dir().join(format!("sddia-int1-{}", uuid::Uuid::new_v4()));
+        let persist = dir.join("docs/fixes/aut-215-int");
+        let audits = dir.join("docs/audits");
+        std::fs::create_dir_all(&persist).unwrap();
+        std::fs::create_dir_all(&audits).unwrap();
+        std::fs::create_dir_all(dir.join("SddIA/core")).unwrap();
+        std::fs::write(
+            dir.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(&dir)
+                .status()
+                .expect("git");
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        // Snapshot ya incluyó audit + handoff.
+        let row = InteractionRow {
+            entity_type: "process".into(),
+            entity_id: "bug-fix".into(),
+            invoked_by: "execute-process".into(),
+            timestamp: "2026-12-10T12:00:00Z".into(),
+        };
+        append_interaction(&dir, "AUT-215", &row, false).unwrap();
+        std::fs::write(persist.join("_agent_handoff.md"), "committed-evidence\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "snapshot"]);
+
+        // Post-push: handoff dirty + peaje padre intentarían mutar audits.
+        std::fs::write(persist.join("_agent_handoff.md"), "post-push-dirty\n").unwrap();
+        let state = json!({"delivery_push": {"ok": true}});
+        assert!(lifecycle_audit_fs_frozen(&state));
+        let peaje = maybe_record_process_peaje(
+            &dir,
+            "bug-fix",
+            &json!({"tracker_ref": "AUT-215"}),
+            &state,
+            true,
+            0,
+        );
+        assert_eq!(peaje["reason"], "post_remote_publication_audit_freeze");
+        sanitize_persist_handoff(&dir, "docs/fixes/aut-215-int").unwrap();
+
+        let porcelain = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let status = String::from_utf8_lossy(&porcelain.stdout);
+        assert!(
+            !status.lines().any(|l| l.contains("docs/audits/")),
+            "audits dirty: {status}"
+        );
+        assert!(
+            !status
+                .lines()
+                .any(|l| l.contains("_agent_handoff.md")),
+            "handoff dirty: {status}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(persist.join("_agent_handoff.md")).unwrap(),
+            "committed-evidence\n"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

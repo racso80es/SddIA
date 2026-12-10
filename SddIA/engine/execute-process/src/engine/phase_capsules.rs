@@ -995,6 +995,23 @@ pub fn capsule_evolution_audit_gate(
     }))
 }
 
+/// AUT-215 L2: adelantar peaje lifecycle al Snapshot (antes de porcelain/commit). Best-effort.
+fn flush_lifecycle_peaje_pre_snapshot(repo: &Path, inputs: &Value, state: &mut Value) {
+    let source = inputs
+        .get("source_process")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if !matches!(source, "feature" | "bug-fix" | "refactorization") {
+        return;
+    }
+    let peaje = super::llm_interaction_audit::maybe_record_process_peaje(
+        repo, source, inputs, state, true, 0,
+    );
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("snapshot_llm_peaje_flush".into(), peaje);
+    }
+}
+
 pub fn capsule_delivery_snapshot_final_with_repo(
     repo: &Path,
     inputs: &Value,
@@ -1010,6 +1027,8 @@ pub fn capsule_delivery_snapshot_final_with_repo(
     }
     let branch = str_field(inputs, "branch_name")
         .ok_or("branch_name es obligatorio para Snapshot final")?;
+
+    flush_lifecycle_peaje_pre_snapshot(repo, inputs, state);
 
     let branch_ref = format!("refs/heads/{}", branch);
     let hash_before_data = match invoke_git_manager(
@@ -1591,7 +1610,11 @@ pub fn capsule_delivery_emit_presented(
     Ok(entry)
 }
 
-pub fn capsule_delivery_local_hygiene(_inputs: &Value, _state: &mut Value) -> Value {
+pub fn capsule_delivery_local_hygiene(
+    repo: &Path,
+    inputs: &Value,
+    state: &mut Value,
+) -> Value {
     if env_truthy("SDDIA_LAB_SKIP_HIGIENE") {
         return json!({
             "status": "executed",
@@ -1602,12 +1625,33 @@ pub fn capsule_delivery_local_hygiene(_inputs: &Value, _state: &mut Value) -> Va
             "note": "higiene parcial en laboratorio; delete requiere SDDIA_LAB_DELETE_FEATURE_BRANCH",
         });
     }
-    json!({
+    let persist = str_field(inputs, "persist_ref").or_else(|| {
+        state
+            .get("workspace")
+            .and_then(|w| w.get("persist_ref"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    });
+    let mut entry = json!({
         "status": "executed",
         "handler": "delivery-local-hygiene",
         "closed_branch": null,
         "note": "higiene parcial en laboratorio; delete requiere SDDIA_LAB_DELETE_FEATURE_BRANCH",
-    })
+    });
+    // AUT-215 AC-2: sanea solo `_agent_handoff.md` (restore HEAD / remove untracked).
+    let hygiene = match persist.as_deref() {
+        None | Some("") => json!({"skipped": true, "reason": "persist_ref_absent"}),
+        Some(p) => match super::pull_request_review::sanitize_persist_handoff(repo, p) {
+            Ok(v) => v,
+            Err(e) => json!({
+                "status": "failed",
+                "handler": "sanitize-persist-handoff",
+                "error": e,
+            }),
+        },
+    };
+    entry["handoff_hygiene"] = hygiene;
+    entry
 }
 
 pub fn execute_delivery_close_phase(
@@ -1622,7 +1666,7 @@ pub fn execute_delivery_close_phase(
         "Publicación remota" => Some(capsule_delivery_remote_push(repo, inputs, state)),
         "Apertura en forja" => Some(capsule_delivery_gh_pr(repo, inputs, state)),
         "Sello Presentación ECST" => Some(capsule_delivery_emit_presented(repo, inputs, state)),
-        "Higiene local" => Some(Ok(capsule_delivery_local_hygiene(inputs, state))),
+        "Higiene local" => Some(Ok(capsule_delivery_local_hygiene(repo, inputs, state))),
         _ => None,
     }
 }
@@ -3294,5 +3338,76 @@ mod resolve_sddia_qa_profile_precedence_tests {
         touch_qa(&repo.join("SddIA/target/debug/sddia-qa"), SystemTime::now());
         let got = resolve_sddia_qa_bin(repo).unwrap();
         assert!(got.ends_with("debug/sddia-qa"), "{got:?}");
+    }
+}
+
+#[cfg(test)]
+mod aut215_dcc_hygiene_tests {
+    use super::*;
+    use serde_json::json;
+    use std::process::Command;
+
+    /// T-SNAP-1: flush peaje pre-Snapshot deja huella observable en state (best-effort).
+    #[test]
+    fn t_snap_1_flush_lifecycle_peaje_records_state() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        let inputs = json!({
+            "source_process": "bug-fix",
+            "tracker_ref": "AUT-215",
+        });
+        let mut state = json!({});
+        flush_lifecycle_peaje_pre_snapshot(repo, &inputs, &mut state);
+        assert!(
+            state.get("snapshot_llm_peaje_flush").is_some(),
+            "expected flush marker: {state}"
+        );
+        // Sin Linear: no freeze; no exige written==true.
+        assert_ne!(
+            state["snapshot_llm_peaje_flush"].get("reason"),
+            Some(&json!("post_remote_publication_audit_freeze"))
+        );
+    }
+
+    #[test]
+    fn t_hyg_capsule_local_hygiene_sanitizes_handoff() {
+        let dir = std::env::temp_dir().join(format!("sddia-hyg-cap-{}", uuid::Uuid::new_v4()));
+        let persist_rel = "docs/fixes/aut-215-cap";
+        let persist = dir.join(persist_rel);
+        std::fs::create_dir_all(&persist).unwrap();
+        let run_git = |args: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("_agent_handoff.md"), "v1\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+        std::fs::write(persist.join("_agent_handoff.md"), "dirty\n").unwrap();
+
+        let inputs = json!({"persist_ref": persist_rel});
+        let mut state = json!({});
+        let out = capsule_delivery_local_hygiene(&dir, &inputs, &mut state);
+        assert_eq!(out["status"], "executed");
+        assert_eq!(out["handoff_hygiene"]["action"], "restored_tracked");
+        assert_eq!(
+            std::fs::read_to_string(persist.join("_agent_handoff.md")).unwrap(),
+            "v1\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

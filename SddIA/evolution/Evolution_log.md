@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `2ad8132f-33c4-40df-97ae-dc2b98465559` | 2026-12-10 | fix/aut-215-dcc-post-push-clean-worktree — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/2ad8132f-33c4-40df-97ae-dc2b98465559.md` |
 | `31a93c6d-acb4-4dd4-a85a-4e3d609e7845` | 2026-12-10 | fix/aut-214-runtime-profile-precedence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/31a93c6d-acb4-4dd4-a85a-4e3d609e7845.md` |
 | `761fe4d7-12bd-49e8-a777-4111c2fe71aa` | 2026-12-09 | fix/aut-213-dcc-evol-auto-seal — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/761fe4d7-12bd-49e8-a777-4111c2fe71aa.md` |
 | `48a44c5c-3181-4628-80e0-e7dd752271aa` | 2026-12-09 | AUT-204: refine-item seal race Linear description revert — Eliminar carrera entre update_issue_description y seal_refined_todo_at_origin que dejaba refinement pending en Linear. | CANONICO | `SddIA/evolution/48a44c5c-3181-4628-80e0-e7dd752271aa.md` |
