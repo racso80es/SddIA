@@ -33,6 +33,10 @@ git_changes:
 - docs/audits/AUT-214.md
 - docs/fixes/aut-214-runtime-profile-precedence/
 blocking_findings: []
+validated_base_sha: 6c8276814662b6fc88a4cd888a18fbef411cf9ce
+validated_head_sha: d17c6e0b30bc68eafc0ff9fb875e4959a36e655a
+validated_tree_sha: 1090c1ea9b3b0728975171d720e42eb392cdee70
+diff_digest: sha256:e896e2a3bad8ce55289513db8d3537f5c97f838c3f23e2b9c08ff5e8885d6969
 ---
 
 # Validación — AUT-214 (Argos / Verificación)
