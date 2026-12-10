@@ -418,6 +418,45 @@ pub fn maybe_record_agent_phase_execution(
     let _ = append_agent_execution(repo, &tracker_ref, &row, false);
 }
 
+/// AUT-215: true si el ciclo ya cruzó umbral físico remoto (push/PR) — no mutar `docs/audits/`.
+pub fn lifecycle_audit_fs_frozen(state: &Value) -> bool {
+    let pr_ok = |v: Option<&Value>| {
+        v.and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_some()
+    };
+    if pr_ok(state.get("pr_url")) {
+        return true;
+    }
+    if state.get("delivery_push").is_some() {
+        return true;
+    }
+    if pr_ok(state.get("delivery_close").and_then(|d| d.get("pr_url"))) {
+        return true;
+    }
+    // Defensa: delivery_push aún no copiado; fase hija «Publicación remota» executed.
+    let phases = state
+        .get("delivery_close")
+        .and_then(|d| d.get("execution_report"))
+        .and_then(|r| r.get("phases"))
+        .and_then(|v| v.as_array())
+        .or_else(|| {
+            state
+                .get("execution_report")
+                .and_then(|r| r.get("phases"))
+                .and_then(|v| v.as_array())
+        });
+    phases
+        .map(|phases| {
+            phases.iter().any(|p| {
+                p.get("phase_name").and_then(|v| v.as_str()) == Some("Publicación remota")
+                    && p.get("status").and_then(|v| v.as_str()) == Some("executed")
+            })
+        })
+        .unwrap_or(false)
+}
+
 pub fn maybe_record_friction_on_failure(
     repo: &Path,
     process_name: &str,
@@ -430,6 +469,9 @@ pub fn maybe_record_friction_on_failure(
         return;
     }
     if !matches!(process_name, "feature" | "bug-fix" | "refactorization") {
+        return;
+    }
+    if lifecycle_audit_fs_frozen(state) {
         return;
     }
     let tracker_ref = match resolve_tracker_ref_for_peaje(repo, process_inputs) {
@@ -467,6 +509,7 @@ pub fn maybe_record_process_peaje(
     repo: &Path,
     process_name: &str,
     process_inputs: &Value,
+    state: &Value,
     _success: bool,
     _exit_code: i32,
 ) -> Value {
@@ -476,6 +519,14 @@ pub fn maybe_record_process_peaje(
     let Some(tracker_ref) = resolve_tracker_ref_for_peaje(repo, process_inputs) else {
         return json!({"skipped": true, "reason": "no_tracker_ref"});
     };
+    // AUT-215 AC-1: freeze FS post-publicación remota (peaje ya flush en Snapshot o no mutar trackeados).
+    if lifecycle_audit_fs_frozen(state) {
+        return json!({
+            "skipped": true,
+            "reason": "post_remote_publication_audit_freeze",
+            "tracker_ref": tracker_ref,
+        });
+    }
     let project_id = match project_binding::tracker_config_for_inputs(repo, process_inputs) {
         Ok(cfg) => cfg.and_then(|tc| tc.project_id),
         Err(e) => {
@@ -639,6 +690,94 @@ mod tests {
         };
         assert!(normalize_entity_type("process").is_ok());
         assert!(append_interaction(repo, "LAB-1", &row, false).is_err());
+    }
+
+    #[test]
+    fn lifecycle_audit_fs_frozen_true_on_delivery_push_or_pr_url() {
+        assert!(lifecycle_audit_fs_frozen(&json!({"delivery_push": {"ok": true}})));
+        assert!(lifecycle_audit_fs_frozen(&json!({
+            "pr_url": "https://github.com/o/r/pull/1"
+        })));
+        assert!(lifecycle_audit_fs_frozen(&json!({
+            "delivery_close": {"pr_url": "https://github.com/o/r/pull/2"}
+        })));
+        assert!(lifecycle_audit_fs_frozen(&json!({
+            "delivery_close": {
+                "execution_report": {
+                    "phases": [{
+                        "phase_name": "Publicación remota",
+                        "status": "executed"
+                    }]
+                }
+            }
+        })));
+        assert!(!lifecycle_audit_fs_frozen(&json!({})));
+        assert!(!lifecycle_audit_fs_frozen(&json!({"pr_url": "  "})));
+    }
+
+    /// T-FREEZE-1: peaje con `delivery_push` no muta `docs/audits/`.
+    #[test]
+    fn t_freeze_1_peaje_skips_fs_after_delivery_push() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join("docs/audits")).unwrap();
+        let inputs = json!({"tracker_ref": "AUT-215"});
+        let state = json!({"delivery_push": {"ok": true}});
+        let peaje = maybe_record_process_peaje(repo, "bug-fix", &inputs, &state, true, 0);
+        assert_eq!(peaje.get("skipped"), Some(&json!(true)));
+        assert_eq!(
+            peaje.get("reason"),
+            Some(&json!("post_remote_publication_audit_freeze"))
+        );
+        assert!(!repo.join("docs/audits/AUT-215.md").exists());
+    }
+
+    /// T-FREEZE-2: sin umbral remoto, peaje no responde freeze (regresión predicado).
+    #[test]
+    fn t_freeze_2_peaje_without_threshold_is_not_freeze() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        let inputs = json!({"tracker_ref": "AUT-215"});
+        let state = json!({});
+        assert!(!lifecycle_audit_fs_frozen(&state));
+        let peaje = maybe_record_process_peaje(repo, "bug-fix", &inputs, &state, true, 0);
+        assert_ne!(
+            peaje.get("reason"),
+            Some(&json!("post_remote_publication_audit_freeze"))
+        );
+    }
+
+    /// Fricción post-push no escribe audits.
+    #[test]
+    fn t_freeze_friction_skips_fs_when_frozen() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join("docs/audits")).unwrap();
+        let inputs = json!({"tracker_ref": "AUT-215"});
+        let state = json!({
+            "delivery_push": {"ok": true},
+            "phase_reports": [{"status": "failed", "phase_name": "X"}]
+        });
+        maybe_record_friction_on_failure(repo, "bug-fix", &inputs, &state, false, 1);
+        assert!(!repo.join("docs/audits/AUT-215.md").exists());
     }
 
     #[test]
