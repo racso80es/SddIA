@@ -70,3 +70,40 @@ tamp_ms":1796927160234}
 ```json
 {"binary_count":41,"crate_count":41,"missing_count":0,"stale_count":0,"success":true}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-10T18:27:16Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "1c3218bfbdbef1297559295aa61f0b84"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-10T18:27:51Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `6dd076e5-579b-4cda-bc81-4c9a45bc1f42`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Superficie: `route_domain_core.rs` + persist_ref + `docs/audits/AUT-216.md`.
+
+### Transcript (tail)
+
+```
+-30\nfc_edad4f6e-46ba-95df-bcf4-ef6c28da3d00_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"3","content":"Materializar validacion.md bajo persist_ref","status":"TODO_STATUS_COMPLETED","createdAt":"1796927245079","updatedAt":"1796927267960","dependencies":[]}],"merge":true}},"hookAdditionalContexts":[],"toolCallId":"call-ce91102b-03ef-4eec-8a4d-5a918238c4e2-30\nfc_edad4f6e-46ba-95df-bcf4-ef6c28da3d00_0","startedAtMs":"1796927267958"},"model_call_id":"82f089d7-b9f1-4d3b-a8da-92ac78cf978b-6-inh1","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","timestamp_ms":1796927267977}
+{"type":"tool_call","subtype":"completed","call_id":"call-ce91102b-03ef-4eec-8a4d-5a918238c4e2-30\nfc_edad4f6e-46ba-95df-bcf4-ef6c28da3d00_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"3","content":"Materializar validacion.md bajo persist_ref","status":"TODO_STATUS_COMPLETED","createdAt":"1796927245079","updatedAt":"1796927267960","dependencies":[]}],"merge":true},"result":{"success":{"todos":[{"id":"1","content":"Leer spec/implementation/execution + evidencia runtime","status":"TODO_STATUS_COMPLETED","createdAt":"1796927245079","updatedAt":"1796927260061","dependencies":[]},{"id":"2","content":"Auditar código AC-1/2/3 + checks aduana Argos","status":"TODO_STATUS_COMPLETED","createdAt":"1796927245079","updatedAt":"1796927260061","dependencies":[]},{"id":"3","content":"Materializar validacion.md bajo persist_ref","status":"TODO_STATUS_COMPLETED","createdAt":"1796927245079","updatedAt":"1796927267960","dependencies":[]}],"totalCount":3,"wasMerge":true}}},"hookAdditionalContexts":[],"toolCallId":"call-ce91102b-03ef-4eec-8a4d-5a918238c4e2-30\nfc_edad4f6e-46ba-95df-bcf4-ef6c28da3d00_0","startedAtMs":"1796927267958","completedAtMs":"1796927267960"},"model_call_id":"82f089d7-b9f1-4d3b-a8da-92ac78cf978b-6-inh1","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","timestamp_ms":1796927267977}
+{"type":"thinking","subtype":"delta","text":"Provide","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","timestamp_ms":1796927270174}
+{"type":"thinking","subtype":"delta","text":" concise Spanish summary ≤8 lines as requested.","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","timestamp_ms":1796927270174}
+{"type":"thinking","subtype":"completed","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","timestamp_ms":1796927270174}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok** (`APTO`)\n\n- Materialicé `docs/fixes/aut-216-accept-pr-event-json-root-leak/validacion.md`.\n- Evidence Bridge: `TECH_FORMAL` + `GIT_EVIDENCE` **APTO** (digest `1c3218bf…`); KM `docs/todos/**` sin writes ilegítimos → **APTO**.\n- AC-1/2: gate FS + stamp/merge/batch sin fuga raíz; atestación en `.SddIA/proofs/` + `seal_dlt`.\n- AC-3: custodia Tekton `aut216` 4 passed (Argos Shell Rejected; sin re-run).\n- Superficie: `route_domain_core.rs` + persist_ref + `docs/audits/AUT-216.md`."}]},"session_id":"f84a159f-95ab-4223-a509-c0e1af549447"}
+{"type":"result","subtype":"success","duration_ms":32428,"duration_api_ms":32428,"is_error":false,"result":"Audito como Argos: leo handoff, evidencia runtime y el diff del fix frente a los AC.Shell denegado: continúo con evidencia de handoff y auditoría estática del árbol.**Veredicto: ok** (`APTO`)\n\n- Materialicé `docs/fixes/aut-216-accept-pr-event-json-root-leak/validacion.md`.\n- Evidence Bridge: `TECH_FORMAL` + `GIT_EVIDENCE` **APTO** (digest `1c3218bf…`); KM `docs/todos/**` sin writes ilegítimos → **APTO**.\n- AC-1/2: gate FS + stamp/merge/batch sin fuga raíz; atestación en `.SddIA/proofs/` + `seal_dlt`.\n- AC-3: custodia Tekton `aut216` 4 passed (Argos Shell Rejected; sin re-run).\n- Superficie: `route_domain_core.rs` + persist_ref + `docs/audits/AUT-216.md`.","session_id":"f84a159f-95ab-4223-a509-c0e1af549447","request_id":"82f089d7-b9f1-4d3b-a8da-92ac78cf978b","usage":{"inputTokens":40421,"outputTokens":4870,"cacheReadTokens":223488,"cacheWriteTokens":0,"reasoningTokens":1051}}
+```
