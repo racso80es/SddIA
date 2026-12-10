@@ -13,13 +13,13 @@ status: oracle-green-pending-dcc
 verdict: ok-oracles
 norm_ref: features-documentation-pattern
 phases_closed:
-  - ola0_red_oracles
-  - writers_proofs_ledgers
-  - module_1_accept_pr
-  - module_2_kalma2
-  - module_3_github_bridge
-  - modules_4_5_6
-  - regress_lib_ka_tor_local
+  - ola0-red-oracles-baseline
+  - writers-proofs-ledgers-cumulo
+  - module-1-accept-pr-tracker-meta
+  - module-2-kalma2-bridge
+  - module-3-github-bridge
+  - modules-4-5-6-domain-fracture-topology
+  - regress-lib-ka-tor-close
 ---
 
 # Execution — AUT-218
