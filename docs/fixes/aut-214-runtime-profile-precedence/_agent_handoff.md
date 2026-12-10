@@ -78,3 +78,40 @@ _bin_\n./target/release/sddia-qa run-cargo-test --json -- -p execute-process --l
 ```json
 {"binary_count":41,"crate_count":41,"missing_count":0,"stale_count":0,"success":true}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-10T17:36:39Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "5bb53ca601821a3b870145b439dd3321"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-10T17:37:20Z — Verificación
+- process: `bug-fix`
+- agents: `argos`
+- execution_id: `6c6e23ce-d211-4f92-b74e-7560242fd942`
+- correlation_id: ``
+- pbi_ref: ``
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `executed`
+- message: - Oráculos/KA-TOR-01: custodia Tekton verde; Argos sin re-run (Shell Rejected).
+
+### Transcript (tail)
+
+```
+redicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924237428","dependencies":[]}],"merge":true}},"hookAdditionalContexts":[],"toolCallId":"call-11960609-4791-49dd-a43b-79deb0e2fae9-36\nfc_532eac01-3952-4dbb-9f3c-4ef35fcd7fa8_0","startedAtMs":"1796924237425"},"model_call_id":"1fe49c16-57ac-462f-9312-4ac8cc4ec9c3-7-ssmo","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","timestamp_ms":1796924237668}
+{"type":"tool_call","subtype":"completed","call_id":"call-11960609-4791-49dd-a43b-79deb0e2fae9-36\nfc_532eac01-3952-4dbb-9f3c-4ef35fcd7fa8_0","tool_call":{"updateTodosToolCall":{"args":{"todos":[{"id":"4","content":"Materializar validacion.md y veredicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924237428","dependencies":[]}],"merge":true},"result":{"success":{"todos":[{"id":"1","content":"Leer evidencia + docs fix + plantilla validacion","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924226352","dependencies":[]},{"id":"2","content":"Auditar AC-1/2/3 en código y tests","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924226352","dependencies":[]},{"id":"3","content":"Auditar KM (docs/todos) + git_changes","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924226352","dependencies":[]},{"id":"4","content":"Materializar validacion.md y veredicto","status":"TODO_STATUS_COMPLETED","createdAt":"1796924208033","updatedAt":"1796924237428","dependencies":[]}],"totalCount":4,"wasMerge":true}}},"hookAdditionalContexts":[],"toolCallId":"call-11960609-4791-49dd-a43b-79deb0e2fae9-36\nfc_532eac01-3952-4dbb-9f3c-4ef35fcd7fa8_0","startedAtMs":"1796924237425","completedAtMs":"1796924237429"},"model_call_id":"1fe49c16-57ac-462f-9312-4ac8cc4ec9c3-7-ssmo","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","timestamp_ms":1796924237669}
+{"type":"thinking","subtype":"delta","text":"Provide","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","timestamp_ms":1796924238875}
+{"type":"thinking","subtype":"delta","text":" concise Spanish summary ≤8 lines as requested.","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","timestamp_ms":1796924238902}
+{"type":"thinking","subtype":"completed","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","timestamp_ms":1796924238903}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: ok** (`global: APTO`)\n\n- Tocados: `docs/fixes/aut-214-runtime-profile-precedence/validacion.md` (único write Argos).\n- Bridge machine: `TECH_FORMAL` + `GIT_EVIDENCE` **APTO** (digest `5bb53ca6…`); KM `docs/todos/**` sin semillas → **APTO**.\n- AC-1/2/3 estáticos OK (`profiles` sin mtime; helper SSOT; vacunas T1–T3 presentes).\n- Oráculos/KA-TOR-01: custodia Tekton verde; Argos sin re-run (Shell Rejected)."}]},"session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31"}
+{"type":"result","subtype":"success","duration_ms":37903,"duration_api_ms":37903,"is_error":false,"result":"Audito la entrega AUT-214 como Argos: leo evidencia runtime, handoff y diff de la rama.Evidencia machine APTO. Contraste código vs AC y plantilla de `validacion.md`.Contraste estático del código y evidencia git vía cápsula nativa.Código y ACs alineados; Bridge machine APTO. Materializo `validacion.md`. Sin porcelain live (Shell Rejected).**Veredicto: ok** (`global: APTO`)\n\n- Tocados: `docs/fixes/aut-214-runtime-profile-precedence/validacion.md` (único write Argos).\n- Bridge machine: `TECH_FORMAL` + `GIT_EVIDENCE` **APTO** (digest `5bb53ca6…`); KM `docs/todos/**` sin semillas → **APTO**.\n- AC-1/2/3 estáticos OK (`profiles` sin mtime; helper SSOT; vacunas T1–T3 presentes).\n- Oráculos/KA-TOR-01: custodia Tekton verde; Argos sin re-run (Shell Rejected).","session_id":"ceab5d04-775b-4bd4-8f6f-8907da4aad31","request_id":"1fe49c16-57ac-462f-9312-4ac8cc4ec9c3","usage":{"inputTokens":91240,"outputTokens":6085,"cacheReadTokens":239616,"cacheWriteTokens":0,"reasoningTokens":1641}}
+```
