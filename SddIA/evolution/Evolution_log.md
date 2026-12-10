@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `c7de7670-9ccc-4520-902d-7feaf2067a6b` | 2026-12-10 | refactor/aut-218-eda-decouple-late-readers — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c7de7670-9ccc-4520-902d-7feaf2067a6b.md` |
 | `cd358185-6628-41b7-8c67-245e4f3086be` | 2026-12-10 | fix/aut-216-accept-pr-event-json-root-leak — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/cd358185-6628-41b7-8c67-245e4f3086be.md` |
 | `2ad8132f-33c4-40df-97ae-dc2b98465559` | 2026-12-10 | fix/aut-215-dcc-post-push-clean-worktree — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/2ad8132f-33c4-40df-97ae-dc2b98465559.md` |
 | `31a93c6d-acb4-4dd4-a85a-4e3d609e7845` | 2026-12-10 | fix/aut-214-runtime-profile-precedence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/31a93c6d-acb4-4dd4-a85a-4e3d609e7845.md` |
