@@ -68,7 +68,7 @@ verify-compiled-capsules --json                                     → success:
 
 | Intento | Resultado |
 |---------|-----------|
-| `run_check` `executable=cargo` `build --release -p event-watcher` | **Shell Rejected** — `CERBERO_DENY: executable not in whitelist` |
+| `run_check` `executable=cargo` `build --release -p event-watcher` | denegado por Cerbero (`CERBERO_DENY: executable not in whitelist`, no bloqueante: binarios ya compilados 41/41) |
 | Impacto | **No bloquea**: `verify-compiled-capsules` ya reporta 0 stale / 0 missing |
 
 ## Git baseline (MCP `git_status`)
