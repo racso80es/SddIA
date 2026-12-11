@@ -82,9 +82,9 @@ non_blocking_findings:
 - Handoff Tekton histórico status=blocked (Shell ausente en IDE); supersedido por execution.md/implementation.md verdict=ok-oracles tras forja host.
 - validated_tree_sha / diff_digest no materializados — sin re-run git-manager en sesión Argos; no inventados.
 validated_base_sha: 50cf6dd33a3409b92e8c02eb79516ba1d9953f44
-validated_head_sha: 4636ad8dd0480e0ccab84c68ee8b2fa9181a392b
-validated_tree_sha: b1970b2b61d1ccf506ce90b42690632d81180e0c
-diff_digest: sha256:10518f3da4a46b418e61a27a8dcc5b713c12ffef99d1df15aea0d32debecb5cf
+validated_head_sha: e24e9aeb5fc8ce8303f834cbc5a0a73d32bcce8e
+validated_tree_sha: 8aaf51b025ed2c6c59b159115d560286a9ad7be4
+diff_digest: sha256:624b32f3241fd49a45044b660fb9e9b321edbced9e85f4f930fba651a1c0acfd
 ---
 
 # Validación — aut-219-event-manager-ephemeral-contract-v21 (`AUT-219`)
