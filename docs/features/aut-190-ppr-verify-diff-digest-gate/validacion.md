@@ -44,9 +44,9 @@ git_changes:
   - docs/audits/AUT-190.md
   - docs/features/aut-190-ppr-verify-diff-digest-gate/
 validated_base_sha: 2ebc9841fdfd7c287bb9b4b02514cfb88428d3a5
-validated_head_sha: eefc5a9b480c2d218bc9b097721f2432fd84ae55
-validated_tree_sha: 8f759c1103c9520fd6d311b9b2aa67741daaab22
-diff_digest: sha256:7e94ce817e23ec31489fd990e1aefcdb16fa56af915b6a4fc775a4af259bdd07
+validated_head_sha: 3be33642187e12c8e4813ecb5ca70aa7500286a7
+validated_tree_sha: 2fd41b4857694720c9d481a3b0a4740e5a6d5abf
+diff_digest: sha256:179e67dbb866c415ae98569708399988e7c7818983b9e6870bea4e676032618a
 ---
 
 # Validación — AUT-190
