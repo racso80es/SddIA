@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `9fa72bac-bcdc-436e-83e9-0e9cc7f36f3b` | 2026-12-11 | feat/aut-190-ppr-verify-diff-digest-gate — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9fa72bac-bcdc-436e-83e9-0e9cc7f36f3b.md` |
 | `39b00048-09ea-4c84-9cba-648afbf72aa3` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/39b00048-09ea-4c84-9cba-648afbf72aa3.md` |
 | `318ad6a5-379b-4e65-a15a-b490af45b32c` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/318ad6a5-379b-4e65-a15a-b490af45b32c.md` |
 | `be2aeaf2-53e0-4e59-b863-6c10ccf1f3a7` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/be2aeaf2-53e0-4e59-b863-6c10ccf1f3a7.md` |
