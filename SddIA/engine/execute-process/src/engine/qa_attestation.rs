@@ -341,14 +341,22 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
     if !ppr_verdict_aprobado(repo, state, inputs) {
         return Err("verdict not aprobado".into());
     }
-    if let Some(persist) = str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref")) {
-        super::apto_coherence::validate_apto_coherence(repo, &persist)
+    let persist_for_gate = str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref"));
+    if let Some(ref persist) = persist_for_gate {
+        super::apto_coherence::validate_apto_coherence(repo, persist)
             .map_err(|f| f.to_error_string())?;
     }
     let branch = resolve_pr_branch(inputs, state)
         .ok_or_else(|| "pr_branch missing for attestation".to_string())?;
     let head_sha = git_output(repo, &["rev-parse", "--verify", &format!("refs/heads/{branch}")])
         .or_else(|_| git_output(repo, &["rev-parse", "--verify", "HEAD"]))?;
+    if let Some(ref persist) = persist_for_gate {
+        let target_branch = str_field(inputs, "target_branch")
+            .or_else(|| str_field(state, "target_branch"))
+            .unwrap_or_else(|| "main".to_string());
+        super::diff_seal::verify_diff_seal_ppr_gate(repo, persist, &head_sha, &target_branch)
+            .map_err(|e| format!("verify_diff_digest: {e}"))?;
+    }
     let tree_sha = tree_sha_for_commit(repo, &head_sha)?;
     let qa_profile = state
         .get("qa_profile")
@@ -1118,5 +1126,187 @@ mod tests {
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["verdict"], "aprobado");
         assert_eq!(doc["issuer_process"], ISSUER_PROCESS);
+    }
+
+    fn aut190_init_repo(tmp: &Path, branch: &str, persist: &str) {
+        use std::process::Command;
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(tmp)
+            .status()
+            .expect("init");
+        for key in [("user.email", "t@t"), ("user.name", "t")] {
+            Command::new("git")
+                .args(["config", key.0, key.1])
+                .current_dir(tmp)
+                .status()
+                .ok();
+        }
+        fs::create_dir_all(tmp.join(persist)).unwrap();
+        fs::write(tmp.join("code.txt"), "v1\n").unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(tmp)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "base"])
+            .current_dir(tmp)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(tmp)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["checkout", "-qb", branch])
+            .current_dir(tmp)
+            .status()
+            .unwrap();
+    }
+
+    #[test]
+    fn aut190_try_write_blocks_diff_digest_mismatch_full() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = feat("aut190-mismatch");
+        aut190_init_repo(repo, "feat/aut190-mismatch", &persist);
+        fs::write(
+            repo.join(format!("{persist}/validacion.md")),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(format!("{persist}/execution.md")),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", format!("{persist}/validacion.md").as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "val"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut190-mismatch",
+            "persist_ref": persist,
+            "target_branch": "main"
+        });
+        let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block");
+        assert!(err.contains("verify_diff_digest"), "err={err}");
+    }
+
+    #[test]
+    fn aut190_try_write_happy_with_seal_full() {
+        use super::super::diff_seal;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = feat("aut190-ok");
+        aut190_init_repo(repo, "feat/aut190-ok", &persist);
+        fs::write(
+            repo.join(format!("{persist}/validacion.md")),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(format!("{persist}/execution.md")),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "val"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let seal = diff_seal::compute_diff_seal_at_head(repo, &head, "main", &persist).unwrap();
+        diff_seal::apply_diff_seal_to_validacion(repo, &persist, &seal).unwrap();
+        Command::new("git")
+            .args(["add", format!("{persist}/validacion.md").as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "seal"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut190-ok",
+            "persist_ref": persist,
+            "target_branch": "main"
+        });
+        let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        assert!(path.is_file());
+    }
+
+    #[test]
+    fn aut190_try_write_blocks_diff_digest_mismatch_docs_only() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = feat("aut190-docs");
+        aut190_init_repo(repo, "feat/aut190-docs", &persist);
+        fs::write(
+            repo.join(format!("{persist}/validacion.md")),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join(format!("{persist}/execution.md")),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", format!("{persist}/validacion.md").as_str()])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "val"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_DOCS_ONLY,
+            "phase_reports": [
+                {"phase_name": "Triaje documental", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut190-docs",
+            "persist_ref": persist,
+            "target_branch": "main",
+            "qa_profile": PROFILE_DOCS_ONLY
+        });
+        let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block docs-only");
+        assert!(err.contains("verify_diff_digest"), "err={err}");
     }
 }

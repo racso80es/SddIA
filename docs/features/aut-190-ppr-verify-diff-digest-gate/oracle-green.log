@@ -1,0 +1,11 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
+     Running unittests src/lib.rs
+
+running 4 tests
+test engine::pull_request_review::tests::aut190_documental_triage_blocks_diff_digest_mismatch ... ok
+test engine::qa_attestation::tests::aut190_try_write_blocks_diff_digest_mismatch_full ... ok
+test engine::qa_attestation::tests::aut190_try_write_blocks_diff_digest_mismatch_docs_only ... ok
+test engine::qa_attestation::tests::aut190_try_write_happy_with_seal_full ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1172 filtered out; finished in 0.13s
