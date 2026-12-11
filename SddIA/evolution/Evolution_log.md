@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `39b00048-09ea-4c84-9cba-648afbf72aa3` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/39b00048-09ea-4c84-9cba-648afbf72aa3.md` |
 | `318ad6a5-379b-4e65-a15a-b490af45b32c` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/318ad6a5-379b-4e65-a15a-b490af45b32c.md` |
 | `be2aeaf2-53e0-4e59-b863-6c10ccf1f3a7` | 2026-12-11 | fix/aut-208-argos-friction-cluster-payload-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/be2aeaf2-53e0-4e59-b863-6c10ccf1f3a7.md` |
 | `c0bb637b-69d5-4b8b-ad79-b7e5b3ad6fc6` | 2026-12-11 | feat/aut-221-events-redb-sanitize-compact-audit — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c0bb637b-69d5-4b8b-ad79-b7e5b3ad6fc6.md` |
