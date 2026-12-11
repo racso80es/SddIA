@@ -34,6 +34,22 @@ fn payload_obj(inputs: &Value) -> Option<&Map<String, Value>> {
     inputs.get("payload").and_then(|p| p.as_object())
 }
 
+/// Resuelve el mapa del clúster para `observe_kaizen_friction_cluster`.
+/// Precedencia fail-closed (AUT-208 / D2):
+/// 1) clave `payload` presente y no-objeto → error;
+/// 2) `payload` objeto → usarlo (invocación envuelta);
+/// 3) sin clave `payload` y `inputs` objeto → forma plana de `route_domain_core`;
+/// 4) resto → error.
+fn resolve_cluster_payload(inputs: &Value) -> Result<&Map<String, Value>, String> {
+    match inputs.get("payload") {
+        Some(Value::Object(m)) => Ok(m),
+        Some(_) => Err("payload debe ser objeto".into()),
+        None => inputs
+            .as_object()
+            .ok_or_else(|| "payload debe ser objeto".into()),
+    }
+}
+
 fn field_from_inputs(inputs: &Value, key: &str) -> Option<String> {
     str_field(inputs, key).or_else(|| {
         payload_obj(inputs)
@@ -280,9 +296,7 @@ fn execution_finished_at_utc(inputs: &Value) -> Option<String> {
 }
 
 pub fn observe_kaizen_friction_cluster(repo: &Path, inputs: &Value) -> Result<Value, String> {
-    let payload = payload_obj(inputs)
-        .cloned()
-        .ok_or("payload debe ser objeto")?;
+    let payload = resolve_cluster_payload(inputs)?.clone();
     if payload.get("friction_code").is_none() {
         return Err("friction_code requerido en payload".into());
     }
@@ -532,5 +546,204 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.get("event_type"), Some(&json!("Session_Closed")));
+    }
+
+    fn aut208_cleanup_attestation(repo: &Path, dedupe_key: &str) {
+        let safe: String = dedupe_key
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let path = repo
+            .join(".SddIA/telemetry/clusters")
+            .join(format!("{safe}.json"));
+        let _ = fs::remove_file(path);
+    }
+
+    fn aut208_dlq_snapshot(repo: &Path) -> Option<Vec<u8>> {
+        let path = repo.join(".SddIA/state/dlq-kaizen-alerts.json");
+        fs::read(path).ok()
+    }
+
+    /// T-FLAT-1 — forma plana de `route_domain_core` L2382.
+    #[test]
+    fn aut208_t_flat_1_observe_accepts_flat_router_inputs() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        let suffix = Uuid::new_v4().simple().to_string();
+        let dedupe_key = format!("aut208-flat-{suffix}");
+        let out = observe_kaizen_friction_cluster(
+            &repo,
+            &json!({
+                "friction_code": "PROCESS_FRACTURED_LOOP",
+                "dedupe_key": dedupe_key,
+                "occurrences": 3,
+            }),
+        )
+        .expect("forma plana debe aceptar");
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        let path = out
+            .get("attestation_path")
+            .and_then(|v| v.as_str())
+            .expect("attestation_path");
+        assert!(
+            path.contains(".SddIA/telemetry/clusters/"),
+            "attestation bajo clusters: {path}"
+        );
+        assert!(Path::new(path).is_file());
+        aut208_cleanup_attestation(&repo, &dedupe_key);
+    }
+
+    /// T-WRAP-1 — invocación envuelta `{payload: {...}}`.
+    #[test]
+    fn aut208_t_wrap_1_observe_accepts_wrapped_payload() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        let suffix = Uuid::new_v4().simple().to_string();
+        let dedupe_key = format!("aut208-wrap-{suffix}");
+        let out = observe_kaizen_friction_cluster(
+            &repo,
+            &json!({
+                "payload": {
+                    "friction_code": "PROCESS_FRACTURED_LOOP",
+                    "dedupe_key": dedupe_key,
+                    "occurrences": 3,
+                }
+            }),
+        )
+        .expect("forma envuelta debe aceptar");
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        let path = out
+            .get("attestation_path")
+            .and_then(|v| v.as_str())
+            .expect("attestation_path");
+        assert!(Path::new(path).is_file());
+        aut208_cleanup_attestation(&repo, &dedupe_key);
+    }
+
+    /// T-FAIL-1 — payload no objeto.
+    #[test]
+    fn aut208_t_fail_1_rejects_non_object_payload() {
+        let err = observe_kaizen_friction_cluster(
+            Path::new("/tmp"),
+            &json!({ "payload": "x" }),
+        )
+        .expect_err("payload escalar debe fallar");
+        assert!(
+            err.contains("payload debe ser objeto"),
+            "err={err}"
+        );
+        let err_arr = observe_kaizen_friction_cluster(
+            Path::new("/tmp"),
+            &json!({ "payload": [1, 2] }),
+        )
+        .expect_err("payload array debe fallar");
+        assert!(err_arr.contains("payload debe ser objeto"));
+        let err_null = observe_kaizen_friction_cluster(
+            Path::new("/tmp"),
+            &Value::Null,
+        )
+        .expect_err("inputs null debe fallar");
+        assert!(err_null.contains("payload debe ser objeto"));
+    }
+
+    /// T-FAIL-2 — sin friction_code (plano y envuelto).
+    #[test]
+    fn aut208_t_fail_2_rejects_missing_friction_code() {
+        let err_flat = observe_kaizen_friction_cluster(
+            Path::new("/tmp"),
+            &json!({ "dedupe_key": "aut208-nofc-flat" }),
+        )
+        .expect_err("plano sin friction_code");
+        assert!(
+            err_flat.contains("friction_code requerido"),
+            "err={err_flat}"
+        );
+        let err_wrap = observe_kaizen_friction_cluster(
+            Path::new("/tmp"),
+            &json!({ "payload": { "dedupe_key": "aut208-nofc-wrap" } }),
+        )
+        .expect_err("envuelto sin friction_code");
+        assert!(err_wrap.contains("friction_code requerido"));
+    }
+
+    /// T-E2E-1 — evaluate → payload plano (simula L2382) → observe; 0 DLQ.
+    #[test]
+    fn aut208_t_e2e_1_evaluate_flat_dispatch_observe_no_dlq() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        let suffix = Uuid::new_v4().simple().to_string();
+        let dlq_before = aut208_dlq_snapshot(&repo);
+        // Unclassified + raw único → dedupe_key fresco (evita flake vs FsFrictionClusterDedupe).
+        let code = FrictionCodeDto::Unclassified;
+        let raw = format!("aut208-e2e-{suffix}");
+        for (i, t) in ["08:00", "09:00", "10:00"].iter().enumerate() {
+            seed_execution(
+                &repo,
+                &format!("aut208-e2e-{suffix}-{i}"),
+                Some("AUT-208"),
+                &format!("2026-12-04T{t}:00:00Z"),
+                Some((raw.as_str(), code)),
+            );
+        }
+        let anchor = "2026-12-04T10:00:00Z";
+        let eval_out = evaluate_telemetry_friction_cluster(
+            &repo,
+            &json!({
+                "event_type": "Raw_Execution_Finished",
+                "payload": {
+                    "execution_telemetry": { "finished_at_utc": anchor },
+                },
+            }),
+        )
+        .unwrap();
+        assert!(
+            eval_out
+                .get("emitted_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0)
+                >= 1
+        );
+
+        // Simula route_domain_core L2382: inputs = Object(event.payload).
+        let flat_inputs = json!({
+            "friction_code": "UNCLASSIFIED",
+            "raw_code": raw,
+            "occurrences": 3,
+            "threshold": 3,
+            "window_hours": 24,
+            "execution_ids": [
+                format!("aut208-e2e-{suffix}-0"),
+                format!("aut208-e2e-{suffix}-1"),
+                format!("aut208-e2e-{suffix}-2"),
+            ],
+            "tracker_refs": ["AUT-208"],
+            "window_started_at_utc": "2026-12-03T10:00:00Z",
+            "window_ended_at_utc": anchor,
+            "dedupe_key": format!("aut208-e2e-{suffix}"),
+        });
+        let observe_out =
+            observe_kaizen_friction_cluster(&repo, &flat_inputs).expect("despacho plano");
+        assert_eq!(observe_out.get("success"), Some(&json!(true)));
+        let att = observe_out
+            .get("attestation_path")
+            .and_then(|v| v.as_str())
+            .expect("attestation_path");
+        assert!(
+            att.contains(".SddIA/telemetry/clusters/"),
+            "solo clusters: {att}"
+        );
+        assert!(!att.contains("dlq-kaizen-alerts"));
+        let dlq_after = aut208_dlq_snapshot(&repo);
+        assert_eq!(
+            dlq_before, dlq_after,
+            "0 mutaciones DLQ atribuibles a observe"
+        );
+        aut208_cleanup_attestation(&repo, &format!("aut208-e2e-{suffix}"));
     }
 }
