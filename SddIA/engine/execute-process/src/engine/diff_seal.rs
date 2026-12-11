@@ -663,6 +663,8 @@ pub fn recompute_digest_excluding_validacion(
     let diff_text = git_output(
         repo,
         &[
+            "-c",
+            "diff.renames=false",
             "diff",
             &format!("{base_sha}..{head_sha}"),
             "--",
@@ -774,6 +776,81 @@ mod tests {
         .unwrap();
         let d1 = recompute_digest_excluding_validacion(repo, &base, &head, persist).unwrap();
         assert_eq!(d0, d1, "solo validacion.md no debe cambiar el digest");
+    }
+
+    #[test]
+    fn aut191_recompute_digest_invariant_across_diff_renames_config() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(repo)
+            .status()
+            .expect("init");
+        for key in [("user.email", "t@t"), ("user.name", "t")] {
+            Command::new("git")
+                .args(["config", key.0, key.1])
+                .current_dir(repo)
+                .status()
+                .ok();
+        }
+        fs::write(repo.join("src_foo.rs"), "body\n").unwrap();
+        Command::new("git")
+            .args(["add", "src_foo.rs"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "base"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["checkout", "-qb", "feat/rename"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        fs::create_dir_all(repo.join("src/foo")).unwrap();
+        fs::write(repo.join("src/foo/mod.rs"), "body\n").unwrap();
+        fs::remove_file(repo.join("src_foo.rs")).unwrap();
+        Command::new("git")
+            .args(["add", "-A"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "rename-like"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let persist = &fix("aut191");
+        fs::create_dir_all(repo.join(persist)).unwrap();
+        let base = git_output(repo, &["merge-base", "main", "HEAD"]).unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let mut digests = Vec::new();
+        for renames in ["false", "true", "copies"] {
+            Command::new("git")
+                .args(["config", "diff.renames", renames])
+                .current_dir(repo)
+                .status()
+                .unwrap();
+            digests.push(
+                recompute_digest_excluding_validacion(repo, &base, &head, persist).unwrap(),
+            );
+        }
+        assert_eq!(
+            digests[0], digests[1],
+            "digest debe ignorar diff.renames local (true)"
+        );
+        assert_eq!(
+            digests[0], digests[2],
+            "digest debe ignorar diff.renames local (copies)"
+        );
     }
 
     #[test]
