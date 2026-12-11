@@ -15,31 +15,35 @@ checks:
   git_changes: APTO
 branch: refactor/aut-220
 feature_name: aut-220
-created: "2026-12-11"
-updated: "2026-12-11"
+created: 2026-12-11
+updated: 2026-12-11
 process: refactorization
 phase: verification
 branch_name: refactor/aut-220
 persist_ref: docs/refactors/aut-220
 tracker_ref: AUT-220
 document_id: PBI-CORE-REDB-OPEN-LOCK-AND-WATCHER-SWEEP
-execution_id: "56c855e5-9e47-4b9e-b669-f3cab8574109"
+execution_id: 56c855e5-9e47-4b9e-b669-f3cab8574109
 agent: argos
 norm_ref: features-documentation-pattern
-capability_id: "eda:event-manager"
-contract: "eda.event_manager"
-contract_version: "2.1.0"
+capability_id: eda:event-manager
+contract: eda.event_manager
+contract_version: 2.1.0
 git_evidence_source: skill:git-manager
-git_evidence_digest: "68203efc00591cede19ae60ca877b342"
-formal_evidence_detail: "verify-process-integrity: OK"
+git_evidence_digest: 68203efc00591cede19ae60ca877b342
+formal_evidence_detail: 'verify-process-integrity: OK'
 runtime_evidence_source: prosthesis_subprocess
 phases_closed:
-  - ola0-red-oracles-baseline
-  - t1-open-idempotent
-  - t2-poda-eda-sweep
-  - t3-baja-event-sweeper
-  - t4-watcher-hygiene-failsoft
-  - t-close-lib-validacion
+- ola0-red-oracles-baseline
+- t1-open-idempotent
+- t2-poda-eda-sweep
+- t3-baja-event-sweeper
+- t4-watcher-hygiene-failsoft
+- t-close-lib-validacion
+validated_base_sha: 26d15e0a4ec14f730a4f8763b5eff8b263ce1ab1
+validated_head_sha: db9b822f7a1d1de9b89a0ab109f582893bd00342
+validated_tree_sha: d8f947cb2dc1f18579c86ab8689bd3de53da0340
+diff_digest: sha256:4ee92fb1979c3bd7887468c7b9b2ec9db50b20f985a1617fa898625636ad60d3
 ---
 
 # Validación — AUT-220 (Argos / Verificación)
