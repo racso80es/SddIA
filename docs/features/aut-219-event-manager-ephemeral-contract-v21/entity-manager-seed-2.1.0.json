@@ -1,0 +1,79 @@
+{
+  "entity_class": "capability-contract",
+  "lifecycle_operation": "update",
+  "entity_name": "eda.event_manager.v1",
+  "semantic_seed": {
+    "schema_version": "2.1.0",
+    "schema_json_patch": [
+      {
+        "op": "replace",
+        "path": "/x-sddia/version",
+        "value": "2.1.0"
+      },
+      {
+        "op": "replace",
+        "path": "/description",
+        "value": "Contrato EventManager v2.1.0 (AUT-219) — I/O capsule-json-io. 21 operaciones de EventManagerPort (Clock/sweep_expired/maintain + fix Legacy); identidad canónica EventUri en publish_ecst. Paridad trait↔schema vía eda_contract_parity (execute-process)."
+      },
+      {
+        "op": "add",
+        "path": "/$defs/request/properties/operation/enum/-",
+        "value": "sweep_expired"
+      },
+      {
+        "op": "add",
+        "path": "/$defs/request/properties/operation/enum/-",
+        "value": "maintain"
+      },
+      {
+        "op": "add",
+        "path": "/$defs/request/allOf/-",
+        "value": {
+          "if": {
+            "properties": {
+              "operation": { "const": "sweep_expired" }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["processed_grace_ttl_s", "batch_limit", "purge_orphan_deliveries"],
+                "properties": {
+                  "processed_grace_ttl_s": { "type": "integer", "minimum": 0 },
+                  "telemetry_max_ttl_s": { "type": "integer", "minimum": 0, "default": 3600 },
+                  "dlq_ttl_s": { "type": "integer", "minimum": 0, "default": 1209600 },
+                  "unsubscribed_ttl_s": { "type": "integer", "minimum": 0, "default": 300 },
+                  "dlt_seal_ttl_s": { "type": "integer", "minimum": 0, "default": 2592000 },
+                  "batch_limit": { "type": "integer", "minimum": 1 },
+                  "purge_orphan_deliveries": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "op": "add",
+        "path": "/$defs/request/allOf/-",
+        "value": {
+          "if": {
+            "properties": {
+              "operation": { "const": "maintain" }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "_tekton_note": "Invocar cuando Shell disponible: ./sddia-run.sh --process entity-manager --inputs @docs/features/aut-219-event-manager-ephemeral-contract-v21/entity-manager-seed-2.1.0.json (ajustar wrapper a contrato real de inputs). UUID conservar c69b2839-f3c5-4ac2-9b9d-d480d0f1cf67. hash_signature lo recalcula la forja."
+}

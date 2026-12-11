@@ -1,21 +1,24 @@
-//! FsEventAdapter — EventManagerPort sobre árbol de ficheros (eda.event_manager v1).
+//! FsEventAdapter — EventManagerPort sobre árbol de ficheros (`eda.event_manager` **2.1.0**).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sddia_core::ports::event_manager::{
-    filter_and_page_events, filter_terminal_events, indexed_from_parts, page_deliveries,
-    AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, ClaimedEvent, DeliveryRecord,
-    DeliveryStatus, DualVersionManifest, EventManagerError, EventManagerPort, EventQueueState,
-    EventUri, GetDltSealRequest, GetDltSealResult, GetEventRequest, GetEventResult,
-    HandshakeVersionRequest, HandshakeVersionResult, IndexedEvent, ListedDelivery, ListedDlqEvent,
-    ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest, ListDlqResult, ListEventsRequest,
-    ListEventsResult, ListPendingRequest, ListPendingResult, ListedPendingEvent,
-    ListTerminalEventsRequest, ListTracesRequest, ListTracesResult, MoveToDlqRequest,
-    PublishEcstRequest, PublishEcstResult, PurgeEventRequest, RecordDeliveryRequest,
-    ReplayDlqRequest, SealDltRequest, CONTRACT_ID, CONTRACT_VERSION,
+    filter_and_page_events, filter_terminal_events, indexed_from_parts, legacy_delivery_key_matches,
+    page_deliveries, AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, ClaimedEvent,
+    Clock, DeliveryRecord, DeliveryStatus, DualVersionManifest, EventFamily, EventManagerError,
+    EventManagerPort, EventQueueState, EventUri, GetDltSealRequest, GetDltSealResult,
+    GetEventRequest, GetEventResult, HandshakeVersionRequest, HandshakeVersionResult,
+    IndexedEvent, ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest, ListDlqResult,
+    ListEventsRequest, ListEventsResult, ListPendingRequest, ListPendingResult, ListedDelivery,
+    ListedDlqEvent, ListedPendingEvent, ListTerminalEventsRequest, ListTracesRequest,
+    ListTracesResult, MaintainResult, MoveToDlqRequest, PublishEcstRequest, PublishEcstResult,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepExpiredResult,
+    SweepPolicy, SystemClock, CONTRACT_ID, CONTRACT_VERSION,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,6 +28,23 @@ struct StoredEvent {
     trace_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     event_uri: Option<EventUri>,
+    #[serde(default)]
+    ingested_at_unix_s: i64,
+    #[serde(default)]
+    state_changed_at_unix_s: i64,
+}
+
+impl StoredEvent {
+    fn touch(&mut self, now: i64) {
+        self.state_changed_at_unix_s = now;
+    }
+
+    fn is_telemetry(&self) -> bool {
+        self.event_uri
+            .as_ref()
+            .map(|u| matches!(u.family, EventFamily::Telemetry))
+            .unwrap_or(false)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,6 +58,27 @@ struct LeaseRec {
 struct DlqRec {
     event: StoredEvent,
     reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredSeal {
+    event_id: String,
+    tx_hash: String,
+    digest: String,
+    scope: String,
+    #[serde(default)]
+    sealed_at_unix_s: i64,
+}
+
+impl StoredSeal {
+    fn to_result(&self) -> GetDltSealResult {
+        GetDltSealResult {
+            event_id: self.event_id.clone(),
+            tx_hash: self.tx_hash.clone(),
+            digest: self.digest.clone(),
+            scope: self.scope.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -65,10 +106,18 @@ fn parse_delivery_bytes(bytes: &[u8]) -> Result<ParsedDelivery, EventManagerErro
 
 pub struct FsEventAdapter {
     root: PathBuf,
+    clock: Arc<dyn Clock>,
 }
 
 impl FsEventAdapter {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, EventManagerError> {
+        Self::open_with_clock(root, Arc::new(SystemClock))
+    }
+
+    pub fn open_with_clock(
+        root: impl AsRef<Path>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, EventManagerError> {
         let root = root.as_ref().to_path_buf();
         fs::create_dir_all(&root).map_err(storage)?;
         for d in [
@@ -83,9 +132,41 @@ impl FsEventAdapter {
         ] {
             fs::create_dir_all(root.join(d)).map_err(storage)?;
         }
-        let a = Self { root };
+        let a = Self { root, clock };
         a.seal_manifest()?;
         Ok(a)
+    }
+
+    pub fn seed_legacy_delivery(
+        &self,
+        event_id: &str,
+        delivery_id: &str,
+        status: DeliveryStatus,
+    ) -> Result<(), EventManagerError> {
+        let _ = event_id;
+        let path = self.dir("deliveries").join(format!("{delivery_id}.json"));
+        Self::write_atomic_json(&path, &status)
+    }
+
+    pub fn count_legacy_for_event(&self, event_id: &str) -> Result<usize, EventManagerError> {
+        let mut n = 0usize;
+        for ent in fs::read_dir(self.dir("deliveries")).map_err(storage)?.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if !legacy_delivery_key_matches(event_id, stem) {
+                continue;
+            }
+            if matches!(parse_delivery_path(&path)?, ParsedDelivery::Legacy(_)) {
+                n += 1;
+            }
+        }
+        Ok(n)
     }
 
     fn dir(&self, name: &str) -> PathBuf {
@@ -171,7 +252,7 @@ impl FsEventAdapter {
     }
 
     fn manifest(&self) -> DualVersionManifest {
-        DualVersionManifest::builtin_v1("1.0.0")
+        DualVersionManifest::builtin_v2("1.0.0")
     }
 
     fn write_atomic_json(path: &Path, val: &impl Serialize) -> Result<(), EventManagerError> {
@@ -193,16 +274,16 @@ impl FsEventAdapter {
         Self::write_atomic_json(&p, &self.manifest())
     }
 
-    fn now_ms() -> u64 {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0)
+    fn now_unix_s(&self) -> i64 {
+        self.clock.now_unix_s()
+    }
+
+    fn now_ms(&self) -> u64 {
+        (self.now_unix_s().max(0) as u64).saturating_mul(1000)
     }
 
     fn expire_leases(&self) -> Result<(), EventManagerError> {
-        let now = Self::now_ms();
+        let now = self.now_ms();
         let leases_dir = self.dir("leases");
         for ent in fs::read_dir(&leases_dir).map_err(storage)? {
             let ent = ent.map_err(storage)?;
@@ -228,6 +309,78 @@ impl FsEventAdapter {
         }
         Self::read_json(&p)
     }
+
+    fn live_event_ids(&self) -> Result<BTreeSet<String>, EventManagerError> {
+        let mut ids = BTreeSet::new();
+        for dir in ["events", "processed", "dlq"] {
+            for ent in fs::read_dir(self.dir(dir)).map_err(storage)?.flatten() {
+                let path = ent.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    ids.insert(stem.to_string());
+                }
+            }
+        }
+        Ok(ids)
+    }
+
+    fn purge_event_inner(&self, event_id: &str) -> Result<(), EventManagerError> {
+        let trace_id = match self.get_event(GetEventRequest {
+            event_id: event_id.to_string(),
+        }) {
+            Ok(ev) => ev.trace_id,
+            Err(EventManagerError::NotFound(_)) => None,
+            Err(e) => return Err(e),
+        };
+
+        let ep = self.event_path(event_id);
+        let dp = self.dlq_path(event_id);
+        let pp = self.processed_path(event_id);
+        let removed = ep.is_file() || dp.is_file() || pp.is_file();
+        if ep.is_file() {
+            fs::remove_file(&ep).map_err(storage)?;
+        }
+        if dp.is_file() {
+            fs::remove_file(&dp).map_err(storage)?;
+        }
+        if pp.is_file() {
+            fs::remove_file(&pp).map_err(storage)?;
+        }
+        let _ = fs::remove_file(self.lease_path(event_id));
+        if !removed {
+            return Err(EventManagerError::NotFound(event_id.to_string()));
+        }
+
+        let deliveries_dir = self.dir("deliveries");
+        for ent in fs::read_dir(&deliveries_dir).map_err(storage)?.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            let raw = fs::read(&path).map_err(storage)?;
+            let should_remove = match parse_delivery_bytes(&raw) {
+                Ok(ParsedDelivery::Record(record)) => record.event_id == event_id,
+                Ok(ParsedDelivery::Legacy(_)) => legacy_delivery_key_matches(event_id, &stem),
+                Err(_) => false,
+            };
+            if should_remove {
+                let _ = fs::remove_file(&path);
+            }
+        }
+
+        if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
+            let tp = self.dir("traces").join(format!("{tid}.json"));
+            let _ = fs::remove_file(tp);
+        }
+        Ok(())
+    }
 }
 
 fn storage<E: std::fmt::Display>(e: E) -> EventManagerError {
@@ -244,11 +397,14 @@ impl EventManagerPort for FsEventAdapter {
         req: PublishEcstRequest,
     ) -> Result<PublishEcstResult, EventManagerError> {
         req.validate()?;
+        let now = self.now_unix_s();
         let stored = StoredEvent {
             event_id: req.event_id.clone(),
             ecst: req.ecst,
             trace_id: req.trace_id,
             event_uri: Some(req.event_uri.clone()),
+            ingested_at_unix_s: now,
+            state_changed_at_unix_s: now,
         };
         let ep = self.event_path(&req.event_id);
         if ep.is_file() {
@@ -273,7 +429,8 @@ impl EventManagerPort for FsEventAdapter {
         req: ClaimPendingRequest,
     ) -> Result<ClaimPendingResult, EventManagerError> {
         self.expire_leases()?;
-        let now = FsEventAdapter::now_ms();
+        let now_ms = self.now_ms();
+        let now_s = self.now_unix_s();
         let ttl = req.lease_ttl_ms.unwrap_or(30_000);
         let mut taken = Vec::new();
         let mut ids: Vec<String> = fs::read_dir(self.dir("events"))
@@ -296,11 +453,13 @@ impl EventManagerPort for FsEventAdapter {
                 continue;
             }
             let ep = self.event_path(&id);
-            let stored: StoredEvent = FsEventAdapter::read_json(&ep)?;
+            let mut stored: StoredEvent = FsEventAdapter::read_json(&ep)?;
+            stored.touch(now_s);
+            FsEventAdapter::write_atomic_json(&ep, &stored)?;
             let lease = LeaseRec {
                 event_id: id.clone(),
                 owner: req.lease_owner.clone(),
-                until_ms: now.saturating_add(ttl),
+                until_ms: now_ms.saturating_add(ttl),
             };
             FsEventAdapter::write_atomic_json(&lp, &lease)?;
             taken.push(ClaimedEvent {
@@ -314,6 +473,7 @@ impl EventManagerPort for FsEventAdapter {
     }
 
     fn record_delivery(&self, req: RecordDeliveryRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let del = self.dir("deliveries").join(format!("{}.json", req.delivery_id));
         if del.is_file() {
             let ack_dup = match parse_delivery_path(&del)? {
@@ -336,22 +496,31 @@ impl EventManagerPort for FsEventAdapter {
             DeliveryStatus::Ack => {
                 let _ = fs::remove_file(self.lease_path(&req.event_id));
                 let ep = self.event_path(&req.event_id);
-                let stored: StoredEvent = FsEventAdapter::read_json(&ep)
+                let mut stored: StoredEvent = FsEventAdapter::read_json(&ep)
                     .map_err(|_| EventManagerError::NotFound(req.event_id.clone()))?;
+                stored.touch(now);
                 fs::remove_file(&ep).map_err(storage)?;
                 FsEventAdapter::write_atomic_json(&self.processed_path(&req.event_id), &stored)?;
             }
             DeliveryStatus::Nack => {
                 let _ = fs::remove_file(self.lease_path(&req.event_id));
+                let ep = self.event_path(&req.event_id);
+                if ep.is_file() {
+                    let mut stored: StoredEvent = FsEventAdapter::read_json(&ep)?;
+                    stored.touch(now);
+                    FsEventAdapter::write_atomic_json(&ep, &stored)?;
+                }
             }
         }
         Ok(())
     }
 
     fn move_to_dlq(&self, req: MoveToDlqRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let ep = self.event_path(&req.event_id);
-        let stored: StoredEvent = FsEventAdapter::read_json(&ep)
+        let mut stored: StoredEvent = FsEventAdapter::read_json(&ep)
             .map_err(|_| EventManagerError::NotFound(req.event_id.clone()))?;
+        stored.touch(now);
         let _ = fs::remove_file(self.lease_path(&req.event_id));
         fs::remove_file(&ep).map_err(storage)?;
         let rec = DlqRec {
@@ -363,6 +532,7 @@ impl EventManagerPort for FsEventAdapter {
     }
 
     fn replay_dlq(&self, req: ReplayDlqRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let ids: Vec<String> = if req.all.unwrap_or(false) {
             fs::read_dir(self.dir("dlq"))
                 .map_err(storage)?
@@ -384,8 +554,9 @@ impl EventManagerPort for FsEventAdapter {
 
         for id in ids {
             let dp = self.dlq_path(&id);
-            let rec: DlqRec = FsEventAdapter::read_json(&dp)
+            let mut rec: DlqRec = FsEventAdapter::read_json(&dp)
                 .map_err(|_| EventManagerError::NotFound(id.clone()))?;
+            rec.event.touch(now);
             fs::remove_file(&dp).map_err(storage)?;
             FsEventAdapter::write_atomic_json(&self.event_path(&id), &rec.event)?;
         }
@@ -504,51 +675,7 @@ impl EventManagerPort for FsEventAdapter {
     }
 
     fn purge_event(&self, req: PurgeEventRequest) -> Result<(), EventManagerError> {
-        let trace_id = match self.get_event(GetEventRequest {
-            event_id: req.event_id.clone(),
-        }) {
-            Ok(ev) => ev.trace_id,
-            Err(EventManagerError::NotFound(_)) => None,
-            Err(e) => return Err(e),
-        };
-
-        let ep = self.event_path(&req.event_id);
-        let dp = self.dlq_path(&req.event_id);
-        let pp = self.processed_path(&req.event_id);
-        let removed = ep.is_file() || dp.is_file() || pp.is_file();
-        if ep.is_file() {
-            fs::remove_file(&ep).map_err(storage)?;
-        }
-        if dp.is_file() {
-            fs::remove_file(&dp).map_err(storage)?;
-        }
-        if pp.is_file() {
-            fs::remove_file(&pp).map_err(storage)?;
-        }
-        let _ = fs::remove_file(self.lease_path(&req.event_id));
-        if !removed {
-            return Err(EventManagerError::NotFound(req.event_id));
-        }
-
-        let deliveries_dir = self.dir("deliveries");
-        for ent in fs::read_dir(&deliveries_dir).map_err(storage)?.flatten() {
-            let path = ent.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("json") {
-                continue;
-            }
-            let raw = fs::read(&path).map_err(storage)?;
-            if let Ok(ParsedDelivery::Record(record)) = parse_delivery_bytes(&raw) {
-                if record.event_id == req.event_id {
-                    let _ = fs::remove_file(&path);
-                }
-            }
-        }
-
-        if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
-            let tp = self.dir("traces").join(format!("{tid}.json"));
-            let _ = fs::remove_file(tp);
-        }
-        Ok(())
+        self.purge_event_inner(&req.event_id)
     }
 
     fn list_deliveries(
@@ -622,11 +749,12 @@ impl EventManagerPort for FsEventAdapter {
     }
 
     fn seal_dlt(&self, req: SealDltRequest) -> Result<(), EventManagerError> {
-        let record = GetDltSealResult {
+        let record = StoredSeal {
             event_id: req.event_id.clone(),
             tx_hash: req.tx_hash,
             digest: req.digest,
             scope: req.scope,
+            sealed_at_unix_s: self.now_unix_s(),
         };
         FsEventAdapter::write_atomic_json(&self.dlt_seal_path(&req.event_id), &record)
     }
@@ -639,21 +767,246 @@ impl EventManagerPort for FsEventAdapter {
         if !p.is_file() {
             return Err(EventManagerError::NotFound(req.event_id));
         }
+        if let Ok(s) = FsEventAdapter::read_json::<StoredSeal>(&p) {
+            return Ok(s.to_result());
+        }
         FsEventAdapter::read_json(&p)
+    }
+
+    fn sweep_expired(
+        &self,
+        policy: SweepPolicy,
+    ) -> Result<SweepExpiredResult, EventManagerError> {
+        let now = self.now_unix_s();
+        let mut result = SweepExpiredResult::default();
+        let mut budget = policy.batch_limit;
+        let mut take = || -> bool {
+            if budget == 0 {
+                return false;
+            }
+            budget -= 1;
+            true
+        };
+
+        let mut processed = Vec::new();
+        let mut telemetry = Vec::new();
+        let mut dlq_ids = Vec::new();
+        let mut seal_ids = Vec::new();
+
+        for ent in fs::read_dir(self.dir("processed")).map_err(storage)?.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let stored: StoredEvent = match Self::read_json(&path) {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            let id = stored.event_id.clone();
+            if stored.is_telemetry() {
+                if now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                    >= policy.telemetry_max_ttl_s
+                {
+                    telemetry.push(id);
+                }
+            } else if now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                >= policy.processed_grace_ttl_s
+            {
+                processed.push(id);
+            }
+        }
+        for ent in fs::read_dir(self.dir("events")).map_err(storage)?.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let stored: StoredEvent = match Self::read_json(&path) {
+                Ok(s) => s,
+                Err(_) => continue,
+            };
+            if stored.is_telemetry()
+                && now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                    >= policy.telemetry_max_ttl_s
+            {
+                telemetry.push(stored.event_id);
+            }
+        }
+        for ent in fs::read_dir(self.dir("dlq")).map_err(storage)?.flatten() {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let rec: DlqRec = match Self::read_json(&path) {
+                Ok(r) => r,
+                Err(_) => continue,
+            };
+            let id = rec.event.event_id.clone();
+            if rec.event.is_telemetry() {
+                if now.saturating_sub(rec.event.state_changed_at_unix_s) as u64
+                    >= policy.telemetry_max_ttl_s
+                {
+                    telemetry.push(id);
+                }
+            } else if now.saturating_sub(rec.event.state_changed_at_unix_s) as u64 >= policy.dlq_ttl_s
+            {
+                dlq_ids.push(id);
+            }
+        }
+        for ent in fs::read_dir(self.dir("meta").join("dlt_seals"))
+            .map_err(storage)?
+            .flatten()
+        {
+            let path = ent.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let sealed_at = if let Ok(s) = Self::read_json::<StoredSeal>(&path) {
+                s.sealed_at_unix_s
+            } else {
+                0
+            };
+            if now.saturating_sub(sealed_at) as u64 >= policy.dlt_seal_ttl_s {
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    seal_ids.push(stem.to_string());
+                }
+            }
+        }
+
+        for id in processed {
+            if !take() {
+                result.has_more = true;
+                break;
+            }
+            let _ = self.purge_event_inner(&id);
+            result.processed_purged += 1;
+        }
+        if !result.has_more {
+            for id in telemetry {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = self.purge_event_inner(&id);
+                result.telemetry_purged += 1;
+            }
+        }
+        if !result.has_more {
+            for id in dlq_ids {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = self.purge_event_inner(&id);
+                result.dlq_purged += 1;
+            }
+        }
+        if !result.has_more {
+            for id in seal_ids {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = fs::remove_file(self.dlt_seal_path(&id));
+                result.dlt_seals_purged += 1;
+            }
+        }
+
+        if !result.has_more && policy.purge_orphan_deliveries {
+            let live = self.live_event_ids()?;
+            let mut orphans = Vec::new();
+            for ent in fs::read_dir(self.dir("deliveries")).map_err(storage)?.flatten() {
+                let path = ent.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                    continue;
+                }
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                let raw = match fs::read(&path) {
+                    Ok(b) => b,
+                    Err(_) => continue,
+                };
+                let orphan = match parse_delivery_bytes(&raw) {
+                    Ok(ParsedDelivery::Record(r)) => !live.contains(&r.event_id),
+                    Ok(ParsedDelivery::Legacy(_)) => {
+                        let eid = stem.split(':').next().unwrap_or("");
+                        !eid.is_empty() && !live.contains(eid)
+                    }
+                    Err(_) => false,
+                };
+                if orphan {
+                    orphans.push(path);
+                }
+            }
+            for path in orphans {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = fs::remove_file(&path);
+                result.orphan_deliveries_purged += 1;
+                result.unsubscribed_purged += 1;
+            }
+        }
+
+        Ok(result)
+    }
+
+    fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
+        let mut parts_removed = 0u32;
+        fn walk_parts(dir: &Path, count: &mut u32) {
+            let Ok(rd) = fs::read_dir(dir) else {
+                return;
+            };
+            for ent in rd.flatten() {
+                let path = ent.path();
+                if path.is_dir() {
+                    walk_parts(&path, count);
+                    continue;
+                }
+                let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                if name.ends_with(".json.part") {
+                    if fs::remove_file(&path).is_ok() {
+                        *count = count.saturating_add(1);
+                    }
+                }
+            }
+        }
+        walk_parts(&self.root, &mut parts_removed);
+        Ok(MaintainResult {
+            supported: true,
+            compacted: None,
+            parts_removed: Some(parts_removed),
+            shrink_to_fit: None,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sddia_core::ports::event_manager::run_event_manager_contract_suite;
+    use sddia_core::ports::event_manager::{
+        run_event_manager_contract_suite_ephemeral, DeliveryStatus, ManualClock,
+    };
     use tempfile::tempdir;
 
     #[test]
     fn contract_suite_on_fs_tempdir() {
         let dir = tempdir().expect("tempdir");
-        let adapter = FsEventAdapter::open(dir.path()).expect("open");
-        run_event_manager_contract_suite(&adapter);
+        let clock = Arc::new(ManualClock::new(1_700_000_000));
+        let adapter = FsEventAdapter::open_with_clock(dir.path(), clock.clone()).expect("open");
+        run_event_manager_contract_suite_ephemeral(
+            &adapter,
+            clock.as_ref(),
+            &|eid, did| {
+                adapter
+                    .seed_legacy_delivery(eid, did, DeliveryStatus::Ack)
+                    .expect("seed");
+            },
+            &|eid| adapter.count_legacy_for_event(eid).unwrap_or(0),
+        );
         let adapter2 = FsEventAdapter::open(dir.path()).expect("reopen");
         let _ = adapter2.manifest();
     }

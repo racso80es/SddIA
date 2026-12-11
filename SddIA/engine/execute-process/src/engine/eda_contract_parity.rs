@@ -12,7 +12,7 @@ use sddia_core::ports::event_manager::{
     EventUri, GetDltSealRequest, GetEventRequest, HandshakeVersionRequest, ListDeliveriesRequest,
     ListDlqRequest, ListEventsRequest, ListPendingRequest, ListProgressRequest,
     ListTerminalEventsRequest, ListTracesRequest, MoveToDlqRequest, PublishEcstRequest,
-    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepPolicy,
     VerifyInlineEcstRequest,
 };
 use serde::Serialize;
@@ -176,6 +176,22 @@ fn valid_requests() -> Vec<(&'static str, Value)> {
             ),
         ),
         ("get_dlt_seal", wire("get_dlt_seal", &GetDltSealRequest { event_id: "e".into() })),
+        (
+            "sweep_expired",
+            wire(
+                "sweep_expired",
+                &SweepPolicy {
+                    processed_grace_ttl_s: 60,
+                    telemetry_max_ttl_s: 3600,
+                    dlq_ttl_s: 1_209_600,
+                    unsubscribed_ttl_s: 300,
+                    dlt_seal_ttl_s: 2_592_000,
+                    batch_limit: 10,
+                    purge_orphan_deliveries: true,
+                },
+            ),
+        ),
+        ("maintain", wire("maintain", &serde_json::json!({}))),
     ];
     // Todos los estados de entrega que acepta el tipo (`ack`, `nack`, `processing`).
     for status in [DeliveryStatus::Ack, DeliveryStatus::Nack, DeliveryStatus::Processing] {
@@ -212,16 +228,23 @@ fn broken(op: &str, how: &Break) -> Value {
         .unwrap_or_else(|| panic!("sin petición válida para {op}"))
         .1;
     let mut req = base;
-    let payload = req.get_mut("payload").and_then(|p| p.as_object_mut()).expect("payload objeto");
     match how {
         Break::Remove(k) => {
+            let payload = req
+                .get_mut("payload")
+                .and_then(|p| p.as_object_mut())
+                .expect("payload objeto");
             assert!(payload.remove(*k).is_some(), "{op}: la petición válida no trae {k}");
         }
         Break::Set(k, v) => {
+            let payload = req
+                .get_mut("payload")
+                .and_then(|p| p.as_object_mut())
+                .expect("payload objeto");
             payload.insert((*k).to_string(), v.clone());
         }
         Break::Payload(v) => {
-            *payload = v.as_object().cloned().expect("objeto");
+            req["payload"] = v.clone();
         }
     }
     req
@@ -274,6 +297,18 @@ fn invalid_cases() -> Vec<(&'static str, &'static str, Break)> {
         ("seal_dlt", "sin digest", Break::Remove("digest")),
         ("seal_dlt", "sin scope", Break::Remove("scope")),
         ("get_dlt_seal", "sin event_id", Break::Remove("event_id")),
+        (
+            "sweep_expired",
+            "sin processed_grace_ttl_s",
+            Break::Remove("processed_grace_ttl_s"),
+        ),
+        ("sweep_expired", "sin batch_limit", Break::Remove("batch_limit")),
+        (
+            "sweep_expired",
+            "sin purge_orphan_deliveries",
+            Break::Remove("purge_orphan_deliveries"),
+        ),
+        ("maintain", "payload no objeto", Break::Payload(json!("nope"))),
     ]
 }
 
@@ -293,8 +328,8 @@ fn schema_ops() -> BTreeSet<String> {
 }
 
 #[test]
-fn trait_has_the_nineteen_known_operations() {
-    assert_eq!(trait_ops().len(), 19, "{:?}", trait_ops());
+fn trait_has_the_twenty_one_known_operations() {
+    assert_eq!(trait_ops().len(), 21, "{:?}", trait_ops());
 }
 
 #[test]

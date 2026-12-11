@@ -1,29 +1,34 @@
-//! Puente NFT-ready: delegación a proceso externo vía JSON por stdin/stdout (contrato v1 request).
+//! Puente NFT-ready: delegación a proceso externo vía JSON por stdin/stdout (contrato 2.1).
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use sddia_core::ports::event_manager::{
-    AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, EventManagerError, EventManagerPort,
-    GetDltSealRequest, GetDltSealResult, GetEventRequest, GetEventResult, HandshakeVersionRequest,
-    HandshakeVersionResult,
-    ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest, ListDlqResult, ListEventsRequest,
-    ListEventsResult, ListPendingRequest, ListPendingResult, ListTerminalEventsRequest,
-    ListTracesRequest, ListTracesResult, MoveToDlqRequest, PublishEcstRequest,
-    PublishEcstResult, PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
+    AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, DeliveryStatus, EventManagerError,
+    EventManagerPort, GetDltSealRequest, GetDltSealResult, GetEventRequest, GetEventResult,
+    HandshakeVersionRequest, HandshakeVersionResult, ListDeliveriesRequest, ListDeliveriesResult,
+    ListDlqRequest, ListDlqResult, ListEventsRequest, ListEventsResult, ListPendingRequest,
+    ListPendingResult, ListTerminalEventsRequest, ListTracesRequest, ListTracesResult,
+    MaintainResult, ManualClock, MoveToDlqRequest, PublishEcstRequest, PublishEcstResult,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepExpiredResult,
+    SweepPolicy,
 };
 
 struct ExternalCapsuleInner {
     exe: PathBuf,
     child: Option<Child>,
+    /// Si presente, el hijo lee `FileClock` vía `SDDIA_EM_CLOCK_PATH`.
+    clock_path: Option<PathBuf>,
 }
 
 /// Delegación stateful: un único hijo mantiene estado (mock en el dummy).
 pub struct ExternalCapsuleEventAdapter {
     inner: Mutex<ExternalCapsuleInner>,
+    /// Reloj padre: se materializa en `clock_path` antes de cada RPC (suite efímera).
+    clock: Option<Arc<ManualClock>>,
 }
 
 impl ExternalCapsuleEventAdapter {
@@ -32,8 +37,83 @@ impl ExternalCapsuleEventAdapter {
             inner: Mutex::new(ExternalCapsuleInner {
                 exe: exe.into(),
                 child: None,
+                clock_path: None,
             }),
+            clock: None,
         }
+    }
+
+    /// Dummy External con `FileClock` sincronizado desde `ManualClock` en cada RPC.
+    pub fn with_file_clock(
+        exe: impl Into<PathBuf>,
+        clock: Arc<ManualClock>,
+        clock_path: impl Into<PathBuf>,
+    ) -> Result<Self, EventManagerError> {
+        let clock_path = clock_path.into();
+        let _ = clock.mirror_to_file(&clock_path);
+        clock
+            .write_to_file(&clock_path)
+            .map_err(|e| EventManagerError::ExternalCapsule(format!("clock file: {e}")))?;
+        Ok(Self {
+            inner: Mutex::new(ExternalCapsuleInner {
+                exe: exe.into(),
+                child: None,
+                clock_path: Some(clock_path),
+            }),
+            clock: Some(clock),
+        })
+    }
+
+    /// Alias: abre con fichero de reloj (el padre debe espejar/avanzar el mismo path).
+    pub fn open_with_clock_file(exe: impl Into<PathBuf>, clock_file: PathBuf) -> Self {
+        Self {
+            inner: Mutex::new(ExternalCapsuleInner {
+                exe: exe.into(),
+                child: None,
+                clock_path: Some(clock_file),
+            }),
+            clock: None,
+        }
+    }
+
+    fn sync_clock(&self) {
+        let Some(clock) = &self.clock else {
+            return;
+        };
+        let Ok(g) = self.inner.lock() else {
+            return;
+        };
+        if let Some(path) = &g.clock_path {
+            let _ = clock.write_to_file(path);
+        }
+    }
+
+    pub fn seed_legacy_delivery(
+        &self,
+        event_id: &str,
+        delivery_id: &str,
+        status: DeliveryStatus,
+    ) -> Result<(), EventManagerError> {
+        self.sync_clock();
+        let mut g = self.inner.lock().expect("capsule lock");
+        let payload = json!({
+            "event_id": event_id,
+            "delivery_id": delivery_id,
+            "status": status,
+        });
+        let _: Value = Self::rpc_result(&mut g, "seed_legacy_delivery", payload)?;
+        Ok(())
+    }
+
+    pub fn count_legacy_for_event(&self, event_id: &str) -> Result<usize, EventManagerError> {
+        self.sync_clock();
+        let mut g = self.inner.lock().expect("capsule lock");
+        let payload = json!({ "event_id": event_id });
+        let v: Value = Self::rpc_result(&mut g, "count_legacy_for_event", payload)?;
+        v.get("count")
+            .and_then(|c| c.as_u64())
+            .map(|n| n as usize)
+            .ok_or_else(|| EventManagerError::ExternalCapsule("missing count".into()))
     }
 
     fn spawn_if_needed(inner: &mut ExternalCapsuleInner) -> Result<&mut Child, EventManagerError> {
@@ -43,6 +123,9 @@ impl ExternalCapsuleEventAdapter {
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            if let Some(path) = &inner.clock_path {
+                cmd.env("SDDIA_EM_CLOCK_PATH", path);
+            }
             inner.child = Some(cmd.spawn().map_err(|e| {
                 EventManagerError::ExternalCapsule(format!("spawn: {e}"))
             })?);
@@ -106,6 +189,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: PublishEcstRequest,
     ) -> Result<PublishEcstResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -128,6 +212,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: ClaimPendingRequest,
     ) -> Result<ClaimPendingResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let v = Self::rpc(
             &mut g,
@@ -139,6 +224,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn record_delivery(&self, req: RecordDeliveryRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let _ = Self::rpc(
             &mut g,
@@ -149,6 +235,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn move_to_dlq(&self, req: MoveToDlqRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let _ = Self::rpc(
             &mut g,
@@ -159,6 +246,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn replay_dlq(&self, req: ReplayDlqRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let _ = Self::rpc(
             &mut g,
@@ -169,6 +257,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn append_trace(&self, req: AppendTraceRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let _ = Self::rpc(
             &mut g,
@@ -182,6 +271,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: HandshakeVersionRequest,
     ) -> Result<HandshakeVersionResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload = serde_json::to_value(&req)
             .map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -189,6 +279,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn get_event(&self, req: GetEventRequest) -> Result<GetEventResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -199,6 +290,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: ListPendingRequest,
     ) -> Result<ListPendingResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -206,6 +298,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn list_dlq(&self, req: ListDlqRequest) -> Result<ListDlqResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -213,6 +306,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn list_traces(&self, req: ListTracesRequest) -> Result<ListTracesResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -223,6 +317,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: ListDeliveriesRequest,
     ) -> Result<ListDeliveriesResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -233,6 +328,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: ListEventsRequest,
     ) -> Result<ListEventsResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -251,6 +347,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: ListTerminalEventsRequest,
     ) -> Result<ListEventsResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -258,6 +355,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn purge_event(&self, req: PurgeEventRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -266,6 +364,7 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
     }
 
     fn seal_dlt(&self, req: SealDltRequest) -> Result<(), EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
@@ -277,9 +376,27 @@ impl EventManagerPort for ExternalCapsuleEventAdapter {
         &self,
         req: GetDltSealRequest,
     ) -> Result<GetDltSealResult, EventManagerError> {
+        self.sync_clock();
         let mut g = self.inner.lock().expect("capsule lock");
         let payload =
             serde_json::to_value(&req).map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
         Self::rpc_result(&mut g, "get_dlt_seal", payload)
+    }
+
+    fn sweep_expired(
+        &self,
+        policy: SweepPolicy,
+    ) -> Result<SweepExpiredResult, EventManagerError> {
+        self.sync_clock();
+        let mut g = self.inner.lock().expect("capsule lock");
+        let payload = serde_json::to_value(&policy)
+            .map_err(|e| EventManagerError::ExternalCapsule(e.to_string()))?;
+        Self::rpc_result(&mut g, "sweep_expired", payload)
+    }
+
+    fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
+        self.sync_clock();
+        let mut g = self.inner.lock().expect("capsule lock");
+        Self::rpc_result(&mut g, "maintain", json!({}))
     }
 }

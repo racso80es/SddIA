@@ -5,17 +5,31 @@ use std::io::{BufRead, BufWriter, Write};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sddia_core::ports::event_manager::{
-    AppendTraceRequest, ClaimPendingRequest, EventManagerPort, GetDltSealRequest,
-    GetEventRequest, HandshakeVersionRequest, InMemoryEventManagerMock, ListDeliveriesRequest,
-    ListEventsRequest, ListTerminalEventsRequest, ListTracesRequest, MoveToDlqRequest,
-    PublishEcstRequest, PurgeEventRequest,
-    RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
+    AppendTraceRequest, ClaimPendingRequest, DeliveryStatus, EventManagerPort, FileClock,
+    GetDltSealRequest, GetEventRequest, HandshakeVersionRequest, InMemoryEventManagerMock,
+    ListDeliveriesRequest, ListDlqRequest, ListEventsRequest, ListPendingRequest,
+    ListTerminalEventsRequest, ListTracesRequest, MoveToDlqRequest, PublishEcstRequest,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepPolicy,
+    SystemClock,
 };
+use std::sync::Arc;
 
 #[derive(Debug, Deserialize)]
 struct CapsuleRequest {
     operation: String,
     payload: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct SeedLegacyPayload {
+    event_id: String,
+    delivery_id: String,
+    status: DeliveryStatus,
+}
+
+#[derive(Debug, Deserialize)]
+struct CountLegacyPayload {
+    event_id: String,
 }
 
 fn ok_line(result: Option<Value>) -> String {
@@ -37,7 +51,13 @@ fn err_line(msg: &str) -> String {
 }
 
 fn main() {
-    let mock = InMemoryEventManagerMock::new();
+    let clock: Arc<dyn sddia_core::ports::event_manager::Clock> =
+        if let Ok(path) = std::env::var("SDDIA_EM_CLOCK_PATH") {
+            Arc::new(FileClock::new(path))
+        } else {
+            Arc::new(SystemClock)
+        };
+    let mock = InMemoryEventManagerMock::with_clock(clock);
     let stdin = std::io::stdin();
     let mut out = BufWriter::new(std::io::stdout());
     for line in stdin.lock().lines().map_while(Result::ok) {
@@ -112,6 +132,20 @@ fn main() {
                 },
                 Err(e) => err_line(&e.to_string()),
             },
+            "list_pending" => match serde_json::from_value::<ListPendingRequest>(req.payload) {
+                Ok(p) => match mock.list_pending(p) {
+                    Ok(r) => ok_line(Some(serde_json::to_value(r).unwrap())),
+                    Err(e) => err_line(&e.to_string()),
+                },
+                Err(e) => err_line(&e.to_string()),
+            },
+            "list_dlq" => match serde_json::from_value::<ListDlqRequest>(req.payload) {
+                Ok(p) => match mock.list_dlq(p) {
+                    Ok(r) => ok_line(Some(serde_json::to_value(r).unwrap())),
+                    Err(e) => err_line(&e.to_string()),
+                },
+                Err(e) => err_line(&e.to_string()),
+            },
             "seal_dlt" => match serde_json::from_value::<SealDltRequest>(req.payload) {
                 Ok(p) => match mock.seal_dlt(p) {
                     Ok(()) => ok_line(None),
@@ -160,6 +194,34 @@ fn main() {
                         Ok(r) => ok_line(Some(serde_json::to_value(r).unwrap())),
                         Err(e) => err_line(&e.to_string()),
                     },
+                    Err(e) => err_line(&e.to_string()),
+                }
+            }
+            "sweep_expired" => match serde_json::from_value::<SweepPolicy>(req.payload) {
+                Ok(p) => match mock.sweep_expired(p) {
+                    Ok(r) => ok_line(Some(serde_json::to_value(r).unwrap())),
+                    Err(e) => err_line(&e.to_string()),
+                },
+                Err(e) => err_line(&e.to_string()),
+            },
+            "maintain" => match mock.maintain() {
+                Ok(r) => ok_line(Some(serde_json::to_value(r).unwrap())),
+                Err(e) => err_line(&e.to_string()),
+            },
+            "seed_legacy_delivery" => match serde_json::from_value::<SeedLegacyPayload>(req.payload)
+            {
+                Ok(p) => {
+                    mock.seed_legacy_delivery(&p.event_id, &p.delivery_id, p.status);
+                    ok_line(None)
+                }
+                Err(e) => err_line(&e.to_string()),
+            },
+            "count_legacy_for_event" => {
+                match serde_json::from_value::<CountLegacyPayload>(req.payload) {
+                    Ok(p) => {
+                        let count = mock.count_legacy_for_event(&p.event_id);
+                        ok_line(Some(json!({ "count": count })))
+                    }
                     Err(e) => err_line(&e.to_string()),
                 }
             }

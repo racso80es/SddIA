@@ -1,0 +1,31 @@
+# Ola 0 — oráculos en rojo (AUT-219) — 2026-12-11
+# Evidencia estática pre-mutación. Shell/MCP sddia-qa no disponibles en esta sesión Tekton.
+
+## Baseline contrato
+- CONTRACT_VERSION = "2.0.0" @ SddIA/sddia-core/src/ports/event_manager/contract.rs
+- Trait EventManagerPort: 19 métodos; sin sweep_expired / maintain / Clock @ port.rs
+- Schema x-sddia.version: "2.0.0"; enum operation 19 ops @ eda.event_manager.v1.schema.json
+- eda_contract_parity::trait_has_the_nineteen_known_operations aserta len==19
+
+## AC-1 (rojo)
+Expectativa 2.1.0 / 21 ops → actual 2.0.0 / 19 ops. FAIL (baseline).
+
+## AC-2 (rojo)
+purge_event omite ParsedDelivery::Legacy:
+- redb_event_adapter purge_event: ParsedDelivery::Legacy(_) => None
+- fs_event_adapter purge_event: solo borra Ok(ParsedDelivery::Record) con event_id
+→ entregas Legacy huérfanas. FAIL.
+
+## AC-3 (rojo)
+run_event_manager_contract_suite: lifecycle/ack/dlq/traces/o0/o1;
+ausentes: ephemeral_purge_leaves_zero_orphan_deliveries,
+sweep_expired_respects_ttls_and_batch_limit,
+maintain_preserves_live_pending_and_dlq. FAIL.
+
+## AC-4
+No ejecutado (Shell Rejected — sin sddia-qa verify-compiled-capsules).
+
+## Entorno sesión
+- Shell tool: Rejected
+- MCP sddia-workspace-server: ausente del catálogo dinámico
+- Mutación Genoma (entity-manager) pendiente de host con CLI

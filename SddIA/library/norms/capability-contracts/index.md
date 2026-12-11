@@ -23,7 +23,7 @@ Contrato normativo de la familia: `capability-contracts-contract.md` (no constit
 | `channel.ingest.schema.json` | `1a7193e7-1049-462f-a204-5bd86d222e45` | channel.ingest | 1.0.0 | `sha256:1ca1b231f32f48ae7fedfc625a87ac2894ffc2503789b7f94e68faf8edfde753` |
 | `di.binding.schema.json` | `2d8c692c-8507-4bfb-af34-5a701a7025ec` | di.binding | 1.0.0 | `sha256:6c0d624d37bdce7cf9027d8ee29fff3191a89acdb90a58129a69a12948835bc1` |
 | `doc.closure.schema.json` | `9d099f2e-8067-4094-b0c7-111c658c7016` | doc.closure | 1.0.0 | `sha256:ea864e1018a9774ad112294882a7dc1913432af33c366d92e97ad07ae1ab3f93` |
-| `eda.event_manager.v1.schema.json` | `c69b2839-f3c5-4ac2-9b9d-d480d0f1cf67` | eda.event_manager.v1 | 2.0.0 | `sha256:410ef150e4df578cbffaa6225c80ab631d973d8fd60d1a2d89eb4b968fc6bbba` |
+| `eda.event_manager.v1.schema.json` | `c69b2839-f3c5-4ac2-9b9d-d480d0f1cf67` | eda.event_manager.v1 | 2.1.0 | `sha256:9fdc989d7af3acbd4fce0b0b2bbbffb2245ccfd7ddaa4ac1c955baa0248847e3` |
 | `fs.persist.schema.json` | `c2f0c0bd-8786-4ddc-b137-eb6473a8f47c` | fs.persist | 1.0.0 | `sha256:92c00c20f8169bd2c5dabace4c02a31eda3997e2cf9c343a6a1527ab314f55aa` |
 | `gov.rbac.schema.json` | `895e0426-7cf3-45fa-8303-0d8f13f484ff` | gov.rbac | 1.0.0 | `sha256:a4b45ea2cef8b2bb6fb862ee3b7de7a9b11c5b44ada2bc7601d0fe0220b98b28` |
 | `llm-registry.schema.json` | `3bef62d7-eda0-497f-9516-31f4ab990373` | llm-registry | 1.0.0 | `sha256:9727313da869bf32ad1f2008da4f2e5d1954bc05efbdc31980dc6f4a84ac6122` |
