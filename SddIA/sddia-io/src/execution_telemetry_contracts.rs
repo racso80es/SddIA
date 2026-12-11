@@ -27,6 +27,8 @@ pub enum FrictionCodeDto {
     HeadlessShellDenied,
     CosmeticMdDirty,
     EvolMaterialUnregistered,
+    DocCoherence,
+    PrePrSuiteFail,
     KaTor01Drift,
     Unclassified,
 }
@@ -109,20 +111,29 @@ pub fn execution_telemetry_schema_catalog() -> &'static [(&'static str, &'static
 }
 
 pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
-    let code = match raw {
-        "qa_attestation_required" => FrictionCodeDto::QaAttestationRequired,
-        "INPUT_VALIDATION" => FrictionCodeDto::InputValidationMissing,
-        "validacion_unreadable" => FrictionCodeDto::YamlFrontmatterInvalid,
-        "apto_coherence_execution_blocked" => FrictionCodeDto::AptoCoherenceOpenPhases,
-        "gate_entity_no_anemia" => FrictionCodeDto::EntityAnemiaViolation,
-        "process_stalled" => FrictionCodeDto::ProcessFracturedStalled,
-        "hard_cap_exceeded" => FrictionCodeDto::ProcessFracturedHardCap,
-        "loop_detected" => FrictionCodeDto::ProcessFracturedLoop,
-        "HEADLESS_SHELL_DENIED" => FrictionCodeDto::HeadlessShellDenied,
-        "COSMETIC_MD_DIRTY" => FrictionCodeDto::CosmeticMdDirty,
-        "EVOL_MATERIAL_UNREGISTERED" => FrictionCodeDto::EvolMaterialUnregistered,
-        "KA_TOR_01_DRIFT" => FrictionCodeDto::KaTor01Drift,
-        _ => FrictionCodeDto::Unclassified,
+    let trimmed = raw.trim();
+    let code = if trimmed == "diff material sin evolution correlacionada" {
+        FrictionCodeDto::EvolMaterialUnregistered
+    } else if trimmed.starts_with("suite pre-PR falló") {
+        FrictionCodeDto::PrePrSuiteFail
+    } else if trimmed.starts_with("FAIL_F2_DOC") || trimmed.starts_with("apto_coherence") {
+        FrictionCodeDto::DocCoherence
+    } else {
+        match trimmed {
+            "qa_attestation_required" => FrictionCodeDto::QaAttestationRequired,
+            "INPUT_VALIDATION" => FrictionCodeDto::InputValidationMissing,
+            "validacion_unreadable" => FrictionCodeDto::YamlFrontmatterInvalid,
+            "apto_coherence_execution_blocked" => FrictionCodeDto::AptoCoherenceOpenPhases,
+            "gate_entity_no_anemia" => FrictionCodeDto::EntityAnemiaViolation,
+            "process_stalled" => FrictionCodeDto::ProcessFracturedStalled,
+            "hard_cap_exceeded" => FrictionCodeDto::ProcessFracturedHardCap,
+            "loop_detected" => FrictionCodeDto::ProcessFracturedLoop,
+            "HEADLESS_SHELL_DENIED" => FrictionCodeDto::HeadlessShellDenied,
+            "COSMETIC_MD_DIRTY" => FrictionCodeDto::CosmeticMdDirty,
+            "EVOL_MATERIAL_UNREGISTERED" => FrictionCodeDto::EvolMaterialUnregistered,
+            "KA_TOR_01_DRIFT" => FrictionCodeDto::KaTor01Drift,
+            _ => FrictionCodeDto::Unclassified,
+        }
     };
     FrictionCodeEntryDto {
         code,
@@ -292,6 +303,18 @@ mod tests {
         let e = map_friction_code("custom_noise");
         assert_eq!(e.code, FrictionCodeDto::Unclassified);
         assert_eq!(e.raw_code, "custom_noise");
+    }
+
+    #[test]
+    fn aut209_friction_corpus_typed() {
+        let evol = map_friction_code("diff material sin evolution correlacionada");
+        assert_eq!(evol.code, FrictionCodeDto::EvolMaterialUnregistered);
+        let doc = map_friction_code("FAIL_F2_DOC: faltan artefactos");
+        assert_eq!(doc.code, FrictionCodeDto::DocCoherence);
+        let apto = map_friction_code("apto_coherence_open_phases");
+        assert_eq!(apto.code, FrictionCodeDto::DocCoherence);
+        let suite = map_friction_code("suite pre-PR falló (exit 1); detalle en stderr/stdout del reporte de fase");
+        assert_eq!(suite.code, FrictionCodeDto::PrePrSuiteFail);
     }
 
     #[test]

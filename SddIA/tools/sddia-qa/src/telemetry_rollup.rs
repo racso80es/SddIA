@@ -169,3 +169,53 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use sddia_io::{
+        LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+    };
+    use sddia_telemetry_rollup::engine::window::build_window_report;
+    use sddia_telemetry_rollup::RollupReportDto;
+
+    #[test]
+    fn aut209_daily_rollup_report_shape_serializes_enrichment() {
+        let run = ProcessExecutionTelemetryDto {
+            event_id: "e-1".into(),
+            execution_id: "x".into(),
+            correlation_id: None,
+            tracker_ref: Some("AUT-209".into()),
+            process_name: "feature".into(),
+            started_at_utc: "2026-01-01T00:00:00Z".into(),
+            finished_at_utc: "2026-01-01T00:01:00Z".into(),
+            duration_ms: 10,
+            exit_code: 0,
+            status: ProcessExecutionStatusDto::Completed,
+            phases: vec![],
+            friction_codes: vec![],
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cached_tokens: None,
+                cost_usd: None,
+                model: None,
+                provider: None,
+            },
+        };
+        let window = build_window_report(
+            vec![run],
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T23:59:59Z",
+            "2026-01-02T00:00:00Z".into(),
+        );
+        let report = RollupReportDto::Window(window);
+        let v = serde_json::to_value(&report).expect("serialize");
+        let w = v.get("runs_total").or_else(|| v.get("duration_ms_total"));
+        assert!(w.is_some() || v.get("query_kind").is_some());
+        let text = serde_json::to_string(&v).expect("string");
+        assert!(text.contains("duration_ms_total"));
+        assert!(text.contains("by_tracker_ref"));
+    }
+}

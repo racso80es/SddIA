@@ -2,8 +2,15 @@
 //! score = frequency * duration_ms_impacted; orden score desc, code asc, raw_code asc.
 
 use crate::types::report::FrictionParetoEntryDto;
-use sddia_io::{FrictionCodeDto, ProcessExecutionTelemetryDto};
+use sddia_io::{map_friction_code, FrictionCodeDto, FrictionCodeEntryDto, ProcessExecutionTelemetryDto};
 use std::collections::BTreeMap;
+
+fn normalize_friction_entry(f: &FrictionCodeEntryDto) -> FrictionCodeEntryDto {
+    if f.code != FrictionCodeDto::Unclassified {
+        return f.clone();
+    }
+    map_friction_code(&f.raw_code)
+}
 
 fn code_key(code: FrictionCodeDto, raw: &str) -> (String, Option<String>) {
     let code_s = serde_json::to_value(code)
@@ -24,7 +31,8 @@ pub fn friction_pareto(runs: &[ProcessExecutionTelemetryDto]) -> Vec<FrictionPar
 
     for r in runs {
         for f in &r.friction_codes {
-            let key = code_key(f.code, &f.raw_code);
+            let norm = normalize_friction_entry(f);
+            let key = code_key(norm.code, &norm.raw_code);
             *freq.entry(key.clone()).or_insert(0) += 1;
             impacted
                 .entry(key)
@@ -121,5 +129,23 @@ mod tests {
         assert_eq!(p[0].score, 400);
         assert_eq!(p[1].code, "PROCESS_FRACTURED_LOOP");
         assert_eq!(p[1].score, 10);
+    }
+
+    #[test]
+    fn aut209_reclassifies_unclassified_corpus() {
+        use sddia_io::map_friction_code;
+        let runs = vec![run(
+            "a",
+            50,
+            vec![(
+                "diff material sin evolution correlacionada",
+                FrictionCodeDto::Unclassified,
+            )],
+        )];
+        let p = friction_pareto(&runs);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].code, "EVOL_MATERIAL_UNREGISTERED");
+        let mapped = map_friction_code("diff material sin evolution correlacionada");
+        assert_eq!(mapped.code, FrictionCodeDto::EvolMaterialUnregistered);
     }
 }

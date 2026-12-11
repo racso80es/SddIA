@@ -53,7 +53,7 @@ fn friction_counts(runs: &[ProcessExecutionTelemetryDto]) -> Vec<FrictionCodeCou
     out
 }
 
-fn blocked_phases(runs: &[ProcessExecutionTelemetryDto]) -> Vec<BlockedPhaseCountDto> {
+pub fn blocked_phases_for_runs(runs: &[ProcessExecutionTelemetryDto]) -> Vec<BlockedPhaseCountDto> {
     let mut map: BTreeMap<(String, String), u64> = BTreeMap::new();
     for r in runs {
         for p in &r.phases {
@@ -86,7 +86,7 @@ pub fn build_item_report(
         total_duration_ms,
         rework_duration_ms,
         rework_ratio,
-        blocked_phases: blocked_phases(&runs),
+        blocked_phases: blocked_phases_for_runs(&runs),
         friction_codes: friction_counts(&runs),
         llm_usage: aggregate_llm(&runs),
         generated_at_utc,
