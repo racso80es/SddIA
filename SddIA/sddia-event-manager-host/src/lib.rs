@@ -18,6 +18,18 @@ pub use config::{
     VAR_REDB_PATH,
 };
 
+pub const STORE_LOCK_CONTENTION: &str = "STORE_LOCK_CONTENTION";
+pub const F_EDA_STORE_LOCK_CONTENTION: &str = "F-EDA-STORE-LOCK-CONTENTION";
+
+/// Literales compartidos (KA-LOCK-1 / MAN-42).
+pub fn is_store_lock_contention_message(message: &str) -> bool {
+    message.contains("Database already open")
+        || message.contains("Cannot acquire lock")
+        || message.contains(STORE_LOCK_CONTENTION)
+        || message.contains("StoreError::Locked")
+        || message.contains("DatabaseAlreadyOpen")
+}
+
 const DEFAULT_ROLE: &str = "default";
 const REDB_PROVIDER: &str = "adapter:redb-event-adapter";
 const FS_PROVIDER: &str = "adapter:fs-event-adapter";
@@ -85,8 +97,7 @@ pub fn open_redb_adapter(path: &Path) -> Result<Arc<dyn EventManagerPort>, Strin
             Ok(adapter) => return Ok(Arc::new(adapter)),
             Err(e) => {
                 let msg = e.to_string();
-                let locked = msg.contains("Database already open")
-                    || msg.contains("Cannot acquire lock");
+                let locked = is_store_lock_contention_message(&msg);
                 if locked && start.elapsed().as_millis() < budget as u128 {
                     std::thread::sleep(std::time::Duration::from_millis(50));
                     continue;
@@ -184,7 +195,7 @@ pub fn with_productive_port<R>(
         }
         Err(e) => {
             let wait_ms = start.elapsed().as_millis();
-            let locked = e.contains("Database already open") || e.contains("Cannot acquire lock");
+            let locked = is_store_lock_contention_message(&e);
             let outcome = if locked { "locked" } else { "error" };
             log_open_contention(op_label, wait_ms, budget_ms, outcome, &e);
             Err(e)
@@ -232,6 +243,13 @@ mod tests {
         ] {
             std::env::remove_var(k);
         }
+    }
+
+    #[test]
+    fn store_lock_contention_classifier() {
+        assert!(is_store_lock_contention_message("Cannot acquire lock"));
+        assert!(is_store_lock_contention_message("StoreError::Locked"));
+        assert!(!is_store_lock_contention_message("not a lock"));
     }
 
     #[test]

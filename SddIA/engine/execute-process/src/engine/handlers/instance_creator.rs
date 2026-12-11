@@ -289,7 +289,6 @@ fn phase(name: &str, status: &str, extra: Value) -> Value {
 
 const SYSTEMD_FACTORY_DAEMONS: &[&str] = &[
     "event-watcher",
-    "event-sweeper",
     "kalma2-bridge",
     "telegram-watcher",
     "github-bridge-watcher",

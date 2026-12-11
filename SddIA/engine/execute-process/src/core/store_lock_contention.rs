@@ -1,16 +1,8 @@
-//! Contención de lock Redb / store — síntomas y firma `F-EDA-STORE-LOCK-CONTENTION`.
+//! Contención de lock Redb / store — re-export desde composition root (AUT-220).
 
-pub const STORE_LOCK_CONTENTION: &str = "STORE_LOCK_CONTENTION";
-pub const F_EDA_STORE_LOCK_CONTENTION: &str = "F-EDA-STORE-LOCK-CONTENTION";
-
-/// Literales compartidos (KA-LOCK-1 / L-SYMPTOM).
-pub fn is_store_lock_contention_message(message: &str) -> bool {
-    message.contains("Database already open")
-        || message.contains("Cannot acquire lock")
-        || message.contains(STORE_LOCK_CONTENTION)
-        || message.contains("StoreError::Locked")
-        || message.contains("DatabaseAlreadyOpen")
-}
+pub use sddia_event_manager_host::{
+    is_store_lock_contention_message, F_EDA_STORE_LOCK_CONTENTION, STORE_LOCK_CONTENTION,
+};
 
 #[cfg(test)]
 mod tests {

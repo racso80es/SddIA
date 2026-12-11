@@ -6,6 +6,9 @@ use sddia_core::ports::event_manager::{
     ClaimPendingRequest, DeliveryStatus, EventManagerError, GetEventRequest,
     ListDeliveriesRequest, ListEventsRequest, RecordDeliveryRequest,
 };
+use event_watcher::hygiene::{
+    classify_hygiene_error, default_sweep_policy, run_hygiene_pass, HygieneBackoff, HygieneClock,
+};
 use sddia_event_manager_host::with_productive_port;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -96,6 +99,44 @@ impl RouteBook {
 /// AUT-67: no abrir `events.redb` para claim mientras hijos `route-*` siguen en vuelo.
 fn routes_block_store_claim(book: &RouteBook) -> bool {
     book.in_flight() > 0
+}
+
+fn tick_hygiene(
+    repo: &Path,
+    book: &SharedBook,
+    clock: &mut HygieneClock,
+    backoff: &mut HygieneBackoff,
+) {
+    let now = Instant::now();
+    if backoff.active(now) {
+        return;
+    }
+    if !clock.tick_due(now) {
+        return;
+    }
+    if let Ok(b) = book.lock() {
+        if routes_block_store_claim(&b) {
+            return;
+        }
+    }
+    let policy = default_sweep_policy();
+    match with_productive_port(repo, "hygiene_tick", |port| {
+        run_hygiene_pass(port, &policy, clock, now)
+    }) {
+        Ok(_) => {
+            backoff.reset_on_success();
+            clock.mark_tick_ran(now);
+            println!("[WATCHER] hygiene_tick outcome=ok");
+        }
+        Err(e) => {
+            let outcome = classify_hygiene_error(&e);
+            eprintln!("[WATCHER] hygiene_tick outcome={outcome} err={e}");
+            if outcome == "locked" {
+                backoff.on_lock_contention(now);
+            }
+            clock.mark_tick_ran(now);
+        }
+    }
 }
 
 type SharedBook = Arc<Mutex<RouteBook>>;
@@ -681,6 +722,9 @@ fn run_watcher(repo: PathBuf, once: bool) -> Result<(), String> {
     };
     let targets = watch_targets(&repo, &top);
     let mut probes = probe_clock_due_now();
+    let start = Instant::now();
+    let mut hygiene_clock = HygieneClock::new(start);
+    let mut hygiene_backoff = HygieneBackoff::new();
     if once {
         println!(
             "[WATCHER] Iniciado. roots= {:?}",
@@ -694,6 +738,7 @@ fn run_watcher(repo: PathBuf, once: bool) -> Result<(), String> {
     }
     while !shutdown_requested() {
         tick_probes(&repo, &mut probes);
+        tick_hygiene(&repo, &book, &mut hygiene_clock, &mut hygiene_backoff);
         claim_store_pending(&repo, &top, &book);
         {
             let mut b = book.lock().map_err(|_| "route book lock poisoned".to_string())?;

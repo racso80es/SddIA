@@ -12,7 +12,6 @@ use std::time::Duration;
 
 const DAEMON_NAMES: &[&str] = &[
     "event-watcher",
-    "event-sweeper",
     "kalma2-bridge",
     "email-watcher",
     "telegram-watcher",
