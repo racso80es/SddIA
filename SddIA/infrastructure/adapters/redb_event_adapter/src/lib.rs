@@ -23,24 +23,27 @@ use sddia_core::ports::event_manager::{
 use sddia_core::ports::event_manager::version_gate;
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 #[cfg(test)]
-static TEST_SCHEMA_MANIFEST_LEASE_WRITES: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    /// Aislamiento por hilo: evita contaminación entre tests `--lib` paralelos (AUT-220 vs AUT-221).
+    static TEST_SCHEMA_MANIFEST_LEASE_WRITES: Cell<usize> = const { Cell::new(0) };
+}
 
 #[cfg(test)]
 pub fn test_reset_write_commits() {
-    TEST_SCHEMA_MANIFEST_LEASE_WRITES.store(0, Ordering::SeqCst);
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.with(|c| c.set(0));
 }
 
 #[cfg(test)]
 pub fn test_write_commits() -> usize {
-    TEST_SCHEMA_MANIFEST_LEASE_WRITES.load(Ordering::SeqCst)
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.with(|c| c.get())
 }
 
 fn note_test_write_commit() {
     #[cfg(test)]
-    TEST_SCHEMA_MANIFEST_LEASE_WRITES.fetch_add(1, Ordering::SeqCst);
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.with(|c| c.set(c.get() + 1));
 }
 
 const EVENTS: TableDefinition<&str, &[u8]> = TableDefinition::new("em_events");
