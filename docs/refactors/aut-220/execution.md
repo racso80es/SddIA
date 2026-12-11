@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-220
 created: "2026-12-11"
 updated: "2026-12-11"
@@ -8,7 +9,6 @@ branch_name: refactor/aut-220
 persist_ref: docs/refactors/aut-220
 tracker_ref: AUT-220
 document_id: PBI-CORE-REDB-OPEN-LOCK-AND-WATCHER-SWEEP
-execution_id: "cdc77f1f-c039-4568-b027-09c5562e834f"
 agent: tekton
 phase: ejecucion
 status: ejecutado-oraculos
@@ -25,11 +25,11 @@ phases_closed:
   - t4-watcher-hygiene-failsoft
   - t-close-lib-validacion
 phases_open: []
+execution_id: "56c855e5-9e47-4b9e-b669-f3cab8574109"
 ---
-
 # Execution — AUT-220
 
-**Veredicto Tekton: `ok`.** Código T1–T4 ya materializado; oráculos re-ejecutados vía MCP `run_check` + `SddIA/target/release/sddia-qa`. KA-TOR-01 `41/41` con `stale_count: 0`.
+**Veredicto Tekton: `ok`.** Código T1–T4 materializado en árbol; oráculos re-ejecutados vía MCP `run_check` + `SddIA/target/release/sddia-qa`. KA-TOR-01 `41/41` con `stale_count: 0`.
 
 | Fase | Estado | Evidencia |
 |------|--------|-----------|
@@ -73,4 +73,4 @@ verify-compiled-capsules --json                                     → success:
 
 ## Git baseline (MCP `git_status`)
 
-`git_status` exit 0; stdout vacío en esta cápsula (sin diff textual del helper). Commits vía `skill:git-manager` fuera de Tekton.
+`git_status` exit 0; stdout: solo docs `docs/refactors/aut-220/{clarify,execution,implementation,objectives,plan,spec}.md` modificados (código productivo ya en árbol). Commits vía `skill:git-manager` fuera de Tekton.

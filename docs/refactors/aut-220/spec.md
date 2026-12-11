@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-220
 created: "2026-12-11"
 updated: "2026-12-11"
@@ -9,7 +10,6 @@ branch_name: refactor/aut-220
 persist_ref: docs/refactors/aut-220
 tracker_ref: AUT-220
 document_id: PBI-CORE-REDB-OPEN-LOCK-AND-WATCHER-SWEEP
-execution_id: "cdc77f1f-c039-4568-b027-09c5562e834f"
 related_refs: ["AUT-218", "AUT-219", "MAN-38", "MAN-42", "eda-redb-07-cutover"]
 agent: dedalo
 phase: diseno-refactor
@@ -19,8 +19,8 @@ capability_id: "eda:event-manager"
 contract: "eda.event_manager"
 contract_version: "2.1.0"
 project_slug: core
+execution_id: "56c855e5-9e47-4b9e-b669-f3cab8574109"
 ---
-
 # Especificación técnica — aut-220 (`AUT-220`)
 
 Laudos bloqueados: `L-*` en `clarify.md` / objetivos O1–O6. Esta spec fija el *cómo* mecanizable; **no** reabre MAN-38, AUT-219 (trait 2.1.0), ni open budgets. Git solo vía `skill:git-manager`.

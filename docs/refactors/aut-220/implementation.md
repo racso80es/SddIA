@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-220
 created: "2026-12-11"
 updated: "2026-12-11"
@@ -8,7 +9,6 @@ branch_name: refactor/aut-220
 persist_ref: docs/refactors/aut-220
 tracker_ref: AUT-220
 document_id: PBI-CORE-REDB-OPEN-LOCK-AND-WATCHER-SWEEP
-execution_id: "cdc77f1f-c039-4568-b027-09c5562e834f"
 agent: tekton
 phase: ejecucion
 status: code-materialized
@@ -18,8 +18,8 @@ contract: "eda.event_manager"
 contract_version: "2.1.0"
 related_refs: ["AUT-218", "AUT-219", "MAN-38", "MAN-42", "eda-redb-07-cutover"]
 project_slug: core
+execution_id: "56c855e5-9e47-4b9e-b669-f3cab8574109"
 ---
-
 # Implementación — AUT-220
 
 Open Redb read-first; poda `eda_sweep` + baja `event-sweeper`; invocador único de higiene en `event-watcher` con fail-soft lock.
@@ -38,5 +38,5 @@ Open Redb read-first; poda `eda_sweep` + baja `event-sweeper`; invocador único 
 ## Notas
 
 - Oráculo AC-1: Δ write-commits de test == 0 en reopen + lecturas (tamaño de fichero estable).
-- Rebuild `cargo build --release -p` vía MCP `run_check`: **Shell Rejected** (`CERBERO_DENY`); cápsulas release ya en paridad KA-TOR-01 sin rebuild en esta cápsula.
-- Commits git: fuera de esta cápsula Tekton (solo vía `skill:git-manager` / handler PPR).
+- Rebuild `cargo build --release -p` vía MCP `run_check`: **Shell Rejected** (`CERBERO_DENY`); cápsulas release ya en paridad KA-TOR-01 (`stale_count: 0`) sin rebuild en esta cápsula.
+- Commits git: fuera de esta cápsula Tekton (solo vía `skill:git-manager` / handler PPR). Código productivo ya en árbol (git_status solo docs `docs/refactors/aut-220/*`).
