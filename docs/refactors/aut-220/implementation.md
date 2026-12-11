@@ -26,7 +26,7 @@ Open Redb read-first; poda `eda_sweep` + baja `event-sweeper`; invocador único 
 
 | Superficie | Cambio |
 | --- | --- |
-| `SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs` | `ensure_schema` / `seal_manifest` / `expire_leases` read-first; `Database::open` si existe; contador test + `aut220_open_idempotent_reopen_and_read_no_extra_writes` |
+| `SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs` | `ensure_schema` / `seal_manifest` / `expire_leases` read-first; `Database::open` si existe; test `aut220_open_idempotent_reopen_and_read_no_extra_writes` |
 | `SddIA/sddia-event-manager-host/src/lib.rs` | SSOT `STORE_LOCK_CONTENTION` / `F_EDA_STORE_LOCK_CONTENTION` / `is_store_lock_contention_message`; uso en `open_redb_adapter` + `with_productive_port` |
 | `SddIA/engine/execute-process/src/core/store_lock_contention.rs` | Re-export desde host (API preservada) |
 | `SddIA/sddia-daemon-runtime` | Borrado `eda_sweep.rs`; quitado `pub mod eda_sweep` |
@@ -37,6 +37,6 @@ Open Redb read-first; poda `eda_sweep` + baja `event-sweeper`; invocador único 
 
 ## Notas
 
-- Oráculo AC-1: Δ `test_write_commits()==0` + tamaño de fichero estable en reopen (mtime de open Redb no es fiable en FS local).
-- Rebuild `--release -p` de cápsulas stale: **CERBERO_DENY** en MCP `run_check` (`cargo` / `shell-executor` fuera de whitelist) — ver `execution.md`.
-- `sddia-qa` no expone comando de rebuild release; solo `run-cargo-test` + `verify-compiled-capsules`.
+- Oráculo AC-1: Δ write-commits de test == 0 en reopen + lecturas (tamaño de fichero estable).
+- Rebuild `cargo build --release -p` vía MCP `run_check`: **Shell Rejected** (`CERBERO_DENY`); cápsulas release ya en paridad KA-TOR-01 sin rebuild en esta cápsula.
+- Commits git: fuera de esta cápsula Tekton (solo vía `skill:git-manager` / handler PPR).
