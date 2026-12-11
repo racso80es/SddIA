@@ -41,9 +41,9 @@ phases_closed:
 - t4-watcher-hygiene-failsoft
 - t-close-lib-validacion
 validated_base_sha: 26d15e0a4ec14f730a4f8763b5eff8b263ce1ab1
-validated_head_sha: db9b822f7a1d1de9b89a0ab109f582893bd00342
-validated_tree_sha: d8f947cb2dc1f18579c86ab8689bd3de53da0340
-diff_digest: sha256:4ee92fb1979c3bd7887468c7b9b2ec9db50b20f985a1617fa898625636ad60d3
+validated_head_sha: 046ac6703c8f86289a6368b987b20b6baa8a9d4a
+validated_tree_sha: 33260e000b3def14342f8739040d544ea59ea889
+diff_digest: sha256:451d33ee641b29250c3656f86ce700ca1aa385bdd9fe47a84aa221b66137bc5b
 ---
 
 # Validación — AUT-220 (Argos / Verificación)
