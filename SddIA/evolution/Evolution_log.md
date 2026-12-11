@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `cd86eec9-45bc-4397-bf7a-3ac2a16ace31` | 2026-12-11 | feat/aut-219-event-manager-ephemeral-contract-v21 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/cd86eec9-45bc-4397-bf7a-3ac2a16ace31.md` |
 | `4cb8277f-3b26-45a1-a878-b5052fb61394` | 2026-12-11 | feat/aut-219-event-manager-ephemeral-contract-v21 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/4cb8277f-3b26-45a1-a878-b5052fb61394.md` |
 | `61eeef7b-7b84-432f-a141-0dca664eb030` | 2026-12-11 | refactor/aut-218-eda-decouple-late-readers — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/61eeef7b-7b84-432f-a141-0dca664eb030.md` |
 | `c7de7670-9ccc-4520-902d-7feaf2067a6b` | 2026-12-10 | refactor/aut-218-eda-decouple-late-readers — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c7de7670-9ccc-4520-902d-7feaf2067a6b.md` |
