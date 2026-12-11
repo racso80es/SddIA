@@ -1,0 +1,15 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (/home/racso/Proyectos/SddIA/SddIA/target/debug/deps/execute_process-fb0a6f52fcfe6263)
+
+running 5 tests
+test engine::telemetry_reactive::tests::aut208_t_fail_2_rejects_missing_friction_code ... ok
+test engine::telemetry_reactive::tests::aut208_t_fail_1_rejects_non_object_payload ... ok
+test engine::telemetry_reactive::tests::aut208_t_flat_1_observe_accepts_flat_router_inputs ... ok
+test engine::telemetry_reactive::tests::aut208_t_wrap_1_observe_accepts_wrapped_payload ... ok
+test engine::telemetry_reactive::tests::aut208_t_e2e_1_evaluate_flat_dispatch_observe_no_dlq ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1167 filtered out; finished in 0.03s
+
