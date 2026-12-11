@@ -35,9 +35,9 @@ git_changes:
 - docs/audits/AUT-208.md
 - docs/fixes/aut-208-argos-friction-cluster-payload-fix/
 validated_base_sha: ec76be8ff83a178fb00822ca18da3a871f8e06ba
-validated_head_sha: 5fd075fbbe3378ea394f3c53bbef638502b818eb
-validated_tree_sha: a7a3b510d51a17df9721791d8918d065933c12d6
-diff_digest: sha256:dbe60edba4b2a512f604e5b980369dd649cdb4f27990716b57dd712ffdb3ac12
+validated_head_sha: 879f50f8870b70cbf9bfc538114edb207b0b6ee4
+validated_tree_sha: 1008c917514d7ccf79a17a5f639304d2cd2b5c5c
+diff_digest: sha256:9305b5a25ba2ca6f79d44c07202a6ab21a3151d9809b19cae601b72c71a2df0f
 ---
 
 # Validación — AUT-208 (Argos / Verificación)
