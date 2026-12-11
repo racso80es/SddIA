@@ -17,9 +17,9 @@ checks:
   RBAC_AUTHORING_KM_POLICY: APTO
 git_changes: APTO
 validated_base_sha: 1c6e830af28c02ac7a30517852ca4844e54dab93
-validated_head_sha: 16f018fb9afaf690523403f413e54e7ce3464b96
-validated_tree_sha: a655f1382d30c7f46b9d419c201ccb2585f321f8
-diff_digest: sha256:5879d093c5dc4704c501a5d4fae830fc7e876c354f7edd7432da7455bccef670
+validated_head_sha: a01efecb29f782276647a50e2463f2e63487a58c
+validated_tree_sha: 08b77d5cf19bd9ed10817fcf16df4212636519d8
+diff_digest: sha256:a039bf48a945bd8414d50faf4e3c3ba15cea7032e6273c911488735be231e230
 ---
 
 # Validación — AUT-221
