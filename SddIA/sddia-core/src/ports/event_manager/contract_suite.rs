@@ -58,6 +58,13 @@ fn ephemeral_purge_leaves_zero_orphan_deliveries(
         count_legacy(&id) >= 1,
         "seed_legacy must leave at least one Legacy delivery"
     );
+    port.seal_dlt(SealDltRequest {
+        event_id: id.clone(),
+        tx_hash: "0xeph".into(),
+        digest: "d".into(),
+        scope: "ephemeral-suite".into(),
+    })
+    .expect("seal before purge");
     port.record_delivery(RecordDeliveryRequest {
         event_id: id.clone(),
         delivery_id: format!("{id}:rec"),
@@ -70,6 +77,10 @@ fn ephemeral_purge_leaves_zero_orphan_deliveries(
         event_id: id.clone(),
     })
     .expect("purge");
+    port.get_dlt_seal(GetDltSealRequest {
+        event_id: id.clone(),
+    })
+    .expect("purge_event must not remove dlt seal (independent lifecycle)");
     assert_eq!(
         count_legacy(&id),
         0,
@@ -139,15 +150,16 @@ fn sweep_expired_respects_ttls_and_batch_limit(port: &dyn EventManagerPort, cloc
     })
     .expect("seal");
 
-    // Advance past short grace TTLs used in suite policy (not full production defaults).
+    // Advance past short grace TTLs; keep dlt_seal_ttl_s long (independent of purge_event / processed grace).
     clock.advance(100);
 
+    let seal_ttl_long_s = 10_000_u64;
     let policy = SweepPolicy {
         processed_grace_ttl_s: 50,
         telemetry_max_ttl_s: 50,
         dlq_ttl_s: 50,
         unsubscribed_ttl_s: 50,
-        dlt_seal_ttl_s: 50,
+        dlt_seal_ttl_s: seal_ttl_long_s,
         batch_limit: 2,
         purge_orphan_deliveries: true,
     };
@@ -190,7 +202,7 @@ fn sweep_expired_respects_ttls_and_batch_limit(port: &dyn EventManagerPort, cloc
                 telemetry_max_ttl_s: 50,
                 dlq_ttl_s: 50,
                 unsubscribed_ttl_s: 50,
-                dlt_seal_ttl_s: 50,
+                dlt_seal_ttl_s: seal_ttl_long_s,
                 batch_limit: 50,
                 purge_orphan_deliveries: true,
             })
@@ -201,12 +213,29 @@ fn sweep_expired_respects_ttls_and_batch_limit(port: &dyn EventManagerPort, cloc
         guard += 1;
         assert!(guard < 20, "sweep drain must terminate");
     }
+    port.get_dlt_seal(GetDltSealRequest {
+        event_id: seal_id.clone(),
+    })
+    .expect("seal must survive processed_grace purge while dlt_seal_ttl_s not elapsed");
+
+    clock.advance(seal_ttl_long_s as i64 + 1);
+    let _ = port
+        .sweep_expired(SweepPolicy {
+            processed_grace_ttl_s: 50,
+            telemetry_max_ttl_s: 50,
+            dlq_ttl_s: 50,
+            unsubscribed_ttl_s: 50,
+            dlt_seal_ttl_s: seal_ttl_long_s,
+            batch_limit: 50,
+            purge_orphan_deliveries: false,
+        })
+        .expect("sweep seal expiry");
     assert!(
         port.get_dlt_seal(GetDltSealRequest {
             event_id: seal_id,
         })
         .is_err(),
-        "dlt_seal_ttl_s must allow seal purge"
+        "dlt_seal_ttl_s must purge seal after TTL"
     );
     let _ = (dlq_id, tel_id);
 }

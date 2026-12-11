@@ -347,7 +347,6 @@ impl RedbEventAdapter {
             let mut processed = txn.open_table(PROCESSED).map_err(storage)?;
             let mut traces = txn.open_table(TRACES).map_err(storage)?;
             let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
-            let mut meta = txn.open_table(META).map_err(storage)?;
             let removed_event = events.remove(event_id).map_err(storage)?.is_some();
             let removed_dlq = dlq.remove(event_id).map_err(storage)?.is_some();
             let removed_processed = processed.remove(event_id).map_err(storage)?.is_some();
@@ -377,9 +376,6 @@ impl RedbEventAdapter {
             for key in delivery_keys {
                 let _ = deliveries.remove(key.as_str()).map_err(storage)?;
             }
-
-            let seal_key = format!("dlt_seal:{event_id}");
-            let _ = meta.remove(seal_key.as_str()).map_err(storage)?;
 
             if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
                 let _ = traces.remove(tid.as_str()).map_err(storage)?;

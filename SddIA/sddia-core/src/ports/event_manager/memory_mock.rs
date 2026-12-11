@@ -444,7 +444,6 @@ impl EventManagerPort for InMemoryEventManagerMock {
         g.legacy_deliveries.retain(|k, leg| {
             leg.event_id != req.event_id && !legacy_delivery_key_matches(&req.event_id, k)
         });
-        g.dlt_seals.remove(&req.event_id);
         if let Some(tid) = trace_id {
             g.traces.remove(&tid);
         }

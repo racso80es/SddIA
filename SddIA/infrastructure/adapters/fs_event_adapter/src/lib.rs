@@ -375,8 +375,6 @@ impl FsEventAdapter {
             }
         }
 
-        let _ = fs::remove_file(self.dlt_seal_path(event_id));
-
         if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
             let tp = self.dir("traces").join(format!("{tid}.json"));
             let _ = fs::remove_file(tp);
