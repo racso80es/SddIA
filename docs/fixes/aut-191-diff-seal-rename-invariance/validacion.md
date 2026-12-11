@@ -11,16 +11,20 @@ checks:
 branch: fix/aut-191-diff-seal-rename-invariance
 branch_name: fix/aut-191-diff-seal-rename-invariance
 feature_name: aut-191-diff-seal-rename-invariance
-created: "2026-12-11"
+created: 2026-12-11
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-191-diff-seal-rename-invariance
 tracker_ref: AUT-191
 document_id: PBI-CORE-DIFF-SEAL-RENAME-INVARIANCE
-execution_id: "9b40acc0-657f-409e-806b-45c8cd4437a5"
+execution_id: 9b40acc0-657f-409e-806b-45c8cd4437a5
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
+validated_base_sha: cf837959b5472159cdb45a234219ead99a6a8659
+validated_head_sha: 94436cb27e553787404eb419cce0d60cf6812126
+validated_tree_sha: 70711cb8883d6dc770e37618ce0d44660efdb4b6
+diff_digest: sha256:3260ff643e582b9ffef44d92f084d2457c9e608a86f80e4e5702c596a173c2d7
 ---
 
 # Validación — AUT-191 (Argos / Verificación)
