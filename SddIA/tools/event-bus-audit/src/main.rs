@@ -3,6 +3,9 @@
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
+use sddia_core::ports::event_manager::{
+    EventManagerPort, ListDeliveriesRequest, ListedDelivery, SweepPolicy,
+};
 use sddia_io::{emit_error, emit_success, read_stdin_json};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -972,7 +975,7 @@ fn store_family_for_ecst(ecst: &Value) -> AuditFamily {
 
 fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths, dlt_policy: Option<DltSealAuditPolicy>) -> ScanState {
     use sddia_core::ports::event_manager::{
-        DeliveryStatus as PortDeliveryStatus, GetEventRequest, ListDeliveriesRequest,
+        DeliveryStatus as PortDeliveryStatus, GetEventRequest,
         ListDlqRequest, ListPendingRequest,
     };
     use sddia_event_manager_host::with_productive_port;
@@ -1021,13 +1024,10 @@ fn audit_state_from_store(repo: &Path, bus_paths: &BusPaths, dlt_policy: Option<
     }
 
     let mut all_deliveries = Vec::new();
-    if let Ok(rows) = port.list_deliveries(ListDeliveriesRequest {
-        limit: Some(10_000),
-        ..Default::default()
-    }) {
+    if let Ok(rows) = collect_all_deliveries(port, 1_000) {
         let mut failed = 0u64;
         let mut success = 0u64;
-        for d in &rows.deliveries {
+        for d in &rows {
             let mapped = match d.status {
                 PortDeliveryStatus::Ack => AuditDeliveryStatus::Success,
                 PortDeliveryStatus::Nack => AuditDeliveryStatus::Failed,
@@ -1384,7 +1384,58 @@ fn num_input(req: &Value, key: &str, default: i64) -> i64 {
         .max(1)
 }
 
+fn argv_requests_help() -> bool {
+    std::env::args()
+        .skip(1)
+        .any(|a| a == "--help" || a == "-h")
+}
+
+fn emit_cli_help() {
+    emit_success(Some(json!({
+        "help": "event-bus-audit (capsule JSON stdin). Audit default. operation=sanitize_events_redb requires confirm:true and optional backup. --help|-h exits 0 without opening events.redb."
+    })));
+}
+
+fn sweep_policy_from_input(req: &Value) -> SweepPolicy {
+    SweepPolicy {
+        processed_grace_ttl_s: num_input(req, "processed_grace_ttl_s", 300) as u64,
+        telemetry_max_ttl_s: num_input(req, "telemetry_max_ttl_s", 3600) as u64,
+        dlq_ttl_s: num_input(req, "dlq_ttl_s", 1_209_600) as u64,
+        unsubscribed_ttl_s: num_input(req, "unsubscribed_ttl_s", 300) as u64,
+        dlt_seal_ttl_s: num_input(req, "dlt_seal_ttl_s", 2_592_000) as u64,
+        batch_limit: num_input(req, "batch_limit", 500) as u32,
+        purge_orphan_deliveries: bool_input(req, "purge_orphan_deliveries", true),
+    }
+}
+
+fn collect_all_deliveries(
+    port: &dyn EventManagerPort,
+    page_size: u32,
+) -> Result<Vec<ListedDelivery>, String> {
+    let mut all = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = port
+            .list_deliveries(ListDeliveriesRequest {
+                limit: Some(page_size.max(1)),
+                cursor: cursor.take(),
+                ..Default::default()
+            })
+            .map_err(|e| e.to_string())?;
+        all.extend(page.deliveries);
+        if page.next_cursor.is_none() {
+            break;
+        }
+        cursor = page.next_cursor;
+    }
+    Ok(all)
+}
+
 fn main() {
+    if argv_requests_help() {
+        emit_cli_help();
+        return;
+    }
     let req = read_stdin_json();
     let stale_threshold_hours = num_input(&req, "stale_threshold_hours", 24);
     let emit_kaizen_alert = bool_input(&req, "emit_kaizen_alert", true);
@@ -1409,6 +1460,25 @@ fn main() {
             return;
         }
     };
+
+    if req
+        .get("operation")
+        .and_then(|v| v.as_str())
+        .map(|s| s == "sanitize_events_redb")
+        .unwrap_or(false)
+    {
+        if !bool_input(&req, "confirm", false) {
+            emit_error("sanitize_events_redb requires confirm: true", 1);
+            return;
+        }
+        let policy = sweep_policy_from_input(&req);
+        let backup = bool_input(&req, "backup", true);
+        match sddia_event_manager_host::sanitize_productive_redb(&repo, policy, backup) {
+            Ok(report) => emit_success(Some(report)),
+            Err(e) => emit_error(&e, 1),
+        }
+        return;
+    }
 
     let (state, paths) = match run_audit(&repo, stale_threshold_hours, dlt_policy) {
         Ok(v) => v,
@@ -1617,6 +1687,27 @@ mod tests {
             .map_err(|e| e.to_string())
         })
         .expect("get_event")
+    }
+
+    #[test]
+    fn aut221_collect_all_deliveries_pages() {
+        use sddia_core::ports::event_manager::{
+            InMemoryEventManagerMock, RecordDeliveryRequest,
+        };
+
+        let mock = InMemoryEventManagerMock::default();
+        for i in 0..25 {
+            mock.record_delivery(RecordDeliveryRequest {
+                event_id: format!("ev-{i}"),
+                delivery_id: format!("d-{i}"),
+                subscriber_id: Some("sub".into()),
+                status: sddia_core::ports::event_manager::DeliveryStatus::Ack,
+                attempt: None,
+            })
+            .expect("record");
+        }
+        let all = collect_all_deliveries(&mock, 10).expect("pages");
+        assert_eq!(all.len(), 25);
     }
 
     #[test]

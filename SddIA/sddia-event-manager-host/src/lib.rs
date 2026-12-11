@@ -9,7 +9,8 @@ use std::sync::Arc;
 use sddia_core::ports::event_manager::{
     BindingRole, EventManagerDiFactory, EventManagerPort,
 };
-use sddia_infrastructure_redb_event::RedbEventAdapter;
+use sddia_core::ports::event_manager::SweepPolicy;
+use sddia_infrastructure_redb_event::{RedbEventAdapter, SanitizeStoreReport};
 
 pub use config::{
     resolve_backend_config, resolve_fs_backend_config, resolve_productive_backend_config,
@@ -226,6 +227,29 @@ pub fn resolve_role_port(
     }
     let factory = productive_factory(repo_root)?;
     factory.resolve(role).map_err(|e| e.to_string())
+}
+
+/// Saneamiento único del fichero Redb productivo (tablas legacy + barrido + compact).
+pub fn sanitize_productive_redb(
+    repo_root: &Path,
+    policy: SweepPolicy,
+    backup: bool,
+) -> Result<SanitizeStoreReport, String> {
+    let path = resolved_redb_path(repo_root)?;
+    if !path.is_file() {
+        return Err("productive redb file missing".into());
+    }
+    let backup_to = if backup {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        Some(path.with_extension(format!("redb.bak.{stamp}")))
+    } else {
+        None
+    };
+    RedbEventAdapter::one_shot_sanitize(&path, policy, backup_to.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
