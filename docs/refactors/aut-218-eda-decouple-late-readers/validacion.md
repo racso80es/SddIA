@@ -85,10 +85,12 @@ git_changes:
 blocking_findings: []
 non_blocking_findings:
 - 'Shell tool Rejected en sesión Argos: sin re-ejecución live de git-manager/cargo; TECH/GIT copiados del Evidence Bridge; oráculos AC-3/AC-4 tomados de /tmp/aut218_oracles.json + /tmp/aut218_ka_tor01.json (Tekton host) + auditoría estática Grep.'
-- 'Helper local untracked `.agent-run-aut218-tests.sh` fuera de persist_ref — candidata a no incluir en DCC o a anexar si se desea reproducibilidad.'
-- 'Sin entrada evolution AUT-218 detectada en SddIA/evolution/ al momento de Argos; correlato evolution pendiente de DCC/PPR si el gate lo exige.'
+- Helper local untracked `.agent-run-aut218-tests.sh` fuera de persist_ref — candidata a no incluir en DCC o a anexar si se desea reproducibilidad.
+- Sin entrada evolution AUT-218 detectada en SddIA/evolution/ al momento de Argos; correlato evolution pendiente de DCC/PPR si el gate lo exige.
 validated_base_sha: c021aa01295aed93de899e15b13dddbd190ef442
-validated_head_sha: 49d7d70f1e3d2b938f1bae1ddeb5412b746797b5
+validated_head_sha: 80c0faf6538cabf489c1969d2ed41c6c7b6c2277
+validated_tree_sha: 822858208e6ab6e607088efa9b382f7434ce0078
+diff_digest: sha256:1e49e6c264d3a957e630099b0ae53a5ac926abdf25b499a51f1598cfe201b8bd
 ---
 
 # Validación — aut-218-eda-decouple-late-readers (`AUT-218`)
