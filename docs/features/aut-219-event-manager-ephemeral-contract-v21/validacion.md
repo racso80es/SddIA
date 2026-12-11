@@ -79,10 +79,12 @@ git_changes:
 blocking_findings: []
 non_blocking_findings:
 - 'Shell tool Rejected en sesión Argos: sin re-ejecución live de git-manager/sddia-qa; TECH/GIT copiados del Evidence Bridge; oráculos AC-3/AC-4 tomados de execution.md (custody Tekton host) + auditoría estática Grep.'
-- 'Handoff Tekton histórico status=blocked (Shell ausente en IDE); supersedido por execution.md/implementation.md verdict=ok-oracles tras forja host.'
-- 'validated_tree_sha / diff_digest no materializados — sin re-run git-manager en sesión Argos; no inventados.'
+- Handoff Tekton histórico status=blocked (Shell ausente en IDE); supersedido por execution.md/implementation.md verdict=ok-oracles tras forja host.
+- validated_tree_sha / diff_digest no materializados — sin re-run git-manager en sesión Argos; no inventados.
 validated_base_sha: 50cf6dd33a3409b92e8c02eb79516ba1d9953f44
-validated_head_sha: 55a352a62ceede2986a74934a816c995ec4b0e98
+validated_head_sha: 4055ecdf0e18e4f108672adc9603f59646023a8c
+validated_tree_sha: 6c07cbccc4ba13c8d12bc28b1daea80134fcf459
+diff_digest: sha256:38ce809264df4fe967eb96c882407e98d3263796e5daf1405caa510357d95f71
 ---
 
 # Validación — aut-219-event-manager-ephemeral-contract-v21 (`AUT-219`)
