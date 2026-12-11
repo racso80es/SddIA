@@ -1,0 +1,6 @@
+aut209_friction_corpus_typed — ok
+aut209_reclassifies_unclassified_corpus — ok
+aut209_window_enrichment_fields — ok
+aut209_daily_rollup_report_shape_serializes_enrichment — ok
+ac_session_writes_daily_rollup — ok
+verify-compiled-capsules — success 41/41 stale 0

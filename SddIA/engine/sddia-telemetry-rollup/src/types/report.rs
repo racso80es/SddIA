@@ -92,11 +92,25 @@ pub struct WindowDurationPercentilesDto {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct TrackerRefWindowSummaryDto {
+    pub runs_total: u64,
+    pub duration_ms_total: i64,
+    pub rework_duration_ms: i64,
+    pub rework_ratio: f64,
+    pub blocked_phases: Vec<BlockedPhaseCountDto>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct WindowRollupReportDto {
     pub query_kind: String,
     pub since_utc: String,
     pub until_utc: String,
     pub runs_total: u64,
+    pub duration_ms_total: i64,
+    pub rework_duration_ms: i64,
+    pub rework_ratio: f64,
+    pub blocked_phases: Vec<BlockedPhaseCountDto>,
+    pub by_tracker_ref: BTreeMap<String, TrackerRefWindowSummaryDto>,
     pub duration_percentiles: WindowDurationPercentilesDto,
     pub friction_pareto: Vec<FrictionParetoEntryDto>,
     pub llm_usage: LlmUsageRollupDto,

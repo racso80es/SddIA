@@ -1,11 +1,13 @@
 //! Consulta ByWindow — L-WINDOW / L-PCTL / L-PARETO.
 //! Filtrado por finished_at_utc ∈ [since, until] cerrado; parseo UTC puro (sin SystemTime).
 
+use crate::engine::item::blocked_phases_for_runs;
 use crate::engine::llm_coverage::aggregate_llm;
 use crate::engine::pareto::friction_pareto;
 use crate::engine::percentiles::group_from_samples;
+use crate::engine::rework::{compute_rework, sort_for_rework};
 use crate::types::report::{
-    WindowDurationPercentilesDto, WindowRollupReportDto,
+    TrackerRefWindowSummaryDto, WindowDurationPercentilesDto, WindowRollupReportDto,
 };
 use sddia_io::ProcessExecutionTelemetryDto;
 use std::collections::BTreeMap;
@@ -165,12 +167,45 @@ pub fn filter_by_window(
     out
 }
 
+fn build_by_tracker_ref(
+    runs: &[ProcessExecutionTelemetryDto],
+) -> BTreeMap<String, TrackerRefWindowSummaryDto> {
+    let mut groups: BTreeMap<String, Vec<ProcessExecutionTelemetryDto>> = BTreeMap::new();
+    for r in runs {
+        if let Some(tr) = r.tracker_ref.as_ref().filter(|s| !s.is_empty()) {
+            groups.entry(tr.clone()).or_default().push(r.clone());
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(tracker_ref, mut subset)| {
+            sort_for_rework(&mut subset);
+            let (duration_ms_total, rework_duration_ms, rework_ratio) = compute_rework(&subset);
+            (
+                tracker_ref,
+                TrackerRefWindowSummaryDto {
+                    runs_total: subset.len() as u64,
+                    duration_ms_total,
+                    rework_duration_ms,
+                    rework_ratio,
+                    blocked_phases: blocked_phases_for_runs(&subset),
+                },
+            )
+        })
+        .collect()
+}
+
 pub fn build_window_report(
-    runs: Vec<ProcessExecutionTelemetryDto>,
+    mut runs: Vec<ProcessExecutionTelemetryDto>,
     since_utc: &str,
     until_utc: &str,
     generated_at_utc: String,
 ) -> WindowRollupReportDto {
+    sort_for_rework(&mut runs);
+    let (duration_ms_total, rework_duration_ms, rework_ratio) = compute_rework(&runs);
+    let blocked_phases = blocked_phases_for_runs(&runs);
+    let by_tracker_ref = build_by_tracker_ref(&runs);
+
     let mut by_process: BTreeMap<String, Vec<i64>> = BTreeMap::new();
     let mut by_phase: BTreeMap<String, Vec<i64>> = BTreeMap::new();
 
@@ -200,6 +235,11 @@ pub fn build_window_report(
         since_utc: since_utc.into(),
         until_utc: until_utc.into(),
         runs_total: runs.len() as u64,
+        duration_ms_total,
+        rework_duration_ms,
+        rework_ratio,
+        blocked_phases,
+        by_tracker_ref,
         duration_percentiles: WindowDurationPercentilesDto {
             by_process_name,
             by_phase_name,
@@ -228,5 +268,63 @@ mod tests {
         assert!(since <= until);
         let mid = parse_utc_ord("2026-01-01T00:30:00Z").unwrap();
         assert!(mid >= since && mid <= until);
+    }
+
+    #[test]
+    fn aut209_window_enrichment_fields() {
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+            ProcessExecutionTelemetryDto,
+        };
+
+        fn run(
+            id: &str,
+            tr: Option<&str>,
+            duration: i64,
+            status: ProcessExecutionStatusDto,
+        ) -> ProcessExecutionTelemetryDto {
+            ProcessExecutionTelemetryDto {
+                event_id: format!("e-{id}"),
+                execution_id: id.into(),
+                correlation_id: None,
+                tracker_ref: tr.map(str::to_string),
+                process_name: "feature".into(),
+                started_at_utc: format!("2026-01-01T00:0{id}:00Z"),
+                finished_at_utc: format!("2026-01-01T00:0{id}:00Z"),
+                duration_ms: duration,
+                exit_code: 0,
+                status,
+                phases: vec![],
+                friction_codes: vec![],
+                llm_usage: LlmUsageDto {
+                    source: LlmUsageSourceDto::Unavailable,
+                    input_tokens: None,
+                    output_tokens: None,
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                    model: None,
+                    provider: None,
+                },
+            }
+        }
+
+        let runs = vec![
+            run("01", Some("AUT-209"), 100, ProcessExecutionStatusDto::Completed),
+            run("02", Some("AUT-209"), 50, ProcessExecutionStatusDto::Failed),
+            run("03", Some("AUT-208"), 30, ProcessExecutionStatusDto::Completed),
+        ];
+        let report = build_window_report(
+            runs,
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T23:59:59Z",
+            "2026-01-02T00:00:00Z".into(),
+        );
+        assert_eq!(report.duration_ms_total, 180);
+        assert_eq!(report.rework_duration_ms, 80);
+        assert_eq!(report.by_tracker_ref.len(), 2);
+        assert_eq!(report.by_tracker_ref["AUT-209"].runs_total, 2);
+        assert_eq!(report.by_tracker_ref["AUT-209"].duration_ms_total, 150);
+        assert_eq!(report.by_tracker_ref["AUT-209"].rework_duration_ms, 50);
     }
 }
