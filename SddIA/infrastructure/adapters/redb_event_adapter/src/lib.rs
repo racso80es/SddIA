@@ -51,6 +51,23 @@ const PROCESSED: TableDefinition<&str, &[u8]> = TableDefinition::new("em_process
 const TRACES: TableDefinition<&str, &[u8]> = TableDefinition::new("em_traces");
 const META: TableDefinition<&str, &[u8]> = TableDefinition::new("em_meta");
 
+const LEGACY_REDB_TABLES: &[&str] = &[
+    "events",
+    "family_index",
+    "subscriber_delivery",
+    "dead_letter_index",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SanitizeStoreReport {
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+    pub legacy_tables_removed: Vec<String>,
+    pub sweep_passes: u32,
+    pub sweep: SweepExpiredResult,
+    pub compacted: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredEvent {
     event_id: String,
@@ -164,6 +181,78 @@ impl RedbEventAdapter {
 
     pub fn manifest(&self) -> DualVersionManifest {
         DualVersionManifest::builtin_v2("1.0.0")
+    }
+
+    /// Elimina tablas Redb abandonadas del layout pre-`em_*` (saneamiento único).
+    pub fn drop_legacy_tables(&self) -> Result<Vec<String>, EventManagerError> {
+        let txn = self.db.begin_write().map_err(storage)?;
+        let mut removed = Vec::new();
+        for name in LEGACY_REDB_TABLES {
+            let def = TableDefinition::<&str, &[u8]>::new(name);
+            if txn.delete_table(def).map_err(storage)? {
+                removed.push((*name).to_string());
+            }
+        }
+        txn.commit().map_err(storage)?;
+        Ok(removed)
+    }
+
+    /// Respaldar, barrer TTL/huérfanos en bucle y `Database::compact` con handle exclusivo.
+    pub fn one_shot_sanitize(
+        path: impl AsRef<Path>,
+        policy: SweepPolicy,
+        backup_to: Option<&Path>,
+    ) -> Result<SanitizeStoreReport, EventManagerError> {
+        let path_ref = path.as_ref();
+        let bytes_before = std::fs::metadata(path_ref)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if let Some(bkp) = backup_to {
+            if let Some(parent) = bkp.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::copy(path_ref, bkp).map_err(|e| {
+                EventManagerError::Storage(format!("backup copy: {e}"))
+            })?;
+        }
+        let mut adapter = Self::open(path_ref)?;
+        let legacy_tables_removed = adapter.drop_legacy_tables()?;
+        let mut sweep = SweepExpiredResult::default();
+        let mut passes = 0u32;
+        loop {
+            passes += 1;
+            let batch = adapter.sweep_expired(policy.clone())?;
+            let has_more = batch.has_more;
+            sweep.orphan_deliveries_purged += batch.orphan_deliveries_purged;
+            sweep.unsubscribed_purged += batch.unsubscribed_purged;
+            sweep.dlq_purged += batch.dlq_purged;
+            sweep.telemetry_purged += batch.telemetry_purged;
+            sweep.processed_purged += batch.processed_purged;
+            sweep.dlt_seals_purged += batch.dlt_seals_purged;
+            sweep.has_more = has_more;
+            if !has_more {
+                break;
+            }
+            if passes > 10_000 {
+                return Err(EventManagerError::InvalidRequest(
+                    "sanitize: sweep budget exceeded".into(),
+                ));
+            }
+        }
+        let compacted = adapter.db.compact().map_err(|e| {
+            EventManagerError::Storage(format!("compact: {e}"))
+        })?;
+        let bytes_after = std::fs::metadata(path_ref)
+            .map(|m| m.len())
+            .unwrap_or(bytes_before);
+        Ok(SanitizeStoreReport {
+            bytes_before,
+            bytes_after,
+            legacy_tables_removed,
+            sweep_passes: passes,
+            sweep,
+            compacted,
+        })
     }
 
     pub fn seed_legacy_delivery(
@@ -1184,6 +1273,28 @@ mod tests {
             assert_eq!(manifest_before, manifest_after);
             assert_eq!(test_write_commits(), 0);
         }
+    }
+
+    #[test]
+    fn aut221_drops_legacy_tables_and_counts_removed() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("legacy.redb");
+        {
+            let db = Database::create(&path).expect("create");
+            let txn = db.begin_write().expect("write");
+            let def = TableDefinition::<&str, &[u8]>::new("events");
+            {
+                let mut legacy = txn.open_table(def).expect("open legacy");
+                legacy.insert("k", b"v".as_slice()).expect("insert");
+            }
+            txn.commit().expect("commit");
+        }
+        let adapter = RedbEventAdapter::open(&path).expect("open em");
+        let removed = adapter.drop_legacy_tables().expect("drop");
+        assert!(removed.contains(&"events".to_string()));
+        let read = adapter.db.begin_read().expect("read");
+        let def = TableDefinition::<&str, &[u8]>::new("events");
+        assert!(read.open_table(def).is_err());
     }
 
     #[test]
