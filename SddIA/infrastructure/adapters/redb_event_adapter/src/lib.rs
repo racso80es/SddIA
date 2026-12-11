@@ -22,6 +22,27 @@ use sddia_core::ports::event_manager::{
 };
 use sddia_core::ports::event_manager::version_gate;
 
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[cfg(test)]
+static TEST_SCHEMA_MANIFEST_LEASE_WRITES: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+pub fn test_reset_write_commits() {
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.store(0, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub fn test_write_commits() -> usize {
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.load(Ordering::SeqCst)
+}
+
+fn note_test_write_commit() {
+    #[cfg(test)]
+    TEST_SCHEMA_MANIFEST_LEASE_WRITES.fetch_add(1, Ordering::SeqCst);
+}
+
 const EVENTS: TableDefinition<&str, &[u8]> = TableDefinition::new("em_events");
 const LEASES: TableDefinition<&str, &[u8]> = TableDefinition::new("em_leases");
 const DELIVERIES: TableDefinition<&str, &[u8]> = TableDefinition::new("em_deliveries");
@@ -122,9 +143,19 @@ impl RedbEventAdapter {
         path: impl AsRef<Path>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, EventManagerError> {
-        let db = Database::create(path.as_ref()).map_err(|e| {
-            EventManagerError::Storage(format!("redb open: {e}"))
-        })?;
+        let path_ref = path.as_ref();
+        let db = if path_ref.exists() {
+            Database::open(path_ref).map_err(|e| {
+                EventManagerError::Storage(format!("redb open: {e}"))
+            })?
+        } else {
+            if let Some(parent) = path_ref.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            Database::create(path_ref).map_err(|e| {
+                EventManagerError::Storage(format!("redb create: {e}"))
+            })?
+        };
         let adapter = Self { db, clock };
         adapter.ensure_schema()?;
         adapter.seal_manifest()?;
@@ -172,6 +203,9 @@ impl RedbEventAdapter {
     }
 
     fn ensure_schema(&self) -> Result<(), EventManagerError> {
+        if self.schema_tables_readable().is_ok() {
+            return Ok(());
+        }
         let txn = self
             .db
             .begin_write()
@@ -186,18 +220,43 @@ impl RedbEventAdapter {
             let _ = txn.open_table(META).map_err(storage)?;
         }
         txn.commit().map_err(storage)?;
+        note_test_write_commit();
+        Ok(())
+    }
+
+    fn schema_tables_readable(&self) -> Result<(), EventManagerError> {
+        let txn = self.db.begin_read().map_err(storage)?;
+        let _ = txn.open_table(EVENTS).map_err(storage)?;
+        let _ = txn.open_table(LEASES).map_err(storage)?;
+        let _ = txn.open_table(DELIVERIES).map_err(storage)?;
+        let _ = txn.open_table(DLQ).map_err(storage)?;
+        let _ = txn.open_table(PROCESSED).map_err(storage)?;
+        let _ = txn.open_table(TRACES).map_err(storage)?;
+        let _ = txn.open_table(META).map_err(storage)?;
         Ok(())
     }
 
     fn seal_manifest(&self) -> Result<(), EventManagerError> {
         let bytes = serde_json::to_vec(&self.manifest())
             .map_err(|e| EventManagerError::Storage(e.to_string()))?;
+        let txn = self.db.begin_read().map_err(storage)?;
+        let current_matches = {
+            let meta = txn.open_table(META).map_err(storage)?;
+            meta.get("manifest")
+                .map_err(storage)?
+                .map(|v| v.value() == bytes.as_slice())
+                .unwrap_or(false)
+        };
+        if current_matches {
+            return Ok(());
+        }
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut meta = txn.open_table(META).map_err(storage)?;
             meta.insert("manifest", bytes.as_slice()).map_err(storage)?;
         }
         txn.commit().map_err(storage)?;
+        note_test_write_commit();
         Ok(())
     }
 
@@ -211,6 +270,23 @@ impl RedbEventAdapter {
 
     fn expire_leases(&self) -> Result<(), EventManagerError> {
         let now = self.now_ms();
+        let txn = self.db.begin_read().map_err(storage)?;
+        let has_expired = {
+            let leases = txn.open_table(LEASES).map_err(storage)?;
+            let mut found = false;
+            for item in leases.iter().map_err(storage)? {
+                let (_, v) = item.map_err(storage)?;
+                let rec: LeaseRec = serde_json::from_slice(v.value()).map_err(json_err)?;
+                if rec.until_ms <= now {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+        if !has_expired {
+            return Ok(());
+        }
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
@@ -231,6 +307,7 @@ impl RedbEventAdapter {
             }
         }
         txn.commit().map_err(storage)?;
+        note_test_write_commit();
         Ok(())
     }
 
@@ -1051,6 +1128,63 @@ mod tests {
         run_event_manager_contract_suite_ephemeral, DeliveryStatus, ManualClock,
     };
     use tempfile::tempdir;
+
+    #[test]
+    fn aut220_open_idempotent_reopen_and_read_no_extra_writes() {
+        use sddia_core::ports::event_manager::ListEventsRequest;
+
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("aut220-open-idem.redb");
+        let clock = Arc::new(ManualClock::new(1_700_000_000));
+        {
+            let _first =
+                RedbEventAdapter::open_with_clock(&path, clock.clone()).expect("first open");
+        }
+        test_reset_write_commits();
+        let size_before = std::fs::metadata(&path).expect("meta").len();
+        let manifest_before;
+        {
+            let reopened =
+                RedbEventAdapter::open_with_clock(&path, clock.clone()).expect("reopen");
+            manifest_before = serde_json::to_vec(&reopened.manifest()).expect("manifest");
+            let _ = reopened.get_event(GetEventRequest {
+                event_id: "missing".into(),
+            });
+            let _ = reopened
+                .list_pending(ListPendingRequest { limit: Some(10) })
+                .expect("list_pending");
+            let _ = reopened
+                .list_events(ListEventsRequest {
+                    limit: Some(10),
+                    event_type: None,
+                    state: None,
+                    cursor: None,
+                    family: None,
+                })
+                .expect("list read");
+            let _ = reopened
+                .list_terminal_events(ListTerminalEventsRequest {
+                    family: None,
+                    limit: Some(10),
+                    cursor: None,
+                })
+                .expect("list_terminal");
+            assert_eq!(
+                test_write_commits(),
+                0,
+                "reopen+read must not write schema/manifest/leases"
+            );
+        }
+        let size_after = std::fs::metadata(&path).expect("meta2").len();
+        assert_eq!(size_before, size_after, "file size must stay stable on hot reopen");
+        {
+            let reopened2 =
+                RedbEventAdapter::open_with_clock(&path, clock).expect("reopen2");
+            let manifest_after = serde_json::to_vec(&reopened2.manifest()).expect("manifest2");
+            assert_eq!(manifest_before, manifest_after);
+            assert_eq!(test_write_commits(), 0);
+        }
+    }
 
     #[test]
     fn contract_suite_on_redb_tempdir() {

@@ -537,7 +537,7 @@ do_teardown() {
   echo "[installer] teardown root=$ROOT esc=$ESC" >&2
   signal_instance_procs
   if command -v systemctl >/dev/null 2>&1; then
-    for stem in sddia-email-watcher sddia-event-watcher sddia-event-sweeper \
+    for stem in sddia-email-watcher sddia-event-watcher \
       sddia-kalma2-bridge sddia-telegram-watcher sddia-github-bridge-watcher \
       sddia-iota-publish-relay; do
       unit="${stem}@${ESC}.service"

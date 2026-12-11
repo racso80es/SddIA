@@ -74,7 +74,7 @@ use std::path::Path;
         assert!(ew.contains("WorkingDirectory=%f"));
         assert!(!ew.contains("@@DAEMON_NAME@@"));
         assert!(!ew.contains(&inst));
-        assert!(instance
+        assert!(!instance
             .join(".SddIA/systemd/sddia-event-sweeper@.service")
             .is_file());
         assert!(instance

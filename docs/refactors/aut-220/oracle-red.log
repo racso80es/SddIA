@@ -1,0 +1,19 @@
+# oracle-red baseline AUT-220 2026-12-11T08:49:19+01:00
+## merge-base/main @ 26d15e0a
+## eda_sweep
+SddIA/sddia-daemon-runtime/src/eda_sweep.rs:519:            eprintln!("[eda_sweep] finalize_kaizen_terminal move_to_dlq error event_id={event_uuid}: {e}");
+SddIA/sddia-daemon-runtime/src/eda_sweep.rs:524:            eprintln!("[eda_sweep] finalize_kaizen_terminal purge_event error event_id={event_uuid}: {e}");
+SddIA/sddia-daemon-runtime/src/eda_sweep.rs:542:            eprintln!("[eda_sweep] archive_event_after_sweep purge_event error event_id={event_uuid}: {e}");
+SddIA/sddia-daemon-runtime/src/lib.rs:2:pub mod eda_sweep;
+## event-sweeper factory/health
+SddIA/engine/execute-process/src/engine/handlers/instance_creator.rs:292:    "event-sweeper",
+SddIA/engine/execute-process/src/engine/handlers/instance_health_verify.rs:15:    "event-sweeper",
+SddIA/scripts/sddia-installer.sh:540:    for stem in sddia-email-watcher sddia-event-watcher sddia-event-sweeper \
+## watcher hygiene ops
+(no hits)
+## open writes ensure_schema (sample)
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs:146:        let txn = self.db.begin_write().map_err(storage)?;
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs:177:            .begin_write()
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs:195:        let txn = self.db.begin_write().map_err(storage)?;
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs:214:        let txn = self.db.begin_write().map_err(storage)?;
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs:342:        let txn = self.db.begin_write().map_err(storage)?;
