@@ -13,7 +13,7 @@ use sddia_core::ports::event_manager::{
     record_delivery_nack as record_delivery_nack_on_port,
     record_delivery_processing as record_delivery_processing_on_port, record_ecst as record_ecst_on_port,
     EventManagerPort, GetDltSealRequest, GetDltSealResult, ListDlqRequest, ListEventsRequest,
-    SealDltRequest, VerifyInlineEcstRequest, PublishSeal,
+    ListPendingRequest, SealDltRequest, VerifyInlineEcstRequest, PublishSeal,
 };
 pub use sddia_event_manager_host::with_productive_port;
 use sddia_event_manager_host::{
@@ -278,6 +278,28 @@ pub fn list_dlq_event_ids(repo: &Path, limit: u32) -> Result<Vec<String>, String
             limit: Some(limit),
         })
         .map(|r| r.events.into_iter().map(|e| e.event_id).collect())
+        .map_err(|e| e.to_string())
+    })
+}
+
+/// Solo vivos `pending` (AUT-218 — no reconstrucción `processed`).
+pub fn list_pending_ecsts_live(repo: &Path, limit: u32) -> Result<Vec<Value>, String> {
+    with_port(repo, "list_pending_live", |port| {
+        port.list_pending(ListPendingRequest {
+            limit: Some(limit),
+        })
+        .map(|r| r.events.into_iter().map(|e| e.ecst).collect())
+        .map_err(|e| e.to_string())
+    })
+}
+
+/// Solo vivos `dlq` (AUT-218).
+pub fn list_dlq_ecsts_live(repo: &Path, limit: u32) -> Result<Vec<Value>, String> {
+    with_port(repo, "list_dlq_live", |port| {
+        port.list_dlq(ListDlqRequest {
+            limit: Some(limit),
+        })
+        .map(|r| r.events.into_iter().map(|e| e.ecst).collect())
         .map_err(|e| e.to_string())
     })
 }

@@ -1073,10 +1073,12 @@ fn build_status_body(repo: &Path, event_id: &str) -> (u16, String) {
 
     let proofs_dir = load_proofs_dir(repo);
     let domain_hit = find_domain_event_with_proofs(repo, Path::new(""), Path::new(""), Some(&proofs_dir), event_id);
-    let pec = eda_productive::store_active(repo)
-        .then(|| eda_productive::pec_for_correlation(repo, event_id))
-        .flatten()
-        .or_else(|| find_pec_proof(&proofs_dir, event_id));
+    // AUT-218 §2.4: proof → vivos pending/dlq → 404 (no list_events histórico).
+    let pec = find_pec_proof(&proofs_dir, event_id).or_else(|| {
+        eda_productive::store_active(repo)
+            .then(|| eda_productive::pec_for_correlation(repo, event_id))
+            .flatten()
+    });
 
     if domain_hit.is_none() && pec.is_none() {
         return (
@@ -3224,7 +3226,7 @@ mod tests {
             "delivery_state": {},
         });
         sddia_eda_catalog::stamp_published_event(&repo, &mut event).unwrap();
-        eda_productive::publish_domain(&repo, &event).unwrap();
+        eda_productive::publish_pending(&repo, &event).unwrap();
         let (code, body) = build_status_body(&repo, eid);
         assert_eq!(code, 200);
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();

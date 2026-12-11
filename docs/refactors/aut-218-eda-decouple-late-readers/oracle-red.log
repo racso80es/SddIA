@@ -1,0 +1,86 @@
+# AUT-218 Ola 0 — oracle-red baseline
+# Captured: 2026-12-10T18:53:00Z
+# Capture_mode: Shell tool rejected (empty reason) — branch/HEAD from .git; ripgrep via Grep tool (rg-equivalent); git log subjects / status porcelain / -x not obtainable via Shell
+# Branch: refactor/aut-218-eda-decouple-late-readers
+# HEAD: c021aa01295aed93de899e15b13dddbd190ef442
+
+=== CMD1 (reconstructed; Shell blocked) ===
+# git status -sb
+## refactor/aut-218-eda-decouple-late-readers
+?? docs/refactors/aut-218-eda-decouple-late-readers/
+# NOTE: porcelain incomplete — Shell blocked; path above is untracked working-tree evidence (not in index; branch tip == main @ c021aa01 with zero commits ahead)
+
+# git branch --show-current
+refactor/aut-218-eda-decouple-late-readers
+
+# git log --oneline -5
+# UNAVAILABLE (Shell blocked; cannot decompress commit objects). Known first-parent tip from refs/logs:
+#   HEAD c021aa01295aed93de899e15b13dddbd190ef442  (merge fix/aut-216-accept-pr-event-json-root-leak into main; reflog)
+#   first-parent prior tip: 5fd490b3235280a17036c6e365398f14ad6c6eef  (merge fix/aut-215-dcc-post-push-clean-worktree)
+# AUT-216 feature commit on merged side: 136bfe1a9db391885bc5550b9ac18d654b455674
+#   subject (reflog): fix(AUT-216): impedir <event_uuid>.json en raíz cuando bus.pending vacío
+
+# test -x SddIA/target/release/git-manager && echo GM_OK
+# Binary present at SddIA/target/release/git-manager (Glob); +x not verified — Shell blocked
+GM_OK_UNVERIFIED
+
+=== CMD2 (reconstructed; Shell blocked) ===
+# git log --oneline --all --grep=AUT-216 | head -5
+136bfe1a9db391885bc5550b9ac18d654b455674 fix(AUT-216): impedir <event_uuid>.json en raíz cuando bus.pending vacío
+# (additional delivery-close commits on fix/aut-216 may lack AUT-216 in subject; merge tip c021aa01 embeds that history)
+# git branch -a | grep -i aut-216 | head -10
+# (no matches under .git/refs/heads or .git/refs/remotes; local fix/aut-216 deleted post-merge)
+
+=== CMD3 ===
+# date -u +%Y-%m-%dT%H:%M:%SZ  (wall clock approx from session stamp 19:53 UTC+1)
+2026-12-10T18:53:00Z
+# git rev-parse HEAD  (from .git/refs/heads/refactor/aut-218-eda-decouple-late-readers)
+c021aa01295aed93de899e15b13dddbd190ef442
+
+=== CMD4 rg -n 'load_domain_ecsts|list_events|get_event' (full hits) ===
+SddIA/engine/execute-process/src/engine/accept_pr.rs
+89:/// ADU-CA7: `PullRequest_Presented` para `branch` vía puerto (`load_domain_ecsts`).
+
+SddIA/engine/execute-process/src/engine/tracker_pbi_meta.rs
+108:    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
+148:    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
+205:    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
+
+SddIA/interfaces/kalma2-bridge/src/eda_productive.rs
+43:            .get_event(GetEventRequest {
+59:            .list_events(ListEventsRequest {
+132:        port.list_events(ListEventsRequest {
+
+SddIA/interfaces/kalma2-bridge/src/main.rs
+(no matches)
+
+SddIA/sddia-daemon-runtime/src/github_bridge.rs
+450:            .get_event(sddia_core::ports::event_manager::GetEventRequest {
+539:        let rows = sddia_core::ports::event_manager::load_domain_ecsts(port, 5_000)?;
+769:        let row = sddia_event_manager_host::with_productive_port(&base, "test_get_event", |port| {
+770:            port.get_event(sddia_core::ports::event_manager::GetEventRequest {
+775:        .expect("get_event");
+844:            if let Ok(rows) = sddia_core::ports::event_manager::load_domain_ecsts(port, 200) {
+
+SddIA/engine/execute-process/src/engine/eda_bus.rs
+124:    let rows = eda_port::load_domain_ecsts(repo, 2000).map_err(|err| err.to_string())?;
+
+SddIA/engine/execute-process/src/engine/route_domain_core.rs
+233:    let listed = eda_port::load_domain_ecsts(repo, 5000)?;
+
+SddIA/engine/execute-process/src/engine/eda_bus_topology.rs
+981:    let Ok(rows) = eda_port::load_domain_ecsts(repo, 5000) else {
+
+=== AC-2 SEMANTICS (rojo documentado) ===
+orphan_merge: true when store empty after purge
+  path: accept_pr → scan_presented_for_branch → tracker_pbi_meta::presented_in_store
+  presented_in_store uses load_domain_ecsts(repo, 5000) (tracker_pbi_meta.rs:148)
+  after archive_event_after_sweep / purge of PullRequest_Presented, presented=false → orphan_merge=true
+  (falso positivo: proof/validacion pueden existir; store vacío no implica huérfano real)
+
+=== ORACLE STATUS ===
+AC-1 K-NO-PROCESSED-READ: RED (hits present in corpus; TOTAL_MATCH_LINES=16)
+AC-2 K-ACCEPT-PR-PROOF:   RED (orphan_merge true if store empty post-purge; presented_in_store→load_domain_ecsts)
+productivo_mutated: false (Ola 0 capture only)
+aut_216_on_branch: true (HEAD is merge of fix/aut-216-accept-pr-event-json-root-leak; tip shared with main)
+shell_blocked: true

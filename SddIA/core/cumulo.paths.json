@@ -1,5 +1,5 @@
 {
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "SSOT topológico Core SddIA — Event Manager: solo ids/tablas/suscripciones lógicas; ubicación física Redb/FS en bóveda de instancia (MAN-36)",
   "core": {
     "constitution": "SddIA/CONSTITUTION_CORE.md",
@@ -123,6 +123,7 @@
     "fixPath": "docs/fixes",
     "refactorPath": "docs/refactors",
     "auditsPath": "docs/audits",
+    "fractureDedup": ".SddIA/state/fracture-dedup.json",
     "telemetryRoot": ".SddIA/telemetry/",
     "telemetryCardsRel": "cards/",
     "telemetryRollupsRel": "rollups/",

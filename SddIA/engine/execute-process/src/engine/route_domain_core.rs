@@ -221,33 +221,15 @@ pub(crate) fn is_runtime_db_event_path(repo: &Path, path: &Path) -> bool {
 }
 
 fn find_fracture_stored_event_id(repo: &Path, event: &Value) -> Result<Option<String>, String> {
-    if !eda_port::store_present(repo) {
-        return Ok(None);
-    }
     let event_type = event
         .get("event_type")
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let payload = event.get("payload").cloned().unwrap_or(json!({}));
     let hash = fracture_event_content_hash(event_type, &payload);
-    let listed = eda_port::load_domain_ecsts(repo, 5000)?;
-    Ok(listed.into_iter().find_map(|ecst| {
-        let et = ecst.get("event_type").and_then(|v| v.as_str()).unwrap_or("");
-        if et != event_type {
-            return None;
-        }
-        let stored_hash = fracture_event_content_hash(
-            et,
-            &ecst.get("payload").cloned().unwrap_or(json!({})),
-        );
-        if stored_hash == hash {
-            ecst.get("event_id")
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-        } else {
-            None
-        }
-    }))
+    Ok(super::fracture_dedup::find_event_id_by_content_hash(
+        repo, &hash,
+    ))
 }
 
 fn write_pending_domain_event_file(
@@ -271,13 +253,19 @@ fn write_pending_domain_event_file(
         "delivery_state": {},
     });
     sddia_eda_catalog::stamp_published_event(repo, &mut event)?;
-    if content_hash.is_some() {
+    if let Some(ref hash) = content_hash {
         if let Some(existing_id) = find_fracture_stored_event_id(repo, &event)? {
             return sddia_core::ports::event_manager::EventUri::new(
                 sddia_core::ports::event_manager::EventFamily::Domain,
                 existing_id,
             );
         }
+        let _ = super::fracture_dedup::record_fracture(
+            repo,
+            hash,
+            &event_uuid,
+            event_type,
+        );
     }
     let seal = eda_port::publish_ecst(repo, "pending", &event).map_err(|e| e.to_string())?;
     Ok(seal.event_uri)

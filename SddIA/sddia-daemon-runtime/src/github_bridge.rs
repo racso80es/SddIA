@@ -30,12 +30,30 @@ const KNOWN_SDDIA_QA_JOBS: &[&str] = &[
     "eda-iota-physical",
 ];
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PrLifecycleEntry {
+    #[serde(default)]
+    pub pr_url: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub tracker_ref: Option<String>,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub event_id: String,
+    #[serde(default)]
+    pub at: String,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct BridgeState {
     #[serde(default)]
     pub processed_pr_urls: Vec<String>,
     #[serde(default)]
     pub processed_check_run_ids: Vec<i64>,
+    #[serde(default)]
+    pub pr_lifecycle: Vec<PrLifecycleEntry>,
 }
 
 pub fn load_bridge_state(repo: &Path) -> BridgeState {
@@ -444,21 +462,53 @@ pub fn materialize_to_bus(repo: &Path, bus_event: &Value) -> Result<Option<Event
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "event_id inválido para materialización".to_string())?;
-    let _bus = ensure_event_bus_topology(repo)?;
-    sddia_event_manager_host::with_productive_port(repo, "github_materialize", |port| {
-        if port
-            .get_event(sddia_core::ports::event_manager::GetEventRequest {
-                event_id: event_id.to_string(),
-            })
-            .is_ok()
+    let pr_url = bus_event
+        .pointer("/payload/pr_url")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    // AUT-218: idempotencia vía ledger/proof — no get_event histórico.
+    if !pr_url.is_empty() {
+        let state = load_bridge_state(repo);
+        if state
+            .pr_lifecycle
+            .iter()
+            .any(|e| e.pr_url == pr_url || e.event_id == event_id)
+            || proof_has_pr_lifecycle(repo, pr_url, None)
         {
             return Ok(None);
         }
+    } else {
+        let state = load_bridge_state(repo);
+        if state.pr_lifecycle.iter().any(|e| e.event_id == event_id) {
+            return Ok(None);
+        }
+    }
+    let _bus = ensure_event_bus_topology(repo)?;
+    let uri = sddia_event_manager_host::with_productive_port(repo, "github_materialize", |port| {
         let mut stamped = bus_event.clone();
         sddia_eda_catalog::stamp_published_event(repo, &mut stamped)?;
         publish_ecst_on_port(port, repo, "domain", &stamped)?;
         EventUri::new(EventFamily::Domain, event_id).map(Some)
-    })
+    })?;
+    if uri.is_some() && !pr_url.is_empty() {
+        let branch = bus_event
+            .pointer("/payload/branch")
+            .and_then(|v| v.as_str());
+        let tracker_ref = bus_event
+            .pointer("/payload/tracker_ref")
+            .and_then(|v| v.as_str());
+        let mut state = load_bridge_state(repo);
+        upsert_pr_lifecycle(
+            &mut state,
+            pr_url,
+            branch,
+            tracker_ref,
+            "presented",
+            event_id,
+        );
+        save_bridge_state(repo, &state)?;
+    }
+    Ok(uri)
 }
 
 pub fn record_iota_failure_dlq(repo: &Path, pre_event: &Value, error: &str) -> Result<String, String> {
@@ -534,34 +584,93 @@ fn pr_record_signals_merged(pr: &Value) -> bool {
     )
 }
 
-fn bus_has_pr_lifecycle(repo: &Path, pr_url: &str, branch: Option<&str>) -> Result<bool, String> {
-    sddia_event_manager_host::with_productive_port(repo, "github_pr_dedup", |port| {
-        let rows = sddia_core::ports::event_manager::load_domain_ecsts(port, 5_000)?;
-        Ok(rows.iter().any(|ecst| {
-            let et = ecst.get("event_type").and_then(|v| v.as_str());
-            if et != Some("PullRequest_Presented") && et != Some("PullRequest_Merged") {
-                return false;
+fn proof_has_pr_lifecycle(repo: &Path, pr_url: &str, branch: Option<&str>) -> bool {
+    let proofs = repo.join(".SddIA/proofs");
+    for ns in ["pr-presented", "pr-merged"] {
+        let dir = proofs.join(ns);
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
             }
-            let payload = ecst.get("payload");
-            let url = payload
-                .and_then(|p| p.get("pr_url"))
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            if url == Some(pr_url) {
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(body) = serde_json::from_str::<Value>(&text) else {
+                continue;
+            };
+            if body.get("pr_url").and_then(|v| v.as_str()) == Some(pr_url) {
                 return true;
             }
-            if url.is_none() {
-                if let Some(b) = branch.filter(|s| !s.is_empty()) {
-                    let pb = payload
-                        .and_then(|p| p.get("branch").or_else(|| p.get("source_branch")))
-                        .and_then(|v| v.as_str());
-                    return pb == Some(b);
+            if let Some(b) = branch.filter(|s| !s.is_empty()) {
+                let pb = body
+                    .get("branch")
+                    .or_else(|| body.get("source_branch"))
+                    .and_then(|v| v.as_str());
+                if pb == Some(b) {
+                    return true;
                 }
             }
-            false
-        }))
+        }
+    }
+    false
+}
+
+fn ledger_has_pr_lifecycle(state: &BridgeState, pr_url: &str, branch: Option<&str>) -> bool {
+    state.pr_lifecycle.iter().any(|e| {
+        if e.pr_url == pr_url {
+            return true;
+        }
+        if let Some(b) = branch.filter(|s| !s.is_empty()) {
+            return e.branch.as_deref() == Some(b);
+        }
+        false
     })
+}
+
+/// AUT-218: ledger ∪ proof ∪ (opcional) señal remota ya evaluada en process_pr.
+fn bus_has_pr_lifecycle(repo: &Path, pr_url: &str, branch: Option<&str>) -> Result<bool, String> {
+    let state = load_bridge_state(repo);
+    if ledger_has_pr_lifecycle(&state, pr_url, branch) {
+        return Ok(true);
+    }
+    Ok(proof_has_pr_lifecycle(repo, pr_url, branch))
+}
+
+fn upsert_pr_lifecycle(
+    state: &mut BridgeState,
+    pr_url: &str,
+    branch: Option<&str>,
+    tracker_ref: Option<&str>,
+    kind: &str,
+    event_id: &str,
+) {
+    if let Some(existing) = state
+        .pr_lifecycle
+        .iter_mut()
+        .find(|e| e.pr_url == pr_url && e.kind == kind)
+    {
+        existing.event_id = event_id.to_string();
+        existing.at = iso_now();
+        if let Some(b) = branch {
+            existing.branch = Some(b.to_string());
+        }
+        if let Some(tr) = tracker_ref {
+            existing.tracker_ref = Some(tr.to_string());
+        }
+        return;
+    }
+    state.pr_lifecycle.push(PrLifecycleEntry {
+        pr_url: pr_url.to_string(),
+        branch: branch.map(str::to_string),
+        tracker_ref: tracker_ref.map(str::to_string),
+        kind: kind.to_string(),
+        event_id: event_id.to_string(),
+        at: iso_now(),
+    });
 }
 
 fn mark_pr_processed(repo: &Path, state: &mut BridgeState, pr_url: &str) -> Result<(), String> {
@@ -613,7 +722,20 @@ pub fn process_pr(repo: &Path, pr: &Value, state: &mut BridgeState) -> Result<bo
         None => eprintln!("[GITHUB-BRIDGE] Idempotente: evento {digest} ya en pending"),
     }
 
-    state.processed_pr_urls.push(pr_url.to_string());
+    let tracker_ref = enriched
+        .get("tracker_ref")
+        .and_then(|v| v.as_str());
+    upsert_pr_lifecycle(
+        state,
+        pr_url,
+        branch,
+        tracker_ref,
+        "presented",
+        &digest,
+    );
+    if !state.processed_pr_urls.iter().any(|u| u == pr_url) {
+        state.processed_pr_urls.push(pr_url.to_string());
+    }
     save_bridge_state(repo, state)?;
     Ok(true)
 }
@@ -641,16 +763,21 @@ mod tests {
         (base, top)
     }
 
-    fn telemetry_files(repo: &Path) -> Vec<Value> {
+    fn telemetry_ecsts(repo: &Path) -> Vec<Value> {
         let mut out = Vec::new();
-        {
-            let _ = sddia_event_manager_host::with_productive_port(repo, "telemetry_list", |port| {
-                if let Ok(rows) = sddia_core::ports::event_manager::list_pending_ecsts(port, 200) {
-                    out.extend(rows);
-                }
-                Ok(())
-            });
-        }
+        let _ = sddia_event_manager_host::with_productive_port(repo, "telemetry_list", |port| {
+            use sddia_core::ports::event_manager::ListEventsRequest;
+            if let Ok(listed) = port.list_events(ListEventsRequest {
+                family: Some("telemetry".to_string()),
+                event_type: None,
+                state: None,
+                limit: Some(200),
+                cursor: None,
+            }) {
+                out.extend(listed.events.into_iter().map(|e| e.ecst));
+            }
+            Ok(())
+        });
         out
     }
 
@@ -695,7 +822,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(n, 1);
-        let events = telemetry_files(&base);
+        let events = telemetry_ecsts(&base);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["event_type"], "CI_Job_Failed");
         assert_eq!(events[0]["emitter_agent"], "github-bridge-watcher");
@@ -716,7 +843,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(n2, 0);
-        assert_eq!(telemetry_files(&base).len(), 1);
+        assert_eq!(telemetry_ecsts(&base).len(), 1);
         let _ = fs::remove_dir_all(base);
     }
 
@@ -841,12 +968,20 @@ mod tests {
     fn domain_presented_count(repo: &Path) -> usize {
         let mut n = 0usize;
         let _ = sddia_event_manager_host::with_productive_port(repo, "aut151_count", |port| {
-            if let Ok(rows) = sddia_core::ports::event_manager::load_domain_ecsts(port, 200) {
-                n = rows
-                    .iter()
-                    .filter(|e| e.get("event_type").and_then(|v| v.as_str()) == Some("PullRequest_Presented"))
-                    .count();
+            use sddia_core::ports::event_manager::{ListDlqRequest, ListPendingRequest};
+            let mut rows: Vec<serde_json::Value> = Vec::new();
+            if let Ok(r) = port.list_pending(ListPendingRequest { limit: Some(200) }) {
+                rows.extend(r.events.into_iter().map(|e| e.ecst));
             }
+            if let Ok(r) = port.list_dlq(ListDlqRequest { limit: Some(200) }) {
+                rows.extend(r.events.into_iter().map(|e| e.ecst));
+            }
+            n = rows
+                .iter()
+                .filter(|e| {
+                    e.get("event_type").and_then(|v| v.as_str()) == Some("PullRequest_Presented")
+                })
+                .count();
             Ok(())
         });
         n

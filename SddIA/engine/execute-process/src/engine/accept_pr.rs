@@ -86,9 +86,26 @@ pub(crate) fn enrich_inputs_for_lifecycle_stamp(repo: &Path, inputs: &Value, sou
     out
 }
 
-/// ADU-CA7: `PullRequest_Presented` para `branch` vía puerto (`load_domain_ecsts`).
+/// ADU-CA7 / AUT-218: `PullRequest_Presented` vía proof soberana (no store histórico).
 pub(crate) fn scan_presented_for_branch(repo: &Path, branch: &str) -> bool {
     tracker_pbi_meta::presented_in_store(repo, branch)
+}
+
+/// `orphan_merge` solo si faltan proof y anclas de `validacion.md` (AUT-218 §2.1).
+pub(crate) fn orphan_merge_for_branch(
+    repo: &Path,
+    branch: &str,
+    persist_ref: Option<&str>,
+) -> bool {
+    if scan_presented_for_branch(repo, branch) {
+        return false;
+    }
+    if let Some(p) = persist_ref.map(str::trim).filter(|s| !s.is_empty()) {
+        if tracker_pbi_meta::presented_anchors_in_validacion(repo, p) {
+            return false;
+        }
+    }
+    true
 }
 
 /// ADU-CA8: ausencia del ref remoto = éxito idempotente del delete.
@@ -209,7 +226,8 @@ pub fn execute_accept_pr_phase(
                 }
             };
             let presented = scan_presented_for_branch(repo, &source);
-            let orphan = !presented;
+            let persist_ref = str_field(inputs, "persist_ref");
+            let orphan = orphan_merge_for_branch(repo, &source, persist_ref.as_deref());
             if let Some(obj) = state.as_object_mut() {
                 obj.insert("orphan_merge".into(), json!(orphan));
                 obj.insert("source_branch".into(), json!(source));
@@ -222,7 +240,7 @@ pub fn execute_accept_pr_phase(
                     if let Some(h) = handoff.as_object_mut() {
                         h.insert(
                             "traceability_warning".into(),
-                            json!("Merge Huérfano: sin PullRequest_Presented previo en bus local"),
+                            json!("Merge Huérfano: sin proof pr-presented ni anclas en validacion.md"),
                         );
                     }
                 }
@@ -234,7 +252,7 @@ pub fn execute_accept_pr_phase(
                 "note": format!("attested-by:{}", hit.execution_id),
                 "qa_profile": hit.qa_profile,
                 "orphan_merge": orphan,
-                "presented_found": presented,
+                "presented_found": presented || !orphan,
             })))
         }
         "Fusión Soberana" => {
@@ -802,57 +820,54 @@ mod tests {
     }
 
     #[test]
-    fn t_adu_ca7_scan_presented_via_port() {
-        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+    fn t_adu_ca7_scan_presented_via_proof() {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
-        let branch = "feat/presented-port-only";
+        let branch = "feat/presented-proof-only";
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"eda_bus":{"pending":"pending"}}"#,
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
         )
         .unwrap();
-        fs::create_dir_all(repo.join(".SddIA/runtime")).ok();
-        let mut ev = json!({
-            "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-            "event_type": "PullRequest_Presented",
-            "timestamp": "2026-11-11T12:00:00Z",
-            "emitter_agent": "test",
-            "payload": { "branch": branch },
-            "delivery_state": {},
-        });
-        sddia_eda_catalog::stamp_published_event(repo, &mut ev).unwrap();
-        crate::engine::eda_port::record_ecst(repo, "domain", &ev).unwrap();
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
+            repo,
+            "AUT-218",
+            branch,
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &json!({}),
+        )
+        .unwrap();
         assert!(scan_presented_for_branch(repo, branch));
         assert!(!scan_presented_for_branch(repo, "other"));
+        assert!(!orphan_merge_for_branch(repo, branch, None));
     }
 
-    /// REDB-CA3: Presented solo en store (puerto) sin JSON en disco.
+    /// AUT-218 AC-2: proof presente + store vacío → orphan_merge=false.
     #[test]
-    fn t_redb_ca3_scan_presented_from_store_only() {
-        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+    fn aut218_orphan_false_with_proof_store_empty() {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
-        let branch = "fix/eda-redb-lock";
+        let branch = "fix/eda-proof-orphan";
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"eda_bus":{"pending":"pending"}}"#,
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
         )
         .unwrap();
-        let event_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-        let mut ecst = json!({
-            "event_id": event_id,
-            "event_type": "PullRequest_Presented",
-            "payload": {"branch": branch, "tracker_ref": "AUT-16"},
-        });
-        sddia_eda_catalog::stamp_published_event(repo, &mut ecst).unwrap();
-        crate::engine::eda_port::record_ecst(repo, "domain", &ecst).unwrap();
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
+            repo,
+            "AUT-16",
+            branch,
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &json!({"diff_digest": "sha256:abc"}),
+        )
+        .unwrap();
         assert!(
             scan_presented_for_branch(repo, branch),
-            "debe ver Presented solo en store"
+            "debe ver Presented vía proof"
         );
+        assert!(!orphan_merge_for_branch(repo, branch, None));
         assert!(!scan_presented_for_branch(repo, "other-branch"));
         assert!(!repo.join(".events").exists());
     }
@@ -960,16 +975,14 @@ mod tests {
         .unwrap();
         fs::create_dir_all(repo.join(".SddIA/runtime")).ok();
         let branch = "feat/lifecycle-presented-ref";
-        let mut ev = json!({
-            "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-            "event_type": "PullRequest_Presented",
-            "timestamp": "2026-11-11T12:00:00Z",
-            "emitter_agent": "test",
-            "payload": {"branch": branch, "tracker_ref": "MAN-PRESENTED"},
-            "delivery_state": {},
-        });
-        sddia_eda_catalog::stamp_published_event(repo, &mut ev).unwrap();
-        crate::engine::eda_port::record_ecst(repo, "domain", &ev).unwrap();
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
+            repo,
+            "MAN-PRESENTED",
+            branch,
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &json!({}),
+        )
+        .unwrap();
         let slug = "lifecycle-presented-ref";
         let persist = crate::engine::cycle_persist::PersistRef::canonical(
             crate::engine::cycle_persist::PersistKind::Feature,
@@ -1147,7 +1160,6 @@ mod tests {
 
     #[test]
     fn aut146_merged_in_store_idempotent() {
-        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         let branch = "fix/aut-146-demo";
@@ -1155,20 +1167,18 @@ mod tests {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"eda_bus":{"pending":"pending"}}"#,
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"}}"#,
         )
         .unwrap();
-        fs::create_dir_all(repo.join(".SddIA/runtime")).ok();
-        let mut ev = json!({
-            "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-            "event_type": "PullRequest_Merged",
-            "timestamp": "2026-11-29T12:00:00Z",
-            "emitter_agent": "test",
-            "payload": {"source_branch": branch, "merge_commit_hash": hash},
-            "delivery_state": {},
-        });
-        sddia_eda_catalog::stamp_published_event(repo, &mut ev).unwrap();
-        crate::engine::eda_port::record_ecst(repo, "domain", &ev).unwrap();
+        crate::engine::pr_cycle_proofs::write_pr_merged_proof(
+            repo,
+            "AUT-146",
+            branch,
+            hash,
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &json!({}),
+        )
+        .unwrap();
         assert!(tracker_pbi_meta::merged_in_store(repo, branch, hash));
         let mut state = json!({"merge_commit_hash": hash});
         let inputs = json!({"source_branch": branch});

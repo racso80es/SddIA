@@ -87,92 +87,31 @@ fn tracker_ref_on_objectives(repo: &Path, persist_ref: &str) -> Option<String> {
     cycle_persist::tracker_ref_from_persist_repo(repo, persist_ref)
 }
 
-/// Hereda `tracker_ref` del `PullRequest_Presented` de la misma rama (solo store).
+/// Hereda `tracker_ref` del proof `pr-presented` de la misma rama (AUT-218).
 pub fn tracker_ref_from_presented_for_branch(repo: &Path, branch: &str) -> Option<String> {
-    tracker_ref_in_store(repo, branch)
-}
-
-/// Presented en `Family::Domain` del store para `branch` (modo con escritura a store).
-pub(crate) fn presented_in_store(repo: &Path, branch: &str) -> bool {
-    visit_presented_in_store(repo, |event| {
-        event
-            .get("payload")
-            .and_then(|p| p.get("branch"))
+    crate::engine::pr_cycle_proofs::find_pr_presented_by_branch(repo, branch).and_then(|proof| {
+        proof
+            .get("tracker_ref")
             .and_then(|v| v.as_str())
-            == Some(branch)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
     })
 }
 
-/// `PullRequest_Merged` en store para `source_branch` + `merge_commit_hash` (AUT-146 AC-2).
+/// Presented soberano: proof `pr-presented` por branch (AUT-218; no store histórico).
+pub(crate) fn presented_in_store(repo: &Path, branch: &str) -> bool {
+    crate::engine::pr_cycle_proofs::presented_proof_for_branch(repo, branch)
+}
+
+/// Alias semántico AUT-218: `merged_already_sealed` vía proof `pr-merged`.
 pub(crate) fn merged_in_store(repo: &Path, source_branch: &str, merge_hash: &str) -> bool {
-    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
-        return false;
-    };
-    for ecst in rows {
-        if ecst.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Merged") {
-            continue;
-        }
-        let Some(payload) = ecst.get("payload") else {
-            continue;
-        };
-        let branch_ok = payload
-            .get("source_branch")
-            .and_then(|v| v.as_str())
-            == Some(source_branch);
-        let hash_ok = payload
-            .get("merge_commit_hash")
-            .and_then(|v| v.as_str())
-            == Some(merge_hash);
-        if branch_ok && hash_ok {
-            return true;
-        }
-    }
-    false
+    crate::engine::pr_cycle_proofs::merged_already_sealed(repo, source_branch, merge_hash)
 }
 
-fn tracker_ref_in_store(repo: &Path, branch: &str) -> Option<String> {
-    let mut found = None;
-    visit_presented_in_store(repo, |event| {
-        if let Some(tr) = tracker_ref_of_presented(event, branch) {
-            found = Some(tr);
-            true
-        } else {
-            false
-        }
-    });
-    found
-}
-
-/// Recorre `PullRequest_Presented` en `Family::Domain`. `pred` true → corta.
-fn visit_presented_in_store(repo: &Path, mut pred: impl FnMut(&Value) -> bool) -> bool {
-    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
-        return false;
-    };
-    for ecst in rows {
-        if ecst.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Presented") {
-            continue;
-        }
-        if pred(&ecst) {
-            return true;
-        }
-    }
-    false
-}
-
-fn tracker_ref_of_presented(event: &Value, branch: &str) -> Option<String> {
-    if event.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Presented") {
-        return None;
-    }
-    let payload = event.get("payload")?;
-    if payload.get("branch").and_then(|v| v.as_str()) != Some(branch) {
-        return None;
-    }
-    payload
-        .get("tracker_ref")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+/// Anclas en `validacion.md` que impiden falso `orphan_merge` (AUT-218 §2.1).
+pub fn presented_anchors_in_validacion(repo: &Path, persist_ref: &str) -> bool {
+    crate::engine::pr_cycle_proofs::presented_anchors_in_validacion(repo, persist_ref)
 }
 
 /// Fallback cuando el store no retiene `PullRequest_Presented` tras sweep (AUT-126 / reseal pre-push).
@@ -194,49 +133,14 @@ pub fn presented_event_id_from_validacion(repo: &Path, persist_ref: &str) -> Opt
     None
 }
 
-/// `event_id` del `PullRequest_Presented` más reciente para `branch` (store).
+/// `event_id` del `PullRequest_Presented` más reciente para `branch` (proof AUT-218).
 pub fn presented_event_id_for_branch(repo: &Path, branch: &str) -> Option<String> {
-    let mut best: Option<(String, String)> = None;
-    presented_ids_in_store(repo, branch, &mut best);
-    best.map(|(_, id)| id)
-}
-
-fn presented_ids_in_store(repo: &Path, branch: &str, best: &mut Option<(String, String)>) {
-    let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 5000) else {
-        return;
-    };
-    for ecst in rows {
-        if ecst.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Presented") {
-            continue;
-        }
-        consider_presented_event_id(&ecst, branch, best);
-    }
-}
-
-fn consider_presented_event_id(event: &Value, branch: &str, best: &mut Option<(String, String)>) {
-    if event.get("event_type").and_then(|v| v.as_str()) != Some("PullRequest_Presented") {
-        return;
-    }
-    let payload = match event.get("payload") {
-        Some(p) => p,
-        None => return,
-    };
-    if payload.get("branch").and_then(|v| v.as_str()) != Some(branch) {
-        return;
-    }
-    let Some(event_id) = event.get("event_id").and_then(|v| v.as_str()) else {
-        return;
-    };
-    let ts = event
-        .get("timestamp")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    match best {
-        None => *best = Some((ts, event_id.to_string())),
-        Some((prev_ts, _)) if ts >= *prev_ts => *best = Some((ts, event_id.to_string())),
-        _ => {}
-    }
+    crate::engine::pr_cycle_proofs::find_pr_presented_by_branch(repo, branch).and_then(|proof| {
+        proof
+            .get("event_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    })
 }
 
 fn resolve_repo_path(repo: &Path, rel: &str) -> PathBuf {
@@ -450,37 +354,25 @@ mod tests {
         fs::create_dir_all(dir.join("SddIA/core")).unwrap();
         fs::write(
             dir.join("SddIA/core/cumulo.paths.json"),
-            r#"{"eda_bus":{"pending":"pending"}}"#,
+            r#"{"eda_instance":{"proofs":".SddIA/proofs"},"eda_bus":{"pending":"pending"}}"#,
         )
         .unwrap();
         fs::create_dir_all(dir.join(".SddIA/runtime")).ok();
     }
 
-    fn record_presented_domain(dir: &Path, event: &Value) {
-        let mut ev = event.clone();
-        sddia_eda_catalog::stamp_published_event(dir, &mut ev).expect("stamp");
-        crate::engine::eda_port::record_ecst(dir, "domain", &ev).expect("record");
-    }
-
     #[test]
     fn presented_in_store_yields_tracker_ref() {
-        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
         let dir = std::env::temp_dir().join(format!("pbi-proc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         test_repo_layout(&dir);
-        record_presented_domain(
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
             &dir,
-            &json!({
-                "event_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-                "event_type": "PullRequest_Presented",
-                "timestamp": "2026-10-30T06:00:00Z",
-                "emitter_agent": "test",
-                "payload": {
-                    "branch": "fix/pr-merged-witness-store",
-                    "tracker_ref": "MAN-23"
-                },
-                "delivery_state": {},
-            }),
-        );
+            "MAN-23",
+            "fix/pr-merged-witness-store",
+            "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            &json!({}),
+        )
+        .unwrap();
         assert_eq!(
             tracker_ref_from_presented_for_branch(&dir, "fix/pr-merged-witness-store").as_deref(),
             Some("MAN-23")
@@ -489,32 +381,28 @@ mod tests {
     }
 
     #[test]
-    fn presented_event_id_from_store_rows() {
-        let _h = crate::engine::eda_port::EventManagerTestHarness::new();
+    fn presented_event_id_from_proof_rows() {
         let dir = std::env::temp_dir().join(format!("pbi-pres-id-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         test_repo_layout(&dir);
-        record_presented_domain(
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
             &dir,
-            &json!({
-                "event_id": "11111111-1111-4111-8111-111111111111",
-                "event_type": "PullRequest_Presented",
-                "timestamp": "2026-10-30T06:00:00Z",
-                "emitter_agent": "test",
-                "payload": { "branch": "feat/x" },
-                "delivery_state": {},
-            }),
-        );
-        record_presented_domain(
+            "AUT-OLD",
+            "feat/x",
+            "11111111-1111-4111-8111-111111111111",
+            &json!({}),
+        )
+        .unwrap();
+        // Segunda escritura con presented_at más reciente (mismo branch, otro tracker).
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        crate::engine::pr_cycle_proofs::write_pr_presented_proof(
             &dir,
-            &json!({
-                "event_id": "22222222-2222-4222-8222-222222222222",
-                "event_type": "PullRequest_Presented",
-                "timestamp": "2026-10-30T07:00:00Z",
-                "emitter_agent": "test",
-                "payload": { "branch": "feat/x" },
-                "delivery_state": {},
-            }),
-        );
+            "AUT-NEW",
+            "feat/x",
+            "22222222-2222-4222-8222-222222222222",
+            &json!({}),
+        )
+        .unwrap();
         assert_eq!(
             presented_event_id_for_branch(&dir, "feat/x").as_deref(),
             Some("22222222-2222-4222-8222-222222222222")
