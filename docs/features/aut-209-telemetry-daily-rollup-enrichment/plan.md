@@ -18,7 +18,7 @@ phases:
   - id: execution
     status: done
   - id: verification
-    status: pending
+    status: done
   - id: doc_closure
     status: pending
   - id: delivery_close

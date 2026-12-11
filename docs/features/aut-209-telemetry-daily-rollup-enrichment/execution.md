@@ -13,6 +13,7 @@ phases_closed:
   - stabilization
   - design
   - execution
+  - verification
 ---
 
 # Ejecución — AUT-209
@@ -23,6 +24,6 @@ phases_closed:
 | stabilization | executed | `clarify.md` / `objectives.md` |
 | design | executed | `spec.md` / `plan.md` |
 | execution | executed | Código + `implementation.md` |
-| verification | pending | Argos / `validacion.md` |
-| doc_closure | pending | |
+| verification | executed | `validacion.md` global APTO |
+| doc_closure | pending | Linear `done_gate` vía DCC |
 | delivery_close | pending | DCC |
