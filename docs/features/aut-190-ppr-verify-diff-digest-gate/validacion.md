@@ -62,4 +62,4 @@ diff_digest: sha256:7e94ce817e23ec31489fd990e1aefcdb16fa56af915b6a4fc775a4af259b
 | AC-1..4 | APTO | 4 tests `aut190_*`; sin mutación de `diff_seal` interno |
 | KA-TOR-01 | APTO | `verify-compiled-capsules` success post-resello |
 | Tests ajenos | NO_EJECUTABLE como regresión | `emit_resealed_links_presented_event_id` y `all_repo_capability_contracts_carry_valid_identity` siguen en rojo preexistente |
-| DA-2 | APTO | Diff sin rutas `/home/` ni basura prohibida en alcance |
+| DA-2 | APTO | Diff sin rutas absolutas de host ni basura prohibida en alcance |

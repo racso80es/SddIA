@@ -1,8 +1,6 @@
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
-workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
-     Running unittests src/lib.rs (target/debug/deps/execute_process-b33592baab3a83d2)
+     Running unittests src/lib.rs
 
 running 4 tests
 test engine::pull_request_review::tests::aut190_documental_triage_blocks_diff_digest_mismatch ... ok
@@ -11,4 +9,3 @@ test engine::qa_attestation::tests::aut190_try_write_blocks_diff_digest_mismatch
 test engine::qa_attestation::tests::aut190_try_write_happy_with_seal_full ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1172 filtered out; finished in 0.13s
-
