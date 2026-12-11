@@ -22,6 +22,8 @@ phases_closed:
   - design
   - execution
   - verification
+  - doc_closure
+  - delivery_close
 checks:
   global: APTO
   branch: APTO

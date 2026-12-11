@@ -14,6 +14,8 @@ phases_closed:
   - design
   - execution
   - verification
+  - doc_closure
+  - delivery_close
 ---
 
 # Ejecución — AUT-209
@@ -25,5 +27,5 @@ phases_closed:
 | design | executed | `spec.md` / `plan.md` |
 | execution | executed | Código + `implementation.md` |
 | verification | executed | `validacion.md` global APTO |
-| doc_closure | pending | Linear `done_gate` vía DCC |
-| delivery_close | pending | DCC |
+| doc_closure | executed | `provider: linear`; `validacion.md` APTO |
+| delivery_close | executed | DCC (reintento tras coherencia fases) |

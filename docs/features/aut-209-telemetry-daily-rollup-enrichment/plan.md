@@ -20,9 +20,9 @@ phases:
   - id: verification
     status: done
   - id: doc_closure
-    status: pending
+    status: done
   - id: delivery_close
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-209
