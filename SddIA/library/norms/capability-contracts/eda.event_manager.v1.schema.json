@@ -1,8 +1,8 @@
 {
   "x-sddia": {
     "uuid": "c69b2839-f3c5-4ac2-9b9d-d480d0f1cf67",
-    "version": "2.0.0",
-    "hash_signature": "sha256:410ef150e4df578cbffaa6225c80ab631d973d8fd60d1a2d89eb4b968fc6bbba"
+    "version": "2.1.0",
+    "hash_signature": "sha256:9fdc989d7af3acbd4fce0b0b2bbbffb2245ccfd7ddaa4ac1c955baa0248847e3"
   },
   "$defs": {
     "request": {
@@ -643,6 +643,78 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "sweep_expired"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "additionalProperties": true,
+                "properties": {
+                  "batch_limit": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "dlq_ttl_s": {
+                    "default": 1209600,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "dlt_seal_ttl_s": {
+                    "default": 2592000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "processed_grace_ttl_s": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "purge_orphan_deliveries": {
+                    "type": "boolean"
+                  },
+                  "telemetry_max_ttl_s": {
+                    "default": 3600,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "unsubscribed_ttl_s": {
+                    "default": 300,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "processed_grace_ttl_s",
+                  "batch_limit",
+                  "purge_orphan_deliveries"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "maintain"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            }
+          }
         }
       ],
       "properties": {
@@ -670,7 +742,9 @@
             "seal_dlt",
             "get_dlt_seal",
             "list_progress",
-            "verify_inline_ecst"
+            "verify_inline_ecst",
+            "sweep_expired",
+            "maintain"
           ],
           "type": "string"
         },
@@ -726,7 +800,7 @@
   },
   "$id": "https://sddia.local/capability-contracts/eda.event_manager.v1.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Contrato EventManager v2.0.0 (MAN-43) — I/O capsule-json-io. Las 19 operaciones de EventManagerPort; identidad canónica EventUri (family + event_id) en publish_ecst. El enum y las ramas if/then se contrastan con el trait y los tipos de sddia-core en el test de paridad eda_contract_parity (execute-process).",
+  "description": "Contrato EventManager v2.1.0 (AUT-219) — I/O capsule-json-io. 21 operaciones de EventManagerPort (Clock/sweep_expired/maintain + fix Legacy); identidad canónica EventUri en publish_ecst. Paridad trait↔schema vía eda_contract_parity (execute-process).",
   "oneOf": [
     {
       "$ref": "#/$defs/request"

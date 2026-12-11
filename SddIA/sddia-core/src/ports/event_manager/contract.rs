@@ -1,7 +1,11 @@
-//! Tipos tipados alineados a `eda.event_manager` **2.0.0** (MAN-43).
+//! Tipos tipados alineados a `eda.event_manager` **2.1.0** (AUT-219 / MAN-43).
 
 use std::fmt;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,13 +13,185 @@ use serde_json::Value;
 use super::error::EventManagerError;
 
 /// Versión de contrato que implementan los adapters built-in / mock.
-pub const CONTRACT_VERSION: &str = "2.0.0";
+pub const CONTRACT_VERSION: &str = "2.1.0";
 
-/// Rango SemVer canónico exigido por el host (`^2.0.0`).
+/// Rango SemVer canónico exigido por el host (`^2.0.0` acepta 2.1.x).
 pub const REQUIRED_CONTRACT_RANGE: &str = "^2.0.0";
 
 /// Identificador de contrato Genoma.
 pub const CONTRACT_ID: &str = "eda.event_manager";
+
+/// Reloj inyectable del ciclo efímero (L-CLOCK).
+pub trait Clock: Send + Sync {
+    fn now_unix_s(&self) -> i64;
+}
+
+/// Reloj de pared (producción).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_unix_s(&self) -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+    }
+}
+
+/// Reloj determinista para suite/tests (cero `sleep`).
+#[derive(Debug)]
+pub struct ManualClock {
+    now: AtomicI64,
+    /// Si se fija, `set`/`advance` espejan el valor (paridad External/FileClock).
+    mirror: Mutex<Option<PathBuf>>,
+}
+
+impl ManualClock {
+    pub fn new(start_unix_s: i64) -> Self {
+        Self {
+            now: AtomicI64::new(start_unix_s),
+            mirror: Mutex::new(None),
+        }
+    }
+
+    /// Espeja automáticamente cada mutación hacia `path` (FileClock del hijo).
+    pub fn mirror_to_file(&self, path: impl Into<PathBuf>) -> std::io::Result<()> {
+        let path = path.into();
+        self.write_to_file(&path)?;
+        *self.mirror.lock().expect("mirror lock") = Some(path);
+        Ok(())
+    }
+
+    pub fn set(&self, unix_s: i64) {
+        self.now.store(unix_s, Ordering::SeqCst);
+        self.sync_mirror();
+    }
+
+    pub fn advance(&self, by_s: i64) {
+        let _ = self.now.fetch_add(by_s, Ordering::SeqCst);
+        self.sync_mirror();
+    }
+
+    /// Materializa el instante actual en fichero (paridad External/FileClock).
+    pub fn write_to_file(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
+        std::fs::write(path, self.now_unix_s().to_string())
+    }
+
+    fn sync_mirror(&self) {
+        if let Ok(g) = self.mirror.lock() {
+            if let Some(ref path) = *g {
+                let _ = std::fs::write(path, self.now_unix_s().to_string());
+            }
+        }
+    }
+}
+
+impl Clock for ManualClock {
+    fn now_unix_s(&self) -> i64 {
+        self.now.load(Ordering::SeqCst)
+    }
+}
+
+/// Reloj leído de un fichero en cada consulta (dummy External + ManualClock padre).
+#[derive(Debug, Clone)]
+pub struct FileClock {
+    path: PathBuf,
+}
+
+impl FileClock {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+}
+
+impl Clock for FileClock {
+    fn now_unix_s(&self) -> i64 {
+        std::fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
+    }
+}
+
+fn default_telemetry_ttl() -> u64 {
+    3600
+}
+fn default_dlq_ttl() -> u64 {
+    1_209_600
+}
+fn default_unsubscribed_ttl() -> u64 {
+    300
+}
+fn default_dlt_seal_ttl() -> u64 {
+    2_592_000
+}
+
+/// Política de barrido TTL (op 20 / L-SWEEP).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SweepPolicy {
+    /// Obligatorio; sin default de contrato.
+    pub processed_grace_ttl_s: u64,
+    #[serde(default = "default_telemetry_ttl")]
+    pub telemetry_max_ttl_s: u64,
+    #[serde(default = "default_dlq_ttl")]
+    pub dlq_ttl_s: u64,
+    #[serde(default = "default_unsubscribed_ttl")]
+    pub unsubscribed_ttl_s: u64,
+    #[serde(default = "default_dlt_seal_ttl")]
+    pub dlt_seal_ttl_s: u64,
+    pub batch_limit: u32,
+    pub purge_orphan_deliveries: bool,
+}
+
+impl SweepPolicy {
+    pub fn for_suite(processed_grace_ttl_s: u64, batch_limit: u32) -> Self {
+        Self {
+            processed_grace_ttl_s,
+            telemetry_max_ttl_s: default_telemetry_ttl(),
+            dlq_ttl_s: default_dlq_ttl(),
+            unsubscribed_ttl_s: default_unsubscribed_ttl(),
+            dlt_seal_ttl_s: default_dlt_seal_ttl(),
+            batch_limit,
+            purge_orphan_deliveries: true,
+        }
+    }
+}
+
+/// Contadores exactos del lote `sweep_expired`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct SweepExpiredResult {
+    pub processed_purged: u32,
+    pub telemetry_purged: u32,
+    pub dlq_purged: u32,
+    pub unsubscribed_purged: u32,
+    pub dlt_seals_purged: u32,
+    pub orphan_deliveries_purged: u32,
+    pub has_more: bool,
+}
+
+/// Resultado de higiene física `maintain` (op 21).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct MaintainResult {
+    pub supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compacted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts_removed: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shrink_to_fit: Option<bool>,
+}
+
+/// Helper: ¿la clave de entrega Legacy está asociada a `event_id`?
+pub fn legacy_delivery_key_matches(event_id: &str, delivery_key: &str) -> bool {
+    if delivery_key == event_id {
+        return true;
+    }
+    delivery_key
+        .strip_prefix(event_id)
+        .map(|rest| rest.starts_with(':'))
+        .unwrap_or(false)
+}
 
 /// Familias URI canónicas (L-1). Nunca estados de cola.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]

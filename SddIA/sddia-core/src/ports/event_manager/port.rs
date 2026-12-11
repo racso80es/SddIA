@@ -1,4 +1,4 @@
-//! Trait `EventManagerPort` — operaciones L-OPS 1:1 (contrato 2.0).
+//! Trait `EventManagerPort` — operaciones L-OPS 1:1 (contrato 2.1).
 
 use crate::ports::event_manager::{
     AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, GetDltSealRequest,
@@ -6,9 +6,9 @@ use crate::ports::event_manager::{
     HandshakeVersionResult, ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest,
     ListDlqResult, ListEventsRequest, ListEventsResult, ListPendingRequest, ListPendingResult,
     ListProgressRequest, ListProgressResult, ListTerminalEventsRequest, ListTerminalEventsResult,
-    ListTracesRequest, ListTracesResult, MoveToDlqRequest, PublishEcstRequest,
+    ListTracesRequest, ListTracesResult, MaintainResult, MoveToDlqRequest, PublishEcstRequest,
     PublishEcstResult, PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
-    VerifyInlineEcstRequest,
+    SweepExpiredResult, SweepPolicy, VerifyInlineEcstRequest,
 };
 use crate::ports::event_manager::error::EventManagerError;
 
@@ -105,4 +105,13 @@ pub trait EventManagerPort: Send + Sync {
             "get_dlt_seal not implemented for this adapter".into(),
         ))
     }
+
+    /// Op 20 — purga por TTL según `SweepPolicy` (L-SWEEP).
+    fn sweep_expired(
+        &self,
+        policy: SweepPolicy,
+    ) -> Result<SweepExpiredResult, EventManagerError>;
+
+    /// Op 21 — higiene física del almacén (L-MAINTAIN).
+    fn maintain(&self) -> Result<MaintainResult, EventManagerError>;
 }

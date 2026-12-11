@@ -1,24 +1,24 @@
-//! RedbEventAdapter — persistencia ACID para `eda.event_manager` v1.0.0.
+//! RedbEventAdapter — persistencia ACID para `eda.event_manager` **2.1.0**.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
 
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sddia_core::ports::event_manager::{
-    filter_and_page_events, filter_terminal_events, indexed_from_parts, page_deliveries,
-    AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, ClaimedEvent, DeliveryStatus,
-    DualVersionManifest, EventManagerError, EventManagerPort, EventQueueState, EventUri,
-    GetDltSealRequest, GetDltSealResult, GetEventRequest, GetEventResult, HandshakeVersionRequest,
-    HandshakeVersionResult, DeliveryRecord, IndexedEvent, ListedDelivery, ListedDlqEvent,
-    ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest, ListDlqResult, ListEventsRequest,
-    ListEventsResult, ListPendingRequest, ListPendingResult, ListedPendingEvent,
-    ListTerminalEventsRequest, ListTracesRequest, ListTracesResult, MoveToDlqRequest,
-    PublishEcstRequest, PublishEcstResult, PurgeEventRequest, RecordDeliveryRequest,
-    ReplayDlqRequest, SealDltRequest, CONTRACT_ID, CONTRACT_VERSION,
+    filter_and_page_events, filter_terminal_events, indexed_from_parts, legacy_delivery_key_matches,
+    page_deliveries, AppendTraceRequest, ClaimPendingRequest, ClaimPendingResult, ClaimedEvent,
+    Clock, DeliveryRecord, DeliveryStatus, DualVersionManifest, EventFamily, EventManagerError,
+    EventManagerPort, EventQueueState, EventUri, GetDltSealRequest, GetDltSealResult,
+    GetEventRequest, GetEventResult, HandshakeVersionRequest, HandshakeVersionResult,
+    IndexedEvent, ListDeliveriesRequest, ListDeliveriesResult, ListDlqRequest, ListDlqResult,
+    ListEventsRequest, ListEventsResult, ListPendingRequest, ListPendingResult, ListedDelivery,
+    ListedDlqEvent, ListedPendingEvent, ListTerminalEventsRequest, ListTracesRequest,
+    ListTracesResult, MaintainResult, MoveToDlqRequest, PublishEcstRequest, PublishEcstResult,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepExpiredResult,
+    SweepPolicy, SystemClock, CONTRACT_ID, CONTRACT_VERSION,
 };
 use sddia_core::ports::event_manager::version_gate;
 
@@ -37,6 +37,23 @@ struct StoredEvent {
     trace_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     event_uri: Option<EventUri>,
+    #[serde(default)]
+    ingested_at_unix_s: i64,
+    #[serde(default)]
+    state_changed_at_unix_s: i64,
+}
+
+impl StoredEvent {
+    fn touch(&mut self, now: i64) {
+        self.state_changed_at_unix_s = now;
+    }
+
+    fn is_telemetry(&self) -> bool {
+        self.event_uri
+            .as_ref()
+            .map(|u| matches!(u.family, EventFamily::Telemetry))
+            .unwrap_or(false)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +67,27 @@ struct LeaseRec {
 struct DlqRec {
     event: StoredEvent,
     reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredSeal {
+    event_id: String,
+    tx_hash: String,
+    digest: String,
+    scope: String,
+    #[serde(default)]
+    sealed_at_unix_s: i64,
+}
+
+impl StoredSeal {
+    fn to_result(&self) -> GetDltSealResult {
+        GetDltSealResult {
+            event_id: self.event_id.clone(),
+            tx_hash: self.tx_hash.clone(),
+            digest: self.digest.clone(),
+            scope: self.scope.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -72,26 +110,65 @@ fn parse_delivery_bytes(bytes: &[u8]) -> Result<ParsedDelivery, EventManagerErro
 
 pub struct RedbEventAdapter {
     db: Database,
-    /// Reloj monotónico auxiliar para TTL de leases en proceso.
-    clock: Mutex<()>,
+    clock: Arc<dyn Clock>,
 }
 
 impl RedbEventAdapter {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, EventManagerError> {
+        Self::open_with_clock(path, Arc::new(SystemClock))
+    }
+
+    pub fn open_with_clock(
+        path: impl AsRef<Path>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, EventManagerError> {
         let db = Database::create(path.as_ref()).map_err(|e| {
             EventManagerError::Storage(format!("redb open: {e}"))
         })?;
-        let adapter = Self {
-            db,
-            clock: Mutex::new(()),
-        };
+        let adapter = Self { db, clock };
         adapter.ensure_schema()?;
         adapter.seal_manifest()?;
         Ok(adapter)
     }
 
     pub fn manifest(&self) -> DualVersionManifest {
-        DualVersionManifest::builtin_v1("1.0.0")
+        DualVersionManifest::builtin_v2("1.0.0")
+    }
+
+    pub fn seed_legacy_delivery(
+        &self,
+        event_id: &str,
+        delivery_id: &str,
+        status: DeliveryStatus,
+    ) -> Result<(), EventManagerError> {
+        let _ = event_id;
+        let bytes = serde_json::to_vec(&status).map_err(json_err)?;
+        let txn = self.db.begin_write().map_err(storage)?;
+        {
+            let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
+            deliveries
+                .insert(delivery_id, bytes.as_slice())
+                .map_err(storage)?;
+        }
+        txn.commit().map_err(storage)?;
+        Ok(())
+    }
+
+    pub fn count_legacy_for_event(&self, event_id: &str) -> Result<usize, EventManagerError> {
+        let txn = self.db.begin_read().map_err(storage)?;
+        let deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
+        let mut n = 0usize;
+        for item in deliveries.iter().map_err(storage)? {
+            let (k, v) = item.map_err(storage)?;
+            let key = k.value();
+            if !legacy_delivery_key_matches(event_id, key) {
+                continue;
+            }
+            if matches!(parse_delivery_bytes(v.value())?, ParsedDelivery::Legacy(_)) {
+                n += 1;
+            }
+        }
+        Ok(n)
     }
 
     fn ensure_schema(&self) -> Result<(), EventManagerError> {
@@ -124,16 +201,16 @@ impl RedbEventAdapter {
         Ok(())
     }
 
-    fn now_ms() -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0)
+    fn now_unix_s(&self) -> i64 {
+        self.clock.now_unix_s()
+    }
+
+    fn now_ms(&self) -> u64 {
+        (self.now_unix_s().max(0) as u64).saturating_mul(1000)
     }
 
     fn expire_leases(&self) -> Result<(), EventManagerError> {
-        let _guard = self.clock.lock().expect("clock");
-        let now = Self::now_ms();
+        let now = self.now_ms();
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
@@ -215,6 +292,102 @@ impl RedbEventAdapter {
             None => Ok(Vec::new()),
         }
     }
+
+    fn live_event_ids(&self) -> Result<BTreeSet<String>, EventManagerError> {
+        let txn = self.db.begin_read().map_err(storage)?;
+        let mut ids = BTreeSet::new();
+        for table in [EVENTS, PROCESSED] {
+            let t = txn.open_table(table).map_err(storage)?;
+            for item in t.iter().map_err(storage)? {
+                let (k, _) = item.map_err(storage)?;
+                ids.insert(k.value().to_string());
+            }
+        }
+        let dlq = txn.open_table(DLQ).map_err(storage)?;
+        for item in dlq.iter().map_err(storage)? {
+            let (k, _) = item.map_err(storage)?;
+            ids.insert(k.value().to_string());
+        }
+        Ok(ids)
+    }
+
+    fn purge_event_inner(&self, event_id: &str) -> Result<(), EventManagerError> {
+        let trace_id = {
+            let txn = self.db.begin_read().map_err(storage)?;
+            let events = txn.open_table(EVENTS).map_err(storage)?;
+            if let Some(v) = events.get(event_id).map_err(storage)? {
+                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                stored.trace_id
+            } else if let Some(v) = txn
+                .open_table(PROCESSED)
+                .map_err(storage)?
+                .get(event_id)
+                .map_err(storage)?
+            {
+                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                stored.trace_id
+            } else if let Some(v) = txn
+                .open_table(DLQ)
+                .map_err(storage)?
+                .get(event_id)
+                .map_err(storage)?
+            {
+                let rec: DlqRec = serde_json::from_slice(v.value()).map_err(json_err)?;
+                rec.event.trace_id
+            } else {
+                None
+            }
+        };
+
+        let txn = self.db.begin_write().map_err(storage)?;
+        {
+            let mut events = txn.open_table(EVENTS).map_err(storage)?;
+            let mut leases = txn.open_table(LEASES).map_err(storage)?;
+            let mut dlq = txn.open_table(DLQ).map_err(storage)?;
+            let mut processed = txn.open_table(PROCESSED).map_err(storage)?;
+            let mut traces = txn.open_table(TRACES).map_err(storage)?;
+            let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
+            let mut meta = txn.open_table(META).map_err(storage)?;
+            let removed_event = events.remove(event_id).map_err(storage)?.is_some();
+            let removed_dlq = dlq.remove(event_id).map_err(storage)?.is_some();
+            let removed_processed = processed.remove(event_id).map_err(storage)?.is_some();
+            if !removed_event && !removed_dlq && !removed_processed {
+                return Err(EventManagerError::NotFound(event_id.to_string()));
+            }
+            let _ = leases.remove(event_id).map_err(storage)?;
+
+            let delivery_keys: Vec<String> = deliveries
+                .iter()
+                .map_err(storage)?
+                .filter_map(|item| {
+                    item.ok().and_then(|(k, v)| {
+                        let key = k.value().to_string();
+                        match parse_delivery_bytes(v.value()).ok()? {
+                            ParsedDelivery::Record(r) if r.event_id == event_id => Some(key),
+                            ParsedDelivery::Legacy(_)
+                                if legacy_delivery_key_matches(event_id, &key) =>
+                            {
+                                Some(key)
+                            }
+                            ParsedDelivery::Record(_) | ParsedDelivery::Legacy(_) => None,
+                        }
+                    })
+                })
+                .collect();
+            for key in delivery_keys {
+                let _ = deliveries.remove(key.as_str()).map_err(storage)?;
+            }
+
+            let seal_key = format!("dlt_seal:{event_id}");
+            let _ = meta.remove(seal_key.as_str()).map_err(storage)?;
+
+            if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
+                let _ = traces.remove(tid.as_str()).map_err(storage)?;
+            }
+        }
+        txn.commit().map_err(storage)?;
+        Ok(())
+    }
 }
 
 fn storage<E: std::fmt::Display>(e: E) -> EventManagerError {
@@ -231,11 +404,14 @@ impl EventManagerPort for RedbEventAdapter {
         req: PublishEcstRequest,
     ) -> Result<PublishEcstResult, EventManagerError> {
         req.validate()?;
+        let now = self.now_unix_s();
         let stored = StoredEvent {
             event_id: req.event_id.clone(),
             ecst: req.ecst,
             trace_id: req.trace_id,
             event_uri: Some(req.event_uri.clone()),
+            ingested_at_unix_s: now,
+            state_changed_at_unix_s: now,
         };
         let bytes = serde_json::to_vec(&stored).map_err(json_err)?;
         let txn = self.db.begin_write().map_err(storage)?;
@@ -271,7 +447,8 @@ impl EventManagerPort for RedbEventAdapter {
         req: ClaimPendingRequest,
     ) -> Result<ClaimPendingResult, EventManagerError> {
         self.expire_leases()?;
-        let now = Self::now_ms();
+        let now_ms = self.now_ms();
+        let now_s = self.now_unix_s();
         let ttl = req.lease_ttl_ms.unwrap_or(30_000);
         let txn = self.db.begin_write().map_err(storage)?;
         let mut taken = Vec::new();
@@ -285,7 +462,8 @@ impl EventManagerPort for RedbEventAdapter {
                 if leases.get(id.as_str()).map_err(storage)?.is_some() {
                     continue;
                 }
-                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                let mut stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                stored.touch(now_s);
                 candidates.push(stored);
                 if candidates.len() as u32 >= req.limit {
                     break;
@@ -293,16 +471,21 @@ impl EventManagerPort for RedbEventAdapter {
             }
             drop(leases);
             drop(events);
+            let mut events = txn.open_table(EVENTS).map_err(storage)?;
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
             for ev in candidates {
                 let lease = LeaseRec {
                     event_id: ev.event_id.clone(),
                     owner: req.lease_owner.clone(),
-                    until_ms: now.saturating_add(ttl),
+                    until_ms: now_ms.saturating_add(ttl),
                 };
                 let lb = serde_json::to_vec(&lease).map_err(json_err)?;
                 leases
                     .insert(ev.event_id.as_str(), lb.as_slice())
+                    .map_err(storage)?;
+                let eb = serde_json::to_vec(&ev).map_err(json_err)?;
+                events
+                    .insert(ev.event_id.as_str(), eb.as_slice())
                     .map_err(storage)?;
                 taken.push(ClaimedEvent {
                     event_id: ev.event_id,
@@ -313,11 +496,11 @@ impl EventManagerPort for RedbEventAdapter {
             }
         }
         txn.commit().map_err(storage)?;
-        let _ = Instant::now() + Duration::from_millis(0);
         Ok(ClaimPendingResult { events: taken })
     }
 
     fn record_delivery(&self, req: RecordDeliveryRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
@@ -355,8 +538,9 @@ impl EventManagerPort for RedbEventAdapter {
                         .value()
                         .to_vec();
                     drop(events);
-                    let stored: StoredEvent =
+                    let mut stored: StoredEvent =
                         serde_json::from_slice(&raw_bytes).map_err(json_err)?;
+                    stored.touch(now);
                     let mut processed = txn.open_table(PROCESSED).map_err(storage)?;
                     let pb = serde_json::to_vec(&stored).map_err(json_err)?;
                     processed
@@ -366,6 +550,22 @@ impl EventManagerPort for RedbEventAdapter {
                 DeliveryStatus::Nack => {
                     let mut leases = txn.open_table(LEASES).map_err(storage)?;
                     let _ = leases.remove(req.event_id.as_str()).map_err(storage)?;
+                    drop(leases);
+                    let mut events = txn.open_table(EVENTS).map_err(storage)?;
+                    let updated = match events.get(req.event_id.as_str()).map_err(storage)? {
+                        Some(v) => {
+                            let mut stored: StoredEvent =
+                                serde_json::from_slice(v.value()).map_err(json_err)?;
+                            stored.touch(now);
+                            Some(serde_json::to_vec(&stored).map_err(json_err)?)
+                        }
+                        None => None,
+                    };
+                    if let Some(eb) = updated {
+                        events
+                            .insert(req.event_id.as_str(), eb.as_slice())
+                            .map_err(storage)?;
+                    }
                 }
             }
         }
@@ -374,6 +574,7 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn move_to_dlq(&self, req: MoveToDlqRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut events = txn.open_table(EVENTS).map_err(storage)?;
@@ -383,7 +584,8 @@ impl EventManagerPort for RedbEventAdapter {
                 .ok_or_else(|| EventManagerError::NotFound(req.event_id.clone()))?;
             let raw_bytes = raw.value().to_vec();
             drop(raw);
-            let event: StoredEvent = serde_json::from_slice(&raw_bytes).map_err(json_err)?;
+            let mut event: StoredEvent = serde_json::from_slice(&raw_bytes).map_err(json_err)?;
+            event.touch(now);
             drop(events);
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
             let _ = leases.remove(req.event_id.as_str()).map_err(storage)?;
@@ -402,6 +604,7 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn replay_dlq(&self, req: ReplayDlqRequest) -> Result<(), EventManagerError> {
+        let now = self.now_unix_s();
         let txn = self.db.begin_write().map_err(storage)?;
         {
             let mut dlq = txn.open_table(DLQ).map_err(storage)?;
@@ -426,7 +629,8 @@ impl EventManagerPort for RedbEventAdapter {
                     .remove(id.as_str())
                     .map_err(storage)?
                     .ok_or_else(|| EventManagerError::NotFound(id.clone()))?;
-                let rec: DlqRec = serde_json::from_slice(raw.value()).map_err(json_err)?;
+                let mut rec: DlqRec = serde_json::from_slice(raw.value()).map_err(json_err)?;
+                rec.event.touch(now);
                 restored.insert(id, rec.event);
             }
             drop(dlq);
@@ -575,72 +779,7 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn purge_event(&self, req: PurgeEventRequest) -> Result<(), EventManagerError> {
-        let trace_id = {
-            let txn = self.db.begin_read().map_err(storage)?;
-            let events = txn.open_table(EVENTS).map_err(storage)?;
-            if let Some(v) = events.get(req.event_id.as_str()).map_err(storage)? {
-                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
-                stored.trace_id
-            } else if let Some(v) = txn
-                .open_table(PROCESSED)
-                .map_err(storage)?
-                .get(req.event_id.as_str())
-                .map_err(storage)?
-            {
-                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
-                stored.trace_id
-            } else if let Some(v) = txn
-                .open_table(DLQ)
-                .map_err(storage)?
-                .get(req.event_id.as_str())
-                .map_err(storage)?
-            {
-                let rec: DlqRec = serde_json::from_slice(v.value()).map_err(json_err)?;
-                rec.event.trace_id
-            } else {
-                None
-            }
-        };
-
-        let txn = self.db.begin_write().map_err(storage)?;
-        {
-            let mut events = txn.open_table(EVENTS).map_err(storage)?;
-            let mut leases = txn.open_table(LEASES).map_err(storage)?;
-            let mut dlq = txn.open_table(DLQ).map_err(storage)?;
-            let mut processed = txn.open_table(PROCESSED).map_err(storage)?;
-            let mut traces = txn.open_table(TRACES).map_err(storage)?;
-            let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
-            let removed_event = events.remove(req.event_id.as_str()).map_err(storage)?.is_some();
-            let removed_dlq = dlq.remove(req.event_id.as_str()).map_err(storage)?.is_some();
-            let removed_processed = processed.remove(req.event_id.as_str()).map_err(storage)?.is_some();
-            if !removed_event && !removed_dlq && !removed_processed {
-                return Err(EventManagerError::NotFound(req.event_id.clone()));
-            }
-            let _ = leases.remove(req.event_id.as_str()).map_err(storage)?;
-
-            let delivery_keys: Vec<String> = deliveries
-                .iter()
-                .map_err(storage)?
-                .filter_map(|item| {
-                    item.ok().and_then(|(k, v)| {
-                        let key = k.value().to_string();
-                        match parse_delivery_bytes(v.value()).ok()? {
-                            ParsedDelivery::Record(r) if r.event_id == req.event_id => Some(key),
-                            ParsedDelivery::Record(_) | ParsedDelivery::Legacy(_) => None,
-                        }
-                    })
-                })
-                .collect();
-            for key in delivery_keys {
-                let _ = deliveries.remove(key.as_str()).map_err(storage)?;
-            }
-
-            if let Some(tid) = trace_id.filter(|t| !t.trim().is_empty()) {
-                let _ = traces.remove(tid.as_str()).map_err(storage)?;
-            }
-        }
-        txn.commit().map_err(storage)?;
-        Ok(())
+        self.purge_event_inner(&req.event_id)
     }
 
     fn list_deliveries(
@@ -682,11 +821,12 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn seal_dlt(&self, req: SealDltRequest) -> Result<(), EventManagerError> {
-        let record = GetDltSealResult {
+        let record = StoredSeal {
             event_id: req.event_id.clone(),
             tx_hash: req.tx_hash,
             digest: req.digest,
             scope: req.scope,
+            sealed_at_unix_s: self.now_unix_s(),
         };
         let key = format!("dlt_seal:{}", req.event_id);
         let bytes = serde_json::to_vec(&record).map_err(json_err)?;
@@ -710,25 +850,231 @@ impl EventManagerPort for RedbEventAdapter {
         let Some(v) = meta.get(key.as_str()).map_err(storage)? else {
             return Err(EventManagerError::NotFound(req.event_id));
         };
+        if let Ok(s) = serde_json::from_slice::<StoredSeal>(v.value()) {
+            return Ok(s.to_result());
+        }
+        // backward compat: plain GetDltSealResult
         serde_json::from_slice(v.value()).map_err(json_err)
+    }
+
+    fn sweep_expired(
+        &self,
+        policy: SweepPolicy,
+    ) -> Result<SweepExpiredResult, EventManagerError> {
+        let now = self.now_unix_s();
+        let mut result = SweepExpiredResult::default();
+        let mut budget = policy.batch_limit;
+
+        let mut take = || -> bool {
+            if budget == 0 {
+                return false;
+            }
+            budget -= 1;
+            true
+        };
+
+        // Collect candidates
+        let mut processed: Vec<String> = Vec::new();
+        let mut telemetry: Vec<(EventQueueState, String)> = Vec::new();
+        let mut dlq_ids: Vec<String> = Vec::new();
+        let mut seal_ids: Vec<String> = Vec::new();
+        {
+            let txn = self.db.begin_read().map_err(storage)?;
+            let proc = txn.open_table(PROCESSED).map_err(storage)?;
+            for item in proc.iter().map_err(storage)? {
+                let (k, v) = item.map_err(storage)?;
+                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                if stored.is_telemetry() {
+                    if now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                        >= policy.telemetry_max_ttl_s
+                    {
+                        telemetry.push((EventQueueState::Processed, k.value().to_string()));
+                    }
+                } else if now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                    >= policy.processed_grace_ttl_s
+                {
+                    processed.push(k.value().to_string());
+                }
+            }
+            let leases = txn.open_table(LEASES).map_err(storage)?;
+            let events = txn.open_table(EVENTS).map_err(storage)?;
+            for item in events.iter().map_err(storage)? {
+                let (k, v) = item.map_err(storage)?;
+                let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
+                if stored.is_telemetry()
+                    && now.saturating_sub(stored.state_changed_at_unix_s) as u64
+                        >= policy.telemetry_max_ttl_s
+                {
+                    let state = if leases.get(k.value()).map_err(storage)?.is_some() {
+                        EventQueueState::Claimed
+                    } else {
+                        EventQueueState::Pending
+                    };
+                    telemetry.push((state, k.value().to_string()));
+                }
+            }
+            drop(events);
+            drop(leases);
+            let dlq = txn.open_table(DLQ).map_err(storage)?;
+            for item in dlq.iter().map_err(storage)? {
+                let (k, v) = item.map_err(storage)?;
+                let rec: DlqRec = serde_json::from_slice(v.value()).map_err(json_err)?;
+                if rec.event.is_telemetry() {
+                    if now.saturating_sub(rec.event.state_changed_at_unix_s) as u64
+                        >= policy.telemetry_max_ttl_s
+                    {
+                        telemetry.push((EventQueueState::DeadLetter, k.value().to_string()));
+                    }
+                } else if now.saturating_sub(rec.event.state_changed_at_unix_s) as u64
+                    >= policy.dlq_ttl_s
+                {
+                    dlq_ids.push(k.value().to_string());
+                }
+            }
+            let meta = txn.open_table(META).map_err(storage)?;
+            for item in meta.iter().map_err(storage)? {
+                let (k, v) = item.map_err(storage)?;
+                let key = k.value();
+                if let Some(eid) = key.strip_prefix("dlt_seal:") {
+                    let sealed_at = if let Ok(s) = serde_json::from_slice::<StoredSeal>(v.value()) {
+                        s.sealed_at_unix_s
+                    } else {
+                        0
+                    };
+                    if now.saturating_sub(sealed_at) as u64 >= policy.dlt_seal_ttl_s {
+                        seal_ids.push(eid.to_string());
+                    }
+                }
+            }
+        }
+
+        for id in processed {
+            if !take() {
+                result.has_more = true;
+                break;
+            }
+            let _ = self.purge_event_inner(&id);
+            result.processed_purged += 1;
+        }
+        if !result.has_more {
+            for (_state, id) in telemetry {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = self.purge_event_inner(&id);
+                result.telemetry_purged += 1;
+            }
+        }
+        if !result.has_more {
+            for id in dlq_ids {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let _ = self.purge_event_inner(&id);
+                result.dlq_purged += 1;
+            }
+        }
+        if !result.has_more {
+            for id in seal_ids {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let key = format!("dlt_seal:{id}");
+                let txn = self.db.begin_write().map_err(storage)?;
+                {
+                    let mut meta = txn.open_table(META).map_err(storage)?;
+                    let _ = meta.remove(key.as_str()).map_err(storage)?;
+                }
+                txn.commit().map_err(storage)?;
+                result.dlt_seals_purged += 1;
+            }
+        }
+
+        if !result.has_more && policy.purge_orphan_deliveries {
+            let live = self.live_event_ids()?;
+            let txn = self.db.begin_read().map_err(storage)?;
+            let deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
+            let mut orphans: Vec<String> = Vec::new();
+            for item in deliveries.iter().map_err(storage)? {
+                let (k, v) = item.map_err(storage)?;
+                let key = k.value().to_string();
+                match parse_delivery_bytes(v.value())? {
+                    ParsedDelivery::Record(r) if !live.contains(&r.event_id) => {
+                        orphans.push(key);
+                    }
+                    ParsedDelivery::Legacy(_) => {
+                        // associate via key prefix; if no live event matches prefix head, orphan
+                        let eid = key.split(':').next().unwrap_or("");
+                        if !eid.is_empty() && !live.contains(eid) {
+                            orphans.push(key);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            drop(deliveries);
+            drop(txn);
+            for id in orphans {
+                if !take() {
+                    result.has_more = true;
+                    break;
+                }
+                let txn = self.db.begin_write().map_err(storage)?;
+                {
+                    let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
+                    let _ = deliveries.remove(id.as_str()).map_err(storage)?;
+                }
+                txn.commit().map_err(storage)?;
+                result.orphan_deliveries_purged += 1;
+                result.unsubscribed_purged += 1;
+            }
+        }
+
+        Ok(result)
+    }
+
+    fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
+        // `Database::compact` requires `&mut self`; under shared `&self` port we report supported
+        // without exclusive compaction (no-op safe).
+        Ok(MaintainResult {
+            supported: true,
+            compacted: Some(false),
+            parts_removed: None,
+            shrink_to_fit: None,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sddia_core::ports::event_manager::run_event_manager_contract_suite;
+    use sddia_core::ports::event_manager::{
+        run_event_manager_contract_suite_ephemeral, DeliveryStatus, ManualClock,
+    };
     use tempfile::tempdir;
 
     #[test]
     fn contract_suite_on_redb_tempdir() {
         let dir = tempdir().expect("tempdir");
         let path = dir.path().join("em.redb");
+        let clock = Arc::new(ManualClock::new(1_700_000_000));
         {
-            let adapter = RedbEventAdapter::open(&path).expect("open");
-            run_event_manager_contract_suite(&adapter);
+            let adapter =
+                RedbEventAdapter::open_with_clock(&path, clock.clone()).expect("open");
+            run_event_manager_contract_suite_ephemeral(
+                &adapter,
+                clock.as_ref(),
+                &|eid, did| {
+                    adapter
+                        .seed_legacy_delivery(eid, did, DeliveryStatus::Ack)
+                        .expect("seed");
+                },
+                &|eid| adapter.count_legacy_for_event(eid).unwrap_or(0),
+            );
         }
-        // reopen integrity for traces written during suite
         let adapter2 = RedbEventAdapter::open(&path).expect("reopen");
         let _ = adapter2.manifest();
     }

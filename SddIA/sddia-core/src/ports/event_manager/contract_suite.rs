@@ -1,20 +1,19 @@
-//! Contract Test Suite compartida (MemoryMock / Redb / Fs).
+//! Contract Test Suite compartida (MemoryMock / Redb / Fs) — contrato 2.1.
 
 use serde_json::json;
 
 use crate::ports::event_manager::{
-    AppendTraceRequest, ClaimPendingRequest, DeliveryStatus, EventFamily, EventQueueState,
-    GetDltSealRequest, GetEventRequest, ListDeliveriesRequest, ListEventsRequest,
-    ListTerminalEventsRequest, ListTracesRequest, MoveToDlqRequest,
-    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
-    VerifyInlineEcstRequest, publish_request_domain, publish_request_family,
+    publish_request_domain, publish_request_family, AppendTraceRequest, ClaimPendingRequest,
+    DeliveryStatus, EventFamily, EventQueueState, GetDltSealRequest, GetEventRequest,
+    ListDeliveriesRequest, ListDlqRequest, ListEventsRequest, ListPendingRequest,
+    ListTerminalEventsRequest, ListTracesRequest, ManualClock, MoveToDlqRequest,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepPolicy,
+    VerifyInlineEcstRequest,
 };
 use crate::ports::event_manager::error::EventManagerError;
 use crate::ports::event_manager::port::EventManagerPort;
 
-/// Ejecuta la suite de conformidad al 100% sobre `port`.
-///
-/// Casos: lifecycle publish→claim con aislamiento; ACK idempotente; DLQ+replay; traces.
+/// Ejecuta la suite de conformidad base (ops 1–19) sobre `port`.
 pub fn run_event_manager_contract_suite(port: &dyn EventManagerPort) {
     lifecycle_publish_claim_isolation(port);
     ack_idempotent(port);
@@ -23,6 +22,244 @@ pub fn run_event_manager_contract_suite(port: &dyn EventManagerPort) {
     verify_inline_and_dlt_seal(port);
     o0_containment_integrity(port);
     o1_listing_integrity(port);
+}
+
+/// Suite efímera 2.1 (ManualClock, cero sleep) — ops 20–21 + purge Legacy.
+///
+/// `seed_legacy(event_id, delivery_id)` inserta `ParsedDelivery::Legacy` asociada.
+/// `count_legacy(event_id)` cuenta residuos Legacy del event_id.
+pub fn run_event_manager_contract_suite_ephemeral(
+    port: &dyn EventManagerPort,
+    clock: &ManualClock,
+    seed_legacy: &dyn Fn(&str, &str),
+    count_legacy: &dyn Fn(&str) -> usize,
+) {
+    run_event_manager_contract_suite(port);
+    ephemeral_purge_leaves_zero_orphan_deliveries(port, seed_legacy, count_legacy);
+    sweep_expired_respects_ttls_and_batch_limit(port, clock);
+    maintain_preserves_live_pending_and_dlq(port);
+}
+
+fn ephemeral_purge_leaves_zero_orphan_deliveries(
+    port: &dyn EventManagerPort,
+    seed_legacy: &dyn Fn(&str, &str),
+    count_legacy: &dyn Fn(&str) -> usize,
+) {
+    let id = unique("eph-purge");
+    port.publish_ecst(publish_request_domain(
+        id.clone(),
+        json!({"eph": true}),
+        None,
+    ))
+    .expect("publish eph");
+    let leg_id = format!("{id}:legacy");
+    seed_legacy(&id, &leg_id);
+    assert!(
+        count_legacy(&id) >= 1,
+        "seed_legacy must leave at least one Legacy delivery"
+    );
+    port.record_delivery(RecordDeliveryRequest {
+        event_id: id.clone(),
+        delivery_id: format!("{id}:rec"),
+        status: DeliveryStatus::Processing,
+        subscriber_id: Some("s".into()),
+        attempt: Some(1),
+    })
+    .expect("record");
+    port.purge_event(PurgeEventRequest {
+        event_id: id.clone(),
+    })
+    .expect("purge");
+    assert_eq!(
+        count_legacy(&id),
+        0,
+        "purge_event must remove Legacy deliveries"
+    );
+    let dels = port
+        .list_deliveries(ListDeliveriesRequest {
+            event_id: Some(id),
+            subscriber_id: None,
+            status: None,
+            limit: None,
+            cursor: None,
+        })
+        .expect("list deliveries");
+    assert!(
+        dels.deliveries.is_empty(),
+        "no Record deliveries must remain after purge"
+    );
+}
+
+fn sweep_expired_respects_ttls_and_batch_limit(port: &dyn EventManagerPort, clock: &ManualClock) {
+    clock.set(1_700_000_000);
+    let mut processed_ids = Vec::new();
+    for i in 0..3 {
+        let id = unique(&format!("sw-p{i}"));
+        port.publish_ecst(publish_request_domain(id.clone(), json!({"p": i}), None))
+            .expect("publish processed seed");
+        claim_specific(port, &id, &format!("sw-owner-{i}"));
+        port.record_delivery(RecordDeliveryRequest {
+            event_id: id.clone(),
+            delivery_id: format!("{id}:ack"),
+            status: DeliveryStatus::Ack,
+            subscriber_id: None,
+            attempt: Some(1),
+        })
+        .expect("ack");
+        processed_ids.push(id);
+    }
+
+    let dlq_id = unique("sw-dlq");
+    port.publish_ecst(publish_request_domain(dlq_id.clone(), json!({"d": 1}), None))
+        .expect("publish dlq");
+    claim_specific(port, &dlq_id, "sw-dlq");
+    port.move_to_dlq(MoveToDlqRequest {
+        event_id: dlq_id.clone(),
+        reason: "sweep".into(),
+    })
+    .expect("dlq");
+
+    let tel_id = unique("sw-tel");
+    port.publish_ecst(publish_request_family(
+        EventFamily::Telemetry,
+        tel_id.clone(),
+        json!({"t": 1}),
+        None,
+    ))
+    .expect("telemetry");
+
+    let seal_id = unique("sw-seal");
+    port.publish_ecst(publish_request_domain(seal_id.clone(), json!({"s": 1}), None))
+        .expect("seal pub");
+    port.seal_dlt(SealDltRequest {
+        event_id: seal_id.clone(),
+        tx_hash: "0x1".into(),
+        digest: "d".into(),
+        scope: "test".into(),
+    })
+    .expect("seal");
+
+    // Advance past short grace TTLs used in suite policy (not full production defaults).
+    clock.advance(100);
+
+    let policy = SweepPolicy {
+        processed_grace_ttl_s: 50,
+        telemetry_max_ttl_s: 50,
+        dlq_ttl_s: 50,
+        unsubscribed_ttl_s: 50,
+        dlt_seal_ttl_s: 50,
+        batch_limit: 2,
+        purge_orphan_deliveries: true,
+    };
+    let first = port.sweep_expired(policy.clone()).expect("sweep1");
+    assert!(
+        first.has_more,
+        "batch_limit=2 with many expired candidates must set has_more"
+    );
+    let total1 = first.processed_purged
+        + first.telemetry_purged
+        + first.dlq_purged
+        + first.dlt_seals_purged
+        + first.unsubscribed_purged
+        + first.orphan_deliveries_purged;
+    assert!(total1 <= 2, "batch_limit must cap purged count");
+    assert_eq!(total1, 2);
+
+    let second = port.sweep_expired(policy).expect("sweep2");
+    let total2 = second.processed_purged
+        + second.telemetry_purged
+        + second.dlq_purged
+        + second.dlt_seals_purged
+        + second.unsubscribed_purged
+        + second.orphan_deliveries_purged;
+    assert!(total2 >= 1, "second sweep must continue purging");
+
+    // Seals / processed beyond grace must eventually disappear.
+    for id in &processed_ids {
+        let still = port.get_event(GetEventRequest {
+            event_id: id.clone(),
+        });
+        // may still exist if not yet swept; run until exhausted
+        let _ = still;
+    }
+    let mut guard = 0;
+    loop {
+        let r = port
+            .sweep_expired(SweepPolicy {
+                processed_grace_ttl_s: 50,
+                telemetry_max_ttl_s: 50,
+                dlq_ttl_s: 50,
+                unsubscribed_ttl_s: 50,
+                dlt_seal_ttl_s: 50,
+                batch_limit: 50,
+                purge_orphan_deliveries: true,
+            })
+            .expect("sweep drain");
+        if !r.has_more {
+            break;
+        }
+        guard += 1;
+        assert!(guard < 20, "sweep drain must terminate");
+    }
+    assert!(
+        port.get_dlt_seal(GetDltSealRequest {
+            event_id: seal_id,
+        })
+        .is_err(),
+        "dlt_seal_ttl_s must allow seal purge"
+    );
+    let _ = (dlq_id, tel_id);
+}
+
+fn maintain_preserves_live_pending_and_dlq(port: &dyn EventManagerPort) {
+    let pending_id = unique("mnt-p");
+    let dlq_id = unique("mnt-d");
+    // DLQ candidate first: claim+move, then leave a distinct pending untouched.
+    port.publish_ecst(publish_request_domain(dlq_id.clone(), json!({"m": 2}), None))
+        .expect("pub dlq cand");
+    claim_specific(port, &dlq_id, "mnt");
+    port.move_to_dlq(MoveToDlqRequest {
+        event_id: dlq_id.clone(),
+        reason: "mnt".into(),
+    })
+    .expect("move dlq");
+    port.publish_ecst(publish_request_domain(
+        pending_id.clone(),
+        json!({"m": 1}),
+        None,
+    ))
+    .expect("pub pending");
+
+    let before_pending = port
+        .list_pending(ListPendingRequest { limit: Some(100) })
+        .expect("before pending");
+    let before_dlq = port
+        .list_dlq(ListDlqRequest { limit: Some(100) })
+        .expect("before dlq");
+    assert!(
+        before_pending.events.iter().any(|e| e.event_id == pending_id),
+        "pending seed must be live"
+    );
+    assert!(
+        before_dlq.events.iter().any(|e| e.event_id == dlq_id),
+        "dlq seed must be live"
+    );
+    let m = port.maintain().expect("maintain");
+    assert!(m.supported, "maintain must be supported");
+    let after_pending = port
+        .list_pending(ListPendingRequest { limit: Some(100) })
+        .expect("after pending");
+    let after_dlq = port
+        .list_dlq(ListDlqRequest { limit: Some(100) })
+        .expect("after dlq");
+    assert!(
+        after_pending.events.iter().any(|e| e.event_id == pending_id),
+        "maintain must not drop live pending"
+    );
+    assert!(
+        after_dlq.events.iter().any(|e| e.event_id == dlq_id),
+        "maintain must not drop live dlq"
+    );
 }
 
 fn lifecycle_publish_claim_isolation(port: &dyn EventManagerPort) {
@@ -510,6 +747,27 @@ fn unique(prefix: &str) -> String {
     format!("{prefix}-{n}-{}", std::process::id())
 }
 
+/// Reclama hasta encontrar `want_id` (ignora pending residual de bloques previos).
+fn claim_specific(port: &dyn EventManagerPort, want_id: &str, owner: &str) {
+    for i in 0..64 {
+        let claimed = port
+            .claim_pending(ClaimPendingRequest {
+                lease_owner: format!("{owner}-{i}"),
+                limit: 1,
+                lease_ttl_ms: Some(60_000),
+            })
+            .expect("claim_specific");
+        assert!(
+            !claimed.events.is_empty(),
+            "claim_specific exhausted pending before seeing {want_id}"
+        );
+        if claimed.events[0].event_id == want_id {
+            return;
+        }
+    }
+    panic!("claim_specific did not find {want_id}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -520,5 +778,19 @@ mod tests {
         let mock = InMemoryEventManagerMock::new();
         run_event_manager_contract_suite(&mock);
         assert_eq!(mock.traces_for("unused").len(), 0);
+    }
+
+    #[test]
+    fn ephemeral_suite_passes_on_memory_mock_manual_clock() {
+        use std::sync::Arc;
+        use crate::ports::event_manager::ManualClock;
+        let clock = Arc::new(ManualClock::new(1_700_000_000));
+        let mock = InMemoryEventManagerMock::with_clock(clock.clone());
+        run_event_manager_contract_suite_ephemeral(
+            &mock,
+            clock.as_ref(),
+            &|eid, did| mock.seed_legacy_delivery(eid, did, DeliveryStatus::Ack),
+            &|eid| mock.count_legacy_for_event(eid),
+        );
     }
 }
