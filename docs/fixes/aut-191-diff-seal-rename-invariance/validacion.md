@@ -22,9 +22,9 @@ agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 validated_base_sha: cf837959b5472159cdb45a234219ead99a6a8659
-validated_head_sha: 9c9c6e8298170c27309d4bf0d5d14b8e20b08609
-validated_tree_sha: 3cc991e1b3adbb4784274caafd0a90ebca5da449
-diff_digest: sha256:506180a24bc191e19827667fe59b024e935c8ac380cfb67edaadbca4a35ad095
+validated_head_sha: 8959a203e9f74fe0efdad5854446c9685c814167
+validated_tree_sha: 1282d2dec9222ce479e40c98041e8ed9138fe734
+diff_digest: sha256:99b127aa54be714e6332509c283bcef111d57135134982f492640d71645e5af5
 ---
 
 # Validación — AUT-191 (Argos / Verificación)
