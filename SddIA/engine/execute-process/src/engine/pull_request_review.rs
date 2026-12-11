@@ -28,6 +28,24 @@ fn resolve_pr_branch(inputs: &Value) -> Option<String> {
     str_field(inputs, "pr_branch").or_else(|| str_field(inputs, "branch_name"))
 }
 
+/// AUT-190: fail-closed si `validacion.md` no sella el `HEAD` auditado.
+pub(crate) fn verify_diff_digest_ppr_from_inputs(repo: &Path, inputs: &Value) -> Result<(), String> {
+    let persist = match str_field(inputs, "persist_ref").or_else(|| str_field(inputs, "document_context"))
+    {
+        Some(p) => p,
+        None => return Ok(()),
+    };
+    let target_branch = str_field(inputs, "target_branch")
+        .or_else(|| str_field(inputs, "base_ref"))
+        .unwrap_or_else(|| "main".to_string());
+    let head = super::diff_seal::resolve_audit_head_sha(
+        repo,
+        resolve_pr_branch(inputs).as_deref(),
+    )?;
+    super::diff_seal::verify_diff_seal_ppr_gate(repo, &persist, &head, &target_branch)
+        .map_err(|e| format!("verify_diff_digest: {e}"))
+}
+
 fn truthy_flag(v: &Value, key: &str) -> bool {
     match v.get(key) {
         Some(Value::Bool(b)) => *b,
@@ -396,6 +414,9 @@ fn documental_triage_deterministic(
             missing.join(", ")
         ));
     }
+    verify_diff_digest_ppr_from_inputs(repo, inputs).map_err(|e| {
+        format!("Triaje documental docs-only: {e}")
+    })?;
     Ok(json!({
         "status": "executed",
         "handler": "ppr-documental-deterministic",
@@ -538,6 +559,26 @@ fn tech_triage(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, 
         } else {
             checks["runtime_binary_parity"] = json!("SKIPPED");
         }
+    }
+
+    if str_field(inputs, "persist_ref").is_some() {
+        match verify_diff_digest_ppr_from_inputs(repo, inputs) {
+            Ok(()) => {
+                checks["verify_diff_digest"] = json!("APTO");
+            }
+            Err(e) => {
+                checks["verify_diff_digest"] = json!("NO_APTO");
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert("tech_checks".into(), checks.clone());
+                }
+                return Err(format!("Triaje técnico: {e}"));
+            }
+        }
+    } else {
+        checks["verify_diff_digest"] = json!("SKIPPED");
+    }
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("tech_checks".into(), checks.clone());
     }
 
     Ok(json!({
@@ -1541,6 +1582,66 @@ mod tests {
         assert_eq!(out["status"], "skipped");
         assert_eq!(std::fs::read_to_string(&validacion).unwrap(), "sealed\n");
         assert_eq!(std::fs::read_to_string(&handoff).unwrap(), "handoff\n");
+    }
+
+    #[test]
+    fn aut190_documental_triage_blocks_diff_digest_mismatch() {
+        use std::process::Command;
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let persist = feat("aut190-doc-triage");
+        Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        for key in [("user.email", "t@t"), ("user.name", "t")] {
+            Command::new("git")
+                .args(["config", key.0, key.1])
+                .current_dir(repo)
+                .status()
+                .ok();
+        }
+        let base = repo.join(&persist);
+        std::fs::create_dir_all(&base).unwrap();
+        for name in ["objectives.md", "spec.md", "plan.md", "implementation.md"] {
+            std::fs::write(base.join(name), "# x\n").unwrap();
+        }
+        std::fs::write(
+            base.join("validacion.md"),
+            "---\nglobal: APTO\n---\n\n# ok\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "docs"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["checkout", "-qb", "feat/aut190-doc-triage"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let mut state = json!({});
+        let inputs = json!({
+            "qa_profile": PROFILE_DOCS_ONLY,
+            "persist_ref": persist,
+            "pr_branch": "feat/aut190-doc-triage",
+            "target_branch": "main"
+        });
+        let err =
+            documental_triage_deterministic(repo, &inputs, &mut state).unwrap_err();
+        assert!(err.contains("verify_diff_digest"), "err={err}");
     }
 
 }

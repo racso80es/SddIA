@@ -247,6 +247,43 @@ pub fn verify_diff_seal_at_head(
     Ok(())
 }
 
+/// Normaliza `persist_ref` absoluto del host a ruta lógica relativa al repo (PPR / DCC).
+pub fn normalize_persist_ref_relative(repo: &Path, persist_ref: &str) -> String {
+    let trimmed = persist_ref.trim();
+    if Path::new(trimmed).is_absolute() {
+        Path::new(trimmed)
+            .strip_prefix(repo)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| trimmed.trim_start_matches("./").to_string())
+    } else {
+        trimmed.trim_start_matches("./").to_string()
+    }
+}
+
+/// HEAD auditado en PPR: rama de trabajo si existe, si no `HEAD` actual.
+pub fn resolve_audit_head_sha(repo: &Path, pr_branch: Option<&str>) -> Result<String, String> {
+    if let Some(branch) = pr_branch {
+        let refname = format!("refs/heads/{branch}");
+        if let Ok(sha) = git_output(repo, &["rev-parse", "--verify", &refname]) {
+            return Ok(sha);
+        }
+    }
+    git_output(repo, &["rev-parse", "HEAD"])
+}
+
+/// Gate bloqueante AUT-190: vigencia de `diff_digest` en `{persist_ref}/validacion.md`.
+pub fn verify_diff_seal_ppr_gate(
+    repo: &Path,
+    persist_ref: &str,
+    head_sha: &str,
+    target_branch: &str,
+) -> Result<(), String> {
+    let rel = normalize_persist_ref_relative(repo, persist_ref);
+    let branch = target_branch.trim();
+    let branch = branch.strip_prefix("refs/heads/").unwrap_or(branch);
+    verify_diff_seal_at_head(repo, head_sha, branch, &rel)
+}
+
 /// Slug bajo raíces `PersistKind` cuyo nombre empieza por `_fixture-` (lab; AUT-54).
 pub(crate) fn persist_ref_is_lab_fixture(persist_ref: &str) -> bool {
     match PersistRef::parse_existing(persist_ref) {
