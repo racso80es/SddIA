@@ -37,7 +37,7 @@ Blueprint alineado a `spec.md` y laudos `clarifications.md`. Esfuerzo **M**. Sin
 phases:
   - id: t0-baseline-red
     name: "T0 — baseline hermético + oráculos en rojo + vigilancia AUT-193"
-    status: pending
+    status: closed
     intent: >
       Evidencia skill:git-manager; capturar nombres exactos de las 2 vacunas rojas
       conocidas de linaje AUT-193 en execute-process --lib; materializar
@@ -46,21 +46,21 @@ phases:
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: t1-signals-wait
     name: "T1 — process_signals + wait cooperativo"
-    status: pending
+    status: closed
     intent: >
       Módulo process_signals (sigaction + átomos); WaitChildOutcome;
       sondeo 50ms + kill_process_group; install en run_main; vacunas T-SIG-*.
     delegates_to: ["agent:tekton"]
   - id: t2-io-timeouts
     name: "T2 — timeouts MCP smoke + stdin CLI"
-    status: pending
+    status: closed
     intent: >
       smoke_mcp_stdio_server con setpgid + presupuesto + kill;
       stdin execute_cli_subcommand acotado; T-MCP-1 / T-STDIN-1.
     delegates_to: ["agent:tekton"]
   - id: t3-terminal-dump
     name: "T3 — executor + phase_terminal interrupted"
-    status: pending
+    status: closed
     intent: >
       Corte de fases; status interrupted + PROCESS_INTERRUPTED;
       flush_active ≠ running; peaje + execution_report; first_causal_failure;
@@ -68,7 +68,7 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t4-verify-close
     name: "T4 — suite --lib + build release + KA-TOR-01 + docs"
-    status: pending
+    status: closed
     intent: >
       sddia-qa run-cargo-test filtros aut230_/módulos; cargo build --release
       -p execute-process -p sddia-qa; KA-TOR-01 write_genome=false
