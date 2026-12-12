@@ -13,31 +13,35 @@ checks:
 branch: fix/aut-223
 branch_name: fix/aut-223
 feature_name: aut-223
-created: "2026-12-12"
+created: 2026-12-12
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-223
 tracker_ref: AUT-223
 document_id: PBI-FIX-EDA-CONTRACT-CATALOG-PARITY
-execution_id: "d946e1ad-efcd-488b-90aa-aa9a429dd079"
+execution_id: d946e1ad-efcd-488b-90aa-aa9a429dd079
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "d861faf14e4a03ff348c9b41e17c1404"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: d861faf14e4a03ff348c9b41e17c1404
 git_evidence_source: native_state
 git_manager_invoked: true
 oracle_evidence_source: argos_mcp_run_check
 blocking_findings: []
 non_blocking_findings:
-  - PBI_CHANNEL_BODY_NOT_ON_DISK
-  - WT_DIRTY_AUDIT_AND_HANDOFF
-  - VALIDATED_SHAS_NOT_MATERIALIZED
+- PBI_CHANNEL_BODY_NOT_ON_DISK
+- WT_DIRTY_AUDIT_AND_HANDOFF
+- VALIDATED_SHAS_NOT_MATERIALIZED
 git_changes:
-  - SddIA/library/norms/capability-taxonomy.md
-  - SddIA/library/norms/index.md
-  - SddIA/core/eda-coverage.json
-  - SddIA/library/norms/capability-contracts/capability-contracts-contract.md
-  - SddIA/engine/execute-process/src/forges/factory.rs
-  - docs/fixes/aut-223/
+- SddIA/library/norms/capability-taxonomy.md
+- SddIA/library/norms/index.md
+- SddIA/core/eda-coverage.json
+- SddIA/library/norms/capability-contracts/capability-contracts-contract.md
+- SddIA/engine/execute-process/src/forges/factory.rs
+- docs/fixes/aut-223/
+validated_base_sha: c04b56d3f2daf68ced13a8cb6c55ab93de6c801a
+validated_head_sha: d96918b403e698050186a40e46855b609765afd7
+validated_tree_sha: fe62326a823399a10edc2e0a5a89a0353b393913
+diff_digest: sha256:87e7f2952a10cb7d8793ec6cf0034be593077ed68f2d75598507471a42811b60
 ---
 
 # Validación — AUT-223 (Argos / Verificación)
