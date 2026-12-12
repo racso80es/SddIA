@@ -36,7 +36,7 @@ else
   fail "should_skip debió ser true con Presented en bus y sin gh"
 fi
 
-# F-DEP-07: release cuando debug no es más nuevo (ELF nativo, no scripts)
+# AUT-224: precedencia estricta release → debug (SSOT cumulo; sin mtime)
 TRUE_BIN="/bin/true"
 [[ -x "$TRUE_BIN" ]] || TRUE_BIN="$(command -v true)"
 [[ -x "$TRUE_BIN" ]] || fail "no se encontró binario true"
@@ -45,10 +45,14 @@ mkdir -p "$QA_REPO/SddIA/target/debug" "$QA_REPO/SddIA/target/release"
 cp "$TRUE_BIN" "$QA_REPO/SddIA/target/debug/sddia-qa"
 cp "$TRUE_BIN" "$QA_REPO/SddIA/target/release/sddia-qa"
 chmod +x "$QA_REPO/SddIA/target/debug/sddia-qa" "$QA_REPO/SddIA/target/release/sddia-qa"
+mkdir -p "$QA_REPO/SddIA/core"
+printf '%s\n' '{"compiled_capsules":{"native_root":"SddIA/target","profiles":["release","debug"]}}' \
+  >"$QA_REPO/SddIA/core/cumulo.paths.json"
 touch "$QA_REPO/SddIA/target/debug/sddia-qa"
 sleep 1
 touch "$QA_REPO/SddIA/target/release/sddia-qa"
 REPO="$QA_REPO"
+CUMULO_PATH="$QA_REPO/SddIA/core/cumulo.paths.json"
 unset SDDIA_QA_BIN
 resolve_sddia_qa || fail "resolve_sddia_qa"
 [[ "$SDDIA_QA_BIN" == *"/release/sddia-qa" ]] || fail "esperaba release, got $SDDIA_QA_BIN"
@@ -59,6 +63,6 @@ touch "$QA_REPO/SddIA/target/debug/sddia-qa"
   || fail "debug debe ser más nuevo para segunda prueba"
 unset SDDIA_QA_BIN
 resolve_sddia_qa || fail "resolve_sddia_qa debug-newer"
-[[ "$SDDIA_QA_BIN" == *"/debug/sddia-qa" ]] || fail "esperaba debug más nuevo, got $SDDIA_QA_BIN"
+[[ "$SDDIA_QA_BIN" == *"/release/sddia-qa" ]] || fail "esperaba release aunque debug más nuevo, got $SDDIA_QA_BIN"
 
 echo "OK test-merge-thermo-02-net-prune"
