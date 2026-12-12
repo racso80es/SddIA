@@ -24,8 +24,8 @@ phases_closed:
 
 | Fase | Estado |
 |------|--------|
-| workspace_init | `783213a2-a7f9-4655-bd84-4e39f04b5e20`; rama `feat/aut-193-doc-closure-auto-coherence-gate` |
-| stabilization | Mayeuta OK (`clarify.md`, `objectives.md`) |
-| design–execution | `apto_coherence.rs`, `phase_capsules.rs`; tests `aut193_*` |
-| verification | `sddia-qa run-cargo-test`; KA-TOR-01 41/41 |
-| delivery_close | `delivery-close-cycle` (PR) |
+| workspace_init | Rama `feat/aut-193-doc-closure-auto-coherence-gate` |
+| stabilization | Mayeuta OK |
+| design–execution | Gate `validate_doc_closure_coherence` + tests `aut193_*` |
+| verification | KA-TOR-01 41/41; `run-cargo-test` verde |
+| delivery_close | DCC / PR |
