@@ -287,6 +287,10 @@ fn run_main() -> Result<OrchestratorEnvelope, String> {
         });
     }
     let process_name = process_name.ok_or("process_name requerido")?;
+    #[cfg(unix)]
+    if let Err(e) = execute_process::engine::process_signals::install_process_signal_handlers() {
+        eprintln!("process_signals: {e}");
+    }
     run_process(&repo, &process_name, &process_inputs)
 }
 

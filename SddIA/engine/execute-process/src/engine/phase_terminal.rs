@@ -67,7 +67,7 @@ fn first_causal_failure(phase_reports: &[Value]) -> Option<FailedPhaseRef> {
             continue;
         }
         let status = report_status(report);
-        if status == "failed" || status == "blocked" {
+        if status == "failed" || status == "blocked" || status == "interrupted" {
             return Some(FailedPhaseRef {
                 phase_name: phase_name_of(report),
                 code: extract_code(report),
@@ -87,17 +87,18 @@ fn first_causal_failure(phase_reports: &[Value]) -> Option<FailedPhaseRef> {
 
 fn format_error(failed: &FailedPhaseRef) -> String {
     match &failed.code {
-        Some(code) => format!(
-            "fase \"{}\" failed ({})",
-            failed.phase_name, code
+        Some(code) if code == "PROCESS_INTERRUPTED" => format!(
+            "fase \"{}\" interrupted ({code})",
+            failed.phase_name
         ),
+        Some(code) => format!("fase \"{}\" failed ({code})", failed.phase_name),
         None => format!("fase \"{}\" failed", failed.phase_name),
     }
 }
 
 /// Agrega el estado terminal de una ejecución multi-fase.
 ///
-/// - `failed` / `blocked` (sin `fail_soft: true`) → éxito global falso.
+/// - `failed` / `blocked` / `interrupted` (sin `fail_soft: true`) → éxito global falso.
 /// - `argos_verdict == "block"` en state → éxito global falso.
 /// - `skipped` / `simulated` / `awaiting` / `awaiting_agents` / `executed` → neutrales.
 pub fn aggregate_execution_terminal(
@@ -396,5 +397,21 @@ mod tests {
             v.failed_phase.as_ref().and_then(|f| f.code.clone()).as_deref(),
             Some("CERBERO_CONFIG_ERROR")
         );
+    }
+
+    #[test]
+    fn aut230_pt1_interrupted_is_causal_hard_fail() {
+        let reports = vec![json!({
+            "phase_name": "Ejecución",
+            "status": "interrupted",
+            "error_code": "PROCESS_INTERRUPTED",
+            "error": "process interrupted",
+        })];
+        let v = aggregate_execution_terminal(&reports, &json!({}));
+        assert!(!v.success);
+        assert_eq!(v.status_code, 1);
+        let fp = v.failed_phase.as_ref().expect("failed_phase");
+        assert_eq!(fp.phase_name, "Ejecución");
+        assert_eq!(fp.code.as_deref(), Some("PROCESS_INTERRUPTED"));
     }
 }
