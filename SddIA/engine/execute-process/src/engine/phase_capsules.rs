@@ -1828,6 +1828,9 @@ pub fn capsule_feature_pbi_archive(
             "reason": "persist_ref inválido",
         }));
     };
+    if let Err(fault) = super::apto_coherence::validate_doc_closure_coherence(repo, &persist_ref) {
+        return Err(fault.to_error_string());
+    }
     let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
     let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
     if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {

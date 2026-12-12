@@ -16,6 +16,7 @@ pub const FRICTION_OPEN_PHASES: &str = "apto_coherence_open_phases";
 pub const FRICTION_RESOLUTION: &str = "apto_coherence_resolution";
 pub const FRICTION_AC_PARTIAL: &str = "apto_coherence_ac_partial";
 pub const FRICTION_TRUNK_GATE: &str = "apto_coherence_trunk_gate";
+pub const FRICTION_YAML_DUPLICATE: &str = "apto_coherence_yaml_duplicate";
 
 const OPERATOR_HINT: &str =
     "Corregir execution/plan o bajar global a NO_APTO antes del sello/fusión";
@@ -122,6 +123,11 @@ pub fn validate_apto_coherence(repo: &Path, persist_ref: &str) -> Result<(), Coh
     let mut reasons: Vec<String> = Vec::new();
     let mut first: Option<CoherenceFault> = None;
 
+    if let Some(fault) = collect_doc_closure_structural_faults(repo, persist) {
+        reasons.extend(fault.reasons.iter().cloned());
+        first.get_or_insert(fault);
+    }
+
     // C2 — ejecución no cerrada
     if let Some(fault) = check_c2_execution(repo, persist, &validacion_fm) {
         reasons.extend(fault.reasons.iter().cloned());
@@ -162,6 +168,192 @@ pub fn validate_apto_coherence(repo: &Path, persist_ref: &str) -> Result<(), Coh
         return Err(fault);
     }
     Ok(())
+}
+
+/// Gate estructural de `doc_closure` (feature / bug-fix): YAML dup, fases, literales.
+/// Con `global: APTO`, delega el contraste completo en [`validate_apto_coherence`].
+pub fn validate_doc_closure_coherence(repo: &Path, persist_ref: &str) -> Result<(), CoherenceFault> {
+    if lab_skip() {
+        return Ok(());
+    }
+    let persist = persist_ref
+        .trim()
+        .trim_start_matches("./")
+        .trim_end_matches('/');
+    if persist.is_empty() || PersistRef::parse_existing(persist).is_err() {
+        return Ok(());
+    }
+    let plan_path = persist_join(repo, persist, "plan.md");
+    let exec_path = persist_join(repo, persist, "execution.md");
+    let has_plan = plan_path.is_file();
+    let has_exec = exec_path.is_file();
+
+    if let Some(fault) = collect_doc_closure_structural_faults(repo, persist) {
+        return Err(fault);
+    }
+
+    if !validacion_global_apto(repo, persist) || (!has_plan && !has_exec) {
+        return Ok(());
+    }
+    validate_apto_coherence(repo, persist_ref)
+}
+
+fn validacion_global_apto(repo: &Path, persist: &str) -> bool {
+    let fs = RepoArtifactFs::new(repo);
+    let Ok(persist_ref) = PersistRef::parse_existing(persist) else {
+        return false;
+    };
+    let validacion_rel = format!("{}/validacion.md", persist_ref.as_relative_path());
+    if !fs.exists(&validacion_rel) {
+        return false;
+    }
+    cycle_persist::read_cycle_validacion(&fs, &persist_ref)
+        .ok()
+        .and_then(|m| m.global)
+        .map(|g| g.trim().eq_ignore_ascii_case("APTO"))
+        .unwrap_or(false)
+}
+
+/// Literales de cierre prohibidos en el cuerpo de `execution.md` (AUT-166 + `PARCIAL`).
+pub fn execution_body_doc_closure_blocked(body: &str) -> bool {
+    if super::lifecycle_phase_action::execution_body_oracles_incomplete(body) {
+        return true;
+    }
+    body.to_ascii_lowercase().contains("parcial")
+}
+
+fn frontmatter_yaml_block(raw: &str) -> Option<String> {
+    let parts: Vec<&str> = raw.split("---").collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    Some(parts[1].to_string())
+}
+
+/// Top-level duplicate keys (semántica AUT-184 / `forge_pbi::preflight`).
+fn duplicate_top_level_frontmatter_key(fm_text: &str) -> Option<String> {
+    use std::collections::HashSet;
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut consuming_block = false;
+    for line in fm_text.lines() {
+        let trimmed = line.trim_end();
+        if trimmed.is_empty() || trimmed.trim_start().starts_with('#') {
+            continue;
+        }
+        let indent = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+        if consuming_block {
+            if indent > 0 {
+                continue;
+            }
+            consuming_block = false;
+        }
+        if indent > 0 {
+            continue;
+        }
+        let Some((key_part, value_part)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let key = key_part.trim();
+        if key.is_empty() {
+            continue;
+        }
+        let value = value_part.trim();
+        if value == "|" || value == ">" || value == "|-" || value == ">-" {
+            consuming_block = true;
+        }
+        if !seen.insert(key.to_string()) {
+            return Some(key.to_string());
+        }
+    }
+    None
+}
+
+fn check_frontmatter_parseable(path: &Path) -> Option<CoherenceFault> {
+    if load_frontmatter_yaml(path).is_err() {
+        let name = path.file_name()?.to_str()?;
+        return Some(CoherenceFault {
+            friction_id: FRICTION_EXECUTION_BLOCKED.into(),
+            message: format!("{name} frontmatter YAML ilegible"),
+            reasons: vec![format!("{name}_unreadable")],
+        });
+    }
+    None
+}
+
+fn check_yaml_duplicate_frontmatter(path: &Path) -> Option<CoherenceFault> {
+    let name = path.file_name()?.to_str()?;
+    let raw = fs::read_to_string(path).ok()?;
+    let fm = frontmatter_yaml_block(&raw)?;
+    if let Some(key) = duplicate_top_level_frontmatter_key(&fm) {
+        return Some(CoherenceFault {
+            friction_id: FRICTION_YAML_DUPLICATE.into(),
+            message: format!("clave YAML duplicada en {name}: {key}"),
+            reasons: vec![format!("yaml_duplicate:{name}:{key}")],
+        });
+    }
+    None
+}
+
+fn collect_doc_closure_structural_faults(repo: &Path, persist: &str) -> Option<CoherenceFault> {
+    let mut reasons: Vec<String> = Vec::new();
+    let mut first: Option<CoherenceFault> = None;
+
+    let plan_path = persist_join(repo, persist, "plan.md");
+    let exec_path = persist_join(repo, persist, "execution.md");
+
+    for path in [&plan_path, &exec_path] {
+        if !path.is_file() {
+            continue;
+        }
+        if let Some(fault) = check_frontmatter_parseable(path) {
+            reasons.extend(fault.reasons.iter().cloned());
+            first.get_or_insert(fault);
+        }
+        if let Some(fault) = check_yaml_duplicate_frontmatter(path) {
+            reasons.extend(fault.reasons.iter().cloned());
+            first.get_or_insert(fault);
+        }
+    }
+
+    if plan_path.is_file() && !exec_path.is_file() {
+        let fault = CoherenceFault {
+            friction_id: FRICTION_EXECUTION_BLOCKED.into(),
+            message: "plan.md presente sin execution.md".into(),
+            reasons: vec!["execution_missing".into()],
+        };
+        reasons.extend(fault.reasons.iter().cloned());
+        first.get_or_insert(fault);
+    }
+
+    if exec_path.is_file() {
+        if let Ok(raw) = fs::read_to_string(&exec_path) {
+            let body = strip_frontmatter(&raw);
+            if execution_body_doc_closure_blocked(&body) {
+                let fault = CoherenceFault {
+                    friction_id: FRICTION_EXECUTION_BLOCKED.into(),
+                    message: "execution.md contiene literales bloqueantes de doc_closure".into(),
+                    reasons: vec!["execution_body_blocked_literals".into()],
+                };
+                reasons.extend(fault.reasons.iter().cloned());
+                first.get_or_insert(fault);
+            }
+        }
+    }
+
+    if let Some(fault) = check_c3_open_phases(repo, persist) {
+        reasons.extend(fault.reasons.iter().cloned());
+        first.get_or_insert(fault);
+    }
+
+    if let Some(mut fault) = first {
+        let mut seen = std::collections::HashSet::new();
+        fault.reasons = reasons
+            .into_iter()
+            .filter(|r| seen.insert(r.clone()))
+            .collect();
+        return Some(fault);
+    }
+    None
 }
 
 fn check_c2_execution(
@@ -1019,5 +1211,104 @@ mod tests {
         assert!(err.reasons.iter().any(|r| r.contains("AC-5=PARCIAL")));
         assert!(err.reasons.iter().any(|r| r.contains("F3_TECH_GATE=NO_APTO")));
         assert!(err.reasons.iter().any(|r| r.contains("DOC_HONESTY_AC5_MATRIX=NO_APTO")));
+    }
+
+    #[test]
+    fn aut193_yaml_duplicate_blocks_doc_closure_without_apto() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: NO_APTO\n---\n\n# pending\n",
+        );
+        write_md(
+            &persist,
+            "plan.md",
+            "---\nfeature_name: dup-case\nfeature_name: dup-case-2\nphases: [H0]\n---\n\n# plan\n",
+        );
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nphases_closed: [H0]\n---\n\n# H0 closed\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_doc_closure_coherence(repo, rel).expect_err("dup yaml");
+        assert!(
+            err.friction_id == FRICTION_YAML_DUPLICATE
+                || err.reasons.iter().any(|r| r.contains("yaml_duplicate")),
+            "friction={} reasons={:?}",
+            err.friction_id,
+            err.reasons
+        );
+    }
+
+    #[test]
+    fn aut193_open_phase_blocks_doc_closure_without_apto() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases:\n  - id: H0\n  - id: H1\n---\n\n# plan\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nphases_closed: [H0]\n---\n\n# H0 done\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_doc_closure_coherence(repo, rel).expect_err("open phase");
+        assert_eq!(err.friction_id, FRICTION_OPEN_PHASES);
+    }
+
+    #[test]
+    fn aut193_body_literal_parcial_blocks_without_apto() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# plan\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nphases_closed: [H0]\n---\n\nEstado PARCIAL en verificación manual\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_doc_closure_coherence(repo, rel).expect_err("parcial");
+        assert_eq!(err.friction_id, FRICTION_EXECUTION_BLOCKED);
+        assert!(
+            err.reasons
+                .iter()
+                .any(|r| r.contains("execution_body_blocked_literals"))
+        );
+    }
+
+    #[test]
+    fn aut193_coherent_structural_allows_without_apto() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# plan\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nphases_closed: [H0]\n---\n\n# H0 closed done\n",
+        );
+        let rel = &fixture_ref();
+        validate_doc_closure_coherence(repo, rel).expect("structural ok");
+    }
+
+    #[test]
+    fn aut193_shell_rejected_blocks_doc_closure() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# plan\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nphases_closed: [H0]\n---\n\nFase Shell Rejected por MCP\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_doc_closure_coherence(repo, rel).expect_err("shell rejected");
+        assert_eq!(err.friction_id, FRICTION_EXECUTION_BLOCKED);
     }
 }
