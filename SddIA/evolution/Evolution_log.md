@@ -9,6 +9,12 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `5f476deb-a95e-48b3-bcd8-84271f91441e` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/5f476deb-a95e-48b3-bcd8-84271f91441e.md` |
+| `9529c86a-7d3d-408a-a98f-385b1c34e5fa` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9529c86a-7d3d-408a-a98f-385b1c34e5fa.md` |
+| `c3da6ebe-c7d3-4058-9746-2140394a0741` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c3da6ebe-c7d3-4058-9746-2140394a0741.md` |
+| `705da592-9915-4430-8a7b-cbf13fcd6214` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/705da592-9915-4430-8a7b-cbf13fcd6214.md` |
+| `7d07f6f1-38d8-47c5-a562-4ae1f2f0a157` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7d07f6f1-38d8-47c5-a562-4ae1f2f0a157.md` |
+| `a91e9a36-654b-4cfe-9590-a5ff7289872a` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/a91e9a36-654b-4cfe-9590-a5ff7289872a.md` |
 | `58a6a3e3-f627-405f-8e14-de2f35a2590d` | 2026-12-12 | feat/aut-193-doc-closure-auto-coherence-gate — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/58a6a3e3-f627-405f-8e14-de2f35a2590d.md` |
 | `8a4d408d-16ee-4c66-86b6-a084be085acb` | 2026-12-12 | feat/aut-193-doc-closure-auto-coherence-gate — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/8a4d408d-16ee-4c66-86b6-a084be085acb.md` |
 | `d95ae51e-1fe0-4b14-bc03-edc8259a13c3` | 2026-12-12 | feat/aut-193-doc-closure-auto-coherence-gate — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/d95ae51e-1fe0-4b14-bc03-edc8259a13c3.md` |

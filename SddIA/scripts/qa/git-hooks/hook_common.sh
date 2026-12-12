@@ -344,8 +344,42 @@ resolve_persist_ref() {
   done
 }
 
+_scan_filesystem_presented_for_branch() {
+  local target="$1"
+  local pending_dir="$REPO/.events/pending"
+  [[ -d "$pending_dir" ]] || return 1
+  python3 - "$pending_dir" "$target" <<'PY'
+import glob
+import json
+import sys
+
+pending_dir, branch = sys.argv[1], sys.argv[2]
+for path in sorted(glob.glob(f"{pending_dir}/*.json")):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError, ValueError):
+        continue
+    if data.get("event_type") != "PullRequest_Presented":
+        continue
+    event_branch = data.get("branch")
+    if event_branch is None:
+        payload = data.get("payload")
+        if isinstance(payload, dict):
+            event_branch = payload.get("branch")
+    if event_branch == branch:
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
 scan_presented_for_branch() {
   local target="$1"
+  if [[ "${SDDIA_EVENT_STORE:-}" == "filesystem" ]]; then
+    if _scan_filesystem_presented_for_branch "$target"; then
+      return 0
+    fi
+  fi
   local state
   state=$(_gh_pr_state_for_branch "$target")
   [[ "$state" == "OPEN" || "$state" == "MERGED" ]]
