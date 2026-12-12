@@ -61,9 +61,9 @@ git_changes:
 - docs/audits/AUT-233.md
 - docs/fixes/aut-233-process-guard-live-watchdog-proc/
 validated_base_sha: b73042b938353bd9353e434ae39b03bfaa1648de
-validated_head_sha: af6091923258f5d9203f5893b3bee307403f3135
-validated_tree_sha: 48d35f054e18ef5b13ec7c3ea130e8760b6e3dd8
-diff_digest: sha256:4ec013211fddd8d843bb04681def2df7a86f54fffbf88506270b07d7c57d1ccc
+validated_head_sha: 8d32333ffee2c0752b9dac0b3ba19f0dd8dfb8da
+validated_tree_sha: 88efe06422b071fffd626a28ba753e9d20f4ebca
+diff_digest: sha256:374fdaaeb31998c8a4db463f08323fee86a39b86a6256a65932b2ef710420d2a
 ---
 
 # Validación — AUT-233 (Argos / Verificación)
