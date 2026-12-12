@@ -1,0 +1,4 @@
+# AUT-233 oracle-red.log (T0 pre-forja — baseline)
+
+sddia-qa run-cargo-test -- -p execute-process --lib aut233_
+=> 0 tests (módulo inexistente pre-forja) — rojo esperado

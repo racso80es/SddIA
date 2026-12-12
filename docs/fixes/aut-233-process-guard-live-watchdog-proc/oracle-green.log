@@ -1,0 +1,22 @@
+# AUT-233 oracle-green.log (Tiempo 2 — Tekton shell 2026-12-12)
+
+sddia-qa run-cargo-test -- -p sddia-process-guard --lib
+=> 9 passed; 0 failed
+
+sddia-qa run-cargo-test -- -p execute-process --lib execution_guard::
+=> 16 passed; 0 failed
+
+sddia-qa run-cargo-test -- -p execute-process --lib executor::
+=> 23 passed; 0 failed
+
+sddia-qa run-cargo-test -- -p execute-process --lib aut233_
+=> 9 passed; 0 failed
+
+RUSTFLAGS="-D warnings" CARGO_TARGET_DIR=SddIA/target cargo build --release -p sddia-process-guard -p execute-process -p sddia-qa
+=> Finished release (exit 0)
+
+execute-process --seal-capsules write_genome=false write_witness=true
+=> count_ok=2 execute-process + sddia-qa
+
+sddia-qa verify-compiled-capsules --json
+=> success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0

@@ -45,6 +45,13 @@ pub fn process_interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
 }
 
+/// Cancelación cooperativa desde watchdog (productivo; sin handler POSIX).
+pub fn request_cooperative_cancel() {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+    #[cfg(unix)]
+    LAST_SIGNUM.store(libc::SIGTERM, Ordering::SeqCst);
+}
+
 pub fn take_interrupt_signum() -> Option<i32> {
     let n = LAST_SIGNUM.swap(0, Ordering::SeqCst);
     if n == 0 {

@@ -16,15 +16,129 @@ use super::workspace_init::{
 use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
+use sddia_io::FractureKindDto;
+use sddia_io::ProcessFracturedDto;
 use serde_json::{json, Value};
 use std::path::Path;
-use std::time::Instant;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const GENERIC_PROCESSES: &[&str] = &["feature", "bug-fix", "refactorization"];
 
 pub fn handles(process_name: &str) -> bool {
     GENERIC_PROCESSES.contains(&process_name)
+}
+
+fn finalize_process_fracture_envelope(
+    repo: &Path,
+    process_name: &str,
+    toll_start: Option<Instant>,
+    inputs_mut: &Value,
+    state: &mut Value,
+    phase_reports: &[Value],
+    fractured: &ProcessFracturedDto,
+    correlation_id: Option<&str>,
+) -> Result<OrchestratorEnvelope, String> {
+    state["phase_reports"] = json!(phase_reports);
+    state["process_fractured"] = serde_json::to_value(fractured).unwrap_or(json!({}));
+    let duration_ms = toll_start
+        .map(|t| t.elapsed().as_millis() as i64)
+        .unwrap_or(0);
+    let mut data = json!({
+        "process_name": process_name,
+        "friction_id": "process_fractured",
+        "process_fractured": fractured,
+        "checkpoint_ref": fractured.checkpoint_ref,
+        "resumable": fractured.resumable,
+    });
+    if toll_start.is_some() {
+        let toll = thermodynamic::run(
+            repo,
+            process_name,
+            state,
+            inputs_mut,
+            1,
+            duration_ms,
+            false,
+        );
+        data["thermodynamic_toll"] = toll;
+    }
+    let workspace_path = state
+        .get("workspace_path")
+        .or_else(|| state.get("workspace").and_then(|w| w.get("workspace_path")))
+        .and_then(|v| v.as_str());
+    let execution_id = state.get("execution_id").and_then(|v| v.as_str());
+    execution_workspace_report::try_persist_execution_report(
+        process_name,
+        thermodynamic::is_exempt(process_name),
+        workspace_path,
+        execution_id,
+        correlation_id,
+        1,
+        duration_ms,
+        phase_reports,
+    );
+    Ok(OrchestratorEnvelope {
+        success: false,
+        status_code: 1,
+        data: Some(data),
+        error: Some("process_fractured".into()),
+        execution_report: Some(json!({
+            "process_name": process_name,
+            "phases": phase_reports,
+        })),
+        exit_code: 1,
+    })
+}
+
+fn execute_phase_with_live_watchdog(
+    guard_session: &mut Option<super::execution_guard::ExecutionGuardSession>,
+    repo: &Path,
+    phase: &Value,
+    process_name: &str,
+    process_def: &ProcessDef,
+    inputs: &Value,
+    state: &mut Value,
+    phase_name: &str,
+) -> Value {
+    let interval =
+        Duration::from_secs(super::execution_guard::hooks::heartbeat_interval_secs().max(1));
+    let (tx, rx) = mpsc::sync_channel::<Value>(1);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            let entry = execute_phase(repo, phase, process_name, process_def, inputs, state);
+            let _ = tx.send(entry);
+        });
+        loop {
+            match rx.recv_timeout(interval) {
+                Ok(entry) => return entry,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if let Some(session) = guard_session.as_mut() {
+                        super::execution_guard::hooks::pulse_periodic(session, phase_name);
+                        if let Ok(Some(hook)) =
+                            super::execution_guard::hooks::check_fracture(session)
+                        {
+                            if matches!(
+                                hook.fractured.fracture_kind,
+                                FractureKindDto::ProcessStalled
+                                    | FractureKindDto::HardCapExceeded
+                            ) {
+                                super::process_signals::request_cooperative_cancel();
+                            }
+                        }
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return json!({
+                        "status": "failed",
+                        "error": "execute_phase worker disconnected",
+                    });
+                }
+            }
+        }
+    })
 }
 
 fn env_truthy(key: &str) -> bool {
@@ -1051,7 +1165,18 @@ pub fn run_generic(
         }
 
         let phase_t0 = Instant::now();
-        let mut entry = execution_workspace_report::inject_elapsed_ms(
+        let raw_entry = if guard_session.is_some() {
+            execute_phase_with_live_watchdog(
+                &mut guard_session,
+                repo,
+                phase,
+                process_name,
+                process_def,
+                &inputs_mut,
+                &mut state,
+                phase_name,
+            )
+        } else {
             execute_phase(
                 repo,
                 phase,
@@ -1059,11 +1184,19 @@ pub fn run_generic(
                 process_def,
                 &inputs_mut,
                 &mut state,
-            ),
-            phase_t0.elapsed().as_millis() as i64,
-        );
+            )
+        };
+        let mut entry =
+            execution_workspace_report::inject_elapsed_ms(raw_entry, phase_t0.elapsed().as_millis() as i64);
 
         if let Some(session) = guard_session.as_mut() {
+            let status_str = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            if matches!(
+                status_str,
+                "executed" | "ok" | "success" | "skipped" | "awaiting_agents"
+            ) {
+                super::execution_guard::hooks::renew_after_phase_success(session, phase_name);
+            }
             super::execution_guard::hooks::pulse_periodic(session, phase_name);
             let status_str = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
             let exit_code = if matches!(
@@ -1113,25 +1246,16 @@ pub fn run_generic(
                     "failed",
                     &stop_after,
                 );
-                state["phase_reports"] = json!(phase_reports);
-                state["process_fractured"] = serde_json::to_value(&fractured).unwrap_or(json!({}));
-                return Ok(OrchestratorEnvelope {
-                    success: false,
-                    status_code: 1,
-                    data: Some(json!({
-                        "process_name": process_name,
-                        "friction_id": "process_fractured",
-                        "process_fractured": fractured,
-                        "checkpoint_ref": fractured.checkpoint_ref,
-                        "resumable": fractured.resumable,
-                    })),
-                    error: Some("process_fractured".into()),
-                    execution_report: Some(json!({
-                        "process_name": process_name,
-                        "phases": phase_reports,
-                    })),
-                    exit_code: 1,
-                });
+                return finalize_process_fracture_envelope(
+                    repo,
+                    process_name,
+                    toll_start,
+                    &inputs_mut,
+                    &mut state,
+                    &phase_reports,
+                    &fractured,
+                    correlation_id,
+                );
             }
         }
         attach_phase_id(&mut entry, phase);
@@ -1332,6 +1456,48 @@ mod tests {
             "name": name,
             "delegates_to": [format!("agent:{agent}")]
         })
+    }
+
+    #[test]
+    fn aut233_tel_1_fracture_envelope_runs_thermodynamic_and_report() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        std::fs::create_dir_all(repo.join("docs/fixes/aut-233/ws")).unwrap();
+        let fractured = ProcessFracturedDto {
+            fracture_kind: FractureKindDto::ProcessStalled,
+            execution_id: "e-tel".into(),
+            process_name: "bug-fix".into(),
+            phase: "Ejecución".into(),
+            last_heartbeat_at: "2026-12-12T12:00:00Z".into(),
+            resumable: true,
+            checkpoint_ref: "docs/fixes/aut-233/ws".into(),
+            tail_output: String::new(),
+            repeated_fingerprints: None,
+        };
+        let mut state = json!({
+            "execution_id": "e-tel",
+            "workspace_path": "docs/fixes/aut-233/ws",
+        });
+        let inputs = json!({"tracker_ref": "AUT-233"});
+        let phase_reports = vec![json!({"status": "failed", "phase_name": "Ejecución"})];
+        let env = finalize_process_fracture_envelope(
+            repo,
+            "bug-fix",
+            Some(Instant::now()),
+            &inputs,
+            &mut state,
+            &phase_reports,
+            &fractured,
+            None,
+        )
+        .expect("envelope");
+        assert!(!env.success);
+        assert_eq!(env.error.as_deref(), Some("process_fractured"));
+        assert!(env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("thermodynamic_toll"))
+            .is_some());
     }
 
     #[test]

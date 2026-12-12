@@ -1,7 +1,11 @@
 use super::adapters::clock::SystemClock;
-use super::adapters::event_sink::SessionEventSink;
+use super::adapters::event_sink::EdaGuardEventSink;
 use super::adapters::heartbeat_store::FsHeartbeatStore;
+#[cfg(not(unix))]
 use super::adapters::proc_tree::EmptyProcessTreeProbe;
+#[cfg(unix)]
+use super::adapters::proc_tree::LinuxProcTreeProbe;
+use super::child_registry::shared_active_child_registry;
 use super::adapters::workspace_digest::WorkspaceHashDigestAdapter;
 use sddia_process_guard::config::GuardConfig;
 use sddia_process_guard::guard::engine::ExecutionGuardEngine;
@@ -38,6 +42,13 @@ pub fn guard_config_from_env() -> GuardConfig {
             }
         }
     }
+    if let Ok(v) = std::env::var("SDDIA_HEARTBEAT_INTERVAL_SECS") {
+        if let Ok(n) = v.trim().parse::<u64>() {
+            if n > 0 {
+                cfg.heartbeat_interval_secs = n;
+            }
+        }
+    }
     cfg
 }
 
@@ -71,12 +82,16 @@ pub fn build_productive_guard(
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ws.to_string_lossy().into_owned());
     let store = FsHeartbeatStore::new(ws.clone());
-    let sink = SessionEventSink::new();
+    let sink = EdaGuardEventSink::new(repo.to_path_buf());
     let digest = WorkspaceHashDigestAdapter::new(ws);
     let cfg = guard_config_from_env();
+    #[cfg(unix)]
+    let tree_probe = LinuxProcTreeProbe::new(shared_active_child_registry());
+    #[cfg(not(unix))]
+    let tree_probe = EmptyProcessTreeProbe;
     let engine = ExecutionGuardEngine::new(
         SystemClock::new(),
-        EmptyProcessTreeProbe,
+        tree_probe,
         store,
         sink,
         digest,
