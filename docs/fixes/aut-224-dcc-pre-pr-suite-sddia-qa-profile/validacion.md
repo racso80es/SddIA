@@ -23,6 +23,10 @@ agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
+validated_base_sha: b94d337824642db3720fbeee8811ec12cff375c6
+validated_head_sha: ac9ff8868670406b2eb57d5e7e5e789b6c8e4620
+validated_tree_sha: f71cd07040af1b502bd6726c3a0bec90517684bd
+diff_digest: sha256:122065363086aa46d04ec65d17084a70d928d584877bd3751136755f723eabd7
 ---
 
 # Validación — AUT-224 (Argos / Verificación)
