@@ -3,7 +3,7 @@ feature_name: aut-222-pr-resealed-proof-lookup
 created: "2026-12-12"
 process: bug-fix
 branch_name: fix/aut-222-pr-resealed-proof-lookup
-persist_ref: /home/racso/Proyectos/SddIA/docs/fixes/aut-222-pr-resealed-proof-lookup
+persist_ref: docs/fixes/aut-222-pr-resealed-proof-lookup
 pbi_ref: AUT-222
 execution_id: "8423ed3f-3a34-46a5-9e66-4893162fbfcf"
 ---
