@@ -132,6 +132,50 @@ mod tests {
     }
 
     #[test]
+    fn aut225_rollup_20261211_friction_pareto_zero_unclassified() {
+        // Corpus real friction_pareto ventana 2026-12-11 (sin rutas absolutas de host en aserciones).
+        const RAW_CORPUS: &[&str] = &[
+            "validacion parse: did not find expected key at line 66 column 5, while parsing a block mapping at line 55 column 3",
+            "árbol no cerrado: .SddIA/lab-linear-store.json",
+            "global APTO con fases abiertas: doc_closure, delivery_close",
+            "validacion parse: did not find expected key at line 66 column 5, while parsing a block mapping at line 59 column 3",
+            "review_verdict_contract_invalid: falta verdict.json en .SddIA/workspaces/pull-request-review/bed8d00c-b0f7-420c-a45e-8e27bb2b8b4f/verdict.json",
+            "review_verdict_contract_invalid: falta verdict.json en .SddIA/workspaces/pull-request-review/ee17e088-3d4a-4124-9786-77bf9296068e/verdict.json",
+            "review_verdict_contract_invalid: falta verdict.json en .SddIA/workspaces/pull-request-review/b82692ca-5e95-4b31-ac49-e29231fe5329/verdict.json",
+        ];
+        for raw in RAW_CORPUS {
+            let mapped = map_friction_code(raw);
+            assert_ne!(
+                mapped.code,
+                FrictionCodeDto::Unclassified,
+                "sin clasificar: {raw}"
+            );
+        }
+        let runs: Vec<_> = RAW_CORPUS
+            .iter()
+            .enumerate()
+            .map(|(i, raw)| {
+                run(
+                    &format!("aut225-{i}"),
+                    100 + i as i64,
+                    vec![(*raw, FrictionCodeDto::Unclassified)],
+                )
+            })
+            .collect();
+        let p = friction_pareto(&runs);
+        let unclassified_freq: u64 = p
+            .iter()
+            .filter(|e| e.code == "UNCLASSIFIED")
+            .map(|e| e.frequency)
+            .sum();
+        assert_eq!(
+            unclassified_freq, 0,
+            "friction_pareto UNCLASSIFIED 7/7 → 0/7; got {:?}",
+            p
+        );
+    }
+
+    #[test]
     fn aut209_reclassifies_unclassified_corpus() {
         use sddia_io::map_friction_code;
         let runs = vec![run(
