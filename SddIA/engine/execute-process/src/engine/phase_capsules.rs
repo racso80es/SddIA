@@ -2135,8 +2135,60 @@ fn copy_delivery_close_into_state(state: &mut Value, data: &Value) {
     }
 }
 
+fn parent_execution_id(inputs: &Value, state: &Value) -> Option<String> {
+    str_field(inputs, "execution_id").or_else(|| {
+        state
+            .get("execution_id")
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    })
+}
+
+/// Inputs stdin del subproceso DCC desde un proceso padre feature/bug-fix/refactorization.
+pub fn build_parent_delivery_close_child_inputs(
+    parent_process_name: &str,
+    inputs: &Value,
+    state: &Value,
+    branch: &str,
+    persist_ref: &str,
+) -> Value {
+    let source = str_field(inputs, "source_process").unwrap_or_else(|| {
+        if matches!(
+            parent_process_name,
+            "feature" | "bug-fix" | "refactorization"
+        ) {
+            parent_process_name.to_string()
+        } else {
+            "feature".to_string()
+        }
+    });
+    let mut child_inputs = json!({
+        "source_process": source,
+        "persist_ref": persist_ref,
+        "branch_name": branch,
+        "pr_title": delivery_pr_title_feature(inputs),
+        "target_branch": inputs.get("target_branch").or(inputs.get("base_branch")).unwrap_or(&json!("main")),
+    });
+    if let Some(body) = str_field(inputs, "pr_body") {
+        child_inputs["pr_body"] = json!(body);
+    }
+    if let Some(tr) = str_field(inputs, "tracker_ref") {
+        child_inputs["tracker_ref"] = json!(tr);
+    }
+    if let Some(url) = str_field(inputs, "pr_url") {
+        child_inputs["pr_url"] = json!(url);
+    }
+    if let Some(corr) = str_field(inputs, "correlation_id") {
+        child_inputs["correlation_id"] = json!(corr);
+    } else if let Some(parent_eid) = parent_execution_id(inputs, state) {
+        child_inputs["correlation_id"] = json!(parent_eid);
+    }
+    child_inputs
+}
+
 pub fn capsule_feature_invoke_delivery_close(
     repo: &Path,
+    parent_process_name: &str,
     inputs: &Value,
     state: &mut Value,
 ) -> Result<Value, String> {
@@ -2172,22 +2224,13 @@ pub fn capsule_feature_invoke_delivery_close(
             "reason": "validacion.md ausente",
         }));
     }
-    let mut child_inputs = json!({
-        "source_process": "feature",
-        "persist_ref": persist_ref,
-        "branch_name": branch,
-        "pr_title": delivery_pr_title_feature(inputs),
-        "target_branch": inputs.get("target_branch").or(inputs.get("base_branch")).unwrap_or(&json!("main")),
-    });
-    if let Some(body) = str_field(inputs, "pr_body") {
-        child_inputs["pr_body"] = json!(body);
-    }
-    if let Some(tr) = str_field(inputs, "tracker_ref") {
-        child_inputs["tracker_ref"] = json!(tr);
-    }
-    if let Some(url) = str_field(inputs, "pr_url") {
-        child_inputs["pr_url"] = json!(url);
-    }
+    let child_inputs = build_parent_delivery_close_child_inputs(
+        parent_process_name,
+        inputs,
+        state,
+        &branch,
+        &persist_ref,
+    );
     let envelope =
         super::invoke_orchestrator::invoke_process_full(repo, "delivery-close-cycle", &child_inputs)?;
     let data = envelope.get("data").cloned().unwrap_or(envelope.clone());
@@ -2220,13 +2263,19 @@ pub fn capsule_feature_invoke_delivery_close(
 
 pub fn execute_feature_phase(
     repo: &Path,
+    parent_process_name: &str,
     phase_name: &str,
     inputs: &Value,
     state: &mut Value,
 ) -> Option<Result<Value, String>> {
     match phase_name {
         "Cierre documental en rama" => Some(capsule_feature_pbi_archive(repo, inputs, state)),
-        "Cierre de entrega" => Some(capsule_feature_invoke_delivery_close(repo, inputs, state)),
+        "Cierre de entrega" => Some(capsule_feature_invoke_delivery_close(
+            repo,
+            parent_process_name,
+            inputs,
+            state,
+        )),
         _ => None,
     }
 }
@@ -2924,7 +2973,7 @@ mod index_integrity_audit_tests {
 
 #[cfg(test)]
 mod feature_dcc_parent_fail_soft_tests {
-    use super::feature_dcc_parent_fail_soft;
+    use super::{build_parent_delivery_close_child_inputs, feature_dcc_parent_fail_soft};
     use serde_json::json;
 
     #[test]
@@ -2982,6 +3031,30 @@ mod feature_dcc_parent_fail_soft_tests {
             "data": {"pr_url": "https://github.com/racso80es/SddIA/pull/1"}
         });
         assert!(!feature_dcc_parent_fail_soft(&envelope));
+    }
+
+    #[test]
+    fn parent_dcc_child_inputs_use_bug_fix_source_and_correlation() {
+        let inputs = json!({
+            "execution_id": "8423ed3f-3a34-46a5-9e66-4893162fbfcf",
+            "tracker_ref": "AUT-231",
+            "branch_name": "fix/aut-231",
+            "persist_ref": "docs/fixes/aut-231",
+        });
+        let state = json!({});
+        let child = build_parent_delivery_close_child_inputs(
+            "bug-fix",
+            &inputs,
+            &state,
+            "fix/aut-231",
+            "docs/fixes/aut-231",
+        );
+        assert_eq!(child["source_process"], "bug-fix");
+        assert_eq!(
+            child["correlation_id"],
+            "8423ed3f-3a34-46a5-9e66-4893162fbfcf"
+        );
+        assert!(child.get("execution_id").is_none());
     }
 
     #[test]

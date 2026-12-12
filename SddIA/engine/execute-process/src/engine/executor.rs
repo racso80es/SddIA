@@ -800,7 +800,13 @@ fn execute_phase_body(
                 return entry;
             }
             if let Some(phase_result) =
-                super::phase_capsules::execute_feature_phase(repo, phase_name, inputs, state)
+                super::phase_capsules::execute_feature_phase(
+                    repo,
+                    process_name,
+                    phase_name,
+                    inputs,
+                    state,
+                )
             {
                 match phase_result {
                     Ok(phase_entry) => {

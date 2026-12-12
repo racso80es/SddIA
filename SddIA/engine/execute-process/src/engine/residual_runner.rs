@@ -938,7 +938,9 @@ fn execute_phase_body_residual(
     }
 
     if process_name == "feature" || process_name == "bug-fix" {
-        if let Some(result) = execute_feature_phase(repo, phase_name, inputs, state) {
+        if let Some(result) =
+            execute_feature_phase(repo, process_name, phase_name, inputs, state)
+        {
             return match result {
                 Ok(phase_entry) => {
                     if let Some(obj) = phase_entry.as_object() {
