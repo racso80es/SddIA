@@ -26,6 +26,6 @@ phases_closed:
 |------|--------|
 | workspace_init | `783213a2-a7f9-4655-bd84-4e39f04b5e20`; rama `feat/aut-193-doc-closure-auto-coherence-gate` |
 | stabilization | Mayeuta OK (`clarify.md`, `objectives.md`) |
-| design–execution | Tekton IDE: `apto_coherence.rs`, `phase_capsules.rs`, tests `aut193_*` |
-| verification | `cargo test -p execute-process --lib aut193_` + regresión `ac18_linear` |
+| design–execution | `apto_coherence.rs`, `phase_capsules.rs`; tests `aut193_*` |
+| verification | `sddia-qa run-cargo-test`; KA-TOR-01 41/41 |
 | delivery_close | `delivery-close-cycle` (PR) |
