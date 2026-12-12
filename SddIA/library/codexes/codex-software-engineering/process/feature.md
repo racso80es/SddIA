@@ -101,6 +101,8 @@ La última fase invoca la acción `execute-process` apuntando al `process_name` 
 
 Misma regla que `bug-fix` § Cierre documental en rama: ramificar por `tracker.provider` según `features-documentation-pattern` v1.3.1 (file → move + `pbi_archived`; linear → `state_map.done` + proofs, sin nuevos `docs/todos/`). Un único PR; sin segundo PR documental a `main`.
 
+Antes del archive/DCC corre un gate estructural (`validate_doc_closure_coherence`): YAML duplicado en frontmatter, fases abiertas y literales prohibidos en `execution.md` (incl. `PARCIAL`, `NO EJECUTADO`, `Shell Rejected`, oráculos pendientes). Con `global: APTO` también aplica el contraste C2–C5. Lab: `SDDIA_LAB_SKIP_PBI_ARCHIVE` solo omite el move/archive **después** del gate; el skip de coherencia es `SDDIA_LAB_SKIP_APTO_COHERENCE`.
+
 **Hito ≠ Done del padre (MAN-46 / KZ-3):** un hito de plan se entrega como ítem hijo; el merge del hijo no mueve el padre a `state_map.done`. `delivery_state: success` del feature padre exige AC de `objectives.md` cerrados o `refine` sellado de reducción de alcance previo al merge; prohibido narrar «ciclo cerrado» en `validacion.md` con AC abiertos.
 
 ## Perfil laboratorio vs runtime IDE
@@ -117,7 +119,8 @@ Variables lab adicionales (fases 6–7):
 
 | Variable | Efecto |
 | :--- | :--- |
-| `SDDIA_LAB_SKIP_PBI_ARCHIVE` | Omite move PBI en fase 6 |
+| `SDDIA_LAB_SKIP_PBI_ARCHIVE` | Omite move/archive PBI en fase 6 **después** del gate de coherencia (no salta `validate_doc_closure_coherence`) |
+| `SDDIA_LAB_SKIP_APTO_COHERENCE` | Omite el contraste/gate de coherencia documental (solo lab) |
 | `SDDIA_LAB_SKIP_DELIVERY_CLOSE` | Omite subproceso `delivery-close-cycle` en fase 7 |
 
 Handoff documentado: `docs/features/pr-presented-orchestration/`, `docs/features/laboratorio-handlers-l2-l3/`.

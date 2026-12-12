@@ -643,14 +643,6 @@ fn execute_phase_body(
             phase_name,
             "Cierre documental en rama" | "Cierre de entrega"
         ) {
-            if phase_name == "Cierre documental en rama" && env_truthy("SDDIA_LAB_SKIP_PBI_ARCHIVE")
-            {
-                entry["status"] = json!("skipped");
-                entry["handler"] = json!("feature-pbi-archive");
-                entry["skipped"] = json!(true);
-                entry["reason"] = json!("SDDIA_LAB_SKIP_PBI_ARCHIVE");
-                return entry;
-            }
             if phase_name == "Cierre de entrega" && env_truthy("SDDIA_LAB_SKIP_DELIVERY_CLOSE") {
                 entry["status"] = json!("skipped");
                 entry["handler"] = json!("feature-delivery-close");
