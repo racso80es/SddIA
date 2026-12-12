@@ -39,9 +39,9 @@ git_changes:
 - SddIA/engine/execute-process/src/forges/factory.rs
 - docs/fixes/aut-223/
 validated_base_sha: c04b56d3f2daf68ced13a8cb6c55ab93de6c801a
-validated_head_sha: 46b70845ba8cbd6a79eda6dd9be1415026306582
-validated_tree_sha: 157a7db1f4cf2b726408bfe727c93f5f5e94d7b4
-diff_digest: sha256:553a981f60b04eb49d642963e40693b8ca94de102726fa3d3d57b473b669f17a
+validated_head_sha: c5778cd3615b564b937acbc015b5d8edf2915fe8
+validated_tree_sha: 7a4c8da82904e9b53be562b244b2eaf75bc64fba
+diff_digest: sha256:82fe159155504cd0c6d9eb8e84b93a5f2d19a6c4c9e1793993e7b79c20b60868
 ---
 
 # Validación — AUT-223 (Argos / Verificación)
