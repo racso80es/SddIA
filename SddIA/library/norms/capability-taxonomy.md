@@ -1,12 +1,12 @@
 ---
 uuid: "e9c66ec6-5b59-4aae-b9f2-91cc313fe295"
 name: "capability-taxonomy"
-version: "1.0.0"
+version: "1.0.1"
 nature: "tactical-norm"
 author: "tekton"
 scope: "agnostic"
 category: "architecture"
-hash_signature: "sha256:fdb04b61b8abcf8910b5a1bef27578a89d162e31dd55a26ebb98feac70c437a8"
+hash_signature: "sha256:37a73c21198249b6c9f496173b241f239a55f1cd4a51725460dccddc660bf4ee"
 catalog:
   - id: "doc:closure"
     contract: "doc.closure"
@@ -78,8 +78,8 @@ catalog:
     description: "Ciclo de vida de un ítem de gestión. La salida auditada es el stdout de emit_v2 (success, exitCode, message, result)."
   - id: "eda:event-manager"
     contract: "eda.event_manager"
-    version: "2.0.0"
-    description: "EventManagerPort 2.0 — ciclo de vida, consultas, DLT/admin y verify ECST; store vía host Redb (MAN-43)."
+    version: "2.1.0"
+    description: "EventManagerPort 2.1 — ciclo de vida, consultas, DLT/admin, verify ECST, sweep_expired/maintain; store vía host Redb (AUT-219/MAN-43)."
   - id: "agent:runtime"
     contract: "agent.runtime"
     version: "1.0.0"
@@ -115,7 +115,7 @@ Alta y mutación del `catalog` (incluido bump de versión por capacidad): única
 | `memory:pref-vector` | `memory.pref_vector` | 1.0.0 | Réplica y consulta vectorial de preferencias (LanceDB) |
 | `memory:thought-graph` | `memory.thought_graph` | 1.0.0 | Búsqueda y persistencia de ThoughtNode (LanceDB) |
 | `tracker:lifecycle` | `tracker.lifecycle` | 1.0.0 | Ciclo de vida de un ítem de gestión; stdout `emit_v2` |
-| `eda:event-manager` | `eda.event_manager` | 2.0.0 | EventManagerPort 2.0 / host Redb (MAN-43) |
+| `eda:event-manager` | `eda.event_manager` | 2.1.0 | EventManagerPort 2.1 / host Redb (AUT-219/MAN-43) |
 | `agent:runtime` | `agent.runtime` | 1.0.0 | AgentRuntimePort 1.0 / proveedor LLM activo sin auto-failover (AUT-122) |
 
 ## Obligaciones de aduana
@@ -128,5 +128,5 @@ Alta y mutación del `catalog` (incluido bump de versión por capacidad): única
 - **Rigor L-TERM:** `llm:infer` (adaptador / inferencia cruda) ≠ `llm:interact` (Mayeuta / síntesis e intención). Prohibido `provides llm:interact` en adaptadores de proveedor.
 - **Rigor tracker:** el id es `tracker:lifecycle` (`dominio:verbo`). El contrato es `tracker.lifecycle`. Prohibido el id `tracker.lifecycle`.
 - **Rigor eda:** el id es `eda:event-manager` (`dominio:verbo`). El contrato es `eda.event_manager`. Prohibido el id `eda.event_manager` en `catalog`.
-- **Rigor eda 2.0:** la versión de catálogo de `eda:event-manager` es **2.0.0** y debe alinearse con `contract_version` en `capability-bindings` y `EventManagerPort` en core (MAN-43); el corte documental se sella por `entity-manager`, no por edit IDE.
-- Referencia: PBI-042/043/045 features DI; H11 `inyeccion-dependencias-h11-gobernanza-lotes-notif`; PBI-MULTI-LLM-ROUTER `llm:infer`; PBI-EDA-001 / MAN-32 `eda:event-manager`; MAN-35 cutover 1.2 (histórico); MAN-43 contrato 2.0.0.
+- **Rigor eda 2.1:** la versión de catálogo de `eda:event-manager` es **2.1.0** y debe alinearse con `x-sddia.version` del schema e `index.md` (AUT-219/AUT-223) y con `CONTRACT_VERSION` en core; el corte documental se sella por `entity-manager`, no por edit IDE.
+- Referencia: PBI-042/043/045 features DI; H11 `inyeccion-dependencias-h11-gobernanza-lotes-notif`; PBI-MULTI-LLM-ROUTER `llm:infer`; PBI-EDA-001 / MAN-32 `eda:event-manager`; MAN-35 cutover 1.2 (histórico); MAN-43 contrato 2.0.0 (histórico); AUT-219/AUT-223 contrato 2.1.0.
