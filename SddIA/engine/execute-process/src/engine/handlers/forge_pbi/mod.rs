@@ -1,6 +1,6 @@
 //! Sellado lab de `forge-pbi`: formato físico y registro en el tracker.
 
-mod preflight;
+pub(crate) mod preflight;
 
 use super::super::capsules::invoke_tool_for_process;
 use super::super::project_binding::{self, TrackerConfig};
