@@ -26,16 +26,16 @@ checks:
 branch: fix/aut-233-process-guard-live-watchdog-proc
 branch_name: fix/aut-233-process-guard-live-watchdog-proc
 feature_name: aut-233-process-guard-live-watchdog-proc
-created: "2026-12-12"
+created: 2026-12-12
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-233-process-guard-live-watchdog-proc
 tracker_ref: AUT-233
 document_id: PBI-FIX-PROCESS-GUARD-LIVE-WATCHDOG-PROC
-execution_id: "4410d243-fb43-411b-9054-cc8dde57554b"
+execution_id: 4410d243-fb43-411b-9054-cc8dde57554b
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "a34b051b5415046a81008fbaa9d2dead"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: a34b051b5415046a81008fbaa9d2dead
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: ide_tekton_custody_execution_md
@@ -60,6 +60,10 @@ git_changes:
 - SddIA/evolution/Evolution_log.md
 - docs/audits/AUT-233.md
 - docs/fixes/aut-233-process-guard-live-watchdog-proc/
+validated_base_sha: b73042b938353bd9353e434ae39b03bfaa1648de
+validated_head_sha: 51b6903d1c5a6628ce5723a40a0610e1453fa05c
+validated_tree_sha: 11708775cd79e59bff347fa46b917a6c819401d0
+diff_digest: sha256:e2cb4ddebb831a23844646e45aaac6b5e23433e587a3e2c37b396a2c7cbc372e
 ---
 
 # Validación — AUT-233 (Argos / Verificación)
