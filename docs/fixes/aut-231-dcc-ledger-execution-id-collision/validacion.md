@@ -19,6 +19,7 @@ execution_id: "27db5be4-30cb-4cc3-be96-0bb50216cc87"
 agent: argos
 blocking_findings: []
 validated_base_sha: f510884275faa2fd7769067b94c32035862a0e78
+validated_head_sha: cc4cb0786dc72f6142936bb75421065a73b76236
 ---
 
 # Validación — AUT-231 (Argos)
