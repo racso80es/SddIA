@@ -15,18 +15,19 @@ agent: tekton
 
 ## H1 — `capability-taxonomy.md` (entity-manager)
 
-- `./sddia-run.sh --process entity-manager` con semilla `entity-manager-seed-taxonomy-2.1.0.json` (forja previa diseño Dedalo).
-- `eda:event-manager` → `2.1.0` en YAML `catalog`, tabla legible y bloque «Rigor eda 2.1».
-- Bump norma `1.0.0` → `1.0.1`; sincronía `SddIA/library/norms/index.md` y `SddIA/core/eda-coverage.json`.
+- Invocación gobernada: `./sddia-run.sh --process entity-manager --inputs-file docs/fixes/aut-223/entity-manager-seed-taxonomy-2.1.0.json`.
+- Resultado: `handoff_entity_uuid` `e9c66ec6-5b59-4aae-b9f2-91cc313fe295`, `handoff_version` `1.0.1`, `Domain_Entity_Updated` (idempotente).
+- `eda:event-manager` → **2.1.0** en YAML `catalog`, tabla legible y «Rigor eda 2.1»; fila índice `SddIA/library/norms/index.md` en `1.0.1`.
 
-## H2 — `capability-contracts-contract.md` + resolver meta-contract
+## H2 — `capability-contracts-contract.md` + resolver anidado
 
-- `resolve_meta_contract_path` (`factory.rs`): resolución por `contracts.*` en `cumulo.paths.json` (basename); test `resolve_meta_contract_path_via_cumulo_contracts_basename`.
-- `./sddia-run.sh --process entity-manager` con `entity-manager-seed-contracts-contract-2.1.0.json` → §3 «actualmente `2.1.0`».
+- Parche mínimo `resolve_meta_contract_path` en `SddIA/engine/execute-process/src/forges/factory.rs`: tras el escaneo 1-nivel, basename match sobre `cumulo.paths.json` → `contracts.*`.
+- Test `--lib`: `resolve_meta_contract_path_via_cumulo_contracts_basename` (verde).
+- Semillas: `entity-manager-seed-contracts-contract-2.1.0.json` / refresh idempotente; path resuelto `SddIA/library/norms/capability-contracts/capability-contracts-contract.md`.
+- §3 mapeo explícito: «actualmente `2.1.0`» (AC-2); `skip_domain_seal: true`.
 
-## H3 — Oráculos
+## Fuera de alcance (sin tocar)
 
-- `sddia-qa verify-capability-contracts --json` → `ok: true`.
-- `cargo test -p execute-process --lib all_repo_capability_contracts_carry_valid_identity` — verde.
-- Frío AUT-222: `emit_resealed_links_presented_event_id` — verde.
-- KA-TOR-01: `cargo build --release -p execute-process -p sddia-qa`; `--seal-capsules` (`write_genome: false`, `write_witness: true`, `names`: execute-process, sddia-qa).
+- `eda.event_manager.v1.schema.json` / `index.md` de contratos (ya 2.1.0).
+- `capability-bindings.md` residual.
+- Semillas Kaizen / `docs/todos/`.
