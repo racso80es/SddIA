@@ -40,9 +40,9 @@ checks:
 blocking_findings: []
 non_blocking_findings: []
 validated_base_sha: 6eb0274ce67fab049062c908320c8788c327b9f7
-validated_head_sha: 5f5e32b8aa68985da438ec012d4aeaa67f3bf8c6
-validated_tree_sha: 9086da779c0b54b764c7586fca38199bcb2ebe7e
-diff_digest: sha256:7d05f6e8200bc320c86344adf021f18e711a82fd7ddf6b79602fff7b18366baa
+validated_head_sha: 2417f41a8f78f71b29431ace1854754f8d1e4580
+validated_tree_sha: 00dcaa5af2b20af3537ff51fb417f4c9cecd6023
+diff_digest: sha256:060107d58c9028cf6d65be1ae638d7a48af71e892f55adf18217b567c31ed085
 ---
 
 # Validación — AUT-193
