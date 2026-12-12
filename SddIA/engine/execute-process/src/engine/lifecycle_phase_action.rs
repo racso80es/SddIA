@@ -85,6 +85,7 @@ pub fn execution_body_oracles_incomplete(body: &str) -> bool {
         || lower.contains("shell rejected")
         || lower.contains("oráculos pendientes")
         || lower.contains("oraculos pendientes")
+        || lower.contains("parcial") // AUT-193
 }
 
 /// `true` when `execution.md` exists under `persist_ref` and its body trips the incomplete predicate.
@@ -701,6 +702,9 @@ mod tests {
         ));
         assert!(execution_body_oracles_incomplete(
             "# exec\n\n## Oráculos pendientes\n- cargo test\n"
+        ));
+        assert!(execution_body_oracles_incomplete(
+            "# exec\n\nEstado PARCIAL en verificacion\n"
         ));
         assert!(!execution_body_oracles_incomplete(
             "---\nverdict: ok\n---\n\n# exec\n\nOráculos: git_status OK; cargo test OK.\n"

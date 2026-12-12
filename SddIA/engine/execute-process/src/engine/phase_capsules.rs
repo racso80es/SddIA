@@ -1804,14 +1804,6 @@ pub fn capsule_feature_pbi_archive(
     inputs: &Value,
     state: &mut Value,
 ) -> Result<Value, String> {
-    if env_truthy("SDDIA_LAB_SKIP_PBI_ARCHIVE") {
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": "SDDIA_LAB_SKIP_PBI_ARCHIVE",
-        }));
-    }
     let Some(persist_ref) = str_field(inputs, "persist_ref") else {
         return Ok(json!({
             "status": "executed",
@@ -1829,7 +1821,22 @@ pub fn capsule_feature_pbi_archive(
         }));
     };
     if let Err(fault) = super::apto_coherence::validate_doc_closure_coherence(repo, &persist_ref) {
-        return Err(fault.to_error_string());
+        return Ok(json!({
+            "status": "blocked",
+            "handler": "feature-pbi-archive",
+            "friction_id": fault.friction_id,
+            "message": fault.message,
+            "reasons": fault.reasons,
+            "skipped": false,
+        }));
+    }
+    if env_truthy("SDDIA_LAB_SKIP_PBI_ARCHIVE") {
+        return Ok(json!({
+            "status": "executed",
+            "handler": "feature-pbi-archive",
+            "skipped": true,
+            "reason": "SDDIA_LAB_SKIP_PBI_ARCHIVE",
+        }));
     }
     let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
     let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");

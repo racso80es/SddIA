@@ -94,6 +94,8 @@ La última fase invoca `execute-process` apuntando a `delivery-close-cycle` con 
 
 ## Cierre documental en rama (obligatorio, pre-merge)
 
+Antes del archive/DCC corre un gate estructural (`validate_doc_closure_coherence`): YAML duplicado en frontmatter, fases abiertas y literales prohibidos en `execution.md` (incl. `PARCIAL`, `NO EJECUTADO`, `Shell Rejected`, oráculos pendientes). Con `global: APTO` también aplica el contraste C2–C5. Lab: `SDDIA_LAB_SKIP_PBI_ARCHIVE` solo omite el move/archive **después** del gate; el skip de coherencia es `SDDIA_LAB_SKIP_APTO_COHERENCE`.
+
 Antes de `delivery-close-cycle` y del merge en `main`, en la **misma rama** del PR, según `tracker.provider` (`.SddIA/project.md`) y `features-documentation-pattern` v1.3.1:
 
 | Provider | Pasos |

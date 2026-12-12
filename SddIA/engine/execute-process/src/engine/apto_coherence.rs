@@ -17,6 +17,7 @@ pub const FRICTION_RESOLUTION: &str = "apto_coherence_resolution";
 pub const FRICTION_AC_PARTIAL: &str = "apto_coherence_ac_partial";
 pub const FRICTION_TRUNK_GATE: &str = "apto_coherence_trunk_gate";
 pub const FRICTION_YAML_DUPLICATE: &str = "apto_coherence_yaml_duplicate";
+pub const FRICTION_EXECUTION_LITERALS: &str = "apto_coherence_execution_literals";
 
 const OPERATOR_HINT: &str =
     "Corregir execution/plan o bajar global a NO_APTO antes del sello/fusión";
@@ -123,12 +124,7 @@ pub fn validate_apto_coherence(repo: &Path, persist_ref: &str) -> Result<(), Coh
     let mut reasons: Vec<String> = Vec::new();
     let mut first: Option<CoherenceFault> = None;
 
-    if let Some(fault) = collect_doc_closure_structural_faults(repo, persist) {
-        reasons.extend(fault.reasons.iter().cloned());
-        first.get_or_insert(fault);
-    }
-
-    // C2 — ejecución no cerrada
+        // C2 — ejecución no cerrada
     if let Some(fault) = check_c2_execution(repo, persist, &validacion_fm) {
         reasons.extend(fault.reasons.iter().cloned());
         first.get_or_insert(fault);
@@ -216,10 +212,7 @@ fn validacion_global_apto(repo: &Path, persist: &str) -> bool {
 
 /// Literales de cierre prohibidos en el cuerpo de `execution.md` (AUT-166 + `PARCIAL`).
 pub fn execution_body_doc_closure_blocked(body: &str) -> bool {
-    if super::lifecycle_phase_action::execution_body_oracles_incomplete(body) {
-        return true;
-    }
-    body.to_ascii_lowercase().contains("parcial")
+    super::lifecycle_phase_action::execution_body_oracles_incomplete(body)
 }
 
 fn frontmatter_yaml_block(raw: &str) -> Option<String> {
@@ -228,44 +221,6 @@ fn frontmatter_yaml_block(raw: &str) -> Option<String> {
         return None;
     }
     Some(parts[1].to_string())
-}
-
-/// Top-level duplicate keys (semántica AUT-184 / `forge_pbi::preflight`).
-fn duplicate_top_level_frontmatter_key(fm_text: &str) -> Option<String> {
-    use std::collections::HashSet;
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut consuming_block = false;
-    for line in fm_text.lines() {
-        let trimmed = line.trim_end();
-        if trimmed.is_empty() || trimmed.trim_start().starts_with('#') {
-            continue;
-        }
-        let indent = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
-        if consuming_block {
-            if indent > 0 {
-                continue;
-            }
-            consuming_block = false;
-        }
-        if indent > 0 {
-            continue;
-        }
-        let Some((key_part, value_part)) = trimmed.split_once(':') else {
-            continue;
-        };
-        let key = key_part.trim();
-        if key.is_empty() {
-            continue;
-        }
-        let value = value_part.trim();
-        if value == "|" || value == ">" || value == "|-" || value == ">-" {
-            consuming_block = true;
-        }
-        if !seen.insert(key.to_string()) {
-            return Some(key.to_string());
-        }
-    }
-    None
 }
 
 fn check_frontmatter_parseable(path: &Path) -> Option<CoherenceFault> {
@@ -282,16 +237,48 @@ fn check_frontmatter_parseable(path: &Path) -> Option<CoherenceFault> {
 
 fn check_yaml_duplicate_frontmatter(path: &Path) -> Option<CoherenceFault> {
     let name = path.file_name()?.to_str()?;
+    let artifact = name.trim_end_matches(".md");
     let raw = fs::read_to_string(path).ok()?;
     let fm = frontmatter_yaml_block(&raw)?;
-    if let Some(key) = duplicate_top_level_frontmatter_key(&fm) {
+    if let Err(issue) =
+        crate::engine::handlers::forge_pbi::preflight::reject_duplicate_frontmatter_keys(&fm)
+    {
+        let key = issue.path.unwrap_or_else(|| issue.message.clone());
         return Some(CoherenceFault {
             friction_id: FRICTION_YAML_DUPLICATE.into(),
             message: format!("clave YAML duplicada en {name}: {key}"),
-            reasons: vec![format!("yaml_duplicate:{name}:{key}")],
+            reasons: vec![
+                format!("yaml_duplicate_key={key}"),
+                format!("artifact={artifact}"),
+            ],
         });
     }
     None
+}
+
+fn execution_body_literal_fault(body: &str) -> Option<CoherenceFault> {
+    let lower = body.to_ascii_lowercase();
+    let mut reasons: Vec<String> = Vec::new();
+    if lower.contains("parcial") {
+        reasons.push("literal=parcial".into());
+    }
+    if lower.contains("no ejecutado") {
+        reasons.push("literal=no_ejecutado".into());
+    }
+    if lower.contains("shell rejected") {
+        reasons.push("literal=shell_rejected".into());
+    }
+    if lower.contains("oráculos pendientes") || lower.contains("oraculos pendientes") {
+        reasons.push("literal=oraculos_pendientes".into());
+    }
+    if reasons.is_empty() {
+        return None;
+    }
+    Some(CoherenceFault {
+        friction_id: FRICTION_EXECUTION_LITERALS.into(),
+        message: "execution.md contiene literales bloqueantes de doc_closure".into(),
+        reasons,
+    })
 }
 
 fn collect_doc_closure_structural_faults(repo: &Path, persist: &str) -> Option<CoherenceFault> {
@@ -328,12 +315,7 @@ fn collect_doc_closure_structural_faults(repo: &Path, persist: &str) -> Option<C
     if exec_path.is_file() {
         if let Ok(raw) = fs::read_to_string(&exec_path) {
             let body = strip_frontmatter(&raw);
-            if execution_body_doc_closure_blocked(&body) {
-                let fault = CoherenceFault {
-                    friction_id: FRICTION_EXECUTION_BLOCKED.into(),
-                    message: "execution.md contiene literales bloqueantes de doc_closure".into(),
-                    reasons: vec!["execution_body_blocked_literals".into()],
-                };
+            if let Some(fault) = execution_body_literal_fault(&body) {
                 reasons.extend(fault.reasons.iter().cloned());
                 first.get_or_insert(fault);
             }
@@ -648,7 +630,7 @@ fn check_c3_open_phases(repo: &Path, persist: &str) -> Option<CoherenceFault> {
     Some(CoherenceFault {
         friction_id: FRICTION_OPEN_PHASES.into(),
         message: format!(
-            "global APTO con fases abiertas: {}",
+            "fases abiertas en plan/execution: {}",
             open.join(", ")
         ),
         reasons: open.into_iter().map(|id| format!("open_phase={id}")).collect(),
@@ -1273,11 +1255,11 @@ mod tests {
         );
         let rel = &fixture_ref();
         let err = validate_doc_closure_coherence(repo, rel).expect_err("parcial");
-        assert_eq!(err.friction_id, FRICTION_EXECUTION_BLOCKED);
+        assert_eq!(err.friction_id, FRICTION_EXECUTION_LITERALS);
         assert!(
             err.reasons
                 .iter()
-                .any(|r| r.contains("execution_body_blocked_literals"))
+                .any(|r| r.contains("literal=parcial"))
         );
     }
 
@@ -1309,6 +1291,11 @@ mod tests {
         );
         let rel = &fixture_ref();
         let err = validate_doc_closure_coherence(repo, rel).expect_err("shell rejected");
-        assert_eq!(err.friction_id, FRICTION_EXECUTION_BLOCKED);
+        assert_eq!(err.friction_id, FRICTION_EXECUTION_LITERALS);
+        assert!(
+            err.reasons
+                .iter()
+                .any(|r| r.contains("literal=shell_rejected"))
+        );
     }
 }
