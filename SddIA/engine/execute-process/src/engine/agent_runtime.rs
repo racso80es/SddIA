@@ -15,9 +15,10 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ENV_CMD: &str = "SDDIA_AGENT_RUNTIME_COMMAND";
 const ENV_RELAY: &str = "SDDIA_AGENT_RELAY_IDE";
@@ -39,6 +40,19 @@ pub const ERR_PROVIDER_UNAVAILABLE: &str = "PROVIDER_UNAVAILABLE";
 pub const ERR_PROVIDER_UNATTENDED_UNSUPPORTED: &str = "PROVIDER_UNATTENDED_UNSUPPORTED";
 pub const ERR_LLM_MODEL_UNRESOLVED: &str = "LLM_MODEL_UNRESOLVED";
 pub const ERR_CAPABILITY_BINDING_MISSING: &str = "CAPABILITY_BINDING_MISSING";
+pub const ERR_PROCESS_INTERRUPTED: &str = "PROCESS_INTERRUPTED";
+
+const WAIT_POLL_MS: u64 = 50;
+const DEFAULT_MCP_SMOKE_TIMEOUT_MS: u64 = 5_000;
+const STDIN_WRITE_BUDGET_CAP_MS: u64 = 30_000;
+
+#[derive(Debug, PartialEq, Eq)]
+enum WaitChildOutcome {
+    Completed(Output),
+    Timeout,
+    Interrupted,
+    WaitError,
+}
 
 /// Taxonomía cerrada de perfiles cognitivos (`agents-contract.md` v1.3.0, AUT-122).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -929,7 +943,80 @@ fn finish_agent_entry(mut entry: Value, process_name: &str, phase_name: &str) ->
 
 const MCP_BACKEND_UNSUPPORTED: &str = "MCP_BACKEND_UNSUPPORTED";
 
+fn mcp_smoke_timeout_ms() -> u64 {
+    std::env::var("SDDIA_MCP_SMOKE_TIMEOUT_MS")
+        .ok()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(DEFAULT_MCP_SMOKE_TIMEOUT_MS)
+}
+
+fn spawn_with_pgid(command: &str, args: &[String]) -> Result<std::process::Child, String> {
+    let mut cmd = Command::new(command);
+    cmd.args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setpgid(0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+    cmd.spawn().map_err(|e| format!("spawn: {e}"))
+}
+
+fn stdin_write_budget_ms(timeout_secs: u64) -> u64 {
+    std::cmp::min(STDIN_WRITE_BUDGET_CAP_MS, timeout_secs.saturating_mul(1000))
+}
+
+fn write_all_with_timeout(
+    mut stdin: std::process::ChildStdin,
+    data: &[u8],
+    budget: Duration,
+    pid: u32,
+) -> Result<(), String> {
+    let payload = data.to_vec();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(stdin.write_all(&payload));
+    });
+    let poll = Duration::from_millis(WAIT_POLL_MS);
+    let start = Instant::now();
+    loop {
+        if super::process_signals::process_interrupted() {
+            kill_process_group(pid);
+            return Err(ERR_PROCESS_INTERRUPTED.into());
+        }
+        let elapsed = start.elapsed();
+        if elapsed >= budget {
+            kill_process_group(pid);
+            return Err(ERR_PROVIDER_TIMEOUT.into());
+        }
+        let slice = poll.min(budget.saturating_sub(elapsed));
+        match rx.recv_timeout(slice) {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(e)) => {
+                kill_process_group(pid);
+                return Err(format!("stdin write: {e}"));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                kill_process_group(pid);
+                return Err("stdin write: disconnected".into());
+            }
+        }
+    }
+}
+
 /// JSON-RPC `initialize` contra el binario del Workspace Server (stdio).
+/// Presupuesto total del ciclo: `SDDIA_MCP_SMOKE_TIMEOUT_MS` (default 5000 ms).
 fn smoke_mcp_stdio_server(command: &str, args: &[String]) -> Result<(), String> {
     let init = json!({
         "jsonrpc": "2.0",
@@ -942,20 +1029,34 @@ fn smoke_mcp_stdio_server(command: &str, args: &[String]) -> Result<(), String> 
         },
     });
     let line = format!("{}\n", serde_json::to_string(&init).map_err(|e| e.to_string())?);
-    let mut cmd = Command::new(command);
-    cmd.args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child = cmd.spawn().map_err(|e| format!("mcp spawn: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(line.as_bytes())
-            .map_err(|e| format!("mcp stdin: {e}"))?;
+    let total = Duration::from_millis(mcp_smoke_timeout_ms());
+    let started = Instant::now();
+    let mut child = spawn_with_pgid(command, args)?;
+    let pid = child.id();
+    if let Some(stdin) = child.stdin.take() {
+        let remaining = total.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            kill_process_group(pid);
+            let _ = wait_child_with_timeout(child, Duration::from_millis(KILL_GRACE_MS + 500));
+            return Err("mcp initialize: timeout".into());
+        }
+        if let Err(e) = write_all_with_timeout(stdin, line.as_bytes(), remaining, pid) {
+            let _ = wait_child_with_timeout(child, Duration::from_millis(KILL_GRACE_MS + 500));
+            return Err(e);
+        }
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("mcp wait: {e}"))?;
+    let remaining = total.saturating_sub(started.elapsed());
+    if remaining.is_zero() {
+        kill_process_group(pid);
+        let _ = wait_child_with_timeout(child, Duration::from_millis(KILL_GRACE_MS + 500));
+        return Err("mcp initialize: timeout".into());
+    }
+    let out = match wait_child_with_timeout(child, remaining) {
+        WaitChildOutcome::Completed(o) => o,
+        WaitChildOutcome::Timeout => return Err("mcp initialize: timeout".into()),
+        WaitChildOutcome::Interrupted => return Err(ERR_PROCESS_INTERRUPTED.into()),
+        WaitChildOutcome::WaitError => return Err("mcp wait: error".into()),
+    };
     let stdout = String::from_utf8_lossy(&out.stdout);
     let resp_line = stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     if resp_line.is_empty() {
@@ -1077,25 +1178,42 @@ fn kill_process_group(_pid: u32) {
     // Best-effort en hosts no-Unix: el drop de Child intentará wait.
 }
 
-use std::sync::mpsc;
-
-fn wait_child_with_timeout(
-    child: std::process::Child,
-    timeout: Duration,
-) -> Result<Output, &'static str> {
+fn wait_child_with_timeout(child: std::process::Child, timeout: Duration) -> WaitChildOutcome {
     let pid = child.id();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let _ = tx.send(child.wait_with_output());
     });
-    match rx.recv_timeout(timeout) {
-        Ok(Ok(out)) => Ok(out),
-        Ok(Err(_)) => Err("wait agent-runtime"),
-        Err(mpsc::RecvTimeoutError::Timeout) => {
+    let poll = Duration::from_millis(WAIT_POLL_MS);
+    let start = Instant::now();
+    loop {
+        if super::process_signals::process_interrupted() {
             kill_process_group(pid);
-            Err("agent-runtime-timeout")
+            let reap_until = start.elapsed() + Duration::from_millis(KILL_GRACE_MS + 500);
+            while start.elapsed() < reap_until {
+                match rx.recv_timeout(poll) {
+                    Ok(_) => return WaitChildOutcome::Interrupted,
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return WaitChildOutcome::Interrupted;
+                    }
+                }
+            }
+            return WaitChildOutcome::Interrupted;
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err("wait agent-runtime"),
+        let elapsed = start.elapsed();
+        if elapsed >= timeout {
+            kill_process_group(pid);
+            let _ = rx.recv_timeout(Duration::from_millis(KILL_GRACE_MS + 500));
+            return WaitChildOutcome::Timeout;
+        }
+        let slice = poll.min(timeout.saturating_sub(elapsed));
+        match rx.recv_timeout(slice) {
+            Ok(Ok(out)) => return WaitChildOutcome::Completed(out),
+            Ok(Err(_)) => return WaitChildOutcome::WaitError,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return WaitChildOutcome::WaitError,
+        }
     }
 }
 
@@ -1108,6 +1226,7 @@ fn classify_error_code_from_text(raw: &str, explicit_code: Option<&str>) -> Opti
             "timeout" | "agent-runtime-timeout" | ERR_PROVIDER_TIMEOUT => {
                 ERR_PROVIDER_TIMEOUT.to_string()
             }
+            ERR_PROCESS_INTERRUPTED => ERR_PROCESS_INTERRUPTED.to_string(),
             "upstream_unavailable" | "unavailable" | ERR_PROVIDER_UNAVAILABLE => {
                 ERR_PROVIDER_UNAVAILABLE.to_string()
             }
@@ -1194,30 +1313,39 @@ fn execute_cli_subcommand(
         }
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
+    let child_pid = child.id();
+    if let Some(stdin) = child.stdin.take() {
         let body = serde_json::to_string(&req.payload).unwrap_or_else(|_| "{}".into());
-        if let Err(e) = stdin.write_all(body.as_bytes()) {
+        let budget = Duration::from_millis(stdin_write_budget_ms(req.timeout_secs));
+        if let Err(e) = write_all_with_timeout(stdin, body.as_bytes(), budget, child_pid) {
+            let (status, code) = if e == ERR_PROCESS_INTERRUPTED {
+                ("interrupted", Some(ERR_PROCESS_INTERRUPTED.to_string()))
+            } else if e == ERR_PROVIDER_TIMEOUT {
+                ("failed", Some(ERR_PROVIDER_TIMEOUT.to_string()))
+            } else {
+                ("failed", None)
+            };
             return AgentExecutionResult {
-                status: "failed".into(),
+                status: status.into(),
                 provider_id: provider_id.into(),
                 provider_mode: ProviderMode::HeadlessCli,
                 thinking_profile: req.thinking_profile,
                 resolved_model: req.resolved_model.clone(),
                 message: None,
                 note: None,
-                error_code: None,
-                error: Some(format!("stdin agent-runtime: {e}")),
+                error_code: code,
+                error: Some(e),
                 runtime_response: None,
                 raw_stdout: None,
-                timeout_secs: None,
+                timeout_secs: Some(req.timeout_secs),
                 timeout_floor_applied: req.timeout_floor_applied,
             };
         }
     }
 
     let out = match wait_child_with_timeout(child, Duration::from_secs(req.timeout_secs)) {
-        Ok(o) => o,
-        Err("agent-runtime-timeout") => {
+        WaitChildOutcome::Completed(o) => o,
+        WaitChildOutcome::Timeout => {
             return AgentExecutionResult {
                 status: "failed".into(),
                 provider_id: provider_id.into(),
@@ -1234,7 +1362,24 @@ fn execute_cli_subcommand(
                 timeout_floor_applied: req.timeout_floor_applied,
             };
         }
-        Err(e) => {
+        WaitChildOutcome::Interrupted => {
+            return AgentExecutionResult {
+                status: "interrupted".into(),
+                provider_id: provider_id.into(),
+                provider_mode: ProviderMode::HeadlessCli,
+                thinking_profile: req.thinking_profile,
+                resolved_model: req.resolved_model.clone(),
+                message: None,
+                note: None,
+                error_code: Some(ERR_PROCESS_INTERRUPTED.into()),
+                error: Some(ERR_PROCESS_INTERRUPTED.into()),
+                runtime_response: None,
+                raw_stdout: None,
+                timeout_secs: Some(req.timeout_secs),
+                timeout_floor_applied: req.timeout_floor_applied,
+            };
+        }
+        WaitChildOutcome::WaitError => {
             return AgentExecutionResult {
                 status: "failed".into(),
                 provider_id: provider_id.into(),
@@ -1244,7 +1389,7 @@ fn execute_cli_subcommand(
                 message: None,
                 note: None,
                 error_code: None,
-                error: Some(e.to_string()),
+                error: Some("wait agent-runtime".into()),
                 runtime_response: None,
                 raw_stdout: None,
                 timeout_secs: None,
@@ -3131,5 +3276,81 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"soft-ok"
             "gemini-2.5-pro"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut230_sig1_wait_interrupted_on_atomic_flag() {
+        let _guard = env_lock();
+        super::super::process_signals::test_reset_interrupt();
+        let child = spawn_with_pgid("/bin/sleep", &["120".into()]).expect("spawn sleep");
+        let pid = child.id();
+        thread::spawn(|| {
+            thread::sleep(Duration::from_millis(80));
+            super::super::process_signals::test_set_interrupted(libc::SIGINT);
+        });
+        let out = wait_child_with_timeout(child, Duration::from_secs(30));
+        assert_eq!(out, WaitChildOutcome::Interrupted);
+        kill_process_group(pid);
+        super::super::process_signals::test_reset_interrupt();
+    }
+
+    #[test]
+    fn aut230_sig2_timeout_without_interrupt_flag() {
+        let _guard = env_lock();
+        super::super::process_signals::test_reset_interrupt();
+        let child = spawn_with_pgid("/bin/sleep", &["5".into()]).expect("spawn sleep");
+        let out = wait_child_with_timeout(child, Duration::from_millis(250));
+        assert_eq!(out, WaitChildOutcome::Timeout);
+        super::super::process_signals::test_reset_interrupt();
+    }
+
+    #[test]
+    fn aut230_sig3_interrupt_reaps_child_group() {
+        let _guard = env_lock();
+        super::super::process_signals::test_reset_interrupt();
+        let child = spawn_with_pgid("/bin/sleep", &["120".into()]).expect("spawn sleep");
+        let pid = child.id();
+        super::super::process_signals::test_set_interrupted(libc::SIGTERM);
+        let out = wait_child_with_timeout(child, Duration::from_secs(5));
+        assert_eq!(out, WaitChildOutcome::Interrupted);
+        #[cfg(unix)]
+        {
+            let alive = unsafe { libc::kill(-(pid as i32), 0) };
+            assert_ne!(alive, 0, "expected no live process group members");
+        }
+        super::super::process_signals::test_reset_interrupt();
+    }
+
+    #[test]
+    fn aut230_mcp1_smoke_blocks_then_times_out() {
+        let _guard = env_lock();
+        super::super::process_signals::test_reset_interrupt();
+        std::env::set_var("SDDIA_MCP_SMOKE_TIMEOUT_MS", "300");
+        let err = smoke_mcp_stdio_server("/bin/sleep", &["90".into()]).unwrap_err();
+        std::env::remove_var("SDDIA_MCP_SMOKE_TIMEOUT_MS");
+        assert!(
+            err.contains("timeout") || err == ERR_PROCESS_INTERRUPTED,
+            "unexpected err: {err}"
+        );
+        super::super::process_signals::test_reset_interrupt();
+    }
+
+    #[test]
+    fn aut230_stdin1_write_timeout_kills_group() {
+        let _guard = env_lock();
+        super::super::process_signals::test_reset_interrupt();
+        let mut child = spawn_with_pgid("tail", &["-f".into(), "/dev/null".into()]).expect("spawn tail");
+        let pid = child.id();
+        let stdin = child.stdin.take().expect("stdin");
+        let payload = vec![b'x'; 512 * 1024];
+        let err = write_all_with_timeout(stdin, &payload, Duration::from_millis(400), pid).unwrap_err();
+        let _ = wait_child_with_timeout(child, Duration::from_secs(2));
+        assert!(
+            err == ERR_PROVIDER_TIMEOUT
+                || err == ERR_PROCESS_INTERRUPTED
+                || err.starts_with("stdin write"),
+            "unexpected: {err}"
+        );
+        super::super::process_signals::test_reset_interrupt();
     }
 }

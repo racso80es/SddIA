@@ -120,8 +120,43 @@ fn attach_lifecycle_json(entry: &mut Value, key: &str, value: Value) {
 fn agent_phase_blocks_downstream(status: &str) -> bool {
     matches!(
         status,
-        "failed" | "blocked" | "awaiting_agents" | "awaiting"
+        "failed" | "blocked" | "awaiting_agents" | "awaiting" | "interrupted"
     )
+}
+
+fn entry_is_interrupted(entry: &Value) -> bool {
+    entry.get("status").and_then(|v| v.as_str()) == Some("interrupted")
+}
+
+fn apply_interrupt_to_entry(entry: &mut Value, phase: &Value) {
+    entry["status"] = json!("interrupted");
+    entry["error_code"] = json!(super::agent_runtime::ERR_PROCESS_INTERRUPTED);
+    if let Some(sig) = super::process_signals::take_interrupt_signum() {
+        entry["error"] = json!(format!("process interrupted (signal {sig})"));
+    } else {
+        entry["error"] = json!("process interrupted");
+    }
+    attach_phase_id(entry, phase);
+}
+
+fn skip_remaining_on_interrupt(
+    phase_reports: &mut [Value],
+    phases: &[Value],
+    from_idx: usize,
+    causal_idx: usize,
+) {
+    for j in from_idx..phases.len() {
+        if j == causal_idx {
+            continue;
+        }
+        if phase_reports[j].get("status").and_then(|s| s.as_str()) == Some("executed") {
+            continue;
+        }
+        let mut skipped =
+            skipped_barrier_entry_reason(&phases[j], "interrupted", "process_interrupted");
+        attach_phase_id(&mut skipped, &phases[j]);
+        phase_reports[j] = skipped;
+    }
 }
 
 fn process_has_doc_cascade_delivery(process_name: &str) -> bool {
@@ -907,9 +942,28 @@ pub fn run_generic(
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let mut cut_for_interrupt = false;
     for (idx, phase) in phases.iter().enumerate() {
         let phase_name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
         let agent_only = delegates_are_only_agents(&phase_delegates(phase));
+        if super::process_signals::process_interrupted() && !cut_for_interrupt {
+            let mut pending = phase_reports[idx].clone();
+            apply_interrupt_to_entry(&mut pending, phase);
+            phase_reports[idx] = pending;
+            skip_remaining_on_interrupt(&mut phase_reports, phases, idx + 1, idx);
+            flush_reports(workspace_path_str.as_deref(), &phase_reports);
+            flush_active(
+                repo,
+                process_name,
+                execution_id_str.as_deref(),
+                workspace_path_str.as_deref(),
+                &inputs_mut,
+                "interrupted",
+                &stop_after,
+            );
+            cut_for_interrupt = true;
+            break;
+        }
         if let Some(prior) = barrier_prior.as_deref() {
             let skip = if agent_only {
                 true
@@ -1113,6 +1167,26 @@ pub fn run_generic(
                 barrier_reason = reason;
             }
         }
+        if entry_is_interrupted(&entry) || super::process_signals::process_interrupted() {
+            let mut fixed = entry;
+            if !entry_is_interrupted(&fixed) {
+                apply_interrupt_to_entry(&mut fixed, phase);
+            }
+            phase_reports[idx] = fixed;
+            skip_remaining_on_interrupt(&mut phase_reports, phases, idx + 1, idx);
+            flush_reports(workspace_path_str.as_deref(), &phase_reports);
+            flush_active(
+                repo,
+                process_name,
+                execution_id_str.as_deref(),
+                workspace_path_str.as_deref(),
+                &inputs_mut,
+                "interrupted",
+                &stop_after,
+            );
+            cut_for_interrupt = true;
+            break;
+        }
         phase_reports[idx] = entry;
         flush_reports(workspace_path_str.as_deref(), &phase_reports);
         let idx_status = if barrier_reason == "stop_after" && barrier_prior.is_some() {
@@ -1132,7 +1206,13 @@ pub fn run_generic(
     }
     state["phase_reports"] = json!(phase_reports);
 
-    let final_status = if phase_reports.iter().any(|r| {
+    let final_status = if cut_for_interrupt
+        || phase_reports
+            .iter()
+            .any(|r| r.get("status").and_then(|v| v.as_str()) == Some("interrupted"))
+    {
+        "interrupted"
+    } else if phase_reports.iter().any(|r| {
         r.get("reason").and_then(|v| v.as_str()) == Some("stop_after")
     }) {
         "awaiting_agents"
@@ -1854,5 +1934,29 @@ mod tests {
         let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
             .expect("stop_after should relaunch");
         assert!(res.is_none(), "expected Ok(None) for stop_after, got {res:?}");
+    }
+
+    #[test]
+    fn aut230_ex1_interrupt_marks_tail_skipped_and_fails_terminal() {
+        let phases = vec![
+            json!({"id": "execution", "name": "Ejecución"}),
+            json!({"id": "verification", "name": "Verificación"}),
+        ];
+        let mut reports = vec![
+            json!({"phase_name": "Ejecución", "status": "executed"}),
+            json!({"phase_name": "Verificación", "status": "in_progress"}),
+        ];
+        let mut causal = reports[1].clone();
+        apply_interrupt_to_entry(&mut causal, &phases[1]);
+        reports[1] = causal;
+        skip_remaining_on_interrupt(&mut reports, &phases, 2, 1);
+        assert_eq!(reports[1]["status"], "interrupted");
+        assert_eq!(
+            reports[1]["error_code"],
+            crate::engine::agent_runtime::ERR_PROCESS_INTERRUPTED
+        );
+        let v = crate::engine::phase_terminal::aggregate_execution_terminal(&reports, &json!({}));
+        assert!(!v.success);
+        assert_eq!(v.status_code, 1);
     }
 }
