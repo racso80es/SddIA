@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `c3da6ebe-c7d3-4058-9746-2140394a0741` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c3da6ebe-c7d3-4058-9746-2140394a0741.md` |
 | `705da592-9915-4430-8a7b-cbf13fcd6214` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/705da592-9915-4430-8a7b-cbf13fcd6214.md` |
 | `7d07f6f1-38d8-47c5-a562-4ae1f2f0a157` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7d07f6f1-38d8-47c5-a562-4ae1f2f0a157.md` |
 | `a91e9a36-654b-4cfe-9590-a5ff7289872a` | 2026-12-12 | fix/aut-228-hook-common-scan-presented-bus-ac6 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/a91e9a36-654b-4cfe-9590-a5ff7289872a.md` |
