@@ -1,6 +1,6 @@
 ---
 feature_name: aut-225-friction-prefix-telemetry
-created: "2026-12-12"
+created: 2026-12-12
 process: feature
 phase: Verificación
 agent: argos
@@ -10,20 +10,20 @@ persist_ref: docs/features/aut-225-friction-prefix-telemetry
 tracker_provider: linear
 tracker_ref: AUT-225
 document_id: PBI-CORE-FRICTION-PREFIX-TELEMETRY
-execution_id: "083b95e8-e467-4fb3-bb4b-03cadf3121d6"
+execution_id: 083b95e8-e467-4fb3-bb4b-03cadf3121d6
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
-  - doc_closure
-  - delivery_close
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
+- doc_closure
+- delivery_close
 checks:
   global: APTO
   branch: APTO
@@ -36,6 +36,10 @@ checks:
   AUT-223: APTO
 blocking_findings: []
 non_blocking_findings: []
+validated_base_sha: 83221034068a1bcfb3746310165d370d5bdedef4
+validated_head_sha: fb48a3ac1eff3b4a8e2a7d7de95505c0287939c1
+validated_tree_sha: 1d7cf27993f96b418f2285f0c8fd9545aff4d3ee
+diff_digest: sha256:16eef636d9a54e9a8219470d6347089bbaaa6c16734e2cc8a1ec5e3869ec0548
 ---
 
 # Validación — AUT-225
