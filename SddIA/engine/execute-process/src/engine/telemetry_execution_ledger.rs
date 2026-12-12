@@ -15,6 +15,31 @@ fn telemetry_root_from_cumulo(repo: &Path) -> Option<PathBuf> {
     Some(repo.join(rel.trim_start_matches("./")))
 }
 
+fn resolve_ledger_path(
+    dir: &Path,
+    execution_id: &str,
+    dto: &ProcessExecutionTelemetryDto,
+) -> PathBuf {
+    let default = dir.join(format!("{execution_id}.json"));
+    if !default.is_file() {
+        return default;
+    }
+    let Ok(text) = fs::read_to_string(&default) else {
+        return default;
+    };
+    let Ok(existing) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return default;
+    };
+    let prev = existing
+        .get("process_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if prev.is_empty() || prev == dto.process_name {
+        return default;
+    }
+    dir.join(format!("{execution_id}-{}.json", dto.process_name))
+}
+
 /// Escritura atómica fail-soft; error devuelto como string, no altera exit del proceso.
 pub fn persist_execution_telemetry(
     repo: &Path,
@@ -32,7 +57,7 @@ pub fn persist_execution_telemetry(
     if fs::create_dir_all(&dir).is_err() {
         return Some(format!("ledger mkdir {}", dir.display()));
     }
-    let path = dir.join(format!("{execution_id}.json"));
+    let path = resolve_ledger_path(&dir, execution_id, dto);
     let body = match serde_json::to_vec_pretty(dto) {
         Ok(b) => b,
         Err(e) => return Some(format!("ledger serialize: {e}")),
@@ -96,5 +121,49 @@ mod tests {
         assert_eq!(disk["status"], json!("completed"));
         assert_eq!(disk["execution_id"], "ex-ledger");
         assert_eq!(dto.status, ProcessExecutionStatusDto::Completed);
+    }
+
+    #[test]
+    fn collision_writes_suffixed_file_for_different_process_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry/"}}"#,
+        )
+        .unwrap();
+        let day_dir = repo.join(".SddIA/telemetry/executions/2026-12-04");
+        fs::create_dir_all(&day_dir).unwrap();
+        fs::write(
+            day_dir.join("shared-id.json"),
+            r#"{"process_name":"bug-fix","execution_id":"shared-id"}"#,
+        )
+        .unwrap();
+        let dto = build_process_execution_telemetry(BuildProcessExecutionTelemetryArgs {
+            event_id: "e2",
+            execution_id: "shared-id",
+            correlation_id: Some("parent-id".to_string()),
+            tracker_ref: None,
+            process_name: "delivery-close-cycle",
+            started_at_utc: "2026-12-04T08:00:00Z".into(),
+            finished_at_utc: "2026-12-04T08:01:00Z".into(),
+            duration_ms: 60_000,
+            exit_code: 0,
+            phase_reports: &[],
+            state: &json!({}),
+            llm_usage: build_llm_usage_from_provider(None, None),
+        });
+        assert!(persist_execution_telemetry(repo, "shared-id", &dto).is_none());
+        let primary = day_dir.join("shared-id.json");
+        let suffix = day_dir.join("shared-id-delivery-close-cycle.json");
+        assert!(primary.is_file());
+        assert!(suffix.is_file());
+        let parent: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&primary).unwrap()).unwrap();
+        assert_eq!(parent["process_name"], "bug-fix");
+        let child: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&suffix).unwrap()).unwrap();
+        assert_eq!(child["process_name"], "delivery-close-cycle");
     }
 }

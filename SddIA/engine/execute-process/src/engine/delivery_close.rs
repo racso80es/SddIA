@@ -23,6 +23,31 @@ use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
 use std::path::Path;
+
+/// DCC siempre materializa `execution_id` propio; el id del padre queda en `correlation_id`.
+pub fn normalize_dcc_execution_identity(inputs: &mut Value) {
+    let Some(obj) = inputs.as_object_mut() else {
+        return;
+    };
+    let parent_eid = obj
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let corr_blank = obj
+        .get("correlation_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .is_none_or(|s| s.is_empty());
+    if let Some(eid) = parent_eid {
+        if corr_blank {
+            obj.insert("correlation_id".into(), json!(eid));
+        }
+        obj.remove("execution_id");
+        obj.remove("workspace_path");
+    }
+}
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -1108,6 +1133,7 @@ pub fn run(
 
     let template = workspace_template(process_def)?;
     let mut inputs_mut = inputs.clone();
+    normalize_dcc_execution_identity(&mut inputs_mut);
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
     resolve_symbolic_head_branch(repo, &mut inputs_mut)?;
 
@@ -1195,6 +1221,36 @@ mod tests {
 
     fn lab_filesystem_eda() -> crate::engine::eda_port::test_lab::FilesystemEdaGuard {
         crate::engine::eda_port::test_lab::filesystem_eda()
+    }
+
+    #[test]
+    fn dcc_normalize_moves_parent_execution_id_to_correlation() {
+        let mut inputs = json!({
+            "execution_id": "8423ed3f-3a34-46a5-9e66-4893162fbfcf",
+            "workspace_path": ".SddIA/workspaces/bug-fix/8423ed3f/",
+            "source_process": "bug-fix",
+            "persist_ref": "docs/fixes/x",
+            "branch_name": "fix/x",
+        });
+        normalize_dcc_execution_identity(&mut inputs);
+        assert_eq!(
+            inputs["correlation_id"],
+            "8423ed3f-3a34-46a5-9e66-4893162fbfcf"
+        );
+        assert!(inputs.get("execution_id").is_none());
+        assert!(inputs.get("workspace_path").is_none());
+    }
+
+    #[test]
+    fn dcc_normalize_preserves_explicit_correlation_id() {
+        let mut inputs = json!({
+            "execution_id": "parent",
+            "correlation_id": "corr-keep",
+            "source_process": "feature",
+        });
+        normalize_dcc_execution_identity(&mut inputs);
+        assert_eq!(inputs["correlation_id"], "corr-keep");
+        assert!(inputs.get("execution_id").is_none());
     }
 
     #[test]

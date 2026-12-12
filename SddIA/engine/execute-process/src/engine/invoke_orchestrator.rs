@@ -83,7 +83,8 @@ pub fn invoke_process_full_with_env(
     let mut cmd = Command::new(&bin);
     cmd.args(["--process", process_name, "--inputs", &inputs_json])
         .current_dir(repo)
-        .env("SDDIA_CLI_FOREGROUND", "1");
+        .env("SDDIA_CLI_FOREGROUND", "1")
+        .env_remove("SDDIA_DETACHED_EXECUTION_ID");
     for (k, v) in extra_env {
         cmd.env(k, v);
     }
