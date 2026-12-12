@@ -9,6 +9,12 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `e7029461-9fe4-4833-aaa0-b03e0eb9d538` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e7029461-9fe4-4833-aaa0-b03e0eb9d538.md` |
+| `b51c3c8a-8b78-4ba0-a066-d38bf5b42ee6` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b51c3c8a-8b78-4ba0-a066-d38bf5b42ee6.md` |
+| `7404fce7-861d-4e62-ac7f-da92687539ed` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7404fce7-861d-4e62-ac7f-da92687539ed.md` |
+| `637da236-7601-47dd-b3db-946152f22ea4` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/637da236-7601-47dd-b3db-946152f22ea4.md` |
+| `141c61d7-9521-4fa7-901e-e54a27c66baa` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/141c61d7-9521-4fa7-901e-e54a27c66baa.md` |
+| `9d6a407b-ad41-4ddd-b807-d3b10c89b9a2` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9d6a407b-ad41-4ddd-b807-d3b10c89b9a2.md` |
 | `ba893c52-ddda-42cd-83cc-2e69a3fd623f` | 2026-12-12 | fix/aut-230-signal-pgid-telemetry-foreground — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ba893c52-ddda-42cd-83cc-2e69a3fd623f.md` |
 | `1968995c-7ed1-433a-b81c-bb77bfa7b555` | 2026-12-12 | fix/aut-230-signal-pgid-telemetry-foreground — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/1968995c-7ed1-433a-b81c-bb77bfa7b555.md` |
 | `fa0de5ee-b1d4-47b5-8fa3-97d02e35b038` | 2026-12-12 | fix/aut-230-signal-pgid-telemetry-foreground — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/fa0de5ee-b1d4-47b5-8fa3-97d02e35b038.md` |

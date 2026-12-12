@@ -951,6 +951,22 @@ fn mcp_smoke_timeout_ms() -> u64 {
         .unwrap_or(DEFAULT_MCP_SMOKE_TIMEOUT_MS)
 }
 
+#[cfg(unix)]
+struct ActivePgidGuard;
+
+#[cfg(unix)]
+impl Drop for ActivePgidGuard {
+    fn drop(&mut self) {
+        super::execution_guard::child_registry::shared_active_child_registry().clear();
+    }
+}
+
+#[cfg(unix)]
+fn register_active_child_pgid(pid: u32) -> ActivePgidGuard {
+    super::execution_guard::child_registry::shared_active_child_registry().set_active_pgid(pid);
+    ActivePgidGuard
+}
+
 fn spawn_with_pgid(command: &str, args: &[String]) -> Result<std::process::Child, String> {
     let mut cmd = Command::new(command);
     cmd.args(args)
@@ -1314,6 +1330,8 @@ fn execute_cli_subcommand(
     };
 
     let child_pid = child.id();
+    #[cfg(unix)]
+    let _active_pgid = register_active_child_pgid(child_pid);
     if let Some(stdin) = child.stdin.take() {
         let body = serde_json::to_string(&req.payload).unwrap_or_else(|_| "{}".into());
         let budget = Duration::from_millis(stdin_write_budget_ms(req.timeout_secs));
