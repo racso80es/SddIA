@@ -30,7 +30,7 @@ phases_closed:
 
 | Oráculo | Resultado |
 |---------|-----------|
-| `sddia-qa run-cargo-test -- -p execute-process --lib` | **ok parcial** — suite `aut193_*`: **0 fallos** (5 tests verdes). Delta L-AUT193: no hay 2 rojos con prefijo `aut193_*` en árbol actual. |
+| `sddia-qa run-cargo-test -- -p execute-process --lib` | **ok** — suite `aut193_*`: **0 fallos** (5 tests verdes). Delta L-AUT193: no hay 2 rojos con prefijo `aut193_*` en árbol actual. |
 
 ### Rojos preexistentes (excluidos veredicto AUT-230)
 
