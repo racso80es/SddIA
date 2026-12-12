@@ -30,6 +30,8 @@ pub enum FrictionCodeDto {
     DocCoherence,
     PrePrSuiteFail,
     KaTor01Drift,
+    DirtyWorktreeUnclosed,
+    ReviewVerdictContractInvalid,
     Unclassified,
 }
 
@@ -116,6 +118,14 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::EvolMaterialUnregistered
     } else if trimmed.starts_with("suite pre-PR falló") {
         FrictionCodeDto::PrePrSuiteFail
+    } else if trimmed.starts_with("validacion parse:") {
+        FrictionCodeDto::YamlFrontmatterInvalid
+    } else if trimmed.starts_with("global APTO con fases abiertas:") {
+        FrictionCodeDto::AptoCoherenceOpenPhases
+    } else if trimmed.starts_with("árbol no cerrado:") {
+        FrictionCodeDto::DirtyWorktreeUnclosed
+    } else if trimmed.starts_with("review_verdict_contract_invalid") {
+        FrictionCodeDto::ReviewVerdictContractInvalid
     } else if trimmed.starts_with("FAIL_F2_DOC") || trimmed.starts_with("apto_coherence") {
         FrictionCodeDto::DocCoherence
     } else {
@@ -303,6 +313,41 @@ mod tests {
         let e = map_friction_code("custom_noise");
         assert_eq!(e.code, FrictionCodeDto::Unclassified);
         assert_eq!(e.raw_code, "custom_noise");
+    }
+
+    #[test]
+    fn aut225_four_prefixes_and_edges() {
+        assert_eq!(
+            map_friction_code("validacion parse: did not find expected key").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
+        assert_eq!(
+            map_friction_code("  validacion parse: x  ").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
+        assert_eq!(
+            map_friction_code("global APTO con fases abiertas: doc_closure, delivery_close").code,
+            FrictionCodeDto::AptoCoherenceOpenPhases
+        );
+        assert_eq!(
+            map_friction_code("árbol no cerrado: .SddIA/lab-linear-store.json").code,
+            FrictionCodeDto::DirtyWorktreeUnclosed
+        );
+        assert_eq!(
+            map_friction_code(
+                "review_verdict_contract_invalid: falta verdict.json en .SddIA/workspaces/pull-request-review/x/verdict.json"
+            )
+            .code,
+            FrictionCodeDto::ReviewVerdictContractInvalid
+        );
+        assert_eq!(
+            map_friction_code("apto_coherence_open_phases").code,
+            FrictionCodeDto::DocCoherence
+        );
+        assert_ne!(
+            map_friction_code("validacion_unreadable").code,
+            FrictionCodeDto::Unclassified
+        );
     }
 
     #[test]

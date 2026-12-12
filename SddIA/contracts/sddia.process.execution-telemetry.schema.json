@@ -18,6 +18,8 @@
         "DOC_COHERENCE",
         "PRE_PR_SUITE_FAIL",
         "KA_TOR01_DRIFT",
+        "DIRTY_WORKTREE_UNCLOSED",
+        "REVIEW_VERDICT_CONTRACT_INVALID",
         "UNCLASSIFIED"
       ],
       "type": "string"
