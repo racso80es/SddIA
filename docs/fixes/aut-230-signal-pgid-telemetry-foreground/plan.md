@@ -5,15 +5,15 @@ process: bug-fix
 purpose: Blueprint de ejecución — señales async-safe, kill -pgid, telemetría foreground, timeouts MCP/stdin (AUT-230)
 phases:
   - id: t0-baseline-red
-    status: pending
+    status: closed
   - id: t1-signals-wait
-    status: pending
+    status: closed
   - id: t2-io-timeouts
-    status: pending
+    status: closed
   - id: t3-terminal-dump
-    status: pending
+    status: closed
   - id: t4-verify-close
-    status: pending
+    status: closed
 branch_name: fix/aut-230-signal-pgid-telemetry-foreground
 persist_ref: docs/fixes/aut-230-signal-pgid-telemetry-foreground
 tracker_ref: AUT-230
