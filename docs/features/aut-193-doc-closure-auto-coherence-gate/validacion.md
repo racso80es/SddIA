@@ -1,6 +1,6 @@
 ---
 feature_name: aut-193-doc-closure-auto-coherence-gate
-created: "2026-12-12"
+created: 2026-12-12
 process: feature
 phase: Verificación
 agent: argos
@@ -10,20 +10,20 @@ persist_ref: docs/features/aut-193-doc-closure-auto-coherence-gate
 tracker_provider: linear
 tracker_ref: AUT-193
 document_id: PBI-CORE-DOC-CLOSURE-AUTO-COHERENCE-GATE
-execution_id: "783213a2-a7f9-4655-bd84-4e39f04b5e20"
+execution_id: 783213a2-a7f9-4655-bd84-4e39f04b5e20
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
-  - doc_closure
-  - delivery_close
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
+- doc_closure
+- delivery_close
 checks:
   global: APTO
   branch: APTO
@@ -39,6 +39,10 @@ checks:
   F3_TECH_GATE: APTO
 blocking_findings: []
 non_blocking_findings: []
+validated_base_sha: 6eb0274ce67fab049062c908320c8788c327b9f7
+validated_head_sha: 5f5e32b8aa68985da438ec012d4aeaa67f3bf8c6
+validated_tree_sha: 9086da779c0b54b764c7586fca38199bcb2ebe7e
+diff_digest: sha256:7d05f6e8200bc320c86344adf021f18e711a82fd7ddf6b79602fff7b18366baa
 ---
 
 # Validación — AUT-193
