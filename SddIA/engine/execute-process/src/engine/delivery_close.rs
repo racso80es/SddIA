@@ -2129,9 +2129,16 @@ mod tests {
         root.pop();
         root.pop();
         root.pop();
-        let qa = root.join("SddIA/target/debug/sddia-qa");
+        let qa_release = root.join("SddIA/target/release/sddia-qa");
+        let qa = if qa_release.is_file() {
+            qa_release
+        } else {
+            root.join("SddIA/target/debug/sddia-qa")
+        };
         if !qa.is_file() {
-            panic!("compilar sddia-qa: cd SddIA && cargo build -p sddia-qa");
+            panic!(
+                "compilar sddia-qa: cd SddIA && CARGO_TARGET_DIR=target cargo build --release -p sddia-qa"
+            );
         }
         let wt = root.join("target/ca12-worktrees").join(Uuid::new_v4().to_string());
         fs::create_dir_all(wt.parent().expect("parent")).expect("mkdir");

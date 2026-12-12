@@ -4,11 +4,16 @@
 # (.github/workflows/sddia-index-qa.yml), más tests acotados delivery_close:: (no cargo test --lib completo; ver AUT-148).
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+HOOK_COMMON="${REPO_ROOT}/SddIA/scripts/qa/git-hooks/hook_common.sh"
+# shellcheck source=/dev/null
+source "$HOOK_COMMON"
 cd "${REPO_ROOT}/SddIA"
-QA="${REPO_ROOT}/SddIA/target/debug/sddia-qa"
-if [[ ! -x "${QA}" ]]; then
-  cargo build -p sddia-qa -q
+export CARGO_TARGET_DIR="${REPO_ROOT}/SddIA/target"
+if ! resolve_sddia_qa; then
+  cargo build --release -p sddia-qa -q
+  resolve_sddia_qa
 fi
+QA="${SDDIA_QA_BIN}"
 if [[ "${SDDIA_LAB_FORCE_SUITE_RED:-}" == "1" ]]; then
   echo "SDDIA_LAB_FORCE_SUITE_RED=1 — fallo intencional de suite" >&2
   exit 42

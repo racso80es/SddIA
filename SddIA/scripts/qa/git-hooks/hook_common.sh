@@ -198,39 +198,42 @@ staged_touches_genome() {
 source "$REPO/SddIA/scripts/common/sddia_shell_lib.sh"
 _sddia_augment_operator_path
 
+# Itera compiled_capsules.profiles × native_root (cumulo.paths.json); sin mtime (AUT-214 / AUT-224).
+_sddia_qa_candidate_paths() {
+  python3 - "$REPO" "$CUMULO_PATH" <<'PY'
+import json, os, sys
+repo, cumulo = sys.argv[1:3]
+try:
+    with open(cumulo, encoding="utf-8") as f:
+        data = json.load(f)
+except OSError:
+    data = {}
+cc = data.get("compiled_capsules") or {}
+native = (cc.get("native_root") or "SddIA/target").strip().strip("/")
+profiles = cc.get("profiles") or ["release", "debug"]
+if not profiles:
+    profiles = ["release", "debug"]
+for profile in profiles:
+    path = os.path.join(repo, native, profile, "sddia-qa")
+    print(path)
+PY
+}
+
 resolve_sddia_qa() {
   if [[ -n "${SDDIA_QA_BIN:-}" ]] && _sddia_is_native_elf "$SDDIA_QA_BIN"; then
     export SDDIA_QA_BIN
     return 0
   fi
-  local debug_bin release_bin d_ok=0 r_ok=0 dm rm_
-  debug_bin="$REPO/SddIA/target/debug/sddia-qa"
-  release_bin="$REPO/SddIA/target/release/sddia-qa"
-  if _sddia_is_native_elf "$debug_bin"; then d_ok=1; fi
-  if _sddia_is_native_elf "$release_bin"; then r_ok=1; fi
-  # F-DEP-07: release salvo debug estrictamente más nuevo.
-  if [[ "$d_ok" -eq 1 && "$r_ok" -eq 1 ]]; then
-    dm="$(_sddia_elf_mtime "$debug_bin")"
-    rm_="$(_sddia_elf_mtime "$release_bin")"
-    if [[ -n "$dm" && -n "$rm_" && "$dm" -gt "$rm_" ]]; then
-      SDDIA_QA_BIN="$debug_bin"
-    else
-      SDDIA_QA_BIN="$release_bin"
+  local candidate
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    if _sddia_is_native_elf "$candidate"; then
+      SDDIA_QA_BIN="$candidate"
+      export SDDIA_QA_BIN
+      return 0
     fi
-    export SDDIA_QA_BIN
-    return 0
-  fi
-  if [[ "$r_ok" -eq 1 ]]; then
-    SDDIA_QA_BIN="$release_bin"
-    export SDDIA_QA_BIN
-    return 0
-  fi
-  if [[ "$d_ok" -eq 1 ]]; then
-    SDDIA_QA_BIN="$debug_bin"
-    export SDDIA_QA_BIN
-    return 0
-  fi
-  echo "SddIA pre-commit: sddia-qa no encontrado (compilar: cd SddIA && cargo build -p sddia-qa)" >&2
+  done < <(_sddia_qa_candidate_paths)
+  echo "SddIA pre-commit: sddia-qa no encontrado (compilar: cd SddIA && cargo build --release -p sddia-qa)" >&2
   return 1
 }
 
