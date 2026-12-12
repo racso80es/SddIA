@@ -1,0 +1,32 @@
+{
+  "entity_class": "norm",
+  "entity_name": "capability-taxonomy",
+  "lifecycle_operation": "update",
+  "semantic_seed": {
+    "entity_class": "norm",
+    "tactical_norm_name": "capability-taxonomy",
+    "lifecycle_operation": "update",
+    "tactical_norm_version": "1.0.1",
+    "artifact_yaml_replacements": [
+      {
+        "from": "  - id: \"eda:event-manager\"\n    contract: \"eda.event_manager\"\n    version: \"2.0.0\"\n    description: \"EventManagerPort 2.0 — ciclo de vida, consultas, DLT/admin y verify ECST; store vía host Redb (MAN-43).\"",
+        "to": "  - id: \"eda:event-manager\"\n    contract: \"eda.event_manager\"\n    version: \"2.1.0\"\n    description: \"EventManagerPort 2.1 — ciclo de vida, consultas, DLT/admin, verify ECST, sweep_expired/maintain; store vía host Redb (AUT-219/MAN-43).\""
+      }
+    ],
+    "artifact_body_replacements": [
+      {
+        "from": "| `eda:event-manager` | `eda.event_manager` | 2.0.0 | EventManagerPort 2.0 / host Redb (MAN-43) |",
+        "to": "| `eda:event-manager` | `eda.event_manager` | 2.1.0 | EventManagerPort 2.1 / host Redb (AUT-219/MAN-43) |"
+      },
+      {
+        "from": "- **Rigor eda 2.0:** la versión de catálogo de `eda:event-manager` es **2.0.0** y debe alinearse con `contract_version` en `capability-bindings` y `EventManagerPort` en core (MAN-43); el corte documental se sella por `entity-manager`, no por edit IDE.",
+        "to": "- **Rigor eda 2.1:** la versión de catálogo de `eda:event-manager` es **2.1.0** y debe alinearse con `x-sddia.version` del schema e `index.md` (AUT-219/AUT-223) y con `CONTRACT_VERSION` en core; el corte documental se sella por `entity-manager`, no por edit IDE."
+      },
+      {
+        "from": "MAN-35 cutover 1.2 (histórico); MAN-43 contrato 2.0.0.",
+        "to": "MAN-35 cutover 1.2 (histórico); MAN-43 contrato 2.0.0 (histórico); AUT-219/AUT-223 contrato 2.1.0."
+      }
+    ]
+  },
+  "_tekton_note": "Invocar: ./sddia-run.sh --process entity-manager con inputs de esta semilla (ajustar wrapper al contrato real). UUID e9c66ec6-5b59-4aae-b9f2-91cc313fe295. hash_signature lo recalcula la forja. Tras H1, H2: update capability-contracts-contract (markdown_body_replacements 2.0.0→2.1.0 en §3); si meta-contract no encontrado, parche resolve_meta_contract_path vía cumulo.paths.json contracts.capability_contracts."
+}

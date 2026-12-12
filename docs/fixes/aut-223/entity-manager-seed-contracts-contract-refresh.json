@@ -1,0 +1,16 @@
+{
+  "entity_class": "norm",
+  "entity_name": "capability-contracts-contract",
+  "lifecycle_operation": "update",
+  "semantic_seed": {
+    "entity_class": "norm",
+    "tactical_norm_name": "capability-contracts-contract",
+    "lifecycle_operation": "update",
+    "markdown_body_replacements": [
+      {
+        "from": "actualmente `2.1.0`",
+        "to": "actualmente `2.1.0`"
+      }
+    ]
+  }
+}

@@ -36,7 +36,7 @@ El ciclo de vida de `capability-contract` está gobernado exclusivamente por la 
 ## 3. Alineación Taxonómica y Contratos Auxiliares
 
 1. Toda capacidad declarada en `SddIA/library/norms/capability-taxonomy.md` (`catalog[].contract`) DEBE tener su correspondiente `{contract}.schema.json` cuya `x-sddia.version` coincida exactamente con `catalog[].version`.
-   - **Mapeo explícito:** La capacidad `eda:event-manager` (`contract: "eda.event_manager"`) se materializa en el fichero `eda.event_manager.v1.schema.json` (con `x-sddia.version` alineada a `catalog[].version`, actualmente `2.0.0`).
+   - **Mapeo explícito:** La capacidad `eda:event-manager` (`contract: "eda.event_manager"`) se materializa en el fichero `eda.event_manager.v1.schema.json` (con `x-sddia.version` alineada a `catalog[].version`, actualmente `2.1.0`).
 2. **Lista cerrada de contratos auxiliares fuera del catálogo taxonómico:**
    - `di.binding` (`di.binding.schema.json`) — contrato estructural de `SddIA/core/capability-bindings.md`.
    - `llm-registry` (`llm-registry.schema.json`) — contrato estructural del registro LLM de instancia.

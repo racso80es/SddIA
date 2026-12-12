@@ -128,6 +128,28 @@ fn resolve_meta_contract_path(
             return Some(candidate);
         }
     }
+    // AUT-223: meta-contracts anidados vía cumulo.paths.json → contracts.* (basename match).
+    let expected = format!("{name}.md");
+    if let Ok(cfg) = load_paths_config(repo) {
+        if let Some(contracts) = cfg.get("contracts").and_then(|v| v.as_object()) {
+            let mut hits: Vec<PathBuf> = contracts
+                .values()
+                .filter_map(|v| v.as_str())
+                .filter(|rel| {
+                    Path::new(rel)
+                        .file_name()
+                        .and_then(|f| f.to_str())
+                        == Some(expected.as_str())
+                })
+                .map(|rel| repo.join(rel))
+                .filter(|p| p.is_file())
+                .collect();
+            hits.sort();
+            if let Some(p) = hits.into_iter().next() {
+                return Some(p);
+            }
+        }
+    }
     None
 }
 
@@ -139,7 +161,9 @@ fn update_meta_contract_artifact(
     legacy_version_key: Option<&str>,
 ) -> Result<Value, String> {
     let contract_path = resolve_meta_contract_path(repo, preferred_subdir, name)
-        .ok_or_else(|| format!("meta-contract no encontrado: SddIA/*/{name}.md"))?;
+        .ok_or_else(|| {
+            format!("meta-contract no encontrado: SddIA/*/{name}.md ni contracts.* en cumulo.paths.json")
+        })?;
     let text = fs::read_to_string(&contract_path).map_err(|e| e.to_string())?;
     let old_hash = sha256_text(&text);
 
@@ -3578,6 +3602,52 @@ mod aut131_forge_rollback_tests {
         fs::write(dir.join("index.md"), INDEX).unwrap();
         tmp
     }
+
+    #[test]
+    fn resolve_meta_contract_path_via_cumulo_contracts_basename() {
+        let td = tempfile::tempdir().unwrap();
+        let dir = td.path().to_path_buf();
+        let nested = dir.join("SddIA/library/norms/capability-contracts");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(dir.join("SddIA/core")).unwrap();
+        let contract_rel = "SddIA/library/norms/capability-contracts/capability-contracts-contract.md";
+        fs::write(
+            dir.join(contract_rel),
+            "---\nname: \"capability-contracts-contract\"\nversion: \"1.0.0\"\nnature: \"contract\"\n---\n\n# Contrato\n\nactualmente `2.0.0`.\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("SddIA/core/cumulo.paths.json"),
+            serde_json::json!({
+                "contracts": {
+                    "capability_contracts": contract_rel
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let resolved = resolve_meta_contract_path(&dir, Some("norms"), "capability-contracts-contract")
+            .expect("nested meta-contract via cumulo contracts.*");
+        assert_eq!(resolved, dir.join(contract_rel));
+
+        let out = update_meta_contract_artifact(
+            &dir,
+            Some("norms"),
+            "capability-contracts-contract",
+            &json!({
+                "markdown_body_replacements": [
+                    {"from": "actualmente `2.0.0`", "to": "actualmente `2.1.0`"}
+                ]
+            }),
+            None,
+        )
+        .expect("nested meta-contract update");
+        assert_ne!(out["handoff_hash_signature_old"], out["handoff_hash_signature_new"]);
+        let body = fs::read_to_string(dir.join(contract_rel)).unwrap();
+        assert!(body.contains("actualmente `2.1.0`"), "{body}");
+    }
+
 
     #[test]
     fn action_update_anemic_body_rolls_back_file_and_index() {
