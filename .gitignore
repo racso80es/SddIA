@@ -28,6 +28,9 @@ docs/events/
 .SddIA/radamanto/
 .SddIA/sandbox/
 .SddIA/telemetry-compliance/
+# Observabilidad runtime instancia (AUT-226; fusión ecosystem-health — no versionar)
+.SddIA/observability/ecosystem-health.json
+
 # Telemetría de instancia (AUT-163+; DA-2 — no versionar)
 .SddIA/telemetry/
 .SddIA/cerbero/revoked_entities.json
