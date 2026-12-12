@@ -23,9 +23,9 @@ formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
 validated_base_sha: 5312d661792a56e87cde00d3e4e044bf9a935236
-validated_head_sha: fbd005044998501c876c0696199e817485e7ec36
-validated_tree_sha: 3e451bb69ada5e7d5ff36aebd71a316d539c67b9
-diff_digest: sha256:9bbd4ff8a2bc23bb74552b7c66c65e1cb8eb67e283bc09a124559b57077a4046
+validated_head_sha: a01789318bc03e2a337ab5c6c65195a4e895959b
+validated_tree_sha: 1956bf7be3d8bec9c9d67149d689d9a084b8d0ce
+diff_digest: sha256:a39a23dd23239f53389fd9062fd14b4cbba563620126e95022faaaf0b9afb4d1
 ---
 
 # Validación — AUT-228 (Argos)
