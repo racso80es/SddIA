@@ -19,7 +19,7 @@ tracker_ref: AUT-228
 document_id: PBI-FIX-HOOK-COMMON-SCAN-PRESENTED-BUS-AC6
 execution_id: 1f766ca1-1802-4ae9-a3e5-7f81bff9645e
 agent: argos
-formal_evidence_detail: verify-process-integrity: OK
+formal_evidence_detail: "verify-process-integrity: OK"
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
 validated_base_sha: 5312d661792a56e87cde00d3e4e044bf9a935236
