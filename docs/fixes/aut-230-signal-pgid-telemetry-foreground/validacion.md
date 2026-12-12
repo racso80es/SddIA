@@ -43,6 +43,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/phase_terminal.rs
 - docs/audits/AUT-230.md
 - docs/fixes/aut-230-signal-pgid-telemetry-foreground/
+validated_base_sha: d53ed59b707f54b6e6e6ffc242dff8b55a2db57c
+validated_head_sha: a21c6e2d6a56e958638720c1061b295f7f999100
+validated_tree_sha: b900df8ad64fcf1c2a7c0660217719042e5418df
+diff_digest: sha256:3fac153f5f56cde46796b7b9ac08a6e9e2c4c1a4528df42c7f175e559d066228
 ---
 
 # Validación — AUT-230 (Argos / Verificación)
