@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `7404fce7-861d-4e62-ac7f-da92687539ed` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7404fce7-861d-4e62-ac7f-da92687539ed.md` |
 | `637da236-7601-47dd-b3db-946152f22ea4` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/637da236-7601-47dd-b3db-946152f22ea4.md` |
 | `141c61d7-9521-4fa7-901e-e54a27c66baa` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/141c61d7-9521-4fa7-901e-e54a27c66baa.md` |
 | `9d6a407b-ad41-4ddd-b807-d3b10c89b9a2` | 2026-12-12 | fix/aut-233-process-guard-live-watchdog-proc — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9d6a407b-ad41-4ddd-b807-d3b10c89b9a2.md` |
