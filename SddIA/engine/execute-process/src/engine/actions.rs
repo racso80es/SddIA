@@ -228,24 +228,35 @@ fn emit_pr_presented(repo: &Path, inputs: &Value) -> Result<Value, String> {
     sddia_eda_catalog::stamp_published_event(repo, &mut event)?;
     let seal = crate::engine::eda_port::publish_ecst(repo, "pending", &event)?;
     // AUT-218: prueba soberana durable (el bus purga PullRequest_Presented post-route).
-    if let Some(tr) = str_field(inputs, "tracker_ref") {
-        let extras = json!({
-            "pr_url": inputs.get("pr_url"),
-            "diff_digest": inputs.get("diff_digest"),
-            "persist_ref": inputs.get("persist_ref"),
-            "signer_identity_rbac": signer,
-            "qa_profile": inputs.get("qa_profile"),
-            "status": status,
-        });
-        let _ = super::pr_cycle_proofs::write_pr_presented_proof(
-            repo, &tr, &branch, &event_id, &extras,
-        );
-    } else if let Some(url) = str_field(inputs, "pr_url") {
+    // AUT-222: sin tracker_ref, clave derivada de rama para correlación reseal por branch.
+    let extras = json!({
+        "pr_url": inputs.get("pr_url"),
+        "diff_digest": inputs.get("diff_digest"),
+        "persist_ref": inputs.get("persist_ref"),
+        "signer_identity_rbac": signer,
+        "qa_profile": inputs.get("qa_profile"),
+        "status": status,
+    });
+    let proof_tracker_ref = str_field(inputs, "tracker_ref").unwrap_or_else(|| {
+        format!(
+            "branch:{}",
+            super::pr_cycle_proofs::safe_tracker_ref(&branch)
+        )
+    });
+    let _ = super::pr_cycle_proofs::write_pr_presented_proof(
+        repo,
+        &proof_tracker_ref,
+        &branch,
+        &event_id,
+        &extras,
+    );
+    if let Some(url) = str_field(inputs, "pr_url") {
+        let tr_for_bridge = str_field(inputs, "tracker_ref");
         let _ = super::pr_cycle_proofs::upsert_bridge_pr_lifecycle(
             repo,
             &url,
             Some(branch.as_str()),
-            None,
+            tr_for_bridge.as_deref(),
             "presented",
             &event_id,
         );
