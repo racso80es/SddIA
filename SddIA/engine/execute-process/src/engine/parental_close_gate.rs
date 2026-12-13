@@ -605,6 +605,37 @@ mod tests {
     }
 
     #[test]
+    fn aut241_fix_s_doc_plan_na_not_reported_open() {
+        let _guard = LAB_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let canon = fix_persist("aut241-lab");
+        let persist = repo.join(&canon);
+        fs::create_dir_all(&persist).expect("mkdir");
+        write_md(
+            &persist,
+            "objectives.md",
+            "---\npbi_ref: PBI-FIX-LAB\n---\n\n# obj\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nchecks:\n  AC-1: APTO\n  DOC_PLAN: N/A\n---\n\n# ok\n",
+        );
+        let open = open_acs_for_persist(repo, &canon).expect("open_acs");
+        assert!(
+            !open.iter().any(|id| id == "DOC_PLAN"),
+            "DOC_PLAN N/A no debe figurar abierto: {open:?}"
+        );
+        assert_parental_close_allowed(
+            repo,
+            &canon,
+            &ParentalCloseEvidence::success_seal(),
+        )
+        .expect("allow fix S with DOC_PLAN N/A");
+    }
+
+    #[test]
     fn ac2_parental_refactor_branch_without_lab_skip() {
         let _guard = LAB_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::remove_var(LAB_SKIP_ENV);

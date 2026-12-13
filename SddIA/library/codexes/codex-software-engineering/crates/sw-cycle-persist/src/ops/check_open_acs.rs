@@ -26,7 +26,7 @@ pub fn check_open_acs(
         for c in &val.checks {
             if !matches!(
                 CheckResult::parse(&c.result),
-                CheckResult::Apto | CheckResult::Pass
+                CheckResult::Apto | CheckResult::Pass | CheckResult::NotApplicable
             ) {
                 if !open.contains(&c.id) {
                     open.push(c.id.clone());

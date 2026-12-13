@@ -20,6 +20,7 @@ pub enum CheckResult {
     Pass,
     Fail,
     Open,
+    NotApplicable,
     Other(String),
 }
 
@@ -29,12 +30,15 @@ impl CheckResult {
             "APTO" | "PASS" | "OK" | "CLOSED" => Self::Apto,
             "NO_APTO" | "NO-APTO" | "FAIL" | "FAILED" => Self::NoApto,
             "OPEN" | "PENDING" => Self::Open,
+            "N/A" | "NA" | "NOT_APPLICABLE" | "NOT-APPLICABLE" | "NOT APPLICABLE" => {
+                Self::NotApplicable
+            }
             other => Self::Other(other.to_string()),
         }
     }
 
     pub fn is_closed(&self) -> bool {
-        matches!(self, Self::Apto | Self::Pass)
+        matches!(self, Self::Apto | Self::Pass | Self::NotApplicable)
     }
 }
 
@@ -129,6 +133,38 @@ checks:
         assert!(yaml.contains("id:"));
         let round = ValidacionManifest::from_yaml_or_json(&yaml).unwrap();
         assert_eq!(round.checks.len(), 2);
+    }
+
+    #[test]
+    fn na_parses_as_not_applicable_and_closed() {
+        assert_eq!(CheckResult::parse("N/A"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("n/a"), CheckResult::NotApplicable);
+        assert!(CheckResult::parse("N/A").is_closed());
+        assert!(CheckResult::parse("NOT_APPLICABLE").is_closed());
+    }
+
+    #[test]
+    fn open_check_ids_skip_not_applicable() {
+        let m = ValidacionManifest {
+            checks: vec![
+                CheckEntry {
+                    id: "DOC_PLAN".into(),
+                    name: "plan".into(),
+                    result: "N/A".into(),
+                },
+                CheckEntry {
+                    id: "AC-1".into(),
+                    name: "persist".into(),
+                    result: "APTO".into(),
+                },
+            ],
+            validated_base_sha: None,
+            validated_head_sha: None,
+            validated_tree_sha: None,
+            diff_digest: None,
+            global: Some("APTO".into()),
+        };
+        assert_eq!(m.open_check_ids(), Vec::<String>::new());
     }
 
     #[test]
