@@ -13,6 +13,8 @@ phases_closed:
   - stabilization
   - design
   - execution
+  - verification
+  - doc_closure
 ---
 
 # Ejecución — AUT-246
