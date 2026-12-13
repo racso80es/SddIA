@@ -1,0 +1,56 @@
+========== TEST 1: engine::done_gate::tests::ac17_git_still_requires_pbi_archived ==========
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   ./SddIA/tools/wasi-poc/Cargo.toml
+workspace: ./SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (./SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.01s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
+
+running 1 test
+test engine::done_gate::tests::ac17_git_still_requires_pbi_archived ... FAILED
+
+failures:
+
+---- engine::done_gate::tests::ac17_git_still_requires_pbi_archived stdout ----
+
+thread 'engine::done_gate::tests::ac17_git_still_requires_pbi_archived' (47824) panicked at engine/execute-process/src/engine/done_gate.rs:372:9:
+assertion `left == right` failed
+  left: None
+ right: Some("pbi_archived != true")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    engine::done_gate::tests::ac17_git_still_requires_pbi_archived
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1206 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p execute-process --lib`
+EXIT_CODE_TEST_1=101
+
+========== TEST 2: engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation ==========
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   ./SddIA/tools/wasi-poc/Cargo.toml
+workspace: ./SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
+
+running 1 test
+test engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation ... FAILED
+
+failures:
+
+---- engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation stdout ----
+
+thread 'engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation' (47836) panicked at engine/execute-process/src/engine/pull_request_review.rs:1030:9:
+attestation expected after promote
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1206 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p execute-process --lib`
+EXIT_CODE_TEST_2=101

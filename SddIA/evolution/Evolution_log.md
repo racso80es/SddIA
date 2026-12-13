@@ -9,6 +9,10 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `334aea3f-2ff1-43b4-a44d-45b83cb3f2d6` | 2026-12-13 | fix/aut-236-execute-process-lib-fixtures — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/334aea3f-2ff1-43b4-a44d-45b83cb3f2d6.md` |
+| `98821859-5d2b-4a3c-8e27-a2dcc2590e61` | 2026-12-13 | fix/aut-236-execute-process-lib-fixtures — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/98821859-5d2b-4a3c-8e27-a2dcc2590e61.md` |
+| `93f963f9-8b1e-494e-acc9-466414312c64` | 2026-12-13 | fix/aut-236-execute-process-lib-fixtures — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/93f963f9-8b1e-494e-acc9-466414312c64.md` |
+| `9da82e65-eb12-4f45-aded-a58b80f7b436` | 2026-12-13 | fix/aut-236-execute-process-lib-fixtures — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9da82e65-eb12-4f45-aded-a58b80f7b436.md` |
 | `fcec40b2-2fb8-47af-a634-61b23175b973` | 2026-12-13 | fix/aut-241-sw-cycle-persist-na-not-open — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/fcec40b2-2fb8-47af-a634-61b23175b973.md` |
 | `9b0b2e25-52e3-4353-875d-1fa7947e0fe9` | 2026-12-13 | fix/aut-241-sw-cycle-persist-na-not-open — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9b0b2e25-52e3-4353-875d-1fa7947e0fe9.md` |
 | `b396c560-1ee9-4d69-80e9-f24f9b4a1a84` | 2026-12-13 | fix/aut-241-sw-cycle-persist-na-not-open — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b396c560-1ee9-4d69-80e9-f24f9b4a1a84.md` |
