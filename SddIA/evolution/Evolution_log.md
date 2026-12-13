@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `d7867948-74a1-4547-bee2-b93b1c1f8fb6` | 2026-12-13 | fix/aut-235-workspace-init-objectives-relative-persist — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/d7867948-74a1-4547-bee2-b93b1c1f8fb6.md` |
 | `0cef1363-eb9f-4719-8f15-26969f5b7883` | 2026-12-13 | fix/aut-235-workspace-init-objectives-relative-persist — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/0cef1363-eb9f-4719-8f15-26969f5b7883.md` |
 | `43179a3f-f008-4dec-ac33-9689fd9ec43a` | 2026-12-13 | fix/aut-235-workspace-init-objectives-relative-persist — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/43179a3f-f008-4dec-ac33-9689fd9ec43a.md` |
 | `4d4c5e9f-b021-418d-9624-8e9f382aa746` | 2026-12-12 | fix/aut-231-dcc-ledger-execution-id-collision — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/4d4c5e9f-b021-418d-9624-8e9f382aa746.md` |
