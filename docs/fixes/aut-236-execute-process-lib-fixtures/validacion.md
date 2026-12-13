@@ -44,10 +44,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/pull_request_review.rs
 - docs/audits/AUT-236.md
 - docs/fixes/aut-236-execute-process-lib-fixtures/
-validated_base_sha: 6e95e7b0f5ec8278dc7186bec4eed9bdd8f16cd2
-validated_head_sha: cbe1a1e1b90986dce2b11d5e32113ba9d4b26788
-validated_tree_sha: bb9ddb94493be776011fb891de60dce29a8f6a31
-diff_digest: sha256:6f3929c5e3d94e7eb1f4eb93558e7c5f8e913a360899598dcc4ddb9ab188af0d
+validated_base_sha: d40ac1644da4d531cbe126f6f11ad118f6226599
+validated_head_sha: 70b251a79606c42db1103a42452f47c696dfbfc7
+validated_tree_sha: 49f9baecb13003dc81990aeeb5615f6d4da4cd5f
+diff_digest: sha256:a7a74fb3a7dc866a0c5001aac620fab47aa2bf24c75fd464c9a6bdd2863f19e9
 ---
 
 # Validación — AUT-236 (Argos / Verificación)
