@@ -11,16 +11,20 @@ checks:
   DOC_PLAN: N/A
 branch: fix/aut-241-sw-cycle-persist-na-not-open
 feature_name: aut-241-sw-cycle-persist-na-not-open
-created: "2026-12-13"
+created: 2026-12-13
 process: bug-fix
 phase: verification
 branch_name: fix/aut-241-sw-cycle-persist-na-not-open
 persist_ref: docs/fixes/aut-241-sw-cycle-persist-na-not-open
 tracker_ref: AUT-241
 document_id: PBI-FIX-SW-CYCLE-PERSIST-NA-NOT-OPEN
-execution_id: "2e712f81-5c99-4a17-b164-38f3dde8b908"
+execution_id: 2e712f81-5c99-4a17-b164-38f3dde8b908
 agent: argos
 blocking_findings: []
+validated_base_sha: 6e95e7b0f5ec8278dc7186bec4eed9bdd8f16cd2
+validated_head_sha: c706e3b652198703f29aac0b2b264cdfc85f1530
+validated_tree_sha: e54acb445ea8aa51beebe0dd99ff0f99836a86ee
+diff_digest: sha256:b670d50a730979b9b56490c5bb447912ef7f61c23c5066a7c5c24438e1c5c980
 ---
 
 # Validación independiente — AUT-241 (Argos)
