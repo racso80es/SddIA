@@ -49,10 +49,10 @@ git_changes:
 - SddIA/engine/execute-process/docs/
 - docs/audits/AUT-237.md
 - docs/fixes/aut-237/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: 2d745567de33b2dcafd0c8a995fdbb2e50da58a2
+validated_head_sha: df664d6038627102d7311ace8aa0ea5cd6eca3fa
+validated_tree_sha: 700a21abdb1cfaac14587f48bce13a963d5a0dfc
+diff_digest: sha256:6622af79c840840fea601df5d0bfed97a86833b81b7f7e2e7b97a9e4f46d2311
 ---
 
 # Validación — AUT-237 (Argos / Verificación)
