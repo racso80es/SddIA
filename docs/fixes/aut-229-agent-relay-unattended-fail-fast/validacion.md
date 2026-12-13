@@ -23,9 +23,9 @@ agent: argos
 formal_evidence_detail: verify-process-integrity: OK
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
-diff_digest: "sha256:28daabd01f80c5ae0ff6066559460bddc454618cff08e241ac807d4a8f548f7f"
-validated_tree_sha: "2842fd105492df3ca5f8eddb05c1166bf7e697b5"
-validated_head_sha: "2e2ee1919014f01a108aacdc7572600a63fd9b04"
+diff_digest: "sha256:017bb06bfeebfb4931c797d07bcd4cf0a842a366c79ee56e4c766d4919c4995c"
+validated_tree_sha: "7418f6b1154f97a7012be99c97e594fa2cb2f482"
+validated_head_sha: "23edfb5d70e5b9d73c4a3b65319ffea36b3db254"
 validated_base_sha: "8bcc60935d8baf0134fcb02f100e8e9dc363ca98"
 ---
 
