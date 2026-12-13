@@ -1,0 +1,5 @@
+# AUT-235 Ola 0 — rojo hermético no aislado
+# Motivo: L1 (fix productivo) y L2 (vacunas aut235_*) co-materializados en el mismo turno Tekton.
+# Post-parche: ver oracle-green.log (3 passed; 0 failed; exit_code 0).
+status: skipped_co_materialized
+filter: aut235
