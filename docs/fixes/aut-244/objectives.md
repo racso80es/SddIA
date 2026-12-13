@@ -1,12 +1,12 @@
 ---
+
 feature_name: aut-244
 created: "2026-12-13"
 process: bug-fix
 branch_name: fix/aut-244
 persist_ref: docs/fixes/aut-244
-execution_id: "31276c41-367b-4ada-ae04-bcd1ee378b01"
+execution_id: "42a99145-74a6-452f-a2e6-7bb201acaafa"
 ---
-
 # Objetivos — aut-244
 
 ## Misión
