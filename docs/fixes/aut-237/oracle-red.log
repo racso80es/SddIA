@@ -7,8 +7,8 @@
 
 stderr:
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
-workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+package:   SddIA/tools/wasi-poc/Cargo.toml
+workspace: SddIA/Cargo.toml
    Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 25.22s
      Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
