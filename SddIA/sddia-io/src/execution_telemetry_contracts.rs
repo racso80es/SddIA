@@ -32,6 +32,8 @@ pub enum FrictionCodeDto {
     KaTor01Drift,
     DirtyWorktreeUnclosed,
     ReviewVerdictContractInvalid,
+    ValidacionMdAbsent,
+    CerberoRbacDenied,
     Unclassified,
 }
 
@@ -122,14 +124,24 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::YamlFrontmatterInvalid
     } else if trimmed.starts_with("global APTO con fases abiertas:") {
         FrictionCodeDto::AptoCoherenceOpenPhases
+    } else if trimmed.starts_with("fases abiertas en plan/execution: ") {
+        FrictionCodeDto::AptoCoherenceOpenPhases
     } else if trimmed.starts_with("árbol no cerrado:") {
         FrictionCodeDto::DirtyWorktreeUnclosed
     } else if trimmed.starts_with("review_verdict_contract_invalid") {
         FrictionCodeDto::ReviewVerdictContractInvalid
+    } else if trimmed.starts_with("global APTO incoherente con ") {
+        FrictionCodeDto::DocCoherence
+    } else if trimmed.starts_with("CERBERO_RBAC_DENIED") {
+        FrictionCodeDto::CerberoRbacDenied
     } else if trimmed.starts_with("FAIL_F2_DOC") || trimmed.starts_with("apto_coherence") {
         FrictionCodeDto::DocCoherence
     } else {
         match trimmed {
+            "validacion.md ausente" => FrictionCodeDto::ValidacionMdAbsent,
+            "execution.md contiene literales bloqueantes de doc_closure" => {
+                FrictionCodeDto::DocCoherence
+            }
             "qa_attestation_required" => FrictionCodeDto::QaAttestationRequired,
             "INPUT_VALIDATION" => FrictionCodeDto::InputValidationMissing,
             "validacion_unreadable" => FrictionCodeDto::YamlFrontmatterInvalid,
@@ -313,6 +325,56 @@ mod tests {
         let e = map_friction_code("custom_noise");
         assert_eq!(e.code, FrictionCodeDto::Unclassified);
         assert_eq!(e.raw_code, "custom_noise");
+    }
+
+    #[test]
+    fn aut227_five_friction_cubets_and_precedence() {
+        assert_eq!(
+            map_friction_code("validacion.md ausente").code,
+            FrictionCodeDto::ValidacionMdAbsent
+        );
+        assert_eq!(
+            map_friction_code("execution.md contiene literales bloqueantes de doc_closure").code,
+            FrictionCodeDto::DocCoherence
+        );
+        assert_eq!(
+            map_friction_code("global APTO incoherente con execution.verdict=blocked status=failed")
+                .code,
+            FrictionCodeDto::DocCoherence
+        );
+        assert_eq!(
+            map_friction_code(
+                "global APTO incoherente con matriz AC/CA no cerrada: AC-1, AC-2"
+            )
+            .code,
+            FrictionCodeDto::DocCoherence
+        );
+        assert_eq!(
+            map_friction_code("CERBERO_RBAC_DENIED").code,
+            FrictionCodeDto::CerberoRbacDenied
+        );
+        assert_eq!(
+            map_friction_code(
+                "CERBERO_RBAC_DENIED: create_issue no está en el alcance de execution-contexts §2.10"
+            )
+            .code,
+            FrictionCodeDto::CerberoRbacDenied
+        );
+        assert_eq!(
+            map_friction_code("fases abiertas en plan/execution: doc_closure, delivery_close")
+                .code,
+            FrictionCodeDto::AptoCoherenceOpenPhases
+        );
+        // Precedencia: prefijo AUT-225 conservado frente a UNCLASSIFIED.
+        assert_eq!(
+            map_friction_code("global APTO con fases abiertas: doc_closure").code,
+            FrictionCodeDto::AptoCoherenceOpenPhases
+        );
+        assert_eq!(
+            map_friction_code("apto_coherence_open_phases").code,
+            FrictionCodeDto::DocCoherence
+        );
+        assert_eq!(map_friction_code("custom_noise").code, FrictionCodeDto::Unclassified);
     }
 
     #[test]

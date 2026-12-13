@@ -20,6 +20,8 @@
         "KA_TOR01_DRIFT",
         "DIRTY_WORKTREE_UNCLOSED",
         "REVIEW_VERDICT_CONTRACT_INVALID",
+        "VALIDACION_MD_ABSENT",
+        "CERBERO_RBAC_DENIED",
         "UNCLASSIFIED"
       ],
       "type": "string"
