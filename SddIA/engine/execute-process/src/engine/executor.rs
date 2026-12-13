@@ -5,8 +5,8 @@ use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use super::execution_registry::{
     active_execution_entry, design_artifacts_ready, load_phase_reports, phase_id_of,
-    persist_phase_reports_atomic, resume_requested, stop_after_from_inputs,
-    upsert_active_execution,
+    persist_phase_reports_atomic, resume_exempt_required_keys, resume_requested,
+    stop_after_from_inputs, upsert_active_execution,
 };
 use super::workspace_init::{
     is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
@@ -14,7 +14,7 @@ use super::workspace_init::{
     run as run_workspace_init,
 };
 use crate::core::defaults::apply_deterministic_process_defaults;
-use crate::core::resolver::{validate_process_inputs, ProcessDef};
+use crate::core::resolver::{validate_process_inputs_ex, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use sddia_io::FractureKindDto;
 use sddia_io::ProcessFracturedDto;
@@ -990,7 +990,9 @@ pub fn run_generic(
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
-    validate_process_inputs(process_def, &inputs, process_name)?;
+    let template = workspace_template(process_def)?;
+    let optional = resume_exempt_required_keys(repo, process_name, &template, &inputs);
+    validate_process_inputs_ex(process_def, &inputs, process_name, &optional)?;
 
     let toll_start = if thermodynamic::is_exempt(process_name) {
         None
@@ -1006,7 +1008,6 @@ pub fn run_generic(
         state["asset_id"] = json!(Uuid::new_v4().to_string());
     }
 
-    let template = workspace_template(process_def)?;
     let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
 

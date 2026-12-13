@@ -55,6 +55,61 @@ pub fn resolve_workspaces_root(repo: &Path, cfg: &Value) -> PathBuf {
     repo.join(".SddIA/workspaces")
 }
 
+/// Ruta de workspace previa a `bootstrap_workspace` (resume / validación de inputs).
+pub fn preview_workspace_path(
+    repo: &Path,
+    process_name: &str,
+    workspace_template: &str,
+    process_inputs: &Value,
+) -> Result<Option<PathBuf>, String> {
+    if let Some(existing) = process_inputs
+        .get("workspace_path")
+        .and_then(|v| v.as_str())
+    {
+        let t = existing.trim();
+        if !t.is_empty() {
+            let p = PathBuf::from(t);
+            return Ok(Some(if p.is_absolute() {
+                p
+            } else {
+                repo.join(p)
+            }));
+        }
+    }
+    let execution_id = process_inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("SDDIA_DETACHED_EXECUTION_ID")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+    let Some(execution_id) = execution_id else {
+        return Ok(None);
+    };
+    let rel = workspace_template
+        .replace("{process_name}", process_name)
+        .replace("{execution_id}", &execution_id)
+        .replace('\\', "/");
+    let ws_path = if rel.starts_with(".SddIA/") || rel.starts_with("SddIA/") {
+        repo.join(&rel)
+    } else {
+        resolve_workspaces_root(repo, &load_paths_config(repo)?).join(&rel)
+    };
+    Ok(Some(ws_path))
+}
+
+/// Peek superficial: directorio + fichero `phase_reports.json` presente.
+/// Para waiver de seeds (AUT-237) usar `workspace_initialized_for_seed_waiver`
+/// (array cargable no vacío / init evidenciado).
+pub fn workspace_run_initialized(ws_path: &Path) -> bool {
+    ws_path.is_dir() && ws_path.join("phase_reports.json").is_file()
+}
+
 pub fn bootstrap_workspace(
     repo: &Path,
     process_name: &str,

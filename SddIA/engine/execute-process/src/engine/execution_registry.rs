@@ -50,6 +50,71 @@ pub fn resume_requested(inputs: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// Evidencia de workspace inicializado para waivar seeds (AUT-237 / D2).
+/// Fail-closed: path vacío, fichero ausente, JSON inválido o array vacío → false.
+/// Preferido: report `workspace_init` con status `executed`|`skipped`.
+/// Mínimo aceptable: `phase_reports` array no vacío.
+pub fn workspace_initialized_for_seed_waiver(workspace_path: &str) -> bool {
+    match load_phase_reports(workspace_path) {
+        // D2: Some(arr) no vacío. Preferible que incluya workspace_init executed|skipped
+        // (los callers/tests de waiver usan ese shape); fail-closed si vacío/ausente/inválido.
+        Ok(Some(arr)) if !arr.is_empty() => true,
+        _ => false,
+    }
+}
+
+fn resolve_workspace_path_for_seed_waiver(
+    repo: &Path,
+    process_name: &str,
+    workspace_template: &str,
+    inputs: &Value,
+) -> Option<String> {
+    if let Ok(Some(ws)) =
+        super::workspace::preview_workspace_path(repo, process_name, workspace_template, inputs)
+    {
+        return Some(ws.to_string_lossy().into_owned());
+    }
+    let eid = inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    let entry = lookup_active_execution(repo, eid).ok().flatten()?;
+    let p = entry
+        .get("workspace_path")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    let path = Path::new(p);
+    Some(if path.is_absolute() {
+        p.to_string()
+    } else {
+        repo.join(p).to_string_lossy().into_owned()
+    })
+}
+
+/// Claves obligatorias del contrato que pueden omitirse en `resume` con workspace ya inicializado.
+pub fn resume_exempt_required_keys(
+    repo: &std::path::Path,
+    process_name: &str,
+    workspace_template: &str,
+    inputs: &Value,
+) -> Vec<&'static str> {
+    if process_name != "bug-fix" || !resume_requested(inputs) {
+        return Vec::new();
+    }
+    let Some(ws) =
+        resolve_workspace_path_for_seed_waiver(repo, process_name, workspace_template, inputs)
+    else {
+        return Vec::new();
+    };
+    if workspace_initialized_for_seed_waiver(&ws) {
+        vec!["bug_summary"]
+    } else {
+        Vec::new()
+    }
+}
+
 fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -257,6 +322,47 @@ mod tests {
         assert!(!path.starts_with(repo.join("docs")));
         let looked = lookup_active_execution(repo, "eid-1").unwrap().unwrap();
         assert_eq!(looked["process_name"], "feature");
+    }
+
+    #[test]
+    fn aut237_bug_summary_still_required_resume_without_reports() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
+        let tpl = ".SddIA/workspaces/{process_name}/{execution_id}/";
+        let inputs_resume = json!({"resume": true, "execution_id": eid, "tracker_ref": "AUT-237"});
+        assert!(
+            resume_exempt_required_keys(repo, "bug-fix", tpl, &inputs_resume).is_empty(),
+            "resume sin workspace materializado no exime bug_summary"
+        );
+
+        let ws = repo.join(format!(".SddIA/workspaces/bug-fix/{eid}"));
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(ws.join("phase_reports.json"), "[]").unwrap();
+        assert!(
+            resume_exempt_required_keys(repo, "bug-fix", tpl, &inputs_resume).is_empty(),
+            "array vacío no evidencia init (fail-closed)"
+        );
+        assert!(!workspace_initialized_for_seed_waiver(ws.to_str().unwrap()));
+    }
+
+    #[test]
+    fn aut237_bug_summary_waived_on_resume_with_phase_reports() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
+        let tpl = ".SddIA/workspaces/{process_name}/{execution_id}/";
+        let inputs_resume = json!({"resume": true, "execution_id": eid, "tracker_ref": "AUT-237"});
+        let ws = repo.join(format!(".SddIA/workspaces/bug-fix/{eid}"));
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(
+            ws.join("phase_reports.json"),
+            r#"[{"phase_id":"workspace_init","status":"executed"}]"#,
+        )
+        .unwrap();
+        assert!(workspace_initialized_for_seed_waiver(ws.to_str().unwrap()));
+        let keys = resume_exempt_required_keys(repo, "bug-fix", tpl, &inputs_resume);
+        assert_eq!(keys, vec!["bug_summary"]);
     }
 
     #[test]
