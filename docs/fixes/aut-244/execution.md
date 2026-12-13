@@ -33,4 +33,11 @@ phases_closed:
 | `cargo test -p sddia-qa --lib` | **ok** — 6 passed |
 | `cargo test -p execute-process --lib -- --test-threads=1 t_aut244` | **ok** |
 | `CARGO_TARGET_DIR=SddIA/target cargo build --release -p sddia-qa -p sddia-evolution-register -p execute-process` | **ok** |
-| `sddia-qa verify-compiled-capsules --json` | Pendiente sellado post-build (stale inicial 2/41) |
+| `cargo test -p execute-process --lib -- --test-threads=1` | **ok** — 1220 passed, 0 failed, 1 ignored |
+| `sddia-qa verify-compiled-capsules --json` | **ok** — 41/41, `stale_count: 0`, `missing_count: 0` |
+| `delivery-close-cycle` (1.er intento) | **blocked** — `validacion_not_apto` / `validacion.md` ausente (Argos pendiente) |
+
+## DCC
+
+- `Materializar evolution`: 1 registro (`f580c79a-…`), `wrote: true` (esperado primer cierre).
+- Reintento idempotente: verificado en `t_aut244_consecutive_evolution_write_single_commit` + `aut244_second_evolution_write_is_idempotent_after_commit`.
