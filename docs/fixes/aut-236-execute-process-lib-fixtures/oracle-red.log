@@ -1,8 +1,8 @@
-=== ac17 ===
+========== TEST 1: engine::done_gate::tests::ac17_git_still_requires_pbi_archived ==========
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   ./SddIA/tools/wasi-poc/Cargo.toml
-workspace: ./SddIA/Cargo.toml
-   Compiling execute-process v0.1.0 (./SddIA/engine/execute-process)
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.01s
      Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
 
@@ -26,10 +26,12 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1206 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p execute-process --lib`
-=== promote ===
+EXIT_CODE_TEST_1=101
+
+========== TEST 2: engine::pull_request_review::tests::promote_verdict_after_veredicto_enables_pre_handoff_attestation ==========
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   ./SddIA/tools/wasi-poc/Cargo.toml
-workspace: ./SddIA/Cargo.toml
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
      Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
 
@@ -51,3 +53,4 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1206 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p execute-process --lib`
+EXIT_CODE_TEST_2=101
