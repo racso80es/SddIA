@@ -417,25 +417,43 @@ fn porcelain_excluding_preserved_untracked_todos(porcelain: &str, pbi_ref: Optio
         .join("\n")
 }
 
+/// Directorio efímero fuera del worktree versionado (AUT-246).
 fn resolve_pr_body_file_dir(repo: &Path, inputs: &Value, state: &Value) -> Result<PathBuf, String> {
+    let tag = str_field(inputs, "execution_id")
+        .or_else(|| {
+            state
+                .get("execution_id")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| format!("pid-{}", std::process::id()));
+    let dir = std::env::temp_dir()
+        .join("sddia-pr-body")
+        .join(tag);
     if let Some(persist_ref) = str_field(inputs, "persist_ref") {
-        return Ok(repo.join(persist_ref).join(".tmp"));
+        let legacy = repo.join(persist_ref).join(".tmp/pr-body.md");
+        let _ = std::fs::remove_file(legacy);
     }
-    let execution_id = str_field(inputs, "execution_id").or_else(|| {
-        state
-            .get("execution_id")
-            .and_then(|v| v.as_str())
-            .map(str::to_string)
-    });
-    if let Some(eid) = execution_id {
-        return Ok(repo
-            .join(".SddIA/workspaces/delivery-close-cycle")
-            .join(eid));
-    }
-    Err("persist_ref o execution_id requeridos cuando pr_body está presente".into())
+    Ok(dir)
 }
 
-fn write_pr_body_file(dir: &Path, content: &str) -> Result<String, String> {
+struct PrBodyFileGuard(PathBuf);
+
+impl Drop for PrBodyFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        if let Some(parent) = self.0.parent() {
+            let _ = std::fs::remove_dir(parent);
+            if let Some(grand) = parent.parent() {
+                if grand.ends_with("sddia-pr-body") {
+                    let _ = std::fs::remove_dir(grand);
+                }
+            }
+        }
+    }
+}
+
+fn write_pr_body_file(dir: &Path, content: &str) -> Result<(String, PrBodyFileGuard), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let file_path = dir.join("pr-body.md");
     std::fs::write(&file_path, content).map_err(|e| e.to_string())?;
@@ -449,7 +467,7 @@ fn write_pr_body_file(dir: &Path, content: &str) -> Result<String, String> {
             "path --body-file no pasa preflight de token seguro: {abs}"
         ));
     }
-    Ok(abs)
+    Ok((abs, PrBodyFileGuard(file_path)))
 }
 
 fn parse_gh_pr_url(stdout: &str) -> Option<String> {
@@ -1447,10 +1465,14 @@ pub fn capsule_delivery_gh_pr(
         "--base".into(),
         target,
     ];
+    let mut pr_body_guard: Option<PrBodyFileGuard> = None;
     if let Some(body) = str_field(inputs, "pr_body") {
         let body_dir = resolve_pr_body_file_dir(repo, inputs, state)?;
         let body_path = match write_pr_body_file(&body_dir, &body) {
-            Ok(p) => p,
+            Ok((p, guard)) => {
+                pr_body_guard = Some(guard);
+                p
+            }
             Err(e) => {
                 mark_dcc_forja_blocked_before_gh(state);
                 return Ok(delivery_phase_failed(
@@ -1506,6 +1528,7 @@ pub fn capsule_delivery_gh_pr(
             stderr.chars().take(500).collect::<String>(),
         )
     })?;
+    drop(pr_body_guard);
     if let Some(obj) = state.as_object_mut() {
         obj.insert("pr_url".into(), json!(pr_url));
         if title != title_raw {
@@ -2504,14 +2527,16 @@ mod delivery_close_kaizen_tests {
     #[test]
     fn pr_body_file_path_is_safe_token() {
         let repo = repo_root();
-        let dir = repo
-            .join(fix("kaizen-delivery-close-snapshot-pr-body"))
-            .join(".tmp");
+        let inputs = json!({"execution_id": "test-pr-body-safe-token"});
+        let dir = resolve_pr_body_file_dir(&repo, &inputs, &json!({})).expect("dir");
         let body = "## Summary\n- línea 1\n- línea 2\n";
-        let path = write_pr_body_file(&dir, body).expect("write pr-body");
+        let (path, _guard) = write_pr_body_file(&dir, body).expect("write pr-body");
         assert!(is_shell_token_safe(&path));
         assert!(path.ends_with("pr-body.md"));
-        let _ = std::fs::remove_file(&path);
+        assert!(
+            !path.contains(&fix("kaizen-delivery-close-snapshot-pr-body")),
+            "pr-body no debe materializarse bajo persist_ref"
+        );
     }
 
     #[test]
@@ -2621,11 +2646,33 @@ mod delivery_close_kaizen_tests {
         let repo = repo_root();
         let persist = fix("kaizen-delivery-close-snapshot-pr-body");
         let inputs = json!({
-            "persist_ref": persist.clone()
+            "persist_ref": persist.clone(),
+            "execution_id": "test-resolve-pr-body-dir"
         });
         let state = json!({});
         let dir = resolve_pr_body_file_dir(&repo, &inputs, &state).expect("dir");
-        assert!(dir.ends_with(PathBuf::from(&persist).join(".tmp")));
+        assert!(dir.to_string_lossy().contains("sddia-pr-body"));
+        assert!(!dir.starts_with(repo.join(&persist)));
+    }
+
+    #[test]
+    fn pr_body_legacy_under_persist_tmp_is_removed_before_write() {
+        let repo = repo_root();
+        let persist = fix("aut246-pr-body-legacy-purge");
+        let legacy_dir = repo.join(&persist).join(".tmp");
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+        let legacy_file = legacy_dir.join("pr-body.md");
+        std::fs::write(&legacy_file, "stale\n").unwrap();
+        let inputs = json!({
+            "persist_ref": persist.clone(),
+            "execution_id": "test-legacy-purge"
+        });
+        let dir = resolve_pr_body_file_dir(&repo, &inputs, &json!({})).expect("dir");
+        assert!(!legacy_file.exists(), "legacy persist_ref/.tmp/pr-body.md purgado");
+        let (_path, guard) = write_pr_body_file(&dir, "ok\n").expect("write");
+        drop(guard);
+        assert!(!legacy_file.exists());
+        let _ = std::fs::remove_dir_all(repo.join(&persist));
     }
 }
 

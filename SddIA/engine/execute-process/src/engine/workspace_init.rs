@@ -223,6 +223,10 @@ fn path_in_scope(
     ) {
         return true;
     }
+    // AUT-246: configuración local de IDE (solo untracked habitual); no abre bypass a tracked fuera de alcance.
+    if norm == ".vscode" || norm.starts_with(".vscode/") {
+        return true;
+    }
     false
 }
 
@@ -1560,6 +1564,38 @@ mod tests {
         let main_tip = lines.next().unwrap_or("");
         assert_eq!(feature_tip, main_tip, "la rama nueva queda sobre la base actualizada");
         assert!(!feature_tip.is_empty());
+    }
+
+    #[test]
+    fn dot_vscode_untracked_is_not_reported_as_dirty() {
+        use std::process::Command;
+
+        assert!(path_in_scope(".vscode", &feat("x"), None, None, None));
+        assert!(path_in_scope(".vscode/settings.json", &feat("x"), None, None, None));
+
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        link_capsule_target(root);
+        init_git_repo(root);
+        std::fs::create_dir_all(root.join(".vscode")).unwrap();
+        std::fs::write(root.join(".vscode/settings.json"), "{}\n").unwrap();
+
+        let status = Command::new("git")
+            .args(["status", "--porcelain"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        let porcelain = String::from_utf8_lossy(&status.stdout);
+        assert!(
+            porcelain.contains(".vscode"),
+            "fixture debe listar .vscode sin seguimiento: {porcelain}"
+        );
+
+        std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
+        let dirty =
+            dirty_paths_outside_scope(root, root, &feat("x"), None, None, None).unwrap();
+        assert!(dirty.is_empty(), ".vscode no debe ser dirty: {dirty:?}");
     }
 
     #[test]
