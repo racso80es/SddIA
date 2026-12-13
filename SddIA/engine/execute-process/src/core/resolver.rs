@@ -242,12 +242,25 @@ pub fn validate_process_inputs(
     process_inputs: &Value,
     canonical: &str,
 ) -> Result<(), String> {
+    validate_process_inputs_ex(process_def, process_inputs, canonical, &[])
+}
+
+/// Igual que `validate_process_inputs`, pero trata claves declaradas como opcionales adicionales.
+pub fn validate_process_inputs_ex(
+    process_def: &ProcessDef,
+    process_inputs: &Value,
+    canonical: &str,
+    also_optional: &[&str],
+) -> Result<(), String> {
     let declared = extract_input_keys(process_def);
     if declared.is_empty() {
         return Ok(());
     }
     let injected: HashSet<&str> = RUNTIME_INJECTED.iter().copied().collect();
-    let defaultable: HashSet<&str> = DEFAULTABLE.iter().copied().collect();
+    let mut defaultable: HashSet<&str> = DEFAULTABLE.iter().copied().collect();
+    for key in also_optional {
+        defaultable.insert(key);
+    }
     let required: Vec<&String> = declared
         .iter()
         .filter(|k| !injected.contains(k.as_str()) && !defaultable.contains(k.as_str()))
@@ -433,6 +446,71 @@ mod tests {
 
         let path = resolve_process_path(repo, "refactorization").unwrap();
         assert!(path.ends_with("pack/domain-process/refactorization.md"));
+    }
+
+    fn bug_fix_input_def() -> ProcessDef {
+        serde_yaml::from_str(
+            r#"
+inputs:
+  - bug_summary: Semilla del defecto
+  - cumulo_topology: inyectada
+"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn aut237_bug_summary_required_on_fresh_start() {
+        let def = bug_fix_input_def();
+        let err = validate_process_inputs(&def, &json!({"tracker_ref": "AUT-237"}), "bug-fix")
+            .unwrap_err();
+        assert!(err.contains("INPUT_VALIDATION"));
+        let parsed: Value = serde_json::from_str(&err).unwrap();
+        assert_eq!(parsed["missing"], json!(["bug_summary"]));
+    }
+
+    #[test]
+    fn aut237_bug_summary_waived_on_resume_with_phase_reports() {
+        let def = bug_fix_input_def();
+        validate_process_inputs_ex(
+            &def,
+            &json!({"resume": true, "tracker_ref": "AUT-237"}),
+            "bug-fix",
+            &["bug_summary"],
+        )
+        .expect("resume con workspace ya materializado");
+    }
+
+    #[test]
+    fn aut237_bug_summary_still_required_resume_without_waiver_ctx() {
+        let def = bug_fix_input_def();
+        let err = validate_process_inputs(
+            &def,
+            &json!({"resume": true, "tracker_ref": "AUT-237"}),
+            "bug-fix",
+        )
+        .unwrap_err();
+        assert!(err.contains("INPUT_VALIDATION"));
+        let parsed: Value = serde_json::from_str(&err).unwrap();
+        assert_eq!(parsed["missing"], json!(["bug_summary"]));
+    }
+
+    #[test]
+    fn aut237_refined_requirements_defaultable_regression() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - refined_requirements: Semilla feature
+  - cumulo_topology: inyectada
+"#,
+        )
+        .unwrap();
+        validate_process_inputs(
+            &def,
+            &json!({"description": "alias cubre refined_requirements"}),
+            "feature",
+        )
+        .expect("description alias / DEFAULTABLE intactos");
     }
 
     #[test]

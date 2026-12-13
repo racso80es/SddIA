@@ -1,0 +1,8 @@
+# Ola 1 — suite execute-process --lib (AUT-236 validación en frío + aut237)
+# cmd: CARGO_TARGET_DIR=SddIA/target cargo test -p execute-process --lib -- --test-threads=1
+# fecha: 2026-12-13
+
+test result: ok. 1216 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 48.75s
+
+filtro aut237:
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1211 filtered out

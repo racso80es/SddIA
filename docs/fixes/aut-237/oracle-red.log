@@ -1,0 +1,23 @@
+# Ola 0 — filtro aut237 (KZ-PRM-01)
+# timestamp: 2026-12-13T15:35:00Z (approx)
+# cmd: SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut237
+# nota: el árbol ya contenía WIP productivo AUT-237 al entrar Tekton;
+# no hubo rojo genuino pre-parche en esta sesión (baseline ya compilaba vacunas).
+# executable PATH bare `sddia-qa` → not found; se usó basename vía ruta release.
+
+stderr:
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   SddIA/tools/wasi-poc/Cargo.toml
+workspace: SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.22s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-fb0a6f52fcfe6263)
+
+stdout:
+
+running 3 tests
+test core::resolver::tests::aut237_resume_exempt_allows_missing_bug_summary ... ok
+test core::resolver::tests::aut237_new_bug_fix_without_bug_summary_input_validation ... ok
+test engine::execution_registry::tests::aut237_resume_exempt_bug_summary_only_with_initialized_workspace ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1211 filtered out; finished in 0.00s
