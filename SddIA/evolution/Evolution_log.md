@@ -9,6 +9,9 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `e2cbc481-3a74-492b-b264-699e9b25c40e` | 2026-12-13 | fix/aut-229-agent-relay-unattended-fail-fast — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e2cbc481-3a74-492b-b264-699e9b25c40e.md` |
+| `4d7c029e-6ce9-405e-90e1-b2a8e97bef41` | 2026-12-13 | fix/aut-229-agent-relay-unattended-fail-fast — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/4d7c029e-6ce9-405e-90e1-b2a8e97bef41.md` |
+| `0a2d5d8a-a944-4820-87d3-001dd4f6763d` | 2026-12-13 | fix/aut-229-agent-relay-unattended-fail-fast — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/0a2d5d8a-a944-4820-87d3-001dd4f6763d.md` |
 | `8342a9e2-b6ef-453a-a68d-e4866847c806` | 2026-12-13 | feat/aut-227-friction-code-five-cubets — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/8342a9e2-b6ef-453a-a68d-e4866847c806.md` |
 | `c04bf14c-7965-4f32-b04c-619af090fdf1` | 2026-12-13 | feat/aut-227-friction-code-five-cubets — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c04bf14c-7965-4f32-b04c-619af090fdf1.md` |
 | `6d33fef2-a0b3-4698-aca7-65f6dc1ae2e2` | 2026-12-13 | fix/aut-237 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/6d33fef2-a0b3-4698-aca7-65f6dc1ae2e2.md` |

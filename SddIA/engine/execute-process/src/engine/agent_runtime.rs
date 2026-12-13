@@ -312,7 +312,7 @@ pub fn is_configured_for(repo: &Path, inputs: &Value) -> bool {
         return true;
     }
     if lab_relay_active() {
-        return false;
+        return true;
     }
     if inputs.get("llm_runtime").is_some() {
         return true;
@@ -1927,9 +1927,24 @@ pub fn invoke_agent_phase(
         eprintln!("agent-runtime: lab-relay activo (bóveda ignorada)");
         entry["status"] = json!("simulated");
         entry["note"] = json!("SDDIA_AGENT_RELAY_IDE=1; relevo IDE");
-        entry["llm_provider"] = json!("cursor");
-        entry["resolved_model"] = Value::Null;
-        entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
+        if all_none {
+            entry["llm_provider"] = json!("deterministic-none");
+            entry["resolved_model"] = Value::Null;
+            entry["provider_mode"] = json!(ProviderMode::Deterministic.as_str());
+        } else if let Ok(ctx) =
+            AgentRuntimeDiFactory::resolve(repo, inputs, thinking_profile)
+        {
+            entry["llm_provider"] = json!(ctx.provider_id);
+            entry["resolved_model"] = match &ctx.resolved_model {
+                Some(m) => json!(m),
+                None => Value::Null,
+            };
+            entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
+        } else {
+            entry["llm_provider"] = json!("cursor");
+            entry["resolved_model"] = Value::Null;
+            entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
+        }
         return finish_agent_entry(entry, process_name, phase_name);
     }
 
@@ -2296,7 +2311,12 @@ mod tests {
         let _guard = env_lock();
         clear_agent_env();
         let dir = std::env::temp_dir().join(format!("sddia-agent-relay-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            r#"{"active_provider":"antigravity","providers":{"antigravity":{"models":{"execution":"gemini-2.5-pro"}}}}"#,
+        )
+        .unwrap();
         let script = mock_script(
             &dir,
             "#!/bin/sh\necho '{\"success\":true,\"data\":{\"status\":\"executed\"}}'\n",
@@ -2316,10 +2336,54 @@ mod tests {
         std::env::remove_var(ENV_RELAY);
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(entry["status"], "simulated");
+        assert_eq!(entry["handler"], "agent-runtime");
         assert!(entry["note"]
             .as_str()
             .unwrap_or("")
             .contains("SDDIA_AGENT_RELAY_IDE"));
+        assert_eq!(entry["llm_provider"], "antigravity");
+        assert!(!entry["note"]
+            .as_str()
+            .unwrap_or("")
+            .contains("sin SDDIA_AGENT_RUNTIME_COMMAND"));
+    }
+
+    #[test]
+    fn configured_for_true_when_relay_active_without_runtime_command() {
+        let _guard = env_lock();
+        clear_agent_env();
+        std::env::set_var(ENV_RELAY, "1");
+        assert!(is_configured_for(Path::new("."), &json!({})));
+        std::env::remove_var(ENV_RELAY);
+    }
+
+    #[test]
+    fn fail_fast_without_command_fails_closed_not_simulated() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-failfast-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            r#"{"active_provider":"cursor","unattended_policy":"fail_fast","providers":{"cursor":{"models":{"reasoning":"composer"}}}}"#,
+        )
+        .unwrap();
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Diseño del fix",
+            &[json!("agent:dedalo")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "failed", "{entry}");
+        assert_eq!(
+            entry["error_code"],
+            ERR_PROVIDER_UNATTENDED_UNSUPPORTED
+        );
+        assert_eq!(entry["handler"], "agent-runtime");
     }
 
     #[test]

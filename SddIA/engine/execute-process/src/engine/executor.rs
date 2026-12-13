@@ -1441,8 +1441,10 @@ pub fn run_generic(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::agent_runtime;
     use crate::engine::cycle_persist::{PersistKind, PersistRef};
     use std::fs;
+    use std::path::Path;
 
     fn feat(slug: &str) -> String {
         PersistRef::canonical(PersistKind::Feature, slug)
@@ -1505,6 +1507,18 @@ mod tests {
             .as_ref()
             .and_then(|d| d.get("thermodynamic_toll"))
             .is_some());
+    }
+
+    #[test]
+    fn aut229_relay_active_is_configured_for_enables_agent_runtime_path() {
+        let _guard = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        std::env::set_var("SDDIA_AGENT_RELAY_IDE", "1");
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root");
+        assert!(agent_runtime::is_configured_for(&repo, &json!({})));
+        std::env::remove_var("SDDIA_AGENT_RELAY_IDE");
     }
 
     #[test]
