@@ -1,13 +1,13 @@
 ---
+
 feature_name: aut-244
 created: "2026-12-13"
 process: bug-fix
 branch_name: fix/aut-244
 persist_ref: docs/fixes/aut-244
 tracker_ref: AUT-244
-execution_id: "31276c41-367b-4ada-ae04-bcd1ee378b01"
+execution_id: "38f9de05-b7f3-400b-a73f-b36a22b1d8f0"
 ---
-
 # Implementation — AUT-244
 
 ## Cambios
