@@ -42,6 +42,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/workspace_init.rs
 - docs/audits/AUT-235.md
 - docs/fixes/aut-235-workspace-init-objectives-relative-persist/
+validated_base_sha: 9649bbe025a220b77ab16863d2ed636f2313a69c
+validated_head_sha: 5d2570041b5ea11eb29a380d7ba884d94bba2f61
+validated_tree_sha: 633495bb4b88c844b425cddf36d480000a6b1823
+diff_digest: sha256:f27dbdc4465ebea48549da96c6eea7a804aa85de32b914b55ad06d630865eb54
 ---
 
 # Validación — AUT-235 (Argos / Verificación)
