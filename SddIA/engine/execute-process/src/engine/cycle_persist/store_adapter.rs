@@ -105,19 +105,24 @@ impl<F: ArtifactFsPort> CycleArtifactStorePort for SwCyclePersistStoreAdapter<F>
         if manifest.checks.is_empty() {
             return Ok(ValidationVerdict::Inconcluso);
         }
-        let all_apto = manifest.checks.iter().all(|c| {
-            matches!(
-                CheckResult::parse(&c.result),
-                CheckResult::Apto | CheckResult::Pass
-            )
-        });
-        let any_fail = manifest.checks.iter().any(|c| {
-            matches!(CheckResult::parse(&c.result), CheckResult::NoApto | CheckResult::Fail)
-        });
-        if all_apto {
-            Ok(ValidationVerdict::Apto)
-        } else if any_fail {
+        let mut any_apto_pass = false;
+        let mut any_fail = false;
+        let mut any_open_or_other = false;
+        let mut any_not_applicable = false;
+        for c in &manifest.checks {
+            match CheckResult::parse(&c.result) {
+                CheckResult::Apto | CheckResult::Pass => any_apto_pass = true,
+                CheckResult::NotApplicable => any_not_applicable = true,
+                CheckResult::NoApto | CheckResult::Fail => any_fail = true,
+                CheckResult::Open | CheckResult::Other(_) => any_open_or_other = true,
+            }
+        }
+        if any_fail {
             Ok(ValidationVerdict::NoApto)
+        } else if any_apto_pass && !any_open_or_other {
+            Ok(ValidationVerdict::Apto)
+        } else if any_not_applicable && !any_apto_pass && !any_open_or_other {
+            Ok(ValidationVerdict::Inconcluso)
         } else {
             Ok(ValidationVerdict::Inconcluso)
         }
@@ -142,6 +147,66 @@ impl<F: ArtifactFsPort> CycleArtifactStorePort for SwCyclePersistStoreAdapter<F>
 mod tests {
     use super::*;
     use sw_cycle_persist::{FakeArtifactFs, PersistKind, PersistRef};
+
+    #[test]
+    fn verdict_apto_with_na_checks() {
+        let fs = FakeArtifactFs::new();
+        let persist = PersistRef::canonical(PersistKind::Fix, "aut241-mix").unwrap();
+        fs.seed(
+            &format!("{}/validacion.md", persist.as_relative_path()),
+            "---\nglobal: APTO\nchecks:\n  AC-1: APTO\n  DOC_PLAN: N/A\n---\n",
+        );
+        let store = SwCyclePersistStoreAdapter::new(fs);
+        let art = store
+            .resolve_ref(ResolveArtifactRefRequest {
+                hint: persist.as_relative_path().to_string(),
+            })
+            .unwrap();
+        let v = store
+            .get_validation_verdict(GetValidationVerdictRequest { artifact: art })
+            .unwrap();
+        assert_eq!(v, ValidationVerdict::Apto);
+    }
+
+    #[test]
+    fn verdict_inconcluso_all_na_without_apto() {
+        let fs = FakeArtifactFs::new();
+        let persist = PersistRef::canonical(PersistKind::Fix, "aut241-all-na").unwrap();
+        fs.seed(
+            &format!("{}/validacion.md", persist.as_relative_path()),
+            "---\nchecks:\n  DOC_PLAN: N/A\n---\n",
+        );
+        let store = SwCyclePersistStoreAdapter::new(fs);
+        let art = store
+            .resolve_ref(ResolveArtifactRefRequest {
+                hint: persist.as_relative_path().to_string(),
+            })
+            .unwrap();
+        let v = store
+            .get_validation_verdict(GetValidationVerdictRequest { artifact: art })
+            .unwrap();
+        assert_eq!(v, ValidationVerdict::Inconcluso);
+    }
+
+    #[test]
+    fn verdict_no_apto_when_na_plus_fail() {
+        let fs = FakeArtifactFs::new();
+        let persist = PersistRef::canonical(PersistKind::Fix, "aut241-na-fail").unwrap();
+        fs.seed(
+            &format!("{}/validacion.md", persist.as_relative_path()),
+            "---\nchecks:\n  DOC_PLAN: N/A\n  AC-1: NO_APTO\n---\n",
+        );
+        let store = SwCyclePersistStoreAdapter::new(fs);
+        let art = store
+            .resolve_ref(ResolveArtifactRefRequest {
+                hint: persist.as_relative_path().to_string(),
+            })
+            .unwrap();
+        let v = store
+            .get_validation_verdict(GetValidationVerdictRequest { artifact: art })
+            .unwrap();
+        assert_eq!(v, ValidationVerdict::NoApto);
+    }
 
     #[test]
     fn resolve_path_and_verdict() {

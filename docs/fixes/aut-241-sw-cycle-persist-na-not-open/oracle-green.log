@@ -1,0 +1,2 @@
+{"oracle":"sw-cycle-persist-lib","argv":["test","-p","sw-cycle-persist","--lib"],"exit_code":0,"ok":true,"summary":"17 passed; 0 failed"}
+{"oracle":"execute-process-parental_close_gate","argv":["test","-p","execute-process","--lib","parental_close_gate"],"exit_code":0,"ok":true,"summary":"9 passed; 0 failed"}
