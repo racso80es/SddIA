@@ -44,11 +44,12 @@ git_changes:
 - docs/fixes/aut-244/
 - docs/audits/AUT-244.md
 validated_base_sha: 8486ac98e55f9edd3cee6f08b5884f9e99ca8a72
-validated_head_sha: fbef08d06a54507a1de6de106f9aefd0608178e2
-validated_tree_sha: null
-diff_digest: null
-execution_id: "38f9de05-b7f3-400b-a73f-b36a22b1d8f0"
+validated_head_sha: 999d3164069a854fdd1ebebe21ab97b2f5ce7e88
+validated_tree_sha: c30885029bd2f1dc5e670002723e5d89c126a882
+diff_digest: sha256:c99ab3323d5b6a341df2c816edf15ac1e35eeb622818c57663c6105b5bcde1ad
+execution_id: 38f9de05-b7f3-400b-a73f-b36a22b1d8f0
 ---
+
 # Validación — AUT-244 (Argos / Verificación)
 
 ## global
