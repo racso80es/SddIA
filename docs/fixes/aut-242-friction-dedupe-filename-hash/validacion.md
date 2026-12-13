@@ -43,9 +43,9 @@ git_changes:
 - docs/fixes/aut-242-friction-dedupe-filename-hash/
 - docs/audits/AUT-242.md
 validated_base_sha: 328c9c00a857060f5f72b659d6b1073a33c49495
-validated_head_sha: 6f28f0d44739a4c60b510914bfdda5800a16598c
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: f6e640ce513254eede8e577c44c8fd4e8c431b83
+validated_tree_sha: 942538b84009740128923abb1cfca59391c159dd
+diff_digest: sha256:f893d2270c87f4d3475cf689d06d71616269866546dfca3d80243c03b3205716
 ---
 
 # Validación — AUT-242 (Argos / Verificación)
