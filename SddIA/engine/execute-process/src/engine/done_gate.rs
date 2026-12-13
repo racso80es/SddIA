@@ -347,20 +347,21 @@ mod tests {
     #[test]
     fn ac17_git_still_requires_pbi_archived() {
         let repo = find_repo_root().expect("repo");
-        let persist = feat("linear-hu-b-05-done-gate");
+        let persist = feat("_fixture-ac17-git-pbi");
         let persist = persist.as_str();
-        let val = repo.join(persist).join("validacion.md");
-        let original = fs::read(&val).expect("validacion original");
-        struct Restore(PathBuf, Vec<u8>);
-        impl Drop for Restore {
+        let persist_dir = repo.join(persist);
+        struct RemoveFixtureDir(PathBuf);
+        impl Drop for RemoveFixtureDir {
             fn drop(&mut self) {
-                let _ = fs::write(&self.0, &self.1);
+                let _ = fs::remove_dir_all(&self.0);
             }
         }
-        let _restore = Restore(val.clone(), original);
+        fs::create_dir_all(&persist_dir).unwrap();
+        let _fixture = RemoveFixtureDir(persist_dir.clone());
+        let val = persist_dir.join("validacion.md");
         fs::write(
             &val,
-            "---\nfeature_name: linear-hu-b-05-done-gate\nglobal: APTO\npbi_archived: false\nbranch: feat/x\n---\n\n# v\n",
+            "---\nfeature_name: _fixture-ac17-git-pbi\nglobal: APTO\npbi_archived: false\nbranch: feat/x\n---\n\n# v\n",
         )
         .unwrap();
         let out = capsule_feature_pbi_archive(

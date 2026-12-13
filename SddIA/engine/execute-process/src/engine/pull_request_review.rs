@@ -986,16 +986,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sddia-ppr-prom-{}", uuid::Uuid::new_v4()));
         let persist = dir.join(fix("f-promote"));
         std::fs::create_dir_all(&persist).unwrap();
-        std::fs::write(
-            persist.join("validacion.md"),
-            "---\nglobal: APTO\n---\n\n# v\n",
-        )
-        .unwrap();
-        std::fs::write(
-            persist.join("execution.md"),
-            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
-        )
-        .unwrap();
         let run_git = |args: &[&str]| {
             let status = Command::new("git")
                 .args(args)
@@ -1011,6 +1001,16 @@ mod tests {
         run_git(&["add", "."]);
         run_git(&["commit", "-q", "-m", "init"]);
         run_git(&["branch", "-m", "fix/promote"]);
+        std::fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\n---\n\n# v\n",
+        )
+        .unwrap();
+        std::fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
 
         let mut state = json!({});
         let inputs = json!({
