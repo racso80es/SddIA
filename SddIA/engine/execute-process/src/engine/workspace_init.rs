@@ -470,7 +470,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         .trim()
         .to_string();
 
-    let persist_ref = if let Some(p) = inputs
+    let persist_logical = if let Some(p) = inputs
         .get("persist_ref")
         .and_then(|v| v.as_str())
         .map(str::trim)
@@ -485,9 +485,16 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             .to_string()
     };
 
-    let persist_ref = if let Some(project) = &bound {
-        match project_binding::anchor_persist(&project.project_root, &persist_ref) {
-            Ok(path) => path.to_string_lossy().replace('\\', "/"),
+    // AUT-235: ancla FS (abs efímero) vs literal documental relativo a project_root/repo.
+    let (persist_ref, persist_abs_opt) = if let Some(project) = &bound {
+        match project_binding::anchor_persist(&project.project_root, &persist_logical) {
+            Ok(abs) => {
+                let rel = abs
+                    .strip_prefix(&project.project_root)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_else(|_| persist_logical.clone());
+                (rel, Some(abs))
+            }
             Err(e) => {
                 if e.starts_with("PROJECT_SCOPE_ESCAPE") {
                     emit_scope_fracture(repo, &e);
@@ -496,7 +503,8 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             }
         }
     } else {
-        persist_ref
+        let rel = super::diff_seal::normalize_persist_ref_relative(repo, &persist_logical);
+        (rel, None)
     };
 
     let git_root = bound
@@ -504,15 +512,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         .map(|b| b.project_root.as_path())
         .unwrap_or(repo);
 
-    let persist_scope = bound
-        .as_ref()
-        .and_then(|b| {
-            Path::new(&persist_ref)
-                .strip_prefix(&b.project_root)
-                .ok()
-                .map(|p| p.to_string_lossy().replace('\\', "/"))
-        })
-        .unwrap_or_else(|| persist_ref.clone());
+    let persist_scope = persist_ref.clone();
 
     let refined = inputs
         .get("pbi_body")
@@ -662,8 +662,13 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         "---\nfeature_name: {task_name}\ncreated: \"{created}\"\nprocess: {process_label}\nbranch_name: {branch_name}\npersist_ref: {persist_ref}\n{pbi_line}{execution_id_line}---\n\n# Objetivos — {task_name}\n\n## Misión\n\n{summary}\n\n## Alcance (manifiesto)\n\nInicialización de contexto vía orquestador nativo `execute-process` (laboratorio).\n\n## Ley aplicada\n\n- Git exclusivamente vía `skill:git-manager`.\n- Jerarquía: Acción → Agente → Skill → Tools.\n"
     );
 
-    let objectives_rel = if Path::new(&persist_ref).is_absolute() {
-        let persist_dir = PathBuf::from(&persist_ref);
+    // FS: abs bajo project_root si hubo bind; residual absoluto sin bind; si no, PersistRef canónico.
+    let abs_persist_dir: Option<PathBuf> = persist_abs_opt.or_else(|| {
+        Path::new(&persist_ref)
+            .is_absolute()
+            .then(|| PathBuf::from(&persist_ref))
+    });
+    let objectives_rel = if let Some(persist_dir) = abs_persist_dir {
         fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
         let objectives_path = persist_dir.join("objectives.md");
         if !objectives_path.is_file() {
@@ -674,7 +679,18 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         objectives_path
             .strip_prefix(repo)
             .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| {
+                // Cliente fuera del árbol Core: relativo al project_root si aplica.
+                bound
+                    .as_ref()
+                    .and_then(|b| {
+                        objectives_path
+                            .strip_prefix(&b.project_root)
+                            .ok()
+                            .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    })
+                    .unwrap_or_else(|| objectives_path.to_string_lossy().into_owned())
+            })
     } else {
         let pref = PersistRef::parse_existing(&persist_ref).map_err(|e| e.to_string())?;
         let art_fs = RepoArtifactFs::new(repo);
@@ -1602,5 +1618,152 @@ mod tests {
         let dirty =
             dirty_paths_outside_scope(root, root, &feat("x"), None, None, None).unwrap();
         assert!(dirty.is_empty(), "active-executions.json no debe ser dirty: {dirty:?}");
+    }
+
+    /// Layout mínimo tipo `project_binding::tests::layout` (cliente bajo repo temp).
+    fn aut235_binding_layout(repo: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let client = repo.join("client-demo");
+        fs::create_dir_all(client.join(".git")).unwrap();
+        let _ = fs::set_permissions(client.join(".git"), fs::Permissions::from_mode(0o755));
+        fs::create_dir_all(client.join(".SddIA")).unwrap();
+        let fix_root = PersistKind::Fix.canonical_root();
+        let feat_root = PersistKind::Feature.canonical_root();
+        let manifest = format!(
+            "---\nid: demo\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/demo.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.0.0\"\ncodex_slug: codex-software-engineering\ndocs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# demo\n"
+        );
+        fs::write(client.join(".SddIA/project.md"), manifest).unwrap();
+        fs::create_dir_all(repo.join(".SddIA/projects")).unwrap();
+        let index = format!(
+            "---\nid: demo\nuuid: \"{uuid}\"\nproject_root: \"{}\"\nmanifest_ref: .SddIA/project.md\ncodex_slug: codex-software-engineering\nstatus: active\n---\n\n# demo\n",
+            client.display()
+        );
+        fs::write(repo.join(".SddIA/projects/demo.md"), index).unwrap();
+        client
+    }
+
+    fn aut235_frontmatter_persist_ref(objectives: &str) -> String {
+        let fm = objectives
+            .strip_prefix("---\n")
+            .and_then(|rest| rest.split_once("\n---"))
+            .map(|(fm, _)| fm)
+            .unwrap_or("");
+        fm.lines()
+            .find_map(|l| l.strip_prefix("persist_ref:").map(|v| v.trim().to_string()))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn aut235_persist_ref_relative_with_project_binding() {
+        let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let client = aut235_binding_layout(root);
+        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
+
+        let logical = fix("aut235-bound");
+        let inputs = json!({
+            "project_slug": "demo",
+            "fix_name": "aut235-bound",
+            "branch_name": "fix/aut235-bound",
+            "persist_ref": logical,
+            "bug_summary": "AUT-235 relative persist_ref"
+        });
+        let out = run(root, &inputs, "bug-fix").expect("run ok");
+        let out_ref = out["persist_ref"].as_str().unwrap_or("");
+        assert_eq!(out_ref, logical, "out.persist_ref debe ser el relativo lógico");
+        assert!(
+            !out_ref.starts_with('/'),
+            "out.persist_ref no debe ser absoluto: {out_ref}"
+        );
+        let client_abs = client.to_string_lossy().replace('\\', "/");
+        assert!(
+            !out_ref.starts_with(&client_abs),
+            "out.persist_ref no debe prefijar project_root: {out_ref}"
+        );
+
+        let objectives_path = client.join(art(&logical, "objectives.md"));
+        assert!(
+            objectives_path.is_file(),
+            "objectives.md bajo project_root: {}",
+            objectives_path.display()
+        );
+        let body = fs::read_to_string(&objectives_path).unwrap();
+        let fm_ref = aut235_frontmatter_persist_ref(&body);
+        assert_eq!(fm_ref, logical, "frontmatter persist_ref relativo");
+        assert!(!fm_ref.starts_with('/'), "frontmatter no absoluto: {fm_ref}");
+        assert!(
+            !fm_ref.contains(&client_abs),
+            "frontmatter sin path de host: {fm_ref}"
+        );
+
+        match prev_skip_git {
+            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
+            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
+        }
+    }
+
+    #[test]
+    fn aut235_persist_ref_relative_without_binding() {
+        let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
+
+        let logical = fix("aut235-unbound");
+        let inputs = json!({
+            "fix_name": "aut235-unbound",
+            "branch_name": "fix/aut235-unbound",
+            "persist_ref": logical,
+            "bug_summary": "AUT-235 unbound relative"
+        });
+        let out = run(root, &inputs, "bug-fix").expect("run ok");
+        let out_ref = out["persist_ref"].as_str().unwrap_or("");
+        assert_eq!(out_ref, logical);
+        assert!(!out_ref.starts_with('/'));
+        let body = fs::read_to_string(root.join(art(&logical, "objectives.md"))).unwrap();
+        assert_eq!(aut235_frontmatter_persist_ref(&body), logical);
+
+        match prev_skip_git {
+            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
+            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
+        }
+    }
+
+    #[test]
+    fn aut235_persist_ref_absolute_input_relativized_with_binding() {
+        let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let client = aut235_binding_layout(root);
+        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
+
+        let logical = fix("aut235-abs-in");
+        let abs_in = client.join(&logical).to_string_lossy().replace('\\', "/");
+        let inputs = json!({
+            "project_slug": "demo",
+            "fix_name": "aut235-abs-in",
+            "branch_name": "fix/aut235-abs-in",
+            "persist_ref": abs_in,
+            "bug_summary": "AUT-235 abs input under project_root"
+        });
+        let out = run(root, &inputs, "bug-fix").expect("run ok");
+        let out_ref = out["persist_ref"].as_str().unwrap_or("");
+        assert_eq!(out_ref, logical, "abs bajo project_root → relativo");
+        assert!(!out_ref.starts_with('/'));
+        let body = fs::read_to_string(client.join(art(&logical, "objectives.md"))).unwrap();
+        assert_eq!(aut235_frontmatter_persist_ref(&body), logical);
+
+        match prev_skip_git {
+            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
+            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
+        }
     }
 }
