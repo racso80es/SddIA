@@ -354,7 +354,7 @@ fn parse_index_rows(content: &str) -> Vec<Value> {
     rows
 }
 
-fn build_registry(
+pub(crate) fn build_registry(
     repo: &Path,
     evo_rel: &str,
     log_rel: &str,
@@ -420,6 +420,47 @@ fn build_registry(
             "rows": parse_index_rows(&index_raw)
         }
     })
+}
+
+fn diff_path_pairs_from_spec(repo: &Path, spec: &str) -> Vec<(String, String)> {
+    let (stdout, code) = git(
+        repo,
+        &["diff", "--name-status", "--diff-filter=ACMRD", spec],
+    )
+    .unwrap_or((String::new(), 1));
+    if code != 0 && stdout.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut paths = Vec::new();
+    for line in stdout.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut it = line.split('\t');
+        let status = it
+            .next()
+            .unwrap_or("M")
+            .chars()
+            .next()
+            .unwrap_or('M')
+            .to_string();
+        if let Some(path) = it.next() {
+            paths.push((path.replace('\\', "/"), status));
+        }
+    }
+    paths
+}
+
+/// Registry acotado al diff Git `spec` (paridad gate-evolution / evolution-write).
+pub(crate) fn build_registry_branch_range(
+    repo: &Path,
+    evo_rel: &str,
+    log_rel: &str,
+    spec: &str,
+) -> Value {
+    let paths = diff_path_pairs_from_spec(repo, spec);
+    build_registry(repo, evo_rel, log_rel, &paths, "HEAD", false)
 }
 
 fn invoke_register(repo: &Path, request: Value) -> Result<Value, String> {
