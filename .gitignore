@@ -5,6 +5,9 @@
 .cursor/debug_*
 .cursor/debug-*.log
 
+# VS Code / Cursor workspace local (AUT-246)
+.vscode/
+
 # Node.js local del workspace (IOTA toolchain)
 .tools/
 .venv/
