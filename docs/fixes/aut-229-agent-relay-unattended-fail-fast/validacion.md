@@ -20,7 +20,7 @@ tracker_ref: AUT-229
 document_id: PBI-FIX-RELAY-DIAGNOSTIC-UNATTENDED
 execution_id: a9b02752-8ec1-414f-a184-535051e32a73
 agent: argos
-formal_evidence_detail: verify-process-integrity: OK
+formal_evidence_detail: "verify-process-integrity: OK"
 git_evidence_source: prosthesis_subprocess
 blocking_findings: []
 diff_digest: "sha256:017bb06bfeebfb4931c797d07bcd4cf0a842a366c79ee56e4c766d4919c4995c"
