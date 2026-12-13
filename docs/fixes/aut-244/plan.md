@@ -18,7 +18,7 @@ phases:
     status: done
   - id: cierre-dcc-y-validacion-en-frio
     name: delivery-close-cycle y validación
-    status: open
+    status: done
 ---
 
 # Plan — AUT-244

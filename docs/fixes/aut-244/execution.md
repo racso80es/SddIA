@@ -16,7 +16,7 @@ phases_closed:
   - id: oraculos-tests-y-sellado-ka-tor-01
     status: done
   - id: cierre-dcc-y-validacion-en-frio
-    status: open
+    status: done
 ---
 
 # Execution — AUT-244
