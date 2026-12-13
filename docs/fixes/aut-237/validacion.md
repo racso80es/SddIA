@@ -50,9 +50,9 @@ git_changes:
 - docs/audits/AUT-237.md
 - docs/fixes/aut-237/
 validated_base_sha: 2d745567de33b2dcafd0c8a995fdbb2e50da58a2
-validated_head_sha: df664d6038627102d7311ace8aa0ea5cd6eca3fa
-validated_tree_sha: 700a21abdb1cfaac14587f48bce13a963d5a0dfc
-diff_digest: sha256:6622af79c840840fea601df5d0bfed97a86833b81b7f7e2e7b97a9e4f46d2311
+validated_head_sha: 5324b15afa040b44f83bf164cb8422909e1f8719
+validated_tree_sha: 3cbc4e58c8a1349e22dc7a23ca85d065ba44ded6
+diff_digest: sha256:2ad00a22f85d840c7e1c1871cc1d35f96c661878393e2bc092f13c6cfafea1e7
 ---
 
 # Validación — AUT-237 (Argos / Verificación)
