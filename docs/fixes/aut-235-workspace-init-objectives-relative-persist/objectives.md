@@ -5,6 +5,9 @@ process: bug-fix
 branch_name: fix/aut-235-workspace-init-objectives-relative-persist
 persist_ref: docs/fixes/aut-235-workspace-init-objectives-relative-persist
 execution_id: "19ee795b-a5d3-4add-a3ab-d396dd16d5be"
+scope_refine_sealed_at: "2026-12-13T06:10:00Z"
+scope_cut_laudado: true
+scope_reduction_note: "fix S sin plan.md; DOC_PLAN cubierto por spec.md (AUT-235 D1–D4)"
 ---
 
 # Objetivos — aut-235-workspace-init-objectives-relative-persist
