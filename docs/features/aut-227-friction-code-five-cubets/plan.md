@@ -22,7 +22,7 @@ phases:
   - id: doc_closure
     status: done
   - id: delivery_close
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-227

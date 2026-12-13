@@ -16,7 +16,6 @@ phases_closed:
   - execution
   - verification
   - doc_closure
-  - delivery_close
 ---
 
 # Ejecución — AUT-227
