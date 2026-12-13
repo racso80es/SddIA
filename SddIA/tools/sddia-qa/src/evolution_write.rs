@@ -201,41 +201,50 @@ pub fn derive_relacionado(repo: &Path, _cfg: &Value, evo_rel: &str) -> Result<(V
     Ok((paths, base))
 }
 
-fn parse_index_rows(content: &str) -> Vec<Value> {
-    let mut rows = Vec::new();
-    for line in content.lines() {
-        let t = line.trim();
-        if !t.starts_with('|') || t.contains("---") || t.contains("id_cambio") {
-            continue;
-        }
-        let cols: Vec<&str> = t.split('|').map(str::trim).filter(|s| !s.is_empty()).collect();
-        if cols.len() < 5 {
-            continue;
-        }
-        let id = cols[0].trim_matches('`');
-        rows.push(json!({
-            "id_cambio": id,
-            "fecha": cols[1],
-            "resumen": cols[2],
-            "clase_formato": cols[3],
-            "ruta_relativa": cols[4].trim_matches('`')
-        }));
-    }
-    rows
+fn build_registry(repo: &Path, evo_rel: &str, log_rel: &str) -> Result<(Value, String), String> {
+    let (spec, _) = resolve_range_spec(repo)?;
+    let registry =
+        crate::gate_evolution::build_registry_branch_range(repo, evo_rel, log_rel, &spec);
+    Ok((registry, spec))
 }
 
-fn build_registry(repo: &Path, evo_rel: &str, log_rel: &str) -> Value {
-    let evo_prefix = evo_rel.trim_end_matches('/');
-    let index_raw = fs::read_to_string(repo.join(log_rel)).unwrap_or_default();
-    json!({
-        "evolution_dir": evo_prefix,
-        "records": [],
-        "index": {
-            "path": log_rel,
-            "content": index_raw,
-            "rows": parse_index_rows(&index_raw)
-        }
-    })
+fn material_paths_in_range(repo: &Path, evo_rel: &str) -> Result<Vec<String>, String> {
+    let (spec, _) = resolve_range_spec(repo)?;
+    let (stdout, code) = git(
+        repo,
+        &["diff", "--name-only", "--diff-filter=ACMRD", &spec],
+    )?;
+    if code != 0 && stdout.trim().is_empty() {
+        return Err("git diff name-only falló".into());
+    }
+    let mut paths: Vec<String> = stdout
+        .lines()
+        .map(|l| l.trim().replace('\\', "/"))
+        .filter(|p| path_is_material(p, evo_rel))
+        .collect();
+    let diff_all: Vec<String> = stdout
+        .lines()
+        .map(|l| l.trim().replace('\\', "/"))
+        .filter(|p| !p.is_empty())
+        .collect();
+    paths.extend(sddia_evolution_register::suggest_relacionado_complements(
+        &diff_all,
+        &paths,
+    ));
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
+}
+
+fn material_already_covered(repo: &Path, evo_rel: &str, log_rel: &str) -> Result<bool, String> {
+    let material = material_paths_in_range(repo, evo_rel)?;
+    if material.is_empty() {
+        return Ok(false);
+    }
+    let (registry, _) = build_registry(repo, evo_rel, log_rel)?;
+    Ok(sddia_evolution_register::material_fully_registered(
+        &registry, &material, true,
+    ))
 }
 
 /// Persistencia atómica detalle + índice (paridad host gate_evolution::persist).
@@ -321,10 +330,37 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         );
     }
 
+    let (registry, _) = match build_registry(repo, evo, log) {
+        Ok(v) => v,
+        Err(e) => return fail(2, format!("EVOL_CUMULO: {e}"), "EVOL_CUMULO", json!({})),
+    };
+    match material_already_covered(repo, evo, log) {
+        Ok(true) => {
+            return emit(
+                &json!({
+                    "meta": {"schemaVersion": "2.0", "entityKind": "tool", "entityId": "sddia-qa"},
+                    "success": true,
+                    "exitCode": 0,
+                    "message": "idempotent: diff material ya cubierto por evolution existente",
+                    "result": {
+                        "reason_codes": [sddia_evolution_register::REASON_OK],
+                        "idempotent": true,
+                        "base_resolution": base_resolution,
+                        "relacionado": relacionado
+                    }
+                }),
+                0,
+            );
+        }
+        Ok(false) => {}
+        Err(e) => {
+            return fail(2, format!("EVOL_CUMULO: {e}"), "EVOL_CUMULO", json!({}));
+        }
+    }
+
     let fecha = Utc::now().format("%Y-%m-%d").to_string();
     let desc = derive_descripcion(&intent);
     let summary = intent.impact_summary.trim().to_string();
-    let registry = build_registry(repo, evo, log);
     let request = json!({
         "operation": "alta",
         "tipo_operacion": tipo,
@@ -370,6 +406,8 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
 mod evolution_write {
     use super::*;
     use serde_json::json;
+    use std::io::Write;
+    use std::path::PathBuf;
 
     #[test]
     fn map_change_type_canonical_and_legacy() {
@@ -456,5 +494,135 @@ mod evolution_write {
             "SddIA/evolution"
         ));
         assert!(!path_is_material("docs/foo.md", "SddIA/evolution"));
+    }
+
+    #[test]
+    fn aut244_second_evolution_write_is_idempotent_after_commit() {
+        use std::process::Command;
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .expect("repo root")
+            .to_path_buf();
+        let id = format!("aut244-{}", uuid::Uuid::new_v4());
+        let wt = root.join("target").join("aut244-evo-test").join(&id);
+        let _ = fs::remove_dir_all(&wt);
+        assert!(
+            Command::new("git")
+                .args(["worktree", "add", "-q", wt.to_str().unwrap(), "HEAD"])
+                .current_dir(&root)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let probe = wt.join("SddIA/tools/_aut244_evo_test_probe.txt");
+        fs::create_dir_all(probe.parent().unwrap()).unwrap();
+        fs::write(&probe, "p\n").unwrap();
+        assert!(Command::new("git")
+            .args(["add", "SddIA/tools/_aut244_evo_test_probe.txt"])
+            .current_dir(&wt)
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .args([
+                "-c",
+                "user.email=t@test",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-m",
+                "probe",
+                "--no-verify",
+            ])
+            .current_dir(&wt)
+            .status()
+            .unwrap()
+            .success());
+        let intent = json!({
+            "schema": "sddia.evolution.intent",
+            "version": "1.0.0",
+            "data": {
+                "title": "aut244",
+                "motive": "test",
+                "impact_summary": "AUT-244",
+                "change_type": "modificacion"
+            }
+        });
+        let raw = serde_json::to_string(&intent).unwrap();
+        let qa = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/release/sddia-qa");
+        let qa = if qa.is_file() {
+            qa
+        } else {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/sddia-qa")
+        };
+        if !qa.is_file() {
+            let _ = Command::new("git")
+                .args(["worktree", "remove", "-f", wt.to_str().unwrap()])
+                .current_dir(&root)
+                .status();
+            eprintln!("skip: build release sddia-qa primero");
+            return;
+        }
+        let mut child = Command::new(&qa)
+            .args(["evolution-write", "--json"])
+            .current_dir(&wt)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.as_mut().unwrap().write_all(raw.as_bytes()).unwrap();
+        let out1 = child.wait_with_output().unwrap();
+        let body1: Value = serde_json::from_slice(&out1.stdout).unwrap();
+        assert!(body1.get("success").and_then(|v| v.as_bool()) == Some(true), "{body1}");
+        assert!(
+            body1.pointer("/result/idempotent").and_then(|v| v.as_bool()) != Some(true),
+            "primera pasada no idempotente: {body1}"
+        );
+        assert!(Command::new("git")
+            .args(["add", "SddIA/evolution"])
+            .current_dir(&wt)
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new("git")
+            .args([
+                "-c",
+                "user.email=t@test",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-m",
+                "evo",
+                "--no-verify",
+            ])
+            .current_dir(&wt)
+            .status()
+            .unwrap()
+            .success());
+        let mut child2 = Command::new(&qa)
+            .args(["evolution-write", "--json"])
+            .current_dir(&wt)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child2.stdin.as_mut().unwrap().write_all(raw.as_bytes()).unwrap();
+        let out2 = child2.wait_with_output().unwrap();
+        let body2: Value = serde_json::from_slice(&out2.stdout).unwrap();
+        let _ = Command::new("git")
+            .args(["worktree", "remove", "-f", wt.to_str().unwrap()])
+            .current_dir(&root)
+            .status();
+        assert_eq!(
+            body2.get("message").and_then(|v| v.as_str()),
+            Some("idempotent: diff material ya cubierto por evolution existente"),
+            "body2={body2}"
+        );
+        assert_eq!(
+            body2.pointer("/result/idempotent").and_then(|v| v.as_bool()),
+            Some(true)
+        );
     }
 }

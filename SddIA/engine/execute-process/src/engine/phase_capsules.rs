@@ -3367,6 +3367,140 @@ mod evolution_write_before_digest_auto_seal_tests {
             "commit de materialización no debe incluir el probe: {log_files}"
         );
     }
+
+    #[test]
+    fn t_aut244_consecutive_evolution_write_single_commit() {
+        let _guard = env_lock();
+        let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
+        let root = repo_root();
+        let qa = root.join("SddIA/target/debug/sddia-qa");
+        if !qa.is_file() {
+            eprintln!("skip: compilar sddia-qa antes del test AUT-244");
+            return;
+        }
+        let id = Uuid::new_v4().to_string();
+        let path = root.join("target/aut244-worktrees").join(&id);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        assert!(
+            Command::new("git")
+                .args(["worktree", "add", "-q", path.to_str().expect("wt"), "HEAD"])
+                .current_dir(&root)
+                .status()
+                .expect("worktree")
+                .success()
+        );
+        let target_dst = path.join("SddIA/target");
+        if target_dst.exists() {
+            let _ = fs::remove_dir_all(&target_dst);
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("SddIA/target"), &target_dst).expect("symlink");
+        }
+        let probe = path.join("SddIA/tools/_aut244_retry_probe.txt");
+        fs::create_dir_all(probe.parent().expect("parent")).expect("mkdir probe");
+        fs::write(&probe, "aut-244 probe\n").expect("write probe");
+        assert!(
+            Command::new("git")
+                .args(["add", "SddIA/tools/_aut244_retry_probe.txt"])
+                .current_dir(&path)
+                .status()
+                .expect("git add")
+                .success()
+        );
+        assert!(
+            Command::new("git")
+                .args([
+                    "-c",
+                    "user.email=aut244@test",
+                    "-c",
+                    "user.name=aut244",
+                    "commit",
+                    "-m",
+                    "test: aut-244 material probe",
+                    "--no-verify",
+                ])
+                .current_dir(&path)
+                .status()
+                .expect("git commit")
+                .success()
+        );
+
+        let inputs = json!({
+            "source_process": "bug-fix",
+            "branch_name": format!("fix/aut-244-{id}"),
+            "persist_ref": "docs/fixes/aut-244",
+            "tracker_ref": "AUT-244",
+        });
+        let mut state = json!({});
+        let entry1 = capsule_evolution_write_before_digest(&path, &inputs, &mut state);
+        assert_eq!(
+            entry1.get("wrote").and_then(|v| v.as_bool()),
+            Some(true),
+            "primera pasada debe materializar: {entry1}"
+        );
+
+        let evo_count_before = {
+            let out = Command::new("git")
+                .args(["log", "--oneline", "--grep=materializar evolution"])
+                .current_dir(&path)
+                .output()
+                .expect("log grep");
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count()
+        };
+
+        let mut state2 = json!({});
+        let entry2 = capsule_evolution_write_before_digest(&path, &inputs, &mut state2);
+        assert_eq!(
+            entry2.get("wrote").and_then(|v| v.as_bool()),
+            Some(false),
+            "reintento DCC debe ser idempotente: {entry2}"
+        );
+
+        let evo_commits = {
+            let out = Command::new("git")
+                .args(["log", "--oneline", "--grep=materializar evolution"])
+                .current_dir(&path)
+                .output()
+                .expect("log grep");
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count()
+        };
+        assert_eq!(
+            evo_commits, evo_count_before,
+            "reintento no debe añadir commit evolution"
+        );
+
+        let record_files = {
+            let out = Command::new("git")
+                .args([
+                    "diff",
+                    "--name-only",
+                    "origin/main...HEAD",
+                    "--",
+                    "SddIA/evolution/",
+                ])
+                .current_dir(&path)
+                .output()
+                .expect("diff evo");
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|l| l.ends_with(".md") && !l.contains("Evolution_log"))
+                .count()
+        };
+        assert_eq!(record_files, 1, "una sola ficha evolution en rango");
+
+        let _ = Command::new("git")
+            .args(["worktree", "remove", "-f"])
+            .arg(&path)
+            .current_dir(&root)
+            .status();
+    }
 }
 
 #[cfg(test)]

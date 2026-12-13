@@ -377,6 +377,53 @@ fn universe_records<'a>(records: &'a [Value], evo: &str) -> Vec<&'a Value> {
         .collect()
 }
 
+/// `true` si cada ruta material está cubierta por un registro canónico indexado del registry.
+/// Con `delta_only`, solo considera registros marcados `in_diff` (paridad gate-evolution / rama).
+pub fn material_fully_registered(
+    registry: &Value,
+    material: &[String],
+    delta_only: bool,
+) -> bool {
+    if material.is_empty() {
+        return true;
+    }
+    let evo = evo_prefix(registry);
+    let records_arr = match registry.get("records").and_then(|v| v.as_array()) {
+        Some(a) => a,
+        None => return false,
+    };
+    let pool: Vec<Value> = if delta_only {
+        records_arr
+            .iter()
+            .filter(|r| r.get("in_diff").and_then(|v| v.as_bool()) == Some(true))
+            .cloned()
+            .collect()
+    } else {
+        records_arr.clone()
+    };
+    let records = universe_records(&pool, &evo);
+    for p in material {
+        if is_engine_derived_material(p) {
+            continue;
+        }
+        let Some(rec) = records.iter().find(|r| record_covers(r, p)) else {
+            return false;
+        };
+        if validate_canonical(rec).is_some() {
+            return false;
+        }
+        let id = fm_str(
+            rec.get("frontmatter").unwrap_or(&Value::Null),
+            &["id_cambio", "uuid"],
+        )
+        .unwrap_or_default();
+        if id.is_empty() || !indexed(registry, &id) {
+            return false;
+        }
+    }
+    true
+}
+
 fn patch_hash_integrity_line(raw: &str, hash: &str) -> String {
     let new_line = format!("hash_integrity: \"{hash}\"");
     let mut replaced = false;
@@ -1160,6 +1207,30 @@ mod tests {
         let detail = env.result["detail"].as_str().unwrap();
         assert!(detail.contains("tipo_operacion: baja"));
         assert!(detail.contains("SddIA/x/old.md"));
+    }
+
+    #[test]
+    fn material_fully_registered_happy_and_gaps() {
+        let id = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb";
+        let rel = ["SddIA/tools/sddia-qa", "SddIA/skills/foo"];
+        let rec = rec(id, &rel, true, true);
+        let index = patch_index("", id, "2026-08-13", "hito", &format!("SddIA/evolution/{id}.md"));
+        let reg = json!({
+            "evolution_dir": "SddIA/evolution",
+            "records": [rec],
+            "index": {"content": index, "rows": [{"id_cambio": id}]}
+        });
+        assert!(material_fully_registered(
+            &reg,
+            &["SddIA/tools/sddia-qa".into(), "SddIA/skills/foo".into()],
+            false,
+        ));
+        assert!(!material_fully_registered(
+            &reg,
+            &["SddIA/engine/new.rs".into()],
+            false,
+        ));
+        assert!(material_fully_registered(&registry(vec![], &[]), &[], false));
     }
 
     #[test]
