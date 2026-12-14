@@ -95,6 +95,29 @@ mod tests {
     }
 
     #[test]
+    fn awaiting_agents_is_not_fail_block_rework() {
+        let runs = vec![
+            run(
+                "a",
+                "bug-fix",
+                "2026-01-01T00:00:00Z",
+                100,
+                ProcessExecutionStatusDto::AwaitingAgents,
+            ),
+            run(
+                "b",
+                "bug-fix",
+                "2026-01-01T01:00:00Z",
+                50,
+                ProcessExecutionStatusDto::Completed,
+            ),
+        ];
+        let (total, rework, _ratio) = compute_rework(&runs);
+        assert_eq!(total, 150);
+        assert_eq!(rework, 50, "solo la re-ejecución cuenta, no AwaitingAgents");
+    }
+
+    #[test]
     fn zero_total_ratio_zero() {
         let runs = vec![run(
             "a",

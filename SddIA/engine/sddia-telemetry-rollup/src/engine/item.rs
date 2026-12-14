@@ -72,6 +72,57 @@ pub fn blocked_phases_for_runs(runs: &[ProcessExecutionTelemetryDto]) -> Vec<Blo
         .collect()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sddia_io::{LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto};
+
+    fn minimal_run(status: ProcessExecutionStatusDto, phase_status: ProcessExecutionStatusDto) -> ProcessExecutionTelemetryDto {
+        ProcessExecutionTelemetryDto {
+            event_id: "e1".into(),
+            execution_id: "ex1".into(),
+            correlation_id: None,
+            tracker_ref: Some("AUT-232".into()),
+            process_name: "bug-fix".into(),
+            started_at_utc: "2026-01-01T00:00:00Z".into(),
+            finished_at_utc: "2026-01-01T00:01:00Z".into(),
+            duration_ms: 60_000,
+            exit_code: 0,
+            status,
+            phases: vec![PhaseTelemetryDto {
+                phase_name: "Ejecución".into(),
+                status: phase_status,
+                started_at_utc: None,
+                finished_at_utc: None,
+                duration_ms: None,
+                reason: None,
+                friction_code: None,
+            }],
+            friction_codes: vec![],
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cached_tokens: None,
+                model: None,
+                provider: None,
+                cost_usd: None,
+            },
+        }
+    }
+
+    #[test]
+    fn awaiting_agents_phase_not_counted_as_blocked() {
+        let runs = vec![minimal_run(
+            ProcessExecutionStatusDto::AwaitingAgents,
+            ProcessExecutionStatusDto::AwaitingAgents,
+        )];
+        let blocked = blocked_phases_for_runs(&runs);
+        assert!(blocked.is_empty());
+    }
+}
+
 pub fn build_item_report(
     mut runs: Vec<ProcessExecutionTelemetryDto>,
     tracker_ref: &str,

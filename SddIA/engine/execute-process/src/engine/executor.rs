@@ -388,6 +388,40 @@ fn flush_active(
     }
 }
 
+/// AUT-232: ledger `active-executions.json` durante el bucle de fases.
+pub(crate) fn idx_active_status_from_barrier(barrier_prior: bool, barrier_reason: &str) -> &'static str {
+    if barrier_prior
+        && (barrier_reason == "stop_after" || barrier_reason == "prior_agent_phase_not_executed")
+    {
+        "awaiting_agents"
+    } else {
+        "running"
+    }
+}
+
+/// AUT-232: estado terminal persistido en `active-executions.json`.
+pub(crate) fn final_active_status_from_reports(
+    phase_reports: &[Value],
+    cut_for_interrupt: bool,
+) -> &'static str {
+    if cut_for_interrupt
+        || phase_reports
+            .iter()
+            .any(|r| r.get("status").and_then(|v| v.as_str()) == Some("interrupted"))
+    {
+        "interrupted"
+    } else if phase_reports.iter().any(|r| {
+        matches!(
+            r.get("reason").and_then(|v| v.as_str()),
+            Some("stop_after") | Some("prior_agent_phase_not_executed")
+        )
+    }) {
+        "awaiting_agents"
+    } else {
+        "completed"
+    }
+}
+
 fn prior_report_for_phase<'a>(prior: &'a [Value], phase: &Value) -> Option<&'a Value> {
     let pid = phase_id_of(phase);
     let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -1321,11 +1355,8 @@ pub fn run_generic(
         }
         phase_reports[idx] = entry;
         flush_reports(workspace_path_str.as_deref(), &phase_reports);
-        let idx_status = if barrier_reason == "stop_after" && barrier_prior.is_some() {
-            "awaiting_agents"
-        } else {
-            "running"
-        };
+        let idx_status =
+            idx_active_status_from_barrier(barrier_prior.is_some(), barrier_reason);
         flush_active(
             repo,
             process_name,
@@ -1338,19 +1369,7 @@ pub fn run_generic(
     }
     state["phase_reports"] = json!(phase_reports);
 
-    let final_status = if cut_for_interrupt
-        || phase_reports
-            .iter()
-            .any(|r| r.get("status").and_then(|v| v.as_str()) == Some("interrupted"))
-    {
-        "interrupted"
-    } else if phase_reports.iter().any(|r| {
-        r.get("reason").and_then(|v| v.as_str()) == Some("stop_after")
-    }) {
-        "awaiting_agents"
-    } else {
-        "completed"
-    };
+    let final_status = final_active_status_from_reports(&phase_reports, cut_for_interrupt);
     flush_reports(workspace_path_str.as_deref(), &phase_reports);
     flush_active(
         repo,
@@ -1529,6 +1548,30 @@ mod tests {
             .expect("repo root");
         assert!(agent_runtime::is_configured_for(&repo, &json!({})));
         std::env::remove_var("SDDIA_AGENT_RELAY_IDE");
+    }
+
+    #[test]
+    fn aut232_prior_barrier_persists_awaiting_agents_not_completed() {
+        assert_eq!(
+            super::idx_active_status_from_barrier(true, "prior_agent_phase_not_executed"),
+            "awaiting_agents"
+        );
+        let reports = vec![
+            json!({"phase_name": "Diseño", "status": "simulated"}),
+            json!({
+                "phase_name": "Ejecución",
+                "status": "skipped",
+                "reason": "prior_agent_phase_not_executed"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "awaiting_agents"
+        );
+        assert_ne!(
+            super::final_active_status_from_reports(&reports, false),
+            "completed"
+        );
     }
 
     #[test]

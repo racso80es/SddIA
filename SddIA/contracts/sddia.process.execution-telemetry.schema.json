@@ -168,6 +168,7 @@
       "enum": [
         "completed",
         "stopped_after",
+        "awaiting_agents",
         "blocked",
         "failed"
       ],

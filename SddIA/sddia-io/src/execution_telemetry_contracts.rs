@@ -9,6 +9,7 @@ use serde_json::Value;
 pub enum ProcessExecutionStatusDto {
     Completed,
     StoppedAfter,
+    AwaitingAgents,
     Blocked,
     Failed,
 }
