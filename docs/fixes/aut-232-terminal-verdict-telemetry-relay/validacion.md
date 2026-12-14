@@ -26,6 +26,10 @@ checks:
   result: APTO
 pbi_archived: false
 blocking_findings: []
+validated_base_sha: 7717948c5fbe83958f56afa9a15810d41ab68f4c
+validated_head_sha: 21431759572a1b8643ea03744c4ee5de80695bd3
+validated_tree_sha: 389090925b4ee38bf044a6226de03ddcbe42e122
+diff_digest: sha256:fe956fe7e90c31e1c833ea74e7510b201b88a062b733cea3c5195598396dfa5e
 ---
 
 # Validación — AUT-232 (pre-DCC Tekton)
