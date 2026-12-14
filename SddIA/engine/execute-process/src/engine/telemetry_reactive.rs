@@ -331,17 +331,9 @@ fn write_cluster_attestation(
         .unwrap_or_else(|| "clusters/".into());
     let dir = root.join(rel.trim_end_matches('/'));
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let safe: String = dedupe_key
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let path = dir.join(format!("{safe}.json"));
+    let filename =
+        sddia_telemetry_rollup::cluster_attestation_json_filename(dedupe_key);
+    let path = dir.join(&filename);
     let body = serde_json::to_vec_pretty(payload).map_err(|e| e.to_string())?;
     fs::write(&path, body).map_err(|e| e.to_string())?;
     Ok(path)
@@ -549,19 +541,8 @@ mod tests {
     }
 
     fn aut208_cleanup_attestation(repo: &Path, dedupe_key: &str) {
-        let safe: String = dedupe_key
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let path = repo
-            .join(".SddIA/telemetry/clusters")
-            .join(format!("{safe}.json"));
+        let name = sddia_telemetry_rollup::cluster_attestation_json_filename(dedupe_key);
+        let path = repo.join(".SddIA/telemetry/clusters").join(name);
         let _ = fs::remove_file(path);
     }
 
@@ -745,5 +726,45 @@ mod tests {
             "0 mutaciones DLQ atribuibles a observe"
         );
         aut208_cleanup_attestation(&repo, &format!("aut208-e2e-{suffix}"));
+    }
+
+    #[test]
+    fn aut247_long_dedupe_key_attestation_filename_le_128_bytes() {
+        let _g = port_harness();
+        let repo = find_repo_root().unwrap();
+        let long_raw = "L".repeat(360);
+        let dedupe_key = format!(
+            "UNCLASSIFIED|{long_raw}|2026-12-13T00:00:00Z|2026-12-14T00:00:00Z"
+        );
+        let fname =
+            sddia_telemetry_rollup::cluster_attestation_json_filename(&dedupe_key);
+        assert!(
+            fname.len() <= sddia_telemetry_rollup::MAX_CLUSTER_FILENAME_BYTES,
+            "basename {fname} len {}",
+            fname.len()
+        );
+        let out = observe_kaizen_friction_cluster(
+            &repo,
+            &json!({
+                "friction_code": "PROCESS_FRACTURED_LOOP",
+                "dedupe_key": dedupe_key,
+                "occurrences": 3,
+            }),
+        )
+        .expect("observe con clave larga");
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        let path = out
+            .get("attestation_path")
+            .and_then(|v| v.as_str())
+            .expect("attestation_path");
+        let basename = Path::new(path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .expect("basename");
+        assert!(
+            basename.len() <= sddia_telemetry_rollup::MAX_CLUSTER_FILENAME_BYTES,
+            "escrito: {basename}"
+        );
+        aut208_cleanup_attestation(&repo, &dedupe_key);
     }
 }
