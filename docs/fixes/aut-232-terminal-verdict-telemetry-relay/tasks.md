@@ -12,8 +12,8 @@ execution_id: "40d05fd6-d6cf-43e7-bdf8-05e9e85d444c"
 
 | id | status | notas |
 |----|--------|-------|
-| t0-baseline-red | blocked | Shell rejected; `oracle-red.log` documenta bloqueo (sin inventar rojo medido) |
-| t1-telemetry-contract | done | Código en WT: `AwaitingAgents` + schema + map/derive + `aut232_*` (estático) |
-| t2-executor-active | done | Código en WT: helpers active-executions + vacuna `aut232_prior_barrier_*` |
-| t3-exit-rollup | done | Código en WT: rollup fixtures; phase_terminal/DCC sin mutación |
-| t4-verify-seal | blocked | Shell rejected; build/seal/KA-TOR-01 no ejecutados ni commits |
+| t0-baseline-red | done | `oracle-red.log` GREEN; T0 cerrado en sesión Tekton |
+| t1-telemetry-contract | done | Commit `3d80a9e9`: `AwaitingAgents` + schema + map/derive + `aut232_*` (6/6 sddia-io) |
+| t2-executor-active | done | Commit `3d80a9e9`: active-executions + `aut232_prior_barrier_*` |
+| t3-exit-rollup | done | Commit `3d80a9e9`: rollup fixtures; `sddia-telemetry-rollup --lib` 37/37 |
+| t4-verify-seal | done | KA-TOR-01 41/41; `execute-process --lib` 1235/0 (`CARGO_TARGET_DIR=SddIA/target`) |

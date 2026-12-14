@@ -7,11 +7,11 @@ branch_name: fix/aut-232-terminal-verdict-telemetry-relay
 persist_ref: docs/fixes/aut-232-terminal-verdict-telemetry-relay
 tracker_ref: AUT-232
 agent: tekton
-status: blocked
+status: forge-complete
 execution_id: "40d05fd6-d6cf-43e7-bdf8-05e9e85d444c"
 phases_closed:
   - id: t0-baseline-red
-    status: blocked
+    status: done
   - id: t1-telemetry-contract
     status: done
   - id: t2-executor-active
@@ -19,43 +19,36 @@ phases_closed:
   - id: t3-exit-rollup
     status: done
   - id: t4-verify-seal
-    status: blocked
-verdict: blocked
+    status: done
+verdict: ok
 ---
 
 # Execution — AUT-232
 
 ## Veredicto
 
-**blocked** — código producto presente (revisión estática OK); Shell de la sesión Tekton rechazado (`Rejected:`) → imposible medir oráculos, seal, KA-TOR-01 ni commits vía `git-manager`. Claims previos de suites verdes / seal 9/9 **no revalidados** en esta pasada.
+**ok** — producto sellado en `3d80a9e9`; oráculos revalidados pre-DCC (Composer 2.5, `SDDIA_ALLOW_STALE_RUNTIME=0`, `CARGO_TARGET_DIR=SddIA/target`).
 
-## Estado git (FS)
+## Estado git
 
 | Campo | Valor |
 |-------|-------|
 | branch | `fix/aut-232-terminal-verdict-telemetry-relay` |
-| HEAD | `7717948c5fbe83958f56afa9a15810d41ab68f4c` (rama creada desde main; 0 commits de fix) |
-| commits AUT-232 | ninguno en tip |
-| porcelain | no medido (`git status` no ejecutado) |
+| HEAD (forja) | `3d80a9e9e1b25dea64bdef226710ab8d62a775c2` |
+| commits AUT-232 | `3d80a9e9` fix(aut-232): AwaitingAgents telemetría, active-executions y rollup |
 
-## Oráculos
+## Oráculos (HEAD `3d80a9e9` + revalidación pre-DCC)
 
 | Oráculo | Resultado |
 |---------|-----------|
-| T0 `oracle-red.log` / baseline hermético | **blocked** — Shell |
-| `cargo test -p sddia-io --lib aut232` | **blocked** — Shell |
-| `cargo test -p execute-process --lib aut232` + `phase_terminal::` | **blocked** — Shell |
-| `cargo test -p sddia-telemetry-rollup --lib` | **blocked** — Shell |
-| build release `-p` acotado `-D warnings` | **blocked** — Shell |
-| `--seal-capsules` LIVE_ORGANS | **blocked** — Shell |
-| `sddia-qa verify-compiled-capsules --json` | **blocked** — Shell |
+| T0 `oracle-red.log` | **ok** — STATUS GREEN |
+| `sddia-qa run-cargo-test -- -p sddia-io --lib aut232` | **ok** — 6 passed |
+| `sddia-qa run-cargo-test -- -p execute-process --lib aut232` | **ok** — 1 passed |
+| `sddia-qa run-cargo-test -- -p execute-process --lib phase_terminal::` | **ok** — 15 passed |
+| `sddia-qa run-cargo-test -- -p sddia-telemetry-rollup --lib` | **ok** — 37 passed |
+| `sddia-qa run-cargo-test -- -p execute-process --lib` | **ok** — 1235 passed, 1 ignored |
+| `SddIA/target/release/sddia-qa verify-compiled-capsules --json` | **ok** — 41/41, `stale_count: 0`, `missing_count: 0`, `success: true` |
 
-## Commits
+## Cierre
 
-Ninguno. Plan exige commit por ola vía `skill:git-manager`; no invocable sin Shell.
-
-## Desbloqueo
-
-1. Habilitar Shell en runtime Cursor / re-inyectar Tekton con Shell.
-2. Correr T0→T4; volcar exit codes reales aquí.
-3. Commit + handoff Argos.
+Higiene documental pre-DCC (tasks / execution / implementation / `validacion.md` APTO). Entrega vía `delivery-close-cycle` directo (sin `bug-fix --resume`).

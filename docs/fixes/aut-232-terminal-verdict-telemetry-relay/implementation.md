@@ -10,7 +10,7 @@ agent: tekton
 execution_id: "40d05fd6-d6cf-43e7-bdf8-05e9e85d444c"
 phases_closed:
   - id: t0-baseline-red
-    status: blocked
+    status: done
   - id: t1-telemetry-contract
     status: done
   - id: t2-executor-active
@@ -18,17 +18,17 @@ phases_closed:
   - id: t3-exit-rollup
     status: done
   - id: t4-verify-seal
-    status: blocked
-verdict: blocked
+    status: done
+verdict: ok
 ---
 
 # Implementation — AUT-232
 
 ## Resumen
 
-Cambio de producto materializado en working tree (HEAD `7717948c`, rama recreada sin commits). Revisión estática vs `spec.md` D1–D6: **completa**. Oráculos runtime / seal / commit: **blocked** (Shell rechazado en sesión Tekton; sin inventar éxito).
+Fix materializado en `3d80a9e9` (HEAD rama). D1–D6 vs `spec.md`: **completo**. Oráculos runtime verdes (ver `execution.md`).
 
-## Cambios aplicados (estático)
+## Cambios aplicados
 
 | Fase | Archivo | Cambio |
 |------|---------|--------|
@@ -37,10 +37,4 @@ Cambio de producto materializado en working tree (HEAD `7717948c`, rama recreada
 | t1 | `SddIA/contracts/sddia.process.execution-telemetry.schema.json` | Enum `awaiting_agents`. |
 | t2 | `SddIA/engine/execute-process/src/engine/executor.rs` | `idx_active_status_from_barrier` / `final_active_status_from_reports`; barreras `stop_after` ∪ `prior_agent_phase_not_executed` → `"awaiting_agents"`; test `aut232_prior_barrier_*`. |
 | t3 | `SddIA/engine/sddia-telemetry-rollup/src/engine/{item,rework}.rs` | `AwaitingAgents` no blocked / no fail-block; tests. |
-| t3 | `phase_terminal` / `delivery_close` | Sin mutación: neutrales `t2_*`; DCC `blocked` si `validacion_ready_for_seal` falla → `exitCode != 0`. |
-
-## Pendiente (bloquea forge)
-
-1. Re-ejecutar oráculos T0/T1–T3 y documentar en `execution.md` / `oracle-red.log`.
-2. Build release `-D warnings` acotado + `--seal-capsules` (`write_genome: false`) + `verify-compiled-capsules --json` (AC-6).
-3. Commit(s) vía `skill:git-manager` (un commit por ola del plan).
+| t3 | `phase_terminal` / `delivery_close` | Sin mutación adicional: neutrales `t2_*`; DCC `blocked` si `validacion_ready_for_seal` falla → `exitCode != 0`. |
