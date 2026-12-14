@@ -1,0 +1,3 @@
+AUT-234 oracle-green — 2026-12-14
+python3 SddIA/scripts/tools/test_kalma2_runtime_timeout.py → OK (22 tests, Aut234 PY-D1/W1/N1/M1 verdes)
+sddia-qa run-cargo-test -- -p execute-process --lib agent_runtime → 43 passed (incl. parent_timeout_margin_vs_python_default_rs_m1, aut234_kalma2_prosthesis_mock_agent_phase_ok)

@@ -2465,6 +2465,64 @@ mod tests {
     }
 
     #[test]
+    fn parent_timeout_margin_vs_python_default_rs_m1() {
+        // RS-M1 (AUT-234): DEFAULT_TIMEOUT_SECS >= py default 600 + margen 60; floor 2400.
+        const EXPECTED_PY_DEFAULT_TIMEOUT_SECS: u64 = 600;
+        const MIN_PARENT_MARGIN_SECS: u64 = 60;
+        assert!(
+            DEFAULT_TIMEOUT_SECS >= EXPECTED_PY_DEFAULT_TIMEOUT_SECS + MIN_PARENT_MARGIN_SECS,
+            "Rust default {} must stay ≥ Py {} + margin {}",
+            DEFAULT_TIMEOUT_SECS,
+            EXPECTED_PY_DEFAULT_TIMEOUT_SECS,
+            MIN_PARENT_MARGIN_SECS
+        );
+        assert_eq!(MIN_EXECUTION_TIMEOUT_SECS, 2400);
+    }
+
+    #[test]
+    fn aut234_kalma2_prosthesis_mock_agent_phase_ok() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let repo = find_repo_root_for_tests();
+        let script_py = repo.join("SddIA/scripts/tools/kalma2-agent-runtime-cursor.py");
+        if !script_py.is_file() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("sddia-aut234-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let wrapper = mock_script(
+            &dir,
+            &format!(
+                r#"#!/bin/sh
+export SDDIA_AGENT_RUNTIME_MOCK=1
+exec python3 "{}" "$@"
+"#,
+                script_py.display()
+            ),
+        );
+        std::env::set_var(ENV_CMD, wrapper.display().to_string());
+        let entry = invoke_agent_phase(
+            &repo,
+            "feature",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({
+                "persist_ref": "docs/features/aut-234-kaizen-cursor-runtime-popen-stream",
+                "execution_id": "aut234-lib-integration",
+            }),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(
+            entry["runtime_response"]["data"]["backend"].as_str(),
+            Some("mock")
+        );
+    }
+
+    #[test]
     fn payload_and_child_env_propagate_execution_timeout_floor() {
         let _guard = env_lock();
         clear_agent_env();

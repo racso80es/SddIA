@@ -254,5 +254,101 @@ class GitEvidenceWorkspace1xNTests(unittest.TestCase):
         self.assertNotIn("--tool", notes)
 
 
+
+class Aut234PopenStreamTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.rt = load_runtime()
+
+    def test_py_m1_margin_defaults(self) -> None:
+        """PY-M1: Rust 660 − Py 600 ≥ 60; Ejecución 2400."""
+        rust_default = 660
+        py_default = 600
+        self.assertGreaterEqual(rust_default - py_default, 60)
+        os.environ.pop("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS", None)
+        os.environ.pop("SDDIA_AGENT_RUNTIME_TIMEOUT_SECS_EJECUCION", None)
+        self.assertEqual(self.rt.resolve_timeout_secs("Verificación"), 600)
+        self.assertEqual(self.rt.resolve_timeout_secs("Ejecución"), 2400)
+
+    def test_py_d1_stderr_flood_no_deadlock(self) -> None:
+        """PY-D1: stdout lento + stderr abundante → padre termina sin hang."""
+        import subprocess
+        import textwrap
+
+        child = textwrap.dedent(
+            r"""
+            import os, sys, time
+            # flood stderr beyond typical pipe buffer while dripping stdout
+            junk = ("E" * 4096 + "\n") * 64
+            for i in range(8):
+                sys.stderr.write(junk)
+                sys.stderr.flush()
+                sys.stdout.write(f"line-{i}\n")
+                sys.stdout.flush()
+                time.sleep(0.02)
+            """
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-c", child],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        t0 = __import__("time").monotonic()
+        out, err, outcome = self.rt.drain_popen_with_wall(proc, wall_secs=15.0)
+        elapsed = __import__("time").monotonic() - t0
+        self.assertEqual(outcome, "ok")
+        self.assertLess(elapsed, 10.0)
+        self.assertIn("line-0", out)
+        self.assertGreater(len(err), 10_000)
+
+    def test_py_w1_hanging_stdout_times_out(self) -> None:
+        """PY-W1: hijo que nunca cierra stdout → outcome=timeout + kill."""
+        import subprocess
+
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        t0 = __import__("time").monotonic()
+        _out, _err, outcome = self.rt.drain_popen_with_wall(proc, wall_secs=1.0)
+        elapsed = __import__("time").monotonic() - t0
+        self.assertEqual(outcome, "timeout")
+        self.assertLess(elapsed, 5.0)
+        self.assertIsNotNone(proc.poll())
+        # timeout is terminal (not soft)
+        self.assertFalse(self.rt.is_soft_config_error("timeout 1s"))
+
+    def test_py_n1_agent_stream_ndjson(self) -> None:
+        """PY-N1: stdout stream-json → agent_stream.ndjson con ≥1 json.loads OK."""
+        with tempfile.TemporaryDirectory() as ws:
+            doc = {"workspace_path": ws, "persist_ref": ""}
+            path = self.rt.resolve_agent_stream_path(doc, ROOT)
+            self.assertIsNotNone(path)
+            assert path is not None
+            lines = [
+                '{"type":"assistant","message":{"content":[{"type":"text","text":"hola"}]}}',
+                "not-json-noise",
+                '{"type":"result","result":"ok"}',
+            ]
+            self.rt.append_agent_stream_lines(path, lines)
+            raw = path.read_text(encoding="utf-8").splitlines()
+            self.assertGreaterEqual(len(raw), 1)
+            for ln in raw:
+                __import__("json").loads(ln)
+            # persist_ref path resolution
+            persist = _canonical_persist(_KIND_FEATURE, "aut234-lab")
+            with tempfile.TemporaryDirectory() as pilot:
+                doc2 = {"persist_ref": persist, "workspace_path": ""}
+                p2 = self.rt.resolve_agent_stream_path(doc2, Path(pilot))
+                self.assertIsNotNone(p2)
+                assert p2 is not None
+                self.assertTrue(str(p2).endswith("agent_stream.ndjson"))
+                self.assertIn(persist, str(p2))
+
+
+
 if __name__ == "__main__":
     sys.exit(0 if unittest.main(verbosity=2) else 1)

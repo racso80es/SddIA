@@ -1,0 +1,33 @@
+# Ola 0 — oráculos en rojo (AUT-234) — 2026-12-14
+# Capturado antes de mutar productivo (KZ-PRM-01 / L-TRUTH).
+
+## Baseline git (MCP git_status → git-manager)
+- Untracked: docs/audits/AUT-234.md
+- Untracked: docs/features/aut-234-kaizen-cursor-runtime-popen-stream/
+
+## Anti-patrón Popen (AC-DEADLOCK / AC-WALL) — ROJO documentado
+- File: SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
+- stream_infer_tokens ~L1736–1759:
+  - Popen(stdout=PIPE, stderr=PIPE)
+  - drena solo stdout línea a línea
+  - proc.wait(timeout=…) post-iteración
+  - stderr.read() TRAS wait  ← deadlock clásico si stderr satura buffer
+- Timeout SDDIA_LLM_CLI_TIMEOUT_SECS solo en wait post-stream (sin pared sobre lectura)
+- Ausencia de drain_popen_with_wall / lectores concurrentes
+
+## agent_stream.ndjson (AC-NDJSON) — ROJO documentado
+- No existe resolve_agent_stream_path / append_agent_stream_lines
+- write_workspace_transcript solo escribe transcript.md si NO hay persist_ref
+- rg agent_stream.ndjson en prótesis: 0 hits (pre-mutación)
+
+## Tests nuevos — ROJO / ausentes
+- PY-D1 / PY-W1 / PY-N1: no existen en test_kalma2_runtime_timeout.py
+- PY-M1 margen 660−600: no existe assert explícito
+- RS-M1 DEFAULT_TIMEOUT_SECS >= 600+60: no existe assert de margen (sí floor 2400)
+
+## Baseline Cerbero (opcional Ola 0)
+- cargo test -p execute-process --lib agent_runtime: diferido a post-T3 vía run_check/sddia-qa
+  (no inventar APTO aquí)
+
+## Expectativa post-forja
+- PY-D1/W1/N1/M1 verdes; RS-M1 + legacy timeout/floor verdes bajo Cerbero
