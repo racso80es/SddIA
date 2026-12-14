@@ -893,15 +893,37 @@ fn forbidden_ac_status_token(cell: &str) -> Option<&'static str> {
         .find(|&bad| up == bad || (bad == "PENDIENTE" && up.starts_with("PENDIENTE-")))
 }
 
+fn split_md_table_cells(line: &str) -> Vec<String> {
+    let trimmed = line.trim();
+    let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
+    let inner = inner.strip_suffix('|').unwrap_or(inner);
+    let mut cells = Vec::new();
+    let mut cur = String::new();
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek() == Some(&'|') {
+            cur.push('|');
+            chars.next();
+        } else if c == '|' {
+            cells.push(cur);
+            cur = String::new();
+        } else {
+            cur.push(c);
+        }
+    }
+    cells.push(cur);
+    cells
+}
+
 fn scan_ac_matrix_body(body: &str, source: &str, reasons: &mut Vec<String>) {
     for line in body.lines() {
         let t = line.trim();
         if t.starts_with('|') {
-            let cells: Vec<&str> = t.trim_matches('|').split('|').collect();
+            let cells = split_md_table_cells(t);
             if cells.len() < 2 {
                 continue;
             }
-            if let Some(ac_id) = is_ac_or_ca_id(cells[0]) {
+            if let Some(ac_id) = is_ac_or_ca_id(&cells[0]) {
                 for cell in &cells[1..] {
                     if let Some(bad) = forbidden_ac_status_token(cell) {
                         reasons.push(format!("{source}_{ac_id}={bad}"));
@@ -1478,5 +1500,25 @@ mod tests {
     fn aut176_friction_validacion_schema_classified_no_unclassified() {
         let mapped = sddia_io::map_friction_code(FRICTION_VALIDACION_SCHEMA);
         assert_eq!(mapped.code, sddia_io::FrictionCodeDto::DocCoherence);
+    }
+
+    #[test]
+    fn aut176_c5_ac_matrix_ignores_escaped_pipe_no_apto_in_description() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H1]\n---\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: forge-complete\nphases_closed: [H1]\n---\n\n# ok\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nverdict: ok\n---\n\n| ID | Criterio | Resultado | Evidencia |\n|---|---|---|---|\n| AC-2 | Fail-closed `global: APTO\\|NO_APTO` + fricción | **APTO** | ok |\n",
+        );
+        let rel = &fixture_ref();
+        validate_apto_coherence(repo, rel).expect("escaped pipe in description must not trigger NO_APTO");
     }
 }
