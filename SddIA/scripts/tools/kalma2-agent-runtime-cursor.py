@@ -42,10 +42,12 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterable
 
 EVIDENCE_SCHEMA = "kalma2-agent-runtime-evidence/v1"
 EVIDENCE_MARKER = "### Runtime evidence (machine)"
@@ -393,6 +395,45 @@ def write_workspace_transcript(doc: dict[str, Any], transcript: str) -> None:
     path = Path(ws)
     path.mkdir(parents=True, exist_ok=True)
     (path / "transcript.md").write_text(transcript, encoding="utf-8")
+
+
+def resolve_agent_stream_path(doc: dict[str, Any], repo: Path) -> Path | None:
+    """Path canónico agent_stream.ndjson (spec AUT-234 §3)."""
+    ws = str(doc.get("workspace_path") or "").strip()
+    if not ws:
+        inputs = doc.get("inputs")
+        if isinstance(inputs, dict):
+            ws = str(inputs.get("workspace_path") or "").strip()
+    if ws:
+        return Path(ws) / "agent_stream.ndjson"
+    persist = resolve_persist_ref(doc)
+    if persist:
+        return persist_dir(repo, persist) / "agent_stream.ndjson"
+    return None
+
+
+def append_agent_stream_lines(path: Path, lines: Iterable[str]) -> None:
+    """Append líneas NDJSON crudas. Fail-soft: OSError → log; no raise."""
+    payload: list[str] = []
+    for ln in lines:
+        s = (ln or "").rstrip("\n\r")
+        if not s.strip():
+            continue
+        try:
+            json.loads(s)
+        except json.JSONDecodeError:
+            continue
+        payload.append(s)
+    if not payload:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            for s in payload:
+                f.write(s)
+                f.write("\n")
+    except OSError as e:
+        print(f"[agent_stream] write fail-soft: {e}", flush=True)
 
 
 def _ensure_mcp_cli_flags(parts: list[str]) -> list[str]:
@@ -1717,6 +1758,82 @@ def emit_meta(backend: str, **extra: Any) -> None:
     print(f"[kalma2-meta] {json.dumps(payload, ensure_ascii=False)}", flush=True)
 
 
+def drain_popen_with_wall(
+    proc: subprocess.Popen[str],
+    *,
+    wall_secs: float,
+    on_stdout_line: Callable[[str], None] | None = None,
+) -> tuple[str, str, str]:
+    """Drena stdout+stderr concurrente bajo un único deadline de pared.
+
+    Retorna (stdout_text, stderr_text, outcome) con outcome ∈
+    {"ok","timeout","wait_error"}. Al timeout: kill(+grace) del hijo.
+    """
+    out_chunks: list[str] = []
+    err_chunks: list[str] = []
+    deadline = time.monotonic() + max(0.0, float(wall_secs))
+
+    def _reader(stream: Any, sink: list[str], is_stdout: bool) -> None:
+        try:
+            if stream is None:
+                return
+            for line in stream:
+                sink.append(line)
+                if is_stdout and on_stdout_line is not None:
+                    try:
+                        on_stdout_line(line)
+                    except Exception:  # noqa: BLE001
+                        pass
+        except Exception:  # noqa: BLE001
+            pass
+
+    t_out = threading.Thread(
+        target=_reader, args=(proc.stdout, out_chunks, True), daemon=True
+    )
+    t_err = threading.Thread(
+        target=_reader, args=(proc.stderr, err_chunks, False), daemon=True
+    )
+    t_out.start()
+    t_err.start()
+
+    outcome = "ok"
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            outcome = "timeout"
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+            break
+        try:
+            rc = proc.wait(timeout=min(0.2, remaining))
+            _ = rc
+            break
+        except subprocess.TimeoutExpired:
+            continue
+        except Exception:  # noqa: BLE001
+            outcome = "wait_error"
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+            break
+
+    # Grace join readers after reap/kill
+    join_budget = 1.0
+    t_out.join(timeout=join_budget)
+    t_err.join(timeout=join_budget)
+    try:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=0.5)
+    except Exception:  # noqa: BLE001
+        pass
+
+    return "".join(out_chunks), "".join(err_chunks), outcome
+
+
 def stream_infer_tokens(prompt: str) -> tuple[str, str]:
     """CLI stream si existe; si no, ack determinista (o fail si REQUIRE_INFER)."""
     require = env_truthy("SDDIA_LLM_REQUIRE_INFER")
@@ -1732,7 +1849,7 @@ def stream_infer_tokens(prompt: str) -> tuple[str, str]:
     if cmd:
         emit_meta("cli", command=cmd[0])
         try:
-            timeout = int(os.environ.get("SDDIA_LLM_CLI_TIMEOUT_SECS", "120") or "120")
+            timeout = float(os.environ.get("SDDIA_LLM_CLI_TIMEOUT_SECS", "120") or "120")
             proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,
@@ -1747,20 +1864,32 @@ def stream_infer_tokens(prompt: str) -> tuple[str, str]:
             except BrokenPipeError:
                 pass
             chunks: list[str] = []
-            try:
-                for line in proc.stdout:
-                    for w in line.split():
-                        print(w, flush=True)
-                        chunks.append(w)
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            stream_path: Path | None = None
+            ws_env = (os.environ.get("SDDIA_AGENT_STREAM_WORKSPACE") or "").strip()
+            if ws_env:
+                stream_path = Path(ws_env) / "agent_stream.ndjson"
+
+            def _on_stdout_line(line: str) -> None:
+                for w in line.split():
+                    print(w, flush=True)
+                    chunks.append(w)
+                if stream_path is not None:
+                    append_agent_stream_lines(stream_path, [line])
+
+            _out, err, outcome = drain_popen_with_wall(
+                proc, wall_secs=timeout, on_stdout_line=_on_stdout_line
+            )
+            _ = _out
+            if outcome == "timeout":
                 print("\n[infer timeout]", flush=True)
-            err = (proc.stderr.read() if proc.stderr else "") or ""
-            if chunks and proc.returncode == 0:
+                if require:
+                    emit_meta("error", error="infer_timeout", rc=proc.returncode)
+                    raise SystemExit(3)
+            if chunks and proc.returncode == 0 and outcome == "ok":
                 return " ".join(chunks), "cli"
             if chunks:
-                return " ".join(chunks), f"cli-rc{proc.returncode}"
+                tag = "cli-timeout" if outcome == "timeout" else f"cli-rc{proc.returncode}"
+                return " ".join(chunks), tag
             if err.strip():
                 print(f"[infer stderr] {err.strip()[:200]}", flush=True)
             if require:
@@ -1990,6 +2119,10 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
         ok, out, err = run_cli(
             cwd, prompt, str(phase), use_mcp=use_mcp, timeout_secs=explicit_int
         )
+
+    stream_file = resolve_agent_stream_path(doc, repo)
+    if stream_file is not None and (out or "").strip():
+        append_agent_stream_lines(stream_file, (out or "").splitlines())
 
     if ok:
         parsed = parse_cli_structured_stdout(out or "")
