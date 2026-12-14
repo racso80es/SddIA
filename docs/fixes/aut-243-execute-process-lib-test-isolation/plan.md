@@ -5,15 +5,15 @@ process: bug-fix
 purpose: Blueprint — aislamiento --lib execute-process (AUT-243)
 phases:
   - id: t0-baseline-red
-    status: pending
+    status: done
   - id: t1-persist-report-anchor
-    status: pending
+    status: done
   - id: t2-telemetry-domain-tempdir
-    status: pending
+    status: done
   - id: t3-lab-env-guards
-    status: pending
+    status: done
   - id: t4-verify-close
-    status: pending
+    status: done
 branch_name: fix/aut-243-execute-process-lib-test-isolation
 persist_ref: docs/fixes/aut-243-execute-process-lib-test-isolation
 tracker_ref: AUT-243
@@ -38,7 +38,7 @@ Blueprint alineado a `spec.md`. Esfuerzo **M**. Sin genoma nuevo. Una ola ≈ un
 phases:
   - id: t0-baseline-red
     name: "T0 — baseline hermético + oracle-red + porcelain sucio"
-    status: pending
+    status: done
     intent: >
       Evidencia skill:git-manager (tip ~9768138e); materializar oracle-red.log
       con execute-process --lib (o filtros ac7/ac_session); listar residuos
@@ -48,7 +48,7 @@ phases:
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: t1-persist-report-anchor
     name: "T1 — anclar try_persist_execution_report a repo + vacuna path"
-    status: pending
+    status: done
     intent: >
       Cambiar firma/resolución path (relativo→repo.join); actualizar
       executor.rs y residual_runner.rs; test módulo + aut233_tel_1 assert
@@ -56,14 +56,14 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t2-telemetry-domain-tempdir
     name: "T2 — TempDir telemetry_reactive + domain_mutation"
-    status: pending
+    status: done
     intent: >
       Hermetizar tests FS de telemetry_reactive (AC-2/AC-3 parcial) y
       emit_domain_mutation_create_writes_pending (AC-4) con layout mínimo.
     delegates_to: ["agent:tekton"]
   - id: t3-lab-env-guards
     name: "T3 — ParallelLabGuard + LabEnvGuard en e2e/lifecycle/mutadores"
-    status: pending
+    status: done
     intent: >
       linear_direct_cycle_e2e (slug UUID/cleanup/TempDir laudo D4);
       tracker_lifecycle_port same_verb; mutadores tracker_stamp,
@@ -72,7 +72,7 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t4-verify-close
     name: "T4 — --lib paralelo verde + porcelain limpio + build -p + sellado KA-TOR-01 + docs cierre"
-    status: pending
+    status: done
     intent: >
       Ejecutar cargo test -p execute-process --lib en paralelo sin --test-threads=1
       al 100 % en verde (y vía sddia-qa run-cargo-test -- -p execute-process --lib)
