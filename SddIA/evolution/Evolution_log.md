@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `7245b610-b461-49e2-bbf0-ee477749b31b` | 2026-12-14 | fix/aut-232-terminal-verdict-telemetry-relay — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7245b610-b461-49e2-bbf0-ee477749b31b.md` |
 | `ce359155-a0ac-4b99-a644-219ab19a3527` | 2026-12-14 | fix/aut-249-daily-rollup-value-idempotence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ce359155-a0ac-4b99-a644-219ab19a3527.md` |
 | `1df613d9-3f70-4d4b-a009-1b0dd61946b8` | 2026-12-14 | fix/aut-176-argos-validacion-handoff-ppr — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/1df613d9-3f70-4d4b-a009-1b0dd61946b8.md` |
 | `757487de-6ae8-41ba-9e7c-846ed5374b3e` | 2026-12-14 | fix/aut-248-daily-rollup-sha256-idempotence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/757487de-6ae8-41ba-9e7c-846ed5374b3e.md` |
