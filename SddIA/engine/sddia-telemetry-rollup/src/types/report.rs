@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -12,7 +12,7 @@ pub enum RollupError {
     Message(String),
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LlmUsageRollupDto {
     pub provider_reported_count: u64,
     pub unavailable_count: u64,
@@ -37,14 +37,14 @@ impl LlmUsageRollupDto {
     }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BlockedPhaseCountDto {
     pub process_name: String,
     pub phase_name: String,
     pub count: u64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FrictionCodeCountDto {
     pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,7 +52,7 @@ pub struct FrictionCodeCountDto {
     pub count: u64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ItemRollupReportDto {
     pub query_kind: String,
     pub tracker_ref: String,
@@ -66,7 +66,7 @@ pub struct ItemRollupReportDto {
     pub generated_at_utc: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PercentileGroupDto {
     pub n: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,7 +75,7 @@ pub struct PercentileGroupDto {
     pub p90_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FrictionParetoEntryDto {
     pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,13 +85,13 @@ pub struct FrictionParetoEntryDto {
     pub score: i64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WindowDurationPercentilesDto {
     pub by_process_name: BTreeMap<String, PercentileGroupDto>,
     pub by_phase_name: BTreeMap<String, PercentileGroupDto>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TrackerRefWindowSummaryDto {
     pub runs_total: u64,
     pub duration_ms_total: i64,
@@ -100,7 +100,7 @@ pub struct TrackerRefWindowSummaryDto {
     pub blocked_phases: Vec<BlockedPhaseCountDto>,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WindowRollupReportDto {
     pub query_kind: String,
     pub since_utc: String,
@@ -117,7 +117,7 @@ pub struct WindowRollupReportDto {
     pub generated_at_utc: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum RollupReportDto {
     Item(ItemRollupReportDto),
