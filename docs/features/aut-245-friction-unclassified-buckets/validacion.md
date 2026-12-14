@@ -34,7 +34,7 @@ checks:
 blocking_findings: []
 non_blocking_findings: []
 validated_base_sha: 747fb33c3f5dd71aaea5c422d2591a60696ffda6
-validated_head_sha: b138e4e9d57b4cf6a7dd877bcf58e996fa0e51cb
+validated_head_sha: fca03ed9c28ef36c5747e0cc99ba5e033cb524dc
 ---
 
 # Validación — AUT-245
