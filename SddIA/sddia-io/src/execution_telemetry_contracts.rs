@@ -34,6 +34,7 @@ pub enum FrictionCodeDto {
     ReviewVerdictContractInvalid,
     ValidacionMdAbsent,
     CerberoRbacDenied,
+    ParentalCloseGateBlocked,
     Unclassified,
 }
 
@@ -136,6 +137,18 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::CerberoRbacDenied
     } else if trimmed.starts_with("FAIL_F2_DOC") || trimmed.starts_with("apto_coherence") {
         FrictionCodeDto::DocCoherence
+    } else if trimmed
+        == "hito/hijo no cierra el PBI padre ni el tracker mientras haya AC abiertos sin refine de reducción"
+        || trimmed
+            == "prohibido narrar ciclo cerrado en el padre con AC abiertos sin refine de reducción"
+        || trimmed
+            == "narración/success parental con tokens de hito/diferimiento sin refine sellado previo"
+    {
+        FrictionCodeDto::ParentalCloseGateBlocked
+    } else if trimmed.contains("Shell Rejected") {
+        FrictionCodeDto::HeadlessShellDenied
+    } else if trimmed.contains("Sin escritura de `validacion.md`") {
+        FrictionCodeDto::ValidacionMdAbsent
     } else {
         match trimmed {
             "validacion.md ausente" => FrictionCodeDto::ValidacionMdAbsent,
@@ -410,6 +423,40 @@ mod tests {
             map_friction_code("validacion_unreadable").code,
             FrictionCodeDto::Unclassified
         );
+    }
+
+    #[test]
+    fn aut245_three_unclassified_rollup_buckets() {
+        let parental = map_friction_code(
+            "hito/hijo no cierra el PBI padre ni el tracker mientras haya AC abiertos sin refine de reducción",
+        );
+        assert_eq!(parental.code, FrictionCodeDto::ParentalCloseGateBlocked);
+        assert_eq!(
+            map_friction_code(
+                "prohibido narrar ciclo cerrado en el padre con AC abiertos sin refine de reducción"
+            )
+            .code,
+            FrictionCodeDto::ParentalCloseGateBlocked
+        );
+        assert_eq!(
+            map_friction_code(
+                "narración/success parental con tokens de hito/diferimiento sin refine sellado previo"
+            )
+            .code,
+            FrictionCodeDto::ParentalCloseGateBlocked
+        );
+        assert_eq!(
+            map_friction_code(
+                "- Non-blocking: Shell Rejected (sin gitStdout); handoff leído al inicio, ausente ahora."
+            )
+            .code,
+            FrictionCodeDto::HeadlessShellDenied
+        );
+        assert_eq!(
+            map_friction_code("- Sin escritura de `validacion.md` ni de `docs/todos/`").code,
+            FrictionCodeDto::ValidacionMdAbsent
+        );
+        assert_eq!(map_friction_code("custom_noise").code, FrictionCodeDto::Unclassified);
     }
 
     #[test]
