@@ -5,6 +5,7 @@ use super::cycle_persist::{
     self, ArtifactFsPort, PersistKind, PersistRef, RepoArtifactFs,
 };
 use super::domain_profile::resolve_execution_profile;
+use super::execution_registry::resume_requested;
 use super::project_binding::{self, DeliveryMode};
 use super::git_porcelain;
 use super::workspace::load_paths_config;
@@ -269,23 +270,120 @@ fn git_current_branch(capsule_repo: &Path, git_repo: &Path) -> Result<Option<Str
     Ok(current_branch_from_branch_list(list_out))
 }
 
+/// Nombre de rama local a partir de una línea de `git branch -a -v` (`*`, `+` worktrees).
+fn local_branch_name_from_list_line(line: &str) -> Option<String> {
+    let raw = line.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let rest = if let Some(r) = raw.strip_prefix("* ") {
+        r
+    } else if let Some(r) = raw.strip_prefix("+ ") {
+        r
+    } else if let Some(r) = raw.strip_prefix('*') {
+        r.trim_start()
+    } else if let Some(r) = raw.strip_prefix('+') {
+        r.trim_start()
+    } else {
+        raw
+    };
+    let rest = rest.trim();
+    if rest.starts_with("remotes/") {
+        return None;
+    }
+    let name = rest.split_whitespace().next()?;
+    if name.is_empty() || name.starts_with('(') {
+        return None;
+    }
+    Some(name.to_string())
+}
+
 fn local_branch_exists(
     capsule_repo: &Path,
     git_repo: &Path,
     branch_name: &str,
 ) -> Result<bool, String> {
     let list = invoke_git_manager_for(capsule_repo, git_repo, "branch_list", &json!({}))?;
-    let Some(branches) = list.get("branches").and_then(|v| v.as_array()) else {
-        return Ok(false);
-    };
+    let branches = list.get("branches").and_then(|v| v.as_array()).ok_or_else(|| {
+        "local_branch_exists: branch_list response missing or invalid branches field".to_string()
+    })?;
     Ok(branches.iter().any(|line| {
-        let raw = line.as_str().unwrap_or("").trim();
-        let rest = raw.strip_prefix('*').unwrap_or(raw).trim();
-        if rest.starts_with("remotes/") {
-            return false;
-        }
-        rest.split_whitespace().next() == Some(branch_name)
+        line.as_str()
+            .and_then(local_branch_name_from_list_line)
+            .as_deref()
+            == Some(branch_name)
     }))
+}
+
+fn git_ref_commit_oid(
+    capsule_repo: &Path,
+    git_repo: &Path,
+    ref_name: &str,
+) -> Result<String, String> {
+    let data = invoke_git_manager_for(
+        capsule_repo,
+        git_repo,
+        "get_last_commit",
+        &json!({ "ref": ref_name }),
+    )?;
+    data.get("commitHash")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| format!("get_last_commit({ref_name}): missing commitHash"))
+}
+
+/// `ancestor_oid` es ancestro estricto o igual a `descendant_oid`.
+fn commit_oid_is_ancestor_of(
+    capsule_repo: &Path,
+    git_repo: &Path,
+    ancestor_oid: &str,
+    descendant_oid: &str,
+) -> Result<bool, String> {
+    if ancestor_oid == descendant_oid {
+        return Ok(true);
+    }
+    let mut cur = descendant_oid.to_string();
+    loop {
+        if cur == ancestor_oid {
+            return Ok(true);
+        }
+        let parent_ref = format!("{cur}^");
+        let parent = match git_ref_commit_oid(capsule_repo, git_repo, &parent_ref) {
+            Ok(p) => p,
+            Err(_) => return Ok(false),
+        };
+        cur = parent;
+    }
+}
+
+/// Borrado forzado solo para ramas efímeras creadas en este arranque (no `resume`, no preexistentes).
+fn may_force_delete_ephemeral_work_branch(
+    inputs: &Value,
+    capsule_repo: &Path,
+    git_repo: &Path,
+    branch_name: &str,
+    base_branch: &str,
+    branch_existed_before_checkout: bool,
+) -> Result<bool, String> {
+    if resume_requested(inputs) {
+        return Ok(false);
+    }
+    if branch_existed_before_checkout {
+        return Ok(false);
+    }
+    let branch_tip = git_ref_commit_oid(capsule_repo, git_repo, branch_name)?;
+    let base_tip = git_ref_commit_oid(capsule_repo, git_repo, base_branch)?;
+    if branch_tip == base_tip {
+        return Ok(true);
+    }
+    Ok(commit_oid_is_ancestor_of(
+        capsule_repo,
+        git_repo,
+        &branch_tip,
+        &base_tip,
+    )?)
 }
 
 /// Si el gate dirty aborta después de crear la rama, volver a `prior_branch`
@@ -293,6 +391,7 @@ fn local_branch_exists(
 fn rollback_stranded_work_branch(
     capsule_repo: &Path,
     git_repo: &Path,
+    inputs: &Value,
     prior_branch: Option<&str>,
     branch_name: &str,
     branch_existed: bool,
@@ -307,7 +406,7 @@ fn rollback_stranded_work_branch(
             )?;
         }
     }
-    if !branch_existed {
+    if !resume_requested(inputs) && !branch_existed {
         invoke_git_manager_for(
             capsule_repo,
             git_repo,
@@ -584,6 +683,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             if let Err(restore_err) = rollback_stranded_work_branch(
                 repo,
                 git_root,
+                inputs,
                 prior_branch.as_deref(),
                 &branch_name,
                 branch_existed,
@@ -629,7 +729,14 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 }));
             }
 
-            if !branch_existed {
+            if may_force_delete_ephemeral_work_branch(
+                inputs,
+                repo,
+                git_root,
+                &branch_name,
+                &base_branch,
+                branch_existed,
+            )? {
                 // El alta inicial nació del HEAD previo al pull. Se recrea sobre la base ya actualizada.
                 let deleted = invoke_git_manager_for(
                     repo,
@@ -638,6 +745,15 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                     &json!({"branch_name": branch_name, "remote": false, "force": true}),
                 )?;
                 git_steps.push(json!({"op": "delete_new_feature_before_recreate", "result": deleted}));
+            } else if !resume_requested(inputs) && !branch_existed {
+                git_steps.push(json!({
+                    "op": "delete_new_feature_before_recreate",
+                    "result": {
+                        "skipped": true,
+                        "reason": "work_branch_has_local_commits_or_resume",
+                        "branch_name": branch_name,
+                    }
+                }));
             }
             let checkout_feature = checkout_work_branch(repo, git_root, &branch_name)?;
             git_steps.push(checkout_feature);
@@ -1801,5 +1917,280 @@ mod tests {
             Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
             None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
         }
+    }
+
+    #[test]
+    fn aut174_local_branch_name_parses_star_and_plus_markers() {
+        assert_eq!(
+            local_branch_name_from_list_line("* fix/foo   abc1234 msg"),
+            Some("fix/foo".into())
+        );
+        assert_eq!(
+            local_branch_name_from_list_line("+ fix/bar   def5678 msg"),
+            Some("fix/bar".into())
+        );
+        assert_eq!(
+            local_branch_name_from_list_line("  remotes/origin/main   xyz"),
+            None
+        );
+    }
+
+    fn aut174_stash_tip_oid(repo: &Path) -> String {
+        use std::process::Command;
+        let out = Command::new("git")
+            .args(["rev-parse", "stash@{0}"])
+            .current_dir(repo)
+            .output()
+            .expect("stash rev-parse");
+        assert!(
+            out.status.success(),
+            "stash@{0} ausente: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn aut174_workspace_init_preserves_existing_stash_oid() {
+        use std::process::Command;
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path().join("repo");
+        let origin = td.path().join("origin.git");
+        fs::create_dir_all(&root).unwrap();
+        write_cumulo(&root);
+        link_capsule_target(&root);
+        init_git_repo(&root);
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        assert!(
+            Command::new("git")
+                .args(["init", "--bare", "-b", "main"])
+                .arg(&origin)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        for args in [
+            &["remote", "add", "origin", origin.to_str().unwrap()][..],
+            &["push", "-u", "origin", "HEAD:main"][..],
+            &["config", "pull.ff", "only"][..],
+        ] {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&root)
+                    .status()
+                    .is_ok_and(|s| s.success())
+            );
+        }
+        fs::write(root.join("tracked.txt"), "v1\n").unwrap();
+        for args in [&["add", "tracked.txt"][..], &["commit", "-m", "track"][..]] {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&root)
+                    .status()
+                    .is_ok_and(|s| s.success())
+            );
+        }
+        Command::new("git")
+            .args(["push"])
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        fs::write(root.join("tracked.txt"), "v2-stash\n").unwrap();
+        let stash = Command::new("git")
+            .args(["stash", "push", "-m", "aut174-fixture", "--", "tracked.txt"])
+            .current_dir(&root)
+            .status()
+            .expect("stash push");
+        assert!(stash.success());
+        let before = aut174_stash_tip_oid(&root);
+
+        std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
+        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let branch = "fix/aut174-stash";
+        let inputs = json!({
+            "fix_name": "aut174-stash",
+            "branch_name": branch,
+            "persist_ref": fix("aut174-stash"),
+            "base_branch": "main",
+            "execution_profile": { "git_required": true }
+        });
+        run(&root, &inputs, "bug-fix").expect("workspace init ok");
+        let after = aut174_stash_tip_oid(&root);
+        assert_eq!(
+            before, after,
+            "stash tip OID debe permanecer intacto tras workspace-init"
+        );
+    }
+
+    #[test]
+    fn aut174_resume_skips_delete_recreate_when_branch_has_local_commits() {
+        use std::process::Command;
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path().join("repo");
+        let origin = td.path().join("origin.git");
+        fs::create_dir_all(&root).unwrap();
+        write_cumulo(&root);
+        link_capsule_target(&root);
+        init_git_repo(&root);
+        Command::new("git")
+            .args(["branch", "-M", "main"])
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        let bare = Command::new("git")
+            .args(["init", "--bare", "-b", "main"])
+            .arg(&origin)
+            .status()
+            .unwrap();
+        assert!(bare.success());
+        for args in [
+            &["remote", "add", "origin", origin.to_str().unwrap()][..],
+            &["push", "-u", "origin", "HEAD:main"][..],
+            &["config", "pull.ff", "only"][..],
+        ] {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&root)
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false)
+            );
+        }
+        let branch = "fix/aut174-resume";
+        assert!(
+            Command::new("git")
+                .args(["checkout", "-b", branch])
+                .current_dir(&root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        fs::write(root.join("resume-local.txt"), "ahead\n").unwrap();
+        for args in [&["add", "."][..], &["commit", "-m", "resume-local"][..]] {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&root)
+                    .status()
+                    .is_ok_and(|s| s.success())
+            );
+        }
+        let ahead_tip = String::from_utf8_lossy(
+            &Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(&root)
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .trim()
+        .to_string();
+        assert!(
+            Command::new("git")
+                .args(["checkout", "main"])
+                .current_dir(&root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+
+        std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
+        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let inputs = json!({
+            "fix_name": "aut174-resume",
+            "branch_name": branch,
+            "persist_ref": fix("aut174-resume"),
+            "base_branch": "main",
+            "resume": true,
+            "execution_profile": { "git_required": true }
+        });
+        let out = run(&root, &inputs, "bug-fix").expect("resume init");
+        let steps = out["git_steps"].as_array().unwrap();
+        assert!(
+            !steps.iter().any(|s| {
+                s.get("op") == Some(&json!("delete_new_feature_before_recreate"))
+                    && s.get("result").and_then(|r| r.get("gitStdout")).is_some()
+            }),
+            "resume no debe forzar delete_new_feature_before_recreate: {steps:?}"
+        );
+        let tip_after = String::from_utf8_lossy(
+            &Command::new("git")
+                .args(["rev-parse", branch])
+                .current_dir(&root)
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .trim()
+        .to_string();
+        assert_eq!(ahead_tip, tip_after, "commits locales preservados en resume");
+    }
+
+    #[test]
+    fn aut174_worktree_plus_prefix_makes_branch_existed_true() {
+        use std::process::Command;
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        let wt = td.path().join("wt");
+        write_cumulo(root);
+        link_capsule_target(root);
+        init_git_repo(root);
+        assert!(
+            Command::new("git")
+                .args(["branch", "-M", "main"])
+                .current_dir(root)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+        );
+        let branch = "fix/aut174-wt";
+        assert!(
+            Command::new("git")
+                .args(["checkout", "-b", branch])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        fs::write(root.join("wt.txt"), "x\n").unwrap();
+        assert!(
+            Command::new("git")
+                .args(["add", "wt.txt"])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            Command::new("git")
+                .args(["commit", "-m", "wt-seed"])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            Command::new("git")
+                .args(["checkout", "main"])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            Command::new("git")
+                .args(["worktree", "add", wt.to_str().unwrap(), branch])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            local_branch_exists(root, root, branch).expect("branch_list"),
+            "rama con marcador + debe contar como existente"
+        );
+        let _ = Command::new("git")
+            .args(["worktree", "remove", wt.to_str().unwrap(), "--force"])
+            .current_dir(root)
+            .status();
     }
 }
