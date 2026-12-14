@@ -1,6 +1,6 @@
 ---
 feature_name: aut-245-friction-unclassified-buckets
-created: "2026-12-14"
+created: 2026-12-14
 process: feature
 phase: Verificación
 agent: argos
@@ -17,12 +17,12 @@ delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
-  - doc_closure
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
+- doc_closure
 checks:
   global: APTO
   branch: APTO
@@ -34,7 +34,9 @@ checks:
 blocking_findings: []
 non_blocking_findings: []
 validated_base_sha: 747fb33c3f5dd71aaea5c422d2591a60696ffda6
-validated_head_sha: fca03ed9c28ef36c5747e0cc99ba5e033cb524dc
+validated_head_sha: 0276c79fde9f1bba2cd7d48b907ed097281cbb14
+validated_tree_sha: 626dd9af69aa123c7a08ba6883d6d8dda6a65b7e
+diff_digest: sha256:4b847e25b22166f60cfb3ccac0cf51c681a94b47356cf07814e2106e4e6643df
 ---
 
 # Validación — AUT-245
