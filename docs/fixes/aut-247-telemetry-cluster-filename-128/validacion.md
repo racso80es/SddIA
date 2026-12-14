@@ -30,7 +30,9 @@ git_changes:
 - docs/fixes/aut-247-telemetry-cluster-filename-128/
 - docs/audits/AUT-247.md
 validated_base_sha: c091e4cce3e18e851af8396a77ba1f9b405e7483
-validated_head_sha: 7d772c6302e39d5aaf54a321d4cec4c3e5eb88d6
+validated_head_sha: cc3d130ba46df2a0fcc9939307f7b76f2b5f7e43
+validated_tree_sha: 78f6c2e1117353cdcbc3ebf07eaa0601f5c3edaf
+diff_digest: sha256:d499568c9e0d34e0a3fdeea30dccbb9b39203d793f24660d26230bb493d6843b
 ---
 
 # Validación — AUT-247 (Argos)
