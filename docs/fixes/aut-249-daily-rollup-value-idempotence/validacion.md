@@ -22,9 +22,9 @@ checks:
 verdict: ok
 pbi_archived: false
 validated_base_sha: 87c5468bf1410122dfb4cc02ed477b7891df35fd
-validated_head_sha: 2c9165d5175232c6ef2bebf573a907090b30c9dc
-validated_tree_sha: 8acd3aeb253b33d126249f256dd286fc769f13ec
-diff_digest: sha256:c2705307f401b3f9383cf4b7c75b14881a46f7bc3084bed3ff5e9c331877d7fa
+validated_head_sha: 976de2c214e48ac8e3759c0a7c60e1f104f423ed
+validated_tree_sha: 45193f7672bcfdbc2ff759f4f905a817ec13dd77
+diff_digest: sha256:5a6442f2e56c8087ff52a0d529a133ddea3a5d9e5b7dd31ce6e84a7844fc6219
 ---
 
 # Validación — AUT-249
