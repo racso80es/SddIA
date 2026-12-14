@@ -61,10 +61,8 @@ impl DailyRollupFsOutput {
         let path = self.rollups_dir.join(format!("{date}.json"));
         if path.is_file() {
             if let Ok(bytes) = fs::read(&path) {
-                if let Ok(existing) = serde_json::from_slice::<SessionRollupEnvelopeDto>(&bytes) {
-                    if envelopes_logically_equal(envelope, &existing) {
-                        return Ok(path);
-                    }
+                if json_envelopes_logically_equal(&bytes, envelope) {
+                    return Ok(path);
                 }
             }
         }
@@ -76,23 +74,61 @@ impl DailyRollupFsOutput {
     }
 }
 
-/// Equivalencia lógica del sobre: todos los campos iguales salvo `report.generated_at_utc`.
-pub(crate) fn envelopes_logically_equal(
-    incoming: &SessionRollupEnvelopeDto,
-    on_disk: &SessionRollupEnvelopeDto,
-) -> bool {
-    incoming.session_id == on_disk.session_id
-        && incoming.since_utc == on_disk.since_utc
-        && incoming.closed_at_utc == on_disk.closed_at_utc
-        && window_reports_logically_equal(&incoming.report, &on_disk.report)
+/// Equivalencia lógica: JSON canónico en `Value` sin `report.generated_at_utc` (paridad con disco poblado).
+fn json_envelopes_logically_equal(bytes_on_disk: &[u8], incoming: &SessionRollupEnvelopeDto) -> bool {
+    let Ok(existing) = serde_json::from_slice::<serde_json::Value>(bytes_on_disk) else {
+        return false;
+    };
+    let Some(incoming_v) = envelope_canonical_json_value(incoming) else {
+        return false;
+    };
+    json_values_logically_equal(
+        &strip_envelope_report_generated_at(existing),
+        &strip_envelope_report_generated_at(incoming_v),
+    )
 }
 
-fn window_reports_logically_equal(a: &WindowRollupReportDto, b: &WindowRollupReportDto) -> bool {
-    let mut a = a.clone();
-    let mut b = b.clone();
-    a.generated_at_utc.clear();
-    b.generated_at_utc.clear();
-    a == b
+fn json_values_logically_equal(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    normalize_json_for_logical_compare(a.clone()) == normalize_json_for_logical_compare(b.clone())
+}
+
+fn normalize_json_for_logical_compare(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if v.is_null() {
+                    continue;
+                }
+                out.insert(k, normalize_json_for_logical_compare(v));
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(items) => serde_json::Value::Array(
+            items
+                .into_iter()
+                .map(normalize_json_for_logical_compare)
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+/// Misma forma que la escritura atómica (`serde_json::to_vec_pretty` + parse).
+fn envelope_canonical_json_value(envelope: &SessionRollupEnvelopeDto) -> Option<serde_json::Value> {
+    let bytes = serde_json::to_vec_pretty(envelope).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn strip_envelope_report_generated_at(mut envelope: serde_json::Value) -> serde_json::Value {
+    if let Some(report) = envelope
+        .as_object_mut()
+        .and_then(|o| o.get_mut("report"))
+        .and_then(|r| r.as_object_mut())
+    {
+        report.remove("generated_at_utc");
+    }
+    envelope
 }
 
 fn rollups_rel_from_cumulo(repo: &Path) -> Option<String> {
@@ -139,6 +175,50 @@ mod aut248_tests {
         let bytes = fs::read(path).unwrap();
         let env: SessionRollupEnvelopeDto = serde_json::from_slice(&bytes).unwrap();
         env.report.generated_at_utc
+    }
+
+    fn populated_window_on_disk_json(generated_at_utc: &str) -> String {
+        format!(
+            r#"{{
+  "session_id": "session-2026-12-13",
+  "since_utc": "2026-12-13T00:00:00Z",
+  "closed_at_utc": "2026-12-13T23:59:59Z",
+  "report": {{
+    "query_kind": "window",
+    "since_utc": "2026-12-13T00:00:00Z",
+    "until_utc": "2026-12-13T23:59:59Z",
+    "runs_total": 4,
+    "duration_ms_total": 1000,
+    "rework_duration_ms": 500,
+    "rework_ratio": 0.5425534842898341,
+    "blocked_phases": [{{"process_name": "bug-fix", "phase_name": "Ejecución", "count": 1}}],
+    "by_tracker_ref": {{
+      "AUT-227": {{
+        "runs_total": 2,
+        "duration_ms_total": 1000,
+        "rework_duration_ms": 500,
+        "rework_ratio": 0.5425534842898341,
+        "blocked_phases": []
+      }}
+    }},
+    "duration_percentiles": {{
+      "by_process_name": {{"bug-fix": {{"n": 2, "p50_ms": 100, "p90_ms": 200}}}},
+      "by_phase_name": {{}}
+    }},
+    "friction_pareto": [
+      {{"code": "UNCLASSIFIED", "frequency": 1, "duration_ms_impacted": 10, "score": 10}}
+    ],
+    "llm_usage": {{
+      "provider_reported_count": 1,
+      "unavailable_count": 0,
+      "coverage": 0.5,
+      "tokens_prompt_total": 10,
+      "tokens_completion_total": 5
+    }},
+    "generated_at_utc": "{generated_at_utc}"
+  }}
+}}"#
+        )
     }
 
     fn sample_window(generated_at_utc: &str, runs_total: u64) -> WindowRollupReportDto {
@@ -212,6 +292,48 @@ mod aut248_tests {
         let sha2 = file_sha256(&path);
         assert_ne!(sha1, sha2);
         assert_eq!(generated_at_from_file(&path), "2026-12-14T10:00:05Z");
+    }
+
+    #[test]
+    fn aut249_populated_on_disk_json_preserves_sha256_without_typed_roundtrip() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let path = td.path().join("2026-12-13.json");
+        let on_disk = populated_window_on_disk_json("2026-12-14T10:45:21Z");
+        fs::write(&path, &on_disk).unwrap();
+        let sha1 = file_sha256(&path);
+
+        let incoming: SessionRollupEnvelopeDto =
+            serde_json::from_str(&populated_window_on_disk_json("2026-12-14T11:00:00Z")).unwrap();
+        let path2 = out.write_session(&incoming).unwrap();
+        assert_eq!(path, path2);
+        assert_eq!(file_sha256(&path2), sha1);
+        assert_eq!(
+            generated_at_from_file(&path2),
+            "2026-12-14T10:45:21Z"
+        );
+    }
+
+    #[test]
+    fn aut249_populated_logical_delta_rewrites_file() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let path = td.path().join("2026-12-13.json");
+        fs::write(
+            &path,
+            populated_window_on_disk_json("2026-12-14T10:00:00Z"),
+        )
+        .unwrap();
+        let mut incoming: SessionRollupEnvelopeDto = serde_json::from_str(
+            &populated_window_on_disk_json("2026-12-14T10:00:05Z"),
+        )
+        .unwrap();
+        incoming.report.runs_total = 99;
+        out.write_session(&incoming).unwrap();
+        assert_eq!(generated_at_from_file(&path), "2026-12-14T10:00:05Z");
+        let bytes = fs::read(&path).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["report"]["runs_total"], 99);
     }
 
     #[test]
