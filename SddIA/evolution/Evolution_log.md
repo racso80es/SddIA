@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `beea56fd-c93f-4f1c-b8c9-c7ca2be09c1e` | 2026-12-14 | fix/aut-174 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/beea56fd-c93f-4f1c-b8c9-c7ca2be09c1e.md` |
 | `e150d24f-cdb7-4ef7-aaa2-d5b783fa0c17` | 2026-12-14 | feat/aut-234-kaizen-cursor-runtime-popen-stream — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e150d24f-cdb7-4ef7-aaa2-d5b783fa0c17.md` |
 | `7245b610-b461-49e2-bbf0-ee477749b31b` | 2026-12-14 | fix/aut-232-terminal-verdict-telemetry-relay — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7245b610-b461-49e2-bbf0-ee477749b31b.md` |
 | `ce359155-a0ac-4b99-a644-219ab19a3527` | 2026-12-14 | fix/aut-249-daily-rollup-value-idempotence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ce359155-a0ac-4b99-a644-219ab19a3527.md` |
