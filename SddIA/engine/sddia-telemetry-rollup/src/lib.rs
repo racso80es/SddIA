@@ -2,6 +2,10 @@
 //! Núcleo sin std::fs / std::process / SystemTime / Instant.
 
 pub mod adapters;
+
+pub use adapters::friction_dedupe_fs::{
+    cluster_attestation_json_filename, stem_for_dedupe_key, MAX_CLUSTER_FILENAME_BYTES,
+};
 pub mod engine;
 pub mod ports;
 pub mod testing;

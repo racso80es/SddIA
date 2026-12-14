@@ -9,8 +9,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Basename máximo en bytes (incl. `.json.tmp`) — margen bajo NAME_MAX (255).
-const MAX_FILENAME_BYTES: usize = 200;
+/// Basename máximo en bytes (incl. `.json.tmp`) — holgura bajo ecryptfs (`f_namemax` ≈ 143).
+pub const MAX_CLUSTER_FILENAME_BYTES: usize = 128;
+const MAX_FILENAME_BYTES: usize = MAX_CLUSTER_FILENAME_BYTES;
 const HASH_HEX_LEN: usize = 64;
 const JSON_TMP_SUFFIX_LEN: usize = 9; // ".json.tmp"
 
@@ -123,8 +124,8 @@ fn stem_fits_filename(stem: &str) -> bool {
     stem.len() + JSON_TMP_SUFFIX_LEN <= MAX_FILENAME_BYTES
 }
 
-/// Stem de fichero (sin `.json`) determinista y acotado.
-fn stem_for_dedupe_key(dedupe_key: &str) -> String {
+/// Stem de fichero (sin `.json`) determinista y acotado (`{stem}.json.tmp` ≤ [`MAX_CLUSTER_FILENAME_BYTES`]).
+pub fn stem_for_dedupe_key(dedupe_key: &str) -> String {
     let safe = sanitize_dedupe_key(dedupe_key);
     if stem_fits_filename(&safe) {
         return safe;
@@ -134,6 +135,11 @@ fn stem_for_dedupe_key(dedupe_key: &str) -> String {
     let prefix_budget = max_stem_bytes.saturating_sub(1 + HASH_HEX_LEN);
     let prefix = truncate_utf8_prefix(&safe, prefix_budget);
     format!("{prefix}_{hash}")
+}
+
+/// Nombre de fichero de atestación (`{stem}.json`) con `file_name.len() <= MAX_CLUSTER_FILENAME_BYTES`.
+pub fn cluster_attestation_json_filename(dedupe_key: &str) -> String {
+    format!("{}.json", stem_for_dedupe_key(dedupe_key))
 }
 
 /// Formato: `{friction_code}|{raw}|{window_started}|{window_ended}` (`raw` puede contener `|`).
@@ -295,6 +301,31 @@ mod aut242_tests {
         let tmp_len = format!("{stem}.json.tmp").len();
         assert!(tmp_len <= MAX_FILENAME_BYTES);
         let _ = stem_for_dedupe_key(&dedupe_key);
+    }
+
+    #[test]
+    fn aut247_cluster_filenames_bounded_128_bytes() {
+        let raw = long_raw(400, "AUT247");
+        let key = format!(
+            "UNCLASSIFIED|{raw}|2026-01-01T00:00:00Z|2026-01-02T00:00:00Z"
+        );
+        let json_name = cluster_attestation_json_filename(&key);
+        let stem = stem_for_dedupe_key(&key);
+        assert!(json_name.len() <= MAX_CLUSTER_FILENAME_BYTES);
+        assert!(format!("{stem}.json.tmp").len() <= MAX_CLUSTER_FILENAME_BYTES);
+        let td = TempDir::new().unwrap();
+        let dedupe = FsFrictionClusterDedupe::new(td.path());
+        dedupe
+            .mark_emitted(&key, &sample_hit(&key))
+            .expect("mark_emitted acotado");
+        let entry = fs::read_dir(td.path())
+            .unwrap()
+            .flatten()
+            .find(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
+            .expect("json escrito");
+        let fname = entry.file_name();
+        let fname_str = fname.to_string_lossy();
+        assert!(fname_str.len() <= MAX_CLUSTER_FILENAME_BYTES);
     }
 
     #[test]
