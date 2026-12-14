@@ -18,6 +18,7 @@ pub const FRICTION_AC_PARTIAL: &str = "apto_coherence_ac_partial";
 pub const FRICTION_TRUNK_GATE: &str = "apto_coherence_trunk_gate";
 pub const FRICTION_YAML_DUPLICATE: &str = "apto_coherence_yaml_duplicate";
 pub const FRICTION_EXECUTION_LITERALS: &str = "apto_coherence_execution_literals";
+pub const FRICTION_VALIDACION_SCHEMA: &str = "apto_coherence_validacion_schema";
 
 const OPERATOR_HINT: &str =
     "Corregir execution/plan o bajar global a NO_APTO antes del sello/fusión";
@@ -188,10 +189,88 @@ pub fn validate_doc_closure_coherence(repo: &Path, persist_ref: &str) -> Result<
         return Err(fault);
     }
 
+    if let Some(fault) = check_validacion_global_schema(repo, persist) {
+        return Err(fault);
+    }
+
     if !validacion_global_apto(repo, persist) || (!has_plan && !has_exec) {
         return Ok(());
     }
     validate_apto_coherence(repo, persist_ref)
+}
+
+/// AUT-176 H2: valida esquema canónico `global: APTO | NO_APTO` y coherencia con `verdict`
+/// en `validacion.md` (Opción A: lectura vía `read_frontmatter_map`, sin modificar `sw-cycle-persist`).
+fn check_validacion_global_schema(repo: &Path, persist: &str) -> Option<CoherenceFault> {
+    let val_path = persist_join(repo, persist, "validacion.md");
+    if !val_path.is_file() {
+        return None;
+    }
+    if let Some(fault) = check_yaml_duplicate_frontmatter(&val_path) {
+        return Some(fault);
+    }
+    let fs = RepoArtifactFs::new(repo);
+    let Ok(persist_ref) = PersistRef::parse_existing(persist) else {
+        return None;
+    };
+    let validacion_rel = format!("{}/validacion.md", persist_ref.as_relative_path());
+    let fm = match cycle_persist::read_frontmatter_map(&fs, &validacion_rel) {
+        Ok(m) => m,
+        Err(e) => {
+            return Some(CoherenceFault {
+                friction_id: FRICTION_VALIDACION_SCHEMA.into(),
+                message: format!("validacion.md frontmatter YAML ilegible: {e}"),
+                reasons: vec!["validacion_unreadable".into()],
+            });
+        }
+    };
+
+    let global_raw = fm_str(&fm, "global");
+    let verdict_raw = fm_str(&fm, "verdict");
+
+    let Some(g) = global_raw else {
+        let mut reasons = vec!["validacion_global_missing".to_string()];
+        if verdict_raw.is_some() {
+            reasons.push("verdict_without_global".to_string());
+        }
+        return Some(CoherenceFault {
+            friction_id: FRICTION_VALIDACION_SCHEMA.into(),
+            message: "validacion.md omite clave canónica global (APTO | NO_APTO)".into(),
+            reasons,
+        });
+    };
+
+    let g_upper = g.trim().to_ascii_uppercase();
+    if g_upper != "APTO" && g_upper != "NO_APTO" {
+        return Some(CoherenceFault {
+            friction_id: FRICTION_VALIDACION_SCHEMA.into(),
+            message: format!("validacion.md global no canónico: {g} (se exige APTO | NO_APTO)"),
+            reasons: vec!["validacion_global_non_canonical".into()],
+        });
+    }
+
+    if let Some(v) = verdict_raw {
+        let v_lower = v.trim().to_ascii_lowercase();
+        let positive = matches!(
+            v_lower.as_str(),
+            "ok" | "apto" | "pass" | "passed" | "approved" | "aprobado"
+        );
+        let negative = matches!(
+            v_lower.as_str(),
+            "no_apto" | "no-apto" | "fail" | "failed" | "error" | "blocked" | "rejected" | "rechazado"
+        );
+        if (g_upper == "APTO" && negative) || (g_upper == "NO_APTO" && positive) {
+            return Some(CoherenceFault {
+                friction_id: FRICTION_VALIDACION_SCHEMA.into(),
+                message: format!(
+                    "validacion.md contradice global={g_upper} con verdict={v}"
+                ),
+                reasons: vec!["validacion_global_verdict_contradiction".into()],
+            });
+        }
+    }
+
+    None
 }
 
 fn validacion_global_apto(repo: &Path, persist: &str) -> bool {
@@ -1297,5 +1376,107 @@ mod tests {
                 .iter()
                 .any(|r| r.contains("literal=shell_rejected"))
         );
+    }
+
+    #[test]
+    fn aut176_doc_closure_blocks_verdict_ok_without_global() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "validacion.md", "---\nverdict: ok\n---\n\n# v\n");
+        let rel = &fixture_ref();
+        let err = validate_doc_closure_coherence(repo, rel).expect_err("must block missing global");
+        assert_eq!(err.friction_id, FRICTION_VALIDACION_SCHEMA);
+        assert!(err.reasons.iter().any(|r| r == "validacion_global_missing"));
+        assert!(err.reasons.iter().any(|r| r == "verdict_without_global"));
+
+        let mut state = serde_json::json!({});
+        let out = crate::engine::phase_capsules::capsule_feature_pbi_archive(
+            repo,
+            &serde_json::json!({"persist_ref": rel}),
+            &mut state,
+        )
+        .expect("archive gate response");
+        assert_eq!(out["status"], "blocked");
+        assert_eq!(out["friction_id"], FRICTION_VALIDACION_SCHEMA);
+    }
+
+    #[test]
+    fn aut176_doc_closure_blocks_non_canonical_global() {
+        for bad in ["OK", "PARCIAL"] {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let repo = tmp.path();
+            let persist = persist_dir(repo);
+            write_md(
+                &persist,
+                "validacion.md",
+                &format!("---\nglobal: {bad}\n---\n\n# v\n"),
+            );
+            let rel = &fixture_ref();
+            let err =
+                validate_doc_closure_coherence(repo, rel).expect_err("must block non-canonical");
+            assert_eq!(err.friction_id, FRICTION_VALIDACION_SCHEMA);
+            assert!(
+                err.reasons
+                    .iter()
+                    .any(|r| r == "validacion_global_non_canonical")
+            );
+        }
+    }
+
+    #[test]
+    fn aut176_doc_closure_blocks_global_verdict_contradiction() {
+        for (g, v) in [("APTO", "fail"), ("NO_APTO", "ok")] {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let repo = tmp.path();
+            let persist = persist_dir(repo);
+            write_md(
+                &persist,
+                "validacion.md",
+                &format!("---\nglobal: {g}\nverdict: {v}\n---\n\n# v\n"),
+            );
+            let rel = &fixture_ref();
+            let err =
+                validate_doc_closure_coherence(repo, rel).expect_err("must block contradiction");
+            assert_eq!(err.friction_id, FRICTION_VALIDACION_SCHEMA);
+            assert!(
+                err.reasons
+                    .iter()
+                    .any(|r| r == "validacion_global_verdict_contradiction")
+            );
+        }
+    }
+
+    #[test]
+    fn aut176_doc_closure_allows_canonical_no_apto_and_apto() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: NO_APTO\nverdict: fail\n---\n\n# no apto\n",
+        );
+        let rel = &fixture_ref();
+        validate_doc_closure_coherence(repo, rel).expect("canonical NO_APTO passes schema gate");
+
+        write_md(&persist, "plan.md", "---\nphases: [H1]\n---\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: forge-complete\nphases_closed: [H1]\n---\n\n# ok\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nverdict: ok\n---\n\n# apto\n",
+        );
+        validate_doc_closure_coherence(repo, rel).expect("canonical APTO + verdict ok passes");
+    }
+
+    #[test]
+    fn aut176_friction_validacion_schema_classified_no_unclassified() {
+        let mapped = sddia_io::map_friction_code(FRICTION_VALIDACION_SCHEMA);
+        assert_eq!(mapped.code, sddia_io::FrictionCodeDto::DocCoherence);
     }
 }

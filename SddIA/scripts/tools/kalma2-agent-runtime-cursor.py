@@ -585,7 +585,9 @@ def role_brief(agent: str, phase: str, process: str) -> str:
             )
         return (
             f"Actúa como Argos en proceso `{process}`. "
-            "Audita la entrega; escribe validacion.md (global/checks/git_changes/branch) bajo persist_ref."
+            "Audita la entrega; escribe validacion.md bajo persist_ref con frontmatter YAML canónico "
+            "obligatorio: `global: APTO` o `global: NO_APTO` coherente con `verdict` (`ok` ↔ `APTO`, "
+            "`fail`/`blocked` ↔ `NO_APTO`), `checks`, `git_changes` y `branch`."
         )
     return (
         f"Actúa como agente `{agent or '?'}` en fase `{phase}` del proceso `{process}`. "
@@ -1203,8 +1205,8 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
                 f"- Materializa artefactos bajo `{persist}` **solo** vía MCP `sddia-workspace-server` (`tools/call` / recursos del servidor).",
                 "- Prohibido Write/Shell/filesystem-manager fuera del MCP para rutas del piloto; cwd del CLI es neutro (Core).",
                 "- Tras escribir, confirma paths relativos al piloto (ej. `persist_ref` tipado / proyección PersistKind::Fix).",
-                "- **No reescribas** `{persist}/_agent_handoff.md` entero: el runtime añade secciones y evidencia machine; "
-                "si necesitas citar handoff, usa `fs_read` parcial o deja el fichero al runtime.",
+                "- El runtime gestiona `{persist}/_agent_handoff.md` automáticamente (evidencia machine y handoff): "
+                "no lo edites ni lo reportes como aviso/error en tu resumen final; si necesitas leer evidencia, usa `fs_read`.",
                 "",
             ]
         )

@@ -760,6 +760,7 @@ fn dcc_pre_pr_qa_block_suppresses_fracture(report: &Value) -> bool {
             | Some("apto_coherence_trunk_gate")
             | Some("apto_coherence_yaml_duplicate")
             | Some("apto_coherence_execution_literals")
+            | Some(apto_coherence::FRICTION_VALIDACION_SCHEMA)
             | Some("parental_close_rollup_denied")
             | Some("parental_close_success_denied")
             | Some("parental_close_narrative_denied")

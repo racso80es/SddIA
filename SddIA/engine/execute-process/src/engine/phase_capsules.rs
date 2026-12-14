@@ -274,8 +274,18 @@ fn snapshot_path_is_ignored_vault(path: &str) -> bool {
     n.ends_with("/starter-kit/.SddIA") || n.contains("/starter-kit/.SddIA/")
 }
 
+fn is_agent_handoff_path(path: &str) -> bool {
+    let n = path
+        .trim_start_matches("./")
+        .trim_end_matches('/')
+        .replace('\\', "/");
+    n == "_agent_handoff.md" || n.ends_with("/_agent_handoff.md")
+}
+
 fn should_omit_from_snapshot(path: &str, pbi_ref: Option<&str>) -> bool {
-    should_preserve_untracked_todos(path, pbi_ref) || snapshot_path_is_ignored_vault(path)
+    should_preserve_untracked_todos(path, pbi_ref)
+        || snapshot_path_is_ignored_vault(path)
+        || is_agent_handoff_path(path)
 }
 
 /// Instancia local `.SddIA/**` (no el starter-kit). AUT-147: ni untracked ni M/A.
@@ -1030,6 +1040,32 @@ fn flush_lifecycle_peaje_pre_snapshot(repo: &Path, inputs: &Value, state: &mut V
     }
 }
 
+/// AUT-176 H1: sanear `<persist_ref>/_agent_handoff.md` antes del Snapshot final
+/// (elimina untracked o restaura tracked dirty a HEAD; preserva `validacion.md` y resto).
+fn sanitize_handoff_pre_snapshot(repo: &Path, inputs: &Value, state: &mut Value) {
+    let persist = str_field(inputs, "persist_ref").or_else(|| {
+        state
+            .get("workspace")
+            .and_then(|w| w.get("persist_ref"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string)
+    });
+    let hygiene = match persist.as_deref() {
+        None | Some("") => json!({"skipped": true, "reason": "persist_ref_absent"}),
+        Some(p) => match super::pull_request_review::sanitize_persist_handoff(repo, p) {
+            Ok(v) => v,
+            Err(e) => json!({
+                "status": "failed",
+                "handler": "sanitize-persist-handoff",
+                "error": e,
+            }),
+        },
+    };
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("snapshot_handoff_hygiene".into(), hygiene);
+    }
+}
+
 pub fn capsule_delivery_snapshot_final_with_repo(
     repo: &Path,
     inputs: &Value,
@@ -1047,6 +1083,7 @@ pub fn capsule_delivery_snapshot_final_with_repo(
         .ok_or("branch_name es obligatorio para Snapshot final")?;
 
     flush_lifecycle_peaje_pre_snapshot(repo, inputs, state);
+    sanitize_handoff_pre_snapshot(repo, inputs, state);
 
     let branch_ref = format!("refs/heads/{}", branch);
     let hash_before_data = match invoke_git_manager(
@@ -3671,6 +3708,73 @@ mod aut215_dcc_hygiene_tests {
         assert_eq!(
             std::fs::read_to_string(persist.join("_agent_handoff.md")).unwrap(),
             "v1\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut176_filter_snapshot_omits_untracked_agent_handoff() {
+        let handoff = "docs/fixes/aut-176-demo/_agent_handoff.md";
+        let validacion = "docs/fixes/aut-176-demo/validacion.md";
+        let porcelain = format!("?? {handoff}\n?? {validacion}\n");
+        let files = vec![handoff.to_string(), validacion.to_string()];
+        let filtered = filter_snapshot_commit_files(files, &porcelain, Some("AUT-176"));
+        assert_eq!(filtered, vec![validacion.to_string()]);
+
+        let only_handoff = format!("?? {handoff}\n");
+        let remaining =
+            porcelain_excluding_preserved_untracked_todos(&only_handoff, Some("AUT-176"));
+        assert!(
+            remaining.trim().is_empty(),
+            "handoff untracked solo no debe provocar SNAPSHOT_DIRTY_SKIPPED: {remaining}"
+        );
+    }
+
+    #[test]
+    fn aut176_snapshot_sanitizes_untracked_handoff_before_commit() {
+        let dir = std::env::temp_dir().join(format!("sddia-aut176-snap-{}", uuid::Uuid::new_v4()));
+        let persist_rel = "docs/fixes/aut-176-snap";
+        let persist = dir.join(persist_rel);
+        std::fs::create_dir_all(&persist).unwrap();
+        let run_git = |args: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("validacion.md"), "---\nglobal: APTO\n---\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+
+        std::fs::write(persist.join("_agent_handoff.md"), "ephemeral transcript\n").unwrap();
+        std::fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nverdict: ok\n---\n",
+        )
+        .unwrap();
+
+        let inputs = json!({});
+        let mut state = json!({"workspace": {"persist_ref": persist_rel}});
+        sanitize_handoff_pre_snapshot(&dir, &inputs, &mut state);
+
+        assert!(
+            !persist.join("_agent_handoff.md").exists(),
+            "_agent_handoff.md untracked debe eliminarse antes del snapshot"
+        );
+        assert_eq!(
+            state["snapshot_handoff_hygiene"]["action"],
+            json!("removed_untracked")
+        );
+        assert_eq!(
+            std::fs::read_to_string(persist.join("validacion.md")).unwrap(),
+            "---\nglobal: APTO\nverdict: ok\n---\n"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

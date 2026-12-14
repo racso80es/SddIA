@@ -1317,14 +1317,8 @@ fn run_generic(
     }
 
     if process_name == "pull-request-review" {
-        if let Some(persist) = inputs_mut
-            .get("persist_ref")
-            .or_else(|| state.get("persist_ref"))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            match super::pull_request_review::restore_persist_ref_worktree(repo, persist) {
+        if let Some(persist) = resolve_ppr_persist_ref(&inputs_mut, &state) {
+            match super::pull_request_review::restore_persist_ref_worktree(repo, &persist) {
                 Ok(rep) => {
                     if let Some(obj) = data.as_object_mut() {
                         obj.insert("persist_worktree_restore".into(), rep);
@@ -1401,6 +1395,20 @@ fn run_generic(
         })),
         exit_code: status_code,
     })
+}
+
+/// AUT-176 H3: resuelve `persist_ref` para limpieza post-PPR con precedencia
+/// `inputs.persist_ref` → `state.persist_ref` → `state.workspace.persist_ref`.
+pub(crate) fn resolve_ppr_persist_ref(inputs: &Value, state: &Value) -> Option<String> {
+    let pick = |v: Option<&Value>| {
+        v.and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    pick(inputs.get("persist_ref"))
+        .or_else(|| pick(state.get("persist_ref")))
+        .or_else(|| pick(state.get("workspace").and_then(|w| w.get("persist_ref"))))
 }
 
 #[cfg(test)]
@@ -1570,5 +1578,108 @@ mod tests {
             crate::engine::phase_terminal::aggregate_execution_terminal(&phase_reports, &json!({}));
         assert!(!terminal.success);
         assert_ne!(terminal.status_code, 0);
+    }
+
+    #[test]
+    fn aut176_resolve_ppr_persist_ref_falls_back_to_state_workspace() {
+        assert_eq!(
+            resolve_ppr_persist_ref(
+                &json!({"persist_ref": "docs/fixes/from-inputs"}),
+                &json!({"persist_ref": "docs/fixes/from-state", "workspace": {"persist_ref": "docs/fixes/from-ws"}}),
+            )
+            .as_deref(),
+            Some("docs/fixes/from-inputs")
+        );
+        assert_eq!(
+            resolve_ppr_persist_ref(
+                &json!({}),
+                &json!({"persist_ref": "docs/fixes/from-state", "workspace": {"persist_ref": "docs/fixes/from-ws"}}),
+            )
+            .as_deref(),
+            Some("docs/fixes/from-state")
+        );
+        assert_eq!(
+            resolve_ppr_persist_ref(
+                &json!({"persist_ref": "   "}),
+                &json!({"workspace": {"persist_ref": "docs/fixes/from-ws"}}),
+            )
+            .as_deref(),
+            Some("docs/fixes/from-ws")
+        );
+        assert_eq!(resolve_ppr_persist_ref(&json!({}), &json!({})), None);
+    }
+
+    #[test]
+    fn aut176_post_ppr_leaves_zero_dirty_handoff_and_audits() {
+        use std::process::Command;
+
+        let dir = std::env::temp_dir().join(format!("sddia-aut176-ppr-{}", uuid::Uuid::new_v4()));
+        let persist_rel = "docs/fixes/aut-176-ppr";
+        let persist = dir.join(persist_rel);
+        let audits = dir.join("docs/audits");
+        std::fs::create_dir_all(&persist).unwrap();
+        std::fs::create_dir_all(&audits).unwrap();
+        std::fs::create_dir_all(dir.join("SddIA/core")).unwrap();
+        std::fs::write(
+            dir.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        let run_git = |args: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("validacion.md"), "---\nglobal: APTO\n---\n").unwrap();
+        std::fs::write(audits.join("AUT-176.md"), "# Audit\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+
+        // Simular mutaciones locales durante PPR (handoff untracked + validacion dirty)
+        std::fs::write(persist.join("_agent_handoff.md"), "ppr handoff\n").unwrap();
+        std::fs::write(persist.join("validacion.md"), "mutated during ppr\n").unwrap();
+
+        // PPR no debe escribir en docs/audits
+        crate::engine::llm_interaction_audit::maybe_record_agent_phase_execution(
+            &dir,
+            "pull-request-review",
+            "review",
+            &json!({"tracker_ref": "AUT-176"}),
+            &json!({"agent_ids": ["argos"]}),
+        );
+
+        let inputs = json!({});
+        let state = json!({"workspace": {"persist_ref": persist_rel}});
+        let resolved = resolve_ppr_persist_ref(&inputs, &state).expect("workspace fallback");
+        crate::engine::pull_request_review::restore_persist_ref_worktree(&dir, &resolved)
+            .expect("restore");
+
+        let porcelain = String::from_utf8_lossy(
+            &Command::new("git")
+                .args(["status", "--porcelain"])
+                .current_dir(&dir)
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .to_string();
+        assert!(
+            !porcelain.lines().any(|l| l.contains("_agent_handoff.md")),
+            "handoff no debe quedar dirty post-PPR: {porcelain}"
+        );
+        assert!(
+            !porcelain.lines().any(|l| l.contains("docs/audits/")),
+            "docs/audits no debe quedar dirty post-PPR: {porcelain}"
+        );
+        assert!(porcelain.trim().is_empty(), "worktree limpio post-PPR: {porcelain}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
