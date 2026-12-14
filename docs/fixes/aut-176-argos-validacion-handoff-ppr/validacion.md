@@ -12,27 +12,31 @@ checks:
   ORACLE_CUSTODY_CHAIN: APTO
 branch: fix/aut-176-argos-validacion-handoff-ppr
 feature_name: aut-176-argos-validacion-handoff-ppr
-created: "2026-12-14"
+created: 2026-12-14
 process: bug-fix
 phase: verification
 branch_name: fix/aut-176-argos-validacion-handoff-ppr
 persist_ref: docs/fixes/aut-176-argos-validacion-handoff-ppr
 tracker_ref: AUT-176
 pbi_ref: AUT-176
-execution_id: "3dabf86a-2a0f-480d-93bc-d947c0c11330"
+execution_id: 3dabf86a-2a0f-480d-93bc-d947c0c11330
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "22bf816c6fd13d1c531bf151e0470166"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 22bf816c6fd13d1c531bf151e0470166
 git_evidence_source: prosthesis_subprocess
 git_changes:
-  - SddIA/engine/execute-process/src/engine/phase_capsules.rs
-  - SddIA/engine/execute-process/src/engine/apto_coherence.rs
-  - SddIA/engine/execute-process/src/engine/delivery_close.rs
-  - SddIA/engine/execute-process/src/engine/residual_runner.rs
-  - SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
-  - docs/audits/AUT-176.md
-  - docs/fixes/aut-176-argos-validacion-handoff-ppr/
+- SddIA/engine/execute-process/src/engine/phase_capsules.rs
+- SddIA/engine/execute-process/src/engine/apto_coherence.rs
+- SddIA/engine/execute-process/src/engine/delivery_close.rs
+- SddIA/engine/execute-process/src/engine/residual_runner.rs
+- SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
+- docs/audits/AUT-176.md
+- docs/fixes/aut-176-argos-validacion-handoff-ppr/
 blocking_findings: []
+validated_base_sha: 68d372587191fc878cf555deea833dd4ac5c823c
+validated_head_sha: db0117ffd70b0efee541d997b0cc7f8d0de779b8
+validated_tree_sha: d11d28bdc2ecf75ed177d83af606ad74538f0fb4
+diff_digest: sha256:c5db8b02593bf8711ab2088db905129111df1e79aa61bc7303ec499d2deb781d
 ---
 
 # Validación — AUT-176 (Argos / Verificación)
