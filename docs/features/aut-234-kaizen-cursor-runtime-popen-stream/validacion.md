@@ -1,6 +1,6 @@
 ---
 feature_name: aut-234-kaizen-cursor-runtime-popen-stream
-created: "2026-12-14"
+created: 2026-12-14
 process: feature
 phase: Verificación
 agent: argos
@@ -10,19 +10,19 @@ persist_ref: docs/features/aut-234-kaizen-cursor-runtime-popen-stream
 tracker_provider: linear
 tracker_ref: AUT-234
 document_id: PBI-KAIZEN-CURSOR-RUNTIME-POPEN-STREAM
-execution_id: "2e556abe-a686-46b0-93b6-89e38e2e22b9"
+execution_id: 2e556abe-a686-46b0-93b6-89e38e2e22b9
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
-  - doc_closure
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
+- doc_closure
 checks:
   global: APTO
   branch: APTO
@@ -36,6 +36,10 @@ checks:
   KA_TOR_01: APTO
 blocking_findings: []
 non_blocking_findings: []
+validated_base_sha: 24dbc504cf497b149a432504214a7cef895df87d
+validated_head_sha: 7abdfb1a4e69111c60c6c0612e87a1d906c4fe8d
+validated_tree_sha: 5a71fac13d0d389fcf46df1f894988800b3fb8f8
+diff_digest: sha256:21f62b027dbd7060dfbd4df658ddd73cec0240ecf11be2260848d92033b5da8d
 ---
 
 # Validación — AUT-234
