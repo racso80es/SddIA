@@ -374,8 +374,17 @@ mod tests {
         for sub in ["executions", "cards", "rollups", "clusters"] {
             fs::create_dir_all(root.join(".SddIA/telemetry").join(sub)).unwrap();
         }
-        for rel in [".events/pending", ".events/domain", "docs/audits", ".SddIA/state"] {
-            fs::create_dir_all(root.join(rel)).unwrap();
+        for segments in [
+            &[".events", "pending"][..],
+            &[".events", "domain"][..],
+            &["docs", "audits"][..],
+            &[".SddIA", "state"][..],
+        ] {
+            let mut dir = root.to_path_buf();
+            for seg in segments {
+                dir.push(seg);
+            }
+            fs::create_dir_all(&dir).unwrap();
         }
         TelemetryFsLab { _dir: dir, root }
     }
