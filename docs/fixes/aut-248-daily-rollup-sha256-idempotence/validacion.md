@@ -48,7 +48,9 @@ git_changes:
 - docs/fixes/aut-248-daily-rollup-sha256-idempotence/
 - docs/audits/AUT-248.md
 validated_base_sha: a3478d711271296ce602706d592c5baa20b7dfd7
-validated_head_sha: 2fa263ed9adda46da4bb6aab6586a58d243639ba
+validated_head_sha: 3f71b448beafd4aed4ad986c0761528fadba1f42
+validated_tree_sha: 9f138e282e55e2bbd61cb46c6d886b306cdb23fd
+diff_digest: sha256:c56d97b92357006c12edac0226a722fcc9132f5fefdf012dbec56ba2b07c373e
 ---
 
 # Validación — AUT-248 (Argos / Verificación)
