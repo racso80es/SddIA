@@ -1379,6 +1379,7 @@ fn run_generic(
     }
 
     execution_workspace_report::try_persist_execution_report(
+        repo,
         process_name,
         thermodynamic::is_exempt(process_name),
         workspace_path.as_deref(),

@@ -483,29 +483,21 @@ mod tests {
 
     #[test]
     fn aut198_lab_port_notify_succeeds_without_outbound_capsules() {
-        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let tmp = tempfile::tempdir().unwrap();
         let outcome = run_from_event_with_port(tmp.path(), &fixture_event(), &LabHumanizedNotifyPort)
             .expect("lab notify");
         assert!(matches!(outcome, NotifyOutcome::Sent { .. }));
-        match prev {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
     }
 
     #[test]
     fn aut198_run_from_event_uses_lab_port_when_mock_outbound() {
-        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let tmp = tempfile::tempdir().unwrap();
         let outcome = run_from_event(tmp.path(), &fixture_event()).expect("run_from_event lab");
         assert!(matches!(outcome, NotifyOutcome::Sent { synthesized: false }));
-        match prev {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
     }
 
     #[test]

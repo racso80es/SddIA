@@ -1093,18 +1093,18 @@ mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf;
-    use crate::core::repo::find_repo_root;
-    fn with_lab<F: FnOnce()>(f: F) {
+    fn with_lab<F: FnOnce(&std::path::Path)>(f: F) {
         let _g = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let repo = find_repo_root().expect("repo");
-        std::env::set_var("SDDIA_REPO_ROOT", repo.to_string_lossy().as_ref());
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env =
+            crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(&core));
         std::env::remove_var("LINEAR_API_TOKEN");
         std::env::remove_var("SDDIA_LAB_RESET_STORE");
-        let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
-        f();
-        std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-        let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
+        f(&core);
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
     }
 
     #[test]
@@ -1221,11 +1221,11 @@ mod tests {
 
     #[test]
     fn ac_0b2_without_tracker_no_capsule() {
-        let core = find_repo_root().expect("repo");
-        let slug = "forge-ac-0b2";
-        register_lab_project(&core, slug, false);
+        let slug = format!("forge-ac-0b2-{}", uuid::Uuid::new_v4().simple());
+        with_lab(|core| {
+        register_lab_project(core, &slug, false);
         let out = run(
-            &core,
+            core,
             &json!({
                 "project_slug": slug,
                 "raw_idea": pbi_raw_idea("idea"),
@@ -1240,15 +1240,15 @@ mod tests {
                 .and_then(|v| v.as_bool()),
             Some(false)
         );
-        cleanup_project_index(&core, slug);
+        cleanup_project_index(core, &slug);
+        });
     }
 
     #[test]
     fn ac_0b_creates_tracker_ref_with_parent() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac-0b";
-            let client = register_lab_project(&core, slug, true);
+            let client = register_lab_project(core, slug, true);
             let hu_path = client.join("docs/todos/historias/ac-forge-hu.md");
             fs::create_dir_all(hu_path.parent().unwrap()).unwrap();
             fs::write(
@@ -1281,16 +1281,15 @@ mod tests {
                     assert!(!name.starts_with("bug-fix-"), "{name}");
                 }
             }
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn aut50_ca1_tracker_without_usable_parent_fails() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-aut50-ca1";
-            register_lab_project(&core, slug, true);
+            register_lab_project(core, slug, true);
             let out = run(
                 &core,
                 &json!({
@@ -1303,16 +1302,15 @@ mod tests {
             .expect("run");
             assert!(!out.success);
             assert_eq!(out.error.as_deref(), Some("PARENT_REF_REQUIRED"));
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn aut50_ca2_historia_ref_issue_used_as_parent() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-aut50-ca2";
-            register_lab_project(&core, slug, true);
+            register_lab_project(core, slug, true);
             seed_parent(&core, "OSC-HU-1");
             let out = run(
                 &core,
@@ -1332,7 +1330,7 @@ mod tests {
                 .and_then(|v| v.as_str())
                 .expect("tracker_ref");
             assert!(tr.starts_with("OSC-"));
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
@@ -1411,11 +1409,10 @@ mod tests {
             }
         }
         let _flag = FlagGuard;
-        with_lab(|| {
+        with_lab(|core| {
             std::env::set_var("SDDIA_LAB_SIMULATE_STORE_LOCK", "1");
-            let core = find_repo_root().expect("repo");
             let slug = "forge-ac-lock";
-            let client = register_lab_project(&core, slug, true);
+            let client = register_lab_project(core, slug, true);
             let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
             seed_parent(&core, "LAB-PARENT-LOCK");
             let inputs = json!({
@@ -1446,7 +1443,7 @@ mod tests {
             assert_eq!(data_str(&second, "document_id"), doc);
             assert_eq!(create_count(&core), 1);
             let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
@@ -1469,10 +1466,9 @@ mod tests {
 
     #[test]
     fn retry_without_ledger_reuses_child_by_forge_key() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac-scan";
-            let client = register_lab_project(&core, slug, true);
+            let client = register_lab_project(core, slug, true);
             let ledger_dir = client.join(".SddIA/state/forge-pbi");
             let _ = fs::remove_dir_all(&ledger_dir);
             let parent = "OSC-PARENT-SCAN";
@@ -1499,16 +1495,15 @@ mod tests {
             assert_eq!(data_str(&second, "document_id"), doc);
             assert_eq!(create_count(&core), 1);
             let _ = fs::remove_dir_all(&ledger_dir);
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn ac3a_dry_run_invalid_draft_no_create() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac3a-dry";
-            register_lab_project(&core, slug, true);
+            register_lab_project(core, slug, true);
             seed_parent(&core, "OSC-HU-AC3A");
             let before = create_count(&core);
             let out = run(
@@ -1543,16 +1538,15 @@ mod tests {
                 .and_then(|v| v.as_array())
                 .is_some_and(|a| !a.is_empty()));
             assert_eq!(create_count(&core), before);
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn ac3b_dry_run_valid_draft_ok_no_create() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac3b-dry";
-            let client = register_lab_project(&core, slug, true);
+            let client = register_lab_project(core, slug, true);
             let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
             seed_parent(&core, "OSC-HU-AC3B");
             let before = create_count(&core);
@@ -1582,16 +1576,15 @@ mod tests {
             let ledger_empty = !ledger.exists()
                 || fs::read_dir(&ledger).map(|d| d.count()).unwrap_or(0) == 0;
             assert!(ledger_empty, "dry_run no debe escribir ledger");
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn ac3c_dry_run_false_preserves_normal_create() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac3c-write";
-            let client = register_lab_project(&core, slug, true);
+            let client = register_lab_project(core, slug, true);
             let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
             seed_parent(&core, "OSC-HU-AC3C");
             let out = run(
@@ -1614,16 +1607,15 @@ mod tests {
             );
             assert_eq!(create_count(&core), 1);
             let _ = fs::remove_dir_all(client.join(".SddIA/state/forge-pbi"));
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 
     #[test]
     fn ac1_write_mode_preflight_blocks_create_issue() {
-        with_lab(|| {
-            let core = find_repo_root().expect("repo");
+        with_lab(|core| {
             let slug = "forge-ac1-block";
-            register_lab_project(&core, slug, true);
+            register_lab_project(core, slug, true);
             seed_parent(&core, "OSC-HU-AC1B");
             let before = create_count(&core);
             let out = run(
@@ -1651,7 +1643,7 @@ mod tests {
                 .flatten()
                 .any(|e| e.get("code").and_then(|c| c.as_str()) == Some("DOR_GAP:Fricción")));
             assert_eq!(create_count(&core), before);
-            cleanup_project_index(&core, slug);
+            cleanup_project_index(core, slug);
         });
     }
 

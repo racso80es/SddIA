@@ -669,9 +669,8 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
-        let prev_out = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
         std::env::remove_var("SDDIA_LAB_MOCK_AIUA_INTENT");
         let out = run(
             repo,
@@ -680,10 +679,6 @@ mod tests {
                 "model": "lab-flash"
             }),
         );
-        match prev_out {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
         match prev_intent {
             Some(v) => std::env::set_var("SDDIA_LAB_MOCK_AIUA_INTENT", v),
             None => std::env::remove_var("SDDIA_LAB_MOCK_AIUA_INTENT"),
@@ -754,18 +749,13 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
-        let prev_out = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
         std::env::set_var(
             "SDDIA_LAB_MOCK_AIUA_INTENT",
             r#"{"name":"iniciar_feature","args":{"goal":"motor","target_component":"aiua"}}"#,
         );
         let out = run(repo, &json!({"prompt": "ordena un feature", "model": "lab-flash"}));
-        match prev_out {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
         match prev_intent {
             Some(v) => std::env::set_var("SDDIA_LAB_MOCK_AIUA_INTENT", v),
             None => std::env::remove_var("SDDIA_LAB_MOCK_AIUA_INTENT"),
@@ -818,9 +808,8 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
-        let prev_out = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
         std::env::set_var(
             "SDDIA_LAB_MOCK_AIUA_INTENT",
             r#"{"name":"delegar_habito","args":{"subject_hint":"computrabajo","raw_utterance":"borra los correos de computrabajo"}}"#,
@@ -829,10 +818,6 @@ mod tests {
             repo,
             &json!({"prompt": "borra los correos de computrabajo", "model": "lab-flash"}),
         );
-        match prev_out {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
         match prev_intent {
             Some(v) => std::env::set_var("SDDIA_LAB_MOCK_AIUA_INTENT", v),
             None => std::env::remove_var("SDDIA_LAB_MOCK_AIUA_INTENT"),

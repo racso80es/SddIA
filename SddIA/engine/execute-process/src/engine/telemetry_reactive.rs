@@ -343,6 +343,7 @@ fn write_cluster_attestation(
 mod tests {
     use super::*;
     use crate::core::repo::find_repo_root;
+    use std::path::PathBuf;
     use sddia_io::{
         FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto,
         ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
@@ -353,6 +354,30 @@ mod tests {
 
     fn port_harness() -> crate::engine::eda_port::EventManagerTestHarness {
         crate::engine::eda_port::EventManagerTestHarness::new()
+    }
+
+    struct TelemetryFsLab {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+    }
+
+    fn telemetry_fs_lab() -> TelemetryFsLab {
+        let real = find_repo_root().unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().to_path_buf();
+        fs::create_dir_all(root.join("SddIA/core")).unwrap();
+        fs::copy(
+            real.join("SddIA/core/cumulo.paths.json"),
+            root.join("SddIA/core/cumulo.paths.json"),
+        )
+        .unwrap();
+        for sub in ["executions", "cards", "rollups", "clusters"] {
+            fs::create_dir_all(root.join(".SddIA/telemetry").join(sub)).unwrap();
+        }
+        for rel in [".events/pending", ".events/domain", "docs/audits", ".SddIA/state"] {
+            fs::create_dir_all(root.join(rel)).unwrap();
+        }
+        TelemetryFsLab { _dir: dir, root }
     }
 
     fn seed_execution(
@@ -405,7 +430,8 @@ mod tests {
     #[test]
     fn ac_pr_card_writes_only_under_telemetry_cards() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         seed_execution(&repo, "ac165-card", Some("AUT-165"), "2026-12-04T10:00:00Z", None);
         let audit = repo.join("docs/audits/AUT-165.md");
         let audit_before = audit.metadata().ok().and_then(|m| m.modified().ok());
@@ -431,7 +457,8 @@ mod tests {
     #[test]
     fn ac_session_writes_daily_rollup() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         seed_execution(&repo, "ac165-s1", None, "2026-12-04T11:00:00Z", None);
         let out = materialize_telemetry_session_rollup(
             &repo,
@@ -468,7 +495,8 @@ mod tests {
     #[test]
     fn ac_no_linear_cluster_emits_domain_not_alert() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         LINEAR_TOUCHED.store(false, Ordering::SeqCst);
         let suffix = Uuid::new_v4().simple().to_string();
         let clusters_dir = repo.join(".SddIA/telemetry/clusters");
@@ -527,7 +555,8 @@ mod tests {
     #[test]
     fn emit_session_closed_publishes_event() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         let out = emit_session_closed_event(
             &repo,
             &json!({
@@ -555,7 +584,8 @@ mod tests {
     #[test]
     fn aut208_t_flat_1_observe_accepts_flat_router_inputs() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         let suffix = Uuid::new_v4().simple().to_string();
         let dedupe_key = format!("aut208-flat-{suffix}");
         let out = observe_kaizen_friction_cluster(
@@ -584,7 +614,8 @@ mod tests {
     #[test]
     fn aut208_t_wrap_1_observe_accepts_wrapped_payload() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         let suffix = Uuid::new_v4().simple().to_string();
         let dedupe_key = format!("aut208-wrap-{suffix}");
         let out = observe_kaizen_friction_cluster(
@@ -657,7 +688,8 @@ mod tests {
     #[test]
     fn aut208_t_e2e_1_evaluate_flat_dispatch_observe_no_dlq() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         let suffix = Uuid::new_v4().simple().to_string();
         let dlq_before = aut208_dlq_snapshot(&repo);
         // Unclassified + raw único → dedupe_key fresco (evita flake vs FsFrictionClusterDedupe).
@@ -731,7 +763,8 @@ mod tests {
     #[test]
     fn aut247_long_dedupe_key_attestation_filename_le_128_bytes() {
         let _g = port_harness();
-        let repo = find_repo_root().unwrap();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
         let long_raw = "L".repeat(360);
         let dedupe_key = format!(
             "UNCLASSIFIED|{long_raw}|2026-12-13T00:00:00Z|2026-12-14T00:00:00Z"

@@ -277,7 +277,24 @@ mod tests {
 
     #[test]
     fn emit_domain_mutation_create_writes_pending() {
-        let repo = find_repo_root().unwrap();
+        let real = find_repo_root().unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::copy(
+            real.join("SddIA/core/cumulo.paths.json"),
+            repo.join("SddIA/core/cumulo.paths.json"),
+        )
+        .unwrap();
+        std::fs::copy(
+            real.join("SddIA/core/eda-coverage.json"),
+            repo.join("SddIA/core/eda-coverage.json"),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(real.join("SddIA/events"), repo.join("SddIA/events")).unwrap();
+        let core_cov_before = std::fs::read_to_string(real.join("SddIA/core/eda-coverage.json"))
+            .expect("core coverage snapshot");
         let _h = crate::engine::eda_port::EventManagerTestHarness::new();
         let entity_uuid = Uuid::new_v4().to_string();
         let inputs = json!({
@@ -292,9 +309,15 @@ mod tests {
             "emitter_agent": "execute-process-test",
             "origin_topology": "core"
         });
-        let result = run(&repo, &inputs).expect("emit");
+        let result = run(repo, &inputs).expect("emit");
         assert_eq!(result.get("success"), Some(&json!(true)));
         assert!(result.get("event_uri").and_then(|v| v.as_str()).is_some());
+        let core_cov_after = std::fs::read_to_string(real.join("SddIA/core/eda-coverage.json"))
+            .expect("core coverage after");
+        assert_eq!(
+            core_cov_before, core_cov_after,
+            "SSOT eda-coverage.json del Core no debe mutarse"
+        );
     }
 
     #[test]
