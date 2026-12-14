@@ -3,7 +3,7 @@
 use crate::adapters::ledger_fs::telemetry_root_from_cumulo;
 use crate::engine::window::utc_date_yyyy_mm_dd;
 use crate::types::report::WindowRollupReportDto;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ pub enum DailyRollupFsError {
     Message(String),
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionRollupEnvelopeDto {
     pub session_id: String,
     pub since_utc: String,
@@ -59,12 +59,40 @@ impl DailyRollupFsOutput {
         fs::create_dir_all(&self.rollups_dir)
             .map_err(|e| DailyRollupFsError::Message(e.to_string()))?;
         let path = self.rollups_dir.join(format!("{date}.json"));
+        if path.is_file() {
+            if let Ok(bytes) = fs::read(&path) {
+                if let Ok(existing) = serde_json::from_slice::<SessionRollupEnvelopeDto>(&bytes) {
+                    if envelopes_logically_equal(envelope, &existing) {
+                        return Ok(path);
+                    }
+                }
+            }
+        }
         // Claves ordenadas vía BTreeMap-like: serde_json::to_value + sort? Serialize struct field order is stable.
         let body = serde_json::to_vec_pretty(envelope)
             .map_err(|e| DailyRollupFsError::Message(e.to_string()))?;
         atomic_write(&path, &body)?;
         Ok(path)
     }
+}
+
+/// Equivalencia lógica del sobre: todos los campos iguales salvo `report.generated_at_utc`.
+pub(crate) fn envelopes_logically_equal(
+    incoming: &SessionRollupEnvelopeDto,
+    on_disk: &SessionRollupEnvelopeDto,
+) -> bool {
+    incoming.session_id == on_disk.session_id
+        && incoming.since_utc == on_disk.since_utc
+        && incoming.closed_at_utc == on_disk.closed_at_utc
+        && window_reports_logically_equal(&incoming.report, &on_disk.report)
+}
+
+fn window_reports_logically_equal(a: &WindowRollupReportDto, b: &WindowRollupReportDto) -> bool {
+    let mut a = a.clone();
+    let mut b = b.clone();
+    a.generated_at_utc.clear();
+    b.generated_at_utc.clear();
+    a == b
 }
 
 fn rollups_rel_from_cumulo(repo: &Path) -> Option<String> {
@@ -90,4 +118,110 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), DailyRollupFsError> {
     }
     fs::rename(&tmp, path).map_err(|e| DailyRollupFsError::Message(e.to_string()))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod aut248_tests {
+    use super::*;
+    use crate::types::report::{LlmUsageRollupDto, WindowDurationPercentilesDto, WindowRollupReportDto};
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+    use tempfile::TempDir;
+
+    fn file_sha256(path: &Path) -> String {
+        let bytes = fs::read(path).unwrap();
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        format!("{:x}", hasher.finalize())
+    }
+
+    fn generated_at_from_file(path: &Path) -> String {
+        let bytes = fs::read(path).unwrap();
+        let env: SessionRollupEnvelopeDto = serde_json::from_slice(&bytes).unwrap();
+        env.report.generated_at_utc
+    }
+
+    fn sample_window(generated_at_utc: &str, runs_total: u64) -> WindowRollupReportDto {
+        WindowRollupReportDto {
+            query_kind: "by_window".into(),
+            since_utc: "2026-12-13T00:00:00Z".into(),
+            until_utc: "2026-12-13T23:59:59Z".into(),
+            runs_total,
+            duration_ms_total: 100,
+            rework_duration_ms: 0,
+            rework_ratio: 0.0,
+            blocked_phases: vec![],
+            by_tracker_ref: BTreeMap::new(),
+            duration_percentiles: WindowDurationPercentilesDto {
+                by_process_name: BTreeMap::new(),
+                by_phase_name: BTreeMap::new(),
+            },
+            friction_pareto: vec![],
+            llm_usage: LlmUsageRollupDto::empty(),
+            generated_at_utc: generated_at_utc.into(),
+        }
+    }
+
+    fn sample_envelope(generated_at_utc: &str, runs_total: u64) -> SessionRollupEnvelopeDto {
+        SessionRollupEnvelopeDto {
+            session_id: "sess-1".into(),
+            since_utc: "2026-12-13T00:00:00Z".into(),
+            closed_at_utc: "2026-12-13T23:59:59Z".into(),
+            report: sample_window(generated_at_utc, runs_total),
+        }
+    }
+
+    #[test]
+    fn aut248_first_write_creates_file() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let env = sample_envelope("2026-12-14T10:00:00Z", 3);
+        let path = out.write_session(&env).unwrap();
+        assert!(path.is_file());
+        let sha = file_sha256(&path);
+        assert!(!sha.is_empty());
+        assert_eq!(generated_at_from_file(&path), "2026-12-14T10:00:00Z");
+    }
+
+    #[test]
+    fn aut248_double_write_no_logical_delta_preserves_sha256_and_generated_at() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let first = sample_envelope("2026-12-14T10:00:00Z", 5);
+        let path = out.write_session(&first).unwrap();
+        let sha1 = file_sha256(&path);
+        let gen1 = generated_at_from_file(&path);
+
+        let second = sample_envelope("2026-12-14T10:00:01Z", 5);
+        let path2 = out.write_session(&second).unwrap();
+        assert_eq!(path, path2);
+        assert_eq!(file_sha256(&path2), sha1);
+        assert_eq!(generated_at_from_file(&path2), gen1);
+    }
+
+    #[test]
+    fn aut248_logical_delta_updates_file_and_generated_at() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let first = sample_envelope("2026-12-14T10:00:00Z", 2);
+        let path = out.write_session(&first).unwrap();
+        let sha1 = file_sha256(&path);
+
+        let second = sample_envelope("2026-12-14T10:00:05Z", 3);
+        out.write_session(&second).unwrap();
+        let sha2 = file_sha256(&path);
+        assert_ne!(sha1, sha2);
+        assert_eq!(generated_at_from_file(&path), "2026-12-14T10:00:05Z");
+    }
+
+    #[test]
+    fn aut248_corrupt_existing_file_is_overwritten() {
+        let td = TempDir::new().unwrap();
+        let out = DailyRollupFsOutput::new(td.path());
+        let path = td.path().join("2026-12-13.json");
+        fs::write(&path, b"not-json").unwrap();
+        let env = sample_envelope("2026-12-14T11:00:00Z", 1);
+        out.write_session(&env).unwrap();
+        assert_eq!(generated_at_from_file(&path), "2026-12-14T11:00:00Z");
+    }
 }
