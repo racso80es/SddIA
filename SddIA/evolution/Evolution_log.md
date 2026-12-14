@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `1df613d9-3f70-4d4b-a009-1b0dd61946b8` | 2026-12-14 | fix/aut-176-argos-validacion-handoff-ppr — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/1df613d9-3f70-4d4b-a009-1b0dd61946b8.md` |
 | `757487de-6ae8-41ba-9e7c-846ed5374b3e` | 2026-12-14 | fix/aut-248-daily-rollup-sha256-idempotence — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/757487de-6ae8-41ba-9e7c-846ed5374b3e.md` |
 | `e202e7c5-f270-4c1d-84bd-31980bbbdd1c` | 2026-12-14 | fix/aut-243-execute-process-lib-test-isolation — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e202e7c5-f270-4c1d-84bd-31980bbbdd1c.md` |
 | `ec7f275c-b2b7-4a0e-b651-4e96f58aa771` | 2026-12-14 | feat/aut-245-friction-unclassified-buckets — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ec7f275c-b2b7-4a0e-b651-4e96f58aa771.md` |
