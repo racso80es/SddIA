@@ -70,11 +70,13 @@ fn wipe_lab_stores(repo: &Path) {
     let _ = fs::remove_file(repo.join("SddIA/lab-linear-store.json"));
 }
 
-fn with_lab<F: FnOnce()>(f: F) {
+fn with_lab<F: FnOnce(&Path)>(f: F) {
     let _g = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-    let repo = find_repo_root().expect("repo");
-    let _env = LabEnvGuard::enter(&repo);
-    f();
+    let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+    let repo_path = lab.root.clone();
+    let _hold = lab;
+    let _env = LabEnvGuard::enter(&repo_path);
+    f(&repo_path);
 }
 
 fn manifest(tracker: bool, delivery_mode: &str) -> String {
@@ -392,34 +394,32 @@ mod tests {
 
     #[test]
     fn ac7_branch_pr_full_cycle_with_comments() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let slug = "linear-e2e-ac7";
+        with_lab(|repo| {
+            let slug = format!("linear-e2e-ac7-{}", uuid::Uuid::new_v4().simple());
             let _clean = SlugCleanupGuard {
-                repo: repo.clone(),
-                slug: slug.to_string(),
+                repo: repo.to_path_buf(),
+                slug: slug.clone(),
             };
-            let (hu_tr, pbi_tr) = run_branch_pr_cycle(&repo, slug);
+            let (hu_tr, pbi_tr) = run_branch_pr_cycle(repo, &slug);
             assert!(!hu_tr.is_empty());
             assert!(!pbi_tr.is_empty());
-            assert_no_secrets(&repo);
+            assert_no_secrets(repo);
         });
     }
 
     #[test]
     fn ac8_trunk_direct_delivery_committed() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let slug = "linear-e2e-ac8";
+        with_lab(|repo| {
+            let slug = format!("linear-e2e-ac8-{}", uuid::Uuid::new_v4().simple());
             let _clean = SlugCleanupGuard {
-                repo: repo.clone(),
-                slug: slug.to_string(),
+                repo: repo.to_path_buf(),
+                slug: slug.clone(),
             };
-            let _client = register_project(&repo, slug, true, "trunk_direct");
+            let _client = register_project(repo, &slug, true, "trunk_direct");
             let hu_rel = "docs/todos/historias/hu-trunk.md";
             let hu_path = repo.join(format!("_linear_e2e_{slug}")).join(hu_rel);
             fs::create_dir_all(hu_path.parent().unwrap()).unwrap();
-            let hu_tracker_seed = lab_create_hu_issue(&repo, "HU");
+            let hu_tracker_seed = lab_create_hu_issue(repo, "HU");
             fs::write(
                 &hu_path,
                 format!(
@@ -429,7 +429,7 @@ mod tests {
             .unwrap();
 
             refine::run_hu(
-                &repo,
+                repo,
                 &json!({ "project_slug": slug, "hu_ref": hu_rel }),
             )
             .expect("refine-hu");
@@ -438,7 +438,7 @@ mod tests {
                 .expect("hu tracker");
 
             let forge = forge_pbi::run(
-                &repo,
+                repo,
                 &json!({
                     "project_slug": slug,
                     "raw_idea": pbi_raw_idea("trunk"),
@@ -471,13 +471,13 @@ mod tests {
             .unwrap();
 
             refine::run_pbi(
-                &repo,
+                repo,
                 &json!({ "project_slug": slug, "pbi_ref": pbi_rel }),
             )
             .expect("refine-pbi");
             assert_lifecycle(
                 &lifecycle_phase_action::apply_forge_started_fail_soft(
-                    &repo,
+                    repo,
                     &json!({
                         "project_slug": slug,
                         "tracker_ref": pbi_tr,
@@ -491,7 +491,7 @@ mod tests {
             );
             assert!(
                 !stamp(
-                    &repo,
+                    repo,
                     "Work_Initiated",
                     json!({
                         "tracker_ref": pbi_tr,
@@ -503,7 +503,7 @@ mod tests {
                 "Work_Initiated no-op"
             );
             assert!(stamp(
-                &repo,
+                repo,
                 "Delivery_Committed",
                 json!({
                     "tracker_ref": pbi_tr,
@@ -512,48 +512,46 @@ mod tests {
                     "delivery_mode": "trunk_direct",
                 }),
             ));
-            assert_no_secrets(&repo);
+            assert_no_secrets(repo);
         });
     }
 
     #[test]
     fn ac9_no_secrets_in_pending_events() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let slug = "linear-e2e-ac9";
+        with_lab(|repo| {
+            let slug = format!("linear-e2e-ac9-{}", uuid::Uuid::new_v4().simple());
             let _clean = SlugCleanupGuard {
-                repo: repo.clone(),
-                slug: slug.to_string(),
+                repo: repo.to_path_buf(),
+                slug: slug.clone(),
             };
-            run_branch_pr_cycle(&repo, slug);
-            assert_no_secrets(&repo);
+            run_branch_pr_cycle(repo, &slug);
+            assert_no_secrets(repo);
         });
     }
 
     #[test]
     fn ac10_core_self_without_tracker_still_green() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let slug = "linear-e2e-ac10";
+        with_lab(|repo| {
+            let slug = format!("linear-e2e-ac10-{}", uuid::Uuid::new_v4().simple());
             let _clean = SlugCleanupGuard {
-                repo: repo.clone(),
-                slug: slug.to_string(),
+                repo: repo.to_path_buf(),
+                slug: slug.clone(),
             };
-            let _client = register_project(&repo, slug, false, "branch_pr");
+            let _client = register_project(repo, &slug, false, "branch_pr");
             let hu_rel = "docs/todos/historias/hu-core.md";
             let hu_path = repo.join(format!("_linear_e2e_{slug}")).join(hu_rel);
             fs::create_dir_all(hu_path.parent().unwrap()).unwrap();
             fs::write(&hu_path, "---\nstatus: pending\n---\n\n# HU\n").unwrap();
 
             let hu = refine::run_hu(
-                &repo,
+                repo,
                 &json!({ "project_slug": slug, "hu_ref": hu_rel }),
             )
             .expect("refine-hu sin tracker");
             assert!(hu.success);
 
             let forge = forge_pbi::run(
-                &repo,
+                repo,
                 &json!({
                     "project_slug": slug,
                     "raw_idea": pbi_raw_idea("sin tracker"),
@@ -592,7 +590,7 @@ mod tests {
             )
             .unwrap();
             let pbi = refine::run_pbi(
-                &repo,
+                repo,
                 &json!({ "project_slug": slug, "pbi_ref": pbi_rel }),
             )
             .expect("refine-pbi sin tracker");
@@ -602,33 +600,38 @@ mod tests {
 
     #[test]
     fn ac7_panic_leaves_porcelain_clean_of_lab_residues() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let slug = "linear-e2e-ac7-panic";
+        let real = find_repo_root().expect("repo");
+        let store_existed = real.join(".SddIA/lab-linear-store.json").exists();
+        let panic_slug = format!("linear-e2e-ac7-panic-{}", uuid::Uuid::new_v4().simple());
+        with_lab(|repo| {
             let _clean = SlugCleanupGuard {
-                repo: repo.clone(),
-                slug: slug.to_string(),
+                repo: repo.to_path_buf(),
+                slug: panic_slug.clone(),
             };
-            let _client = register_project(&repo, slug, true, "branch_pr");
-            let _ = lab_create_hu_issue(&repo, "HU panic");
+            let _client = register_project(repo, &panic_slug, true, "branch_pr");
+            let _ = lab_create_hu_issue(repo, "HU panic");
             // Simula aborto a mitad de ciclo: el Drop de _clean + LabEnvGuard debe dejar
             // sin índice/cliente/store de este slug.
         });
-        let repo = find_repo_root().expect("repo");
         assert!(
-            !repo
-                .join(".SddIA/projects/linear-e2e-ac7-panic.md")
+            !real
+                .join(".SddIA/projects")
+                .join(format!("{panic_slug}.md"))
                 .exists(),
-            "índice residual tras Drop"
+            "índice residual en worktree real tras Drop"
         );
         assert!(
-            !repo.join("_linear_e2e_linear-e2e-ac7-panic").exists(),
-            "client residual tras Drop"
+            !real.join(format!("_linear_e2e_{panic_slug}")).exists(),
+            "client residual en worktree real tras Drop"
+        );
+        assert_eq!(
+            real.join(".SddIA/lab-linear-store.json").exists(),
+            store_existed,
+            "store lab en worktree real no debe cambiar por aislamiento TempDir"
         );
         assert!(
-            !repo.join(".SddIA/lab-linear-store.json").exists()
-                && !repo.join("SddIA/lab-linear-store.json").exists(),
-            "store lab residual tras Drop"
+            !real.join("SddIA/lab-linear-store.json").exists(),
+            "store bajo SddIA/ prohibido en worktree real"
         );
     }
 }

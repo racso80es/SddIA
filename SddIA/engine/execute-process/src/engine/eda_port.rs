@@ -687,4 +687,71 @@ pub mod test_lab {
     pub fn fs_lab_tempdir() -> (FilesystemEdaGuard, tempfile::TempDir) {
         (filesystem_eda(), tempfile::tempdir().expect("tempdir"))
     }
+
+    /// Repo temporal con `SddIA/` enlazado al árbol real (solo lectura vía symlink).
+    pub struct IsolatedRepoLab {
+        pub _dir: tempfile::TempDir,
+        pub root: std::path::PathBuf,
+    }
+
+    pub fn isolated_repo_with_sddia_symlink() -> IsolatedRepoLab {
+        use crate::core::repo::find_repo_root;
+        use std::fs;
+        let real = find_repo_root().expect("repo root");
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let root = dir.path().to_path_buf();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(real.join("SddIA"), root.join("SddIA")).expect("symlink SddIA");
+        #[cfg(not(unix))]
+        compile_error!("isolated_repo_with_sddia_symlink requiere unix");
+        fs::create_dir_all(root.join(".SddIA")).ok();
+        IsolatedRepoLab { _dir: dir, root }
+    }
+
+    fn restore_env_var(key: &str, prev: Option<String>) {
+        match prev {
+            Some(v) => std::env::set_var(key, v),
+            None => std::env::remove_var(key),
+        }
+    }
+
+    /// RAII: restaura env lab compartido (incl. `SDDIA_REPO_ROOT`). Combinar con [`ParallelLabGuard`].
+    pub struct LabOutboundEnvGuard {
+        prev_out: Option<String>,
+        prev_reset: Option<String>,
+        prev_repo: Option<String>,
+        prev_token: Option<String>,
+        prev_sim_iota: Option<String>,
+    }
+
+    impl LabOutboundEnvGuard {
+        pub fn enter(repo_root: Option<&Path>) -> Self {
+            let prev_out = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+            let prev_reset = std::env::var("SDDIA_LAB_RESET_STORE").ok();
+            let prev_repo = std::env::var("SDDIA_REPO_ROOT").ok();
+            let prev_token = std::env::var("LINEAR_API_TOKEN").ok();
+            let prev_sim_iota = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
+            std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+            if let Some(r) = repo_root {
+                std::env::set_var("SDDIA_REPO_ROOT", r.to_string_lossy().as_ref());
+            }
+            Self {
+                prev_out,
+                prev_reset,
+                prev_repo,
+                prev_token,
+                prev_sim_iota,
+            }
+        }
+    }
+
+    impl Drop for LabOutboundEnvGuard {
+        fn drop(&mut self) {
+            restore_env_var("LINEAR_API_TOKEN", self.prev_token.take());
+            restore_env_var("SDDIA_LAB_SIMULATE_IOTA", self.prev_sim_iota.take());
+            restore_env_var("SDDIA_LAB_RESET_STORE", self.prev_reset.take());
+            restore_env_var("SDDIA_LAB_MOCK_OUTBOUND", self.prev_out.take());
+            restore_env_var("SDDIA_REPO_ROOT", self.prev_repo.take());
+        }
+    }
 }

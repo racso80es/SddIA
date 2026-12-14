@@ -71,6 +71,7 @@ fn finalize_process_fracture_envelope(
         .and_then(|v| v.as_str());
     let execution_id = state.get("execution_id").and_then(|v| v.as_str());
     execution_workspace_report::try_persist_execution_report(
+        repo,
         process_name,
         thermodynamic::is_exempt(process_name),
         workspace_path,
@@ -1415,6 +1416,7 @@ pub fn run_generic(
         .and_then(|v| v.as_str());
     let execution_id = state.get("execution_id").and_then(|v| v.as_str());
     execution_workspace_report::try_persist_execution_report(
+        repo,
         process_name,
         thermodynamic::is_exempt(process_name),
         workspace_path,
@@ -1507,6 +1509,14 @@ mod tests {
             .as_ref()
             .and_then(|d| d.get("thermodynamic_toll"))
             .is_some());
+        let report = repo.join("docs/fixes/aut-233/ws/execution_report.json");
+        assert!(
+            report.is_file(),
+            "execution_report bajo TempDir/repo, no CWD del crate"
+        );
+        let cwd_leak = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("docs/fixes/aut-233/ws/execution_report.json");
+        assert!(!cwd_leak.is_file(), "no leak bajo CARGO_MANIFEST_DIR");
     }
 
     #[test]

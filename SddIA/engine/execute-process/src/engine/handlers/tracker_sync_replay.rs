@@ -302,15 +302,8 @@ mod tests {
         use crate::engine::route_domain_core::materialize_pending_domain_event;
         use std::fs;
 
-        struct Guard;
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                crate::engine::eda_port::clear_port();
-                std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-            }
-        }
-        let _g = Guard;
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
@@ -321,7 +314,11 @@ mod tests {
         .unwrap();
         fs::write(repo.join("SddIA/core/event-subscriptions.json"), "{}\n").unwrap();
         fs::create_dir_all(repo.join(".SddIA/runtime")).unwrap();
-        let _redb = crate::engine::eda_port::test_lab::redb_eda_for(repo);
+        // Port mock tras ParallelLabGuard (no re-adquirir mutex vía redb_eda_for).
+        crate::engine::eda_port::clear_port();
+        if let Ok(port) = sddia_event_manager_host::open_lab_redb_port(repo) {
+            crate::engine::eda_port::install_port(port);
+        }
         let rel = materialize_pending_domain_event(
             repo,
             "Tracker_Sync_Failed",
@@ -356,20 +353,15 @@ mod tests {
 
     #[test]
     fn replay_fallback_only_with_lab_mock() {
-        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
         let prev_iota = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
         std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
         std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA");
         let err = resolve_replay_tracker(None, "AUT-3").unwrap_err();
         assert!(err.contains("sin SDDIA_LAB_MOCK_OUTBOUND"));
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let tc = resolve_replay_tracker(None, "AUT-3").unwrap();
         assert_eq!(tc.team_key, "AUT");
-        if let Some(v) = prev {
-            std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v);
-        } else {
-            std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-        }
         if let Some(v) = prev_iota {
             std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", v);
         } else {

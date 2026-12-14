@@ -1316,7 +1316,6 @@ mod tests {
     use super::*;
     use crate::core::repo::find_repo_root;
     use crate::engine::cycle_persist::{PersistKind, PersistRef};
-    use std::sync::{Mutex, OnceLock};
 
     fn feat(slug: &str) -> String {
         PersistRef::canonical(PersistKind::Feature, slug)
@@ -1332,33 +1331,12 @@ mod tests {
             .to_string()
     }
 
-    static LAB_OUTBOUND_ENV: OnceLock<Mutex<()>> = OnceLock::new();
-
     fn with_lab<F: FnOnce()>(f: F) {
         let _eda = crate::engine::eda_port::test_lab::filesystem_eda();
-        let _env = LAB_OUTBOUND_ENV
-            .get_or_init(|| Mutex::new(()))
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let prev_out = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
-        let prev_sim = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
-        let prev_token = std::env::var("LINEAR_API_TOKEN").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
         std::env::remove_var("LINEAR_API_TOKEN");
         f();
-        match prev_token {
-            Some(v) => std::env::set_var("LINEAR_API_TOKEN", v),
-            None => std::env::remove_var("LINEAR_API_TOKEN"),
-        }
-        match prev_sim {
-            Some(v) => std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", v),
-            None => std::env::remove_var("SDDIA_LAB_SIMULATE_IOTA"),
-        }
-        match prev_out {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
     }
 
     fn sample_tc(with_review: bool) -> TrackerConfig {

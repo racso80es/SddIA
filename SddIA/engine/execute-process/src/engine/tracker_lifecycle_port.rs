@@ -475,14 +475,18 @@ mod tests {
         }
         assert!(!file_repo.join("SddIA/target").exists());
 
-        let core = crate::core::repo::find_repo_root().expect("repo");
-        let slug = "verb-linear-man21";
-        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core_path = lab.root.clone();
+        let slug = format!("verb-linear-{}", uuid::Uuid::new_v4().simple());
+        let _hold = lab;
+        let core = core_path.as_path();
+        let _env =
+            crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core));
         std::env::remove_var("SDDIA_LAB_MOCK_LINEAR_URL");
         std::env::remove_var("SDDIA_LINEAR_API_URL");
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
         std::env::set_var("SDDIA_LAB_RESET_STORE", "1");
-        std::env::set_var("SDDIA_REPO_ROOT", core.to_string_lossy().as_ref());
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
         fs::create_dir_all(core.join(".SddIA/projects")).unwrap();
         fs::write(
             core.join(".SddIA/projects").join(format!("{slug}.md")),
@@ -500,17 +504,15 @@ mod tests {
         )
         .unwrap();
         let linear_inputs = json!({"project_slug": slug});
-        let target = resolve_target(&core, &linear_inputs).unwrap();
+        let target = resolve_target(core, &linear_inputs).unwrap();
         assert!(matches!(target, LifecycleTarget::Remote { .. }));
-        let sentinel = core.join("docs/todos/pending/PBI-VERB.md");
-        let sentinel_existed = sentinel.exists();
         let mut linear_ref = String::new();
         for op in verbs {
             let req = match op {
                 "create_issue" | "list_issues" => verb_request(op, ""),
                 _ => verb_request(op, &linear_ref),
             };
-            let out = invoke(&core, &linear_inputs, req, "tracker-stamp").unwrap_or_else(|e| {
+            let out = invoke(core, &linear_inputs, req, "tracker-stamp").unwrap_or_else(|e| {
                 panic!("linear {op}: {e}")
             });
             if op == "create_issue" {
@@ -518,14 +520,13 @@ mod tests {
                 assert!(linear_ref.starts_with("MAN-"), "{linear_ref}");
             }
         }
-        assert_eq!(sentinel.exists(), sentinel_existed);
+        let real = crate::core::repo::find_repo_root().expect("repo");
+        assert!(
+            !real.join(".SddIA/lab-linear-store.json").exists(),
+            "store lab no debe quedar en worktree real"
+        );
         let _ = fs::remove_file(core.join(".SddIA/projects").join(format!("{slug}.md")));
         let _ = fs::remove_file(core.join(".SddIA").join(format!("{slug}.md")));
-        if let Some(v) = prev {
-            std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v);
-        } else {
-            std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-        }
-        std::env::remove_var("SDDIA_LAB_RESET_STORE");
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
     }
 }

@@ -958,8 +958,8 @@ process: bug-fix
             "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: LAB\n  project_id: proj-lab\n  state_map:\n    backlog: Backlog\n    done: Done\n    cancelled: Cancelled\n  labels:\n    pbi: pbi\n    fix: fix\n---\n",
         )
         .unwrap();
-        let prev = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
-        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(repo));
         std::env::set_var("SDDIA_LAB_RESET_STORE", "1");
         let inputs = json!({
             "process_name": "event-watcher",
@@ -982,9 +982,5 @@ process: bug-fix
             .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("md"))
             .count();
         assert_eq!(md, 1, "el huerfano no veta y no nace otro markdown");
-        match prev {
-            Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
-            None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
-        }
     }
 }

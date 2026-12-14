@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn inject_elapsed_ms(entry: Value, elapsed_ms: i64) -> Value {
     let mut out = entry;
@@ -13,6 +13,7 @@ pub fn inject_elapsed_ms(entry: Value, elapsed_ms: i64) -> Value {
 }
 
 pub fn try_persist_execution_report(
+    repo: &Path,
     process_name: &str,
     exempt: bool,
     workspace_path: Option<&str>,
@@ -40,8 +41,12 @@ pub fn try_persist_execution_report(
         "duration_ms": duration_ms,
         "phases": phase_reports,
     });
-    let dir = Path::new(ws);
-    if fs::create_dir_all(dir).is_err() {
+    let dir: PathBuf = if Path::new(ws).is_absolute() {
+        PathBuf::from(ws)
+    } else {
+        repo.join(ws)
+    };
+    if fs::create_dir_all(&dir).is_err() {
         eprintln!("execution_report.json: no se pudo crear workspace {ws}");
         return;
     }
@@ -60,6 +65,7 @@ pub fn try_persist_execution_report(
 mod tests {
     use super::*;
     use std::time::Instant;
+    use tempfile::TempDir;
     use uuid::Uuid;
 
     #[test]
@@ -74,6 +80,7 @@ mod tests {
         let ws = dir.to_str().unwrap();
         let phases = vec![json!({"phase_name": "Triaje", "status": "executed", "elapsed_ms": 7})];
         try_persist_execution_report(
+            Path::new("/"),
             "pull-request-review",
             false,
             Some(ws),
@@ -92,6 +99,7 @@ mod tests {
 
         // AUT-141: status_code final (incl. fallo) se persiste tal cual.
         try_persist_execution_report(
+            Path::new("/"),
             "pull-request-review",
             false,
             Some(ws),
@@ -112,9 +120,33 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sddia-er-ex-{}", Uuid::new_v4()));
         let ws = dir.to_str().unwrap();
         fs::create_dir_all(&dir).unwrap();
-        try_persist_execution_report("route-domain-event", true, Some(ws), None, None, 0, 0, &[]);
+        try_persist_execution_report(Path::new("/"), "route-domain-event", true, Some(ws), None, None, 0, 0, &[]);
         assert!(!dir.join("execution_report.json").exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relative_workspace_anchors_to_repo_not_cwd() {
+        let repo = TempDir::new().unwrap();
+        let rel = "docs/fixes/aut-243/ws";
+        try_persist_execution_report(
+            repo.path(),
+            "bug-fix",
+            false,
+            Some(rel),
+            Some("exec-rel"),
+            None,
+            0,
+            1,
+            &[],
+        );
+        let report = repo.path().join(rel).join("execution_report.json");
+        assert!(report.is_file(), "report bajo repo.join(ws)");
+        let cwd_leak = std::env::current_dir()
+            .unwrap()
+            .join(rel)
+            .join("execution_report.json");
+        assert!(!cwd_leak.is_file(), "no debe escribir bajo CWD");
     }
 
     #[test]

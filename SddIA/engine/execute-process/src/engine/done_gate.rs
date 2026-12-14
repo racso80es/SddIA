@@ -222,7 +222,6 @@ mod tests {
     use crate::engine::phase_capsules::capsule_feature_pbi_archive;
     use crate::engine::project_binding::DoneGate;
     use serde_json::json;
-    use std::env;
     use tempfile::TempDir;
 
     fn feat(slug: &str) -> String {
@@ -234,14 +233,8 @@ mod tests {
 
     fn with_lab<F: FnOnce()>(f: F) {
         crate::engine::eda_port::test_lab::with_parallel_isolated(|| {
-            let prev = env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
-            env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+            let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
             f();
-            if let Some(v) = prev {
-                env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v);
-            } else {
-                env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-            }
         });
     }
 
@@ -408,6 +401,20 @@ mod tests {
 
     #[test]
     fn resolve_core_linear_with_tracker_ref() {
+        let _serial = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        // Quiere MOCK ausente (camino productivo); LabOutboundEnvGuard lo forzaría a "1".
+        let prev_mock = std::env::var("SDDIA_LAB_MOCK_OUTBOUND").ok();
+        std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
+        struct RestoreMock(Option<String>);
+        impl Drop for RestoreMock {
+            fn drop(&mut self) {
+                match self.0.take() {
+                    Some(v) => std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", v),
+                    None => std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND"),
+                }
+            }
+        }
+        let _restore = RestoreMock(prev_mock);
         let tmp = TempDir::new().unwrap();
         let repo = tmp.path();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
