@@ -64,9 +64,9 @@ git_changes:
 - docs/audits/AUT-243.md
 - docs/fixes/aut-243-execute-process-lib-test-isolation/
 validated_base_sha: 9768138e6b2c37fa56d465631022af765b236994
-validated_head_sha: 8ff5037b81167edfb44637675e1d522decf3ec45
-validated_tree_sha: 3edda7d99d9c87b3bfdfdf53299424c349934707
-diff_digest: sha256:1fc9c5505c04baf655fd2378c7d9f2580e3c3af58442ee064a82fb59e095e85d
+validated_head_sha: 7b0a3763df09674e9c7c049ede81e5d8e3f6688d
+validated_tree_sha: 928f01d536ae229caf740326c80acdd189139084
+diff_digest: sha256:209354637181b5cc8d27209c96b60f8be2168719cbb27581433b011f37b96182
 ---
 
 # Validación — AUT-243 (Argos / Verificación)
