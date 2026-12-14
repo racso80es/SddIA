@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `e202e7c5-f270-4c1d-84bd-31980bbbdd1c` | 2026-12-14 | fix/aut-243-execute-process-lib-test-isolation — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e202e7c5-f270-4c1d-84bd-31980bbbdd1c.md` |
 | `ec7f275c-b2b7-4a0e-b651-4e96f58aa771` | 2026-12-14 | feat/aut-245-friction-unclassified-buckets — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ec7f275c-b2b7-4a0e-b651-4e96f58aa771.md` |
 | `b15de7bf-6b84-4bf0-953e-30ce69613150` | 2026-12-14 | fix/aut-247-telemetry-cluster-filename-128 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b15de7bf-6b84-4bf0-953e-30ce69613150.md` |
 | `5712d5cf-a737-4d7a-acfc-5c553d430e31` | 2026-12-13 | feat/aut-246-worktree-hygiene-vscode-prbody — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/5712d5cf-a737-4d7a-acfc-5c553d430e31.md` |
