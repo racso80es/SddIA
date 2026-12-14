@@ -14,10 +14,12 @@ phase: Ejecución
 status: forged
 verdict: ok
 phases_closed:
-  - ola0-red-oracles
-  - prosthesis-drain-wall-ndjson
-  - rust-margin-assert-nonreg
-  - tests-cerbero-close
+  - workspace_init
+  - stabilization
+  - design
+  - execution
+  - verification
+  - doc_closure
 norm_ref: features-documentation-pattern
 execution_id: "aut234-lib-integration"
 ---
