@@ -1,0 +1,3 @@
+{"oracle":"sddia-io-lib","argv":["test","-p","sddia-io","--lib"],"exit_code":0,"ok":true,"summary":"29 passed; 0 failed"}
+{"oracle":"execute-process-lib","argv":["test","-p","execute-process","--lib","--","--test-threads=1"],"exit_code":0,"ok":true,"summary":"1223 passed; 0 failed"}
+{"oracle":"verify-compiled-capsules","exit_code":0,"ok":true,"summary":"binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true"}

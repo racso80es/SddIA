@@ -22,6 +22,7 @@
         "REVIEW_VERDICT_CONTRACT_INVALID",
         "VALIDACION_MD_ABSENT",
         "CERBERO_RBAC_DENIED",
+        "PARENTAL_CLOSE_GATE_BLOCKED",
         "UNCLASSIFIED"
       ],
       "type": "string"
