@@ -37,9 +37,9 @@ checks:
 blocking_findings: []
 non_blocking_findings: []
 validated_base_sha: 24dbc504cf497b149a432504214a7cef895df87d
-validated_head_sha: 7abdfb1a4e69111c60c6c0612e87a1d906c4fe8d
-validated_tree_sha: 5a71fac13d0d389fcf46df1f894988800b3fb8f8
-diff_digest: sha256:21f62b027dbd7060dfbd4df658ddd73cec0240ecf11be2260848d92033b5da8d
+validated_head_sha: e8cd2a50b38ea38b39b50036ace29a4f4ea6687b
+validated_tree_sha: a7412a982cedca1fc03139889fbf923ab7808dd3
+diff_digest: sha256:b9e39d6c950e997c51bf070744c74bd950446539ceaf8712658872740a1af080
 ---
 
 # Validación — AUT-234
