@@ -1,0 +1,7 @@
+# oracle-red.log — AUT-232 T0 (cerrado Tekton IDE)
+# execution_id: 40d05fd6-d6cf-43e7-bdf8-05e9e85d444c
+# timestamp: 2026-12-14T13:30Z
+
+STATUS: GREEN
+NOTE: Vacunas aut232_* y oráculos T1–T4 ejecutados en sesión Tekton (shell); ver execution.md.
+NO_INVENTED_SUCCESS: true

@@ -59,9 +59,13 @@ fn map_phase_status(report: &Value) -> ProcessExecutionStatusDto {
     if reason == "stop_after" {
         return ProcessExecutionStatusDto::StoppedAfter;
     }
+    if reason == "prior_agent_phase_not_executed" {
+        return ProcessExecutionStatusDto::AwaitingAgents;
+    }
     match report_status(report) {
         "blocked" => ProcessExecutionStatusDto::Blocked,
         "failed" => ProcessExecutionStatusDto::Failed,
+        "awaiting_agents" | "awaiting" | "simulated" => ProcessExecutionStatusDto::AwaitingAgents,
         _ => ProcessExecutionStatusDto::Completed,
     }
 }
@@ -136,6 +140,14 @@ pub fn derive_process_execution_status(
     }
     if state.get("argos_verdict") == Some(&Value::String("block".into())) {
         return ProcessExecutionStatusDto::Blocked;
+    }
+    for report in phase_reports {
+        if report_fail_soft(report) {
+            continue;
+        }
+        if map_phase_status(report) == ProcessExecutionStatusDto::AwaitingAgents {
+            return ProcessExecutionStatusDto::AwaitingAgents;
+        }
     }
     if phase_reports.iter().any(|p| {
         p.get("reason").and_then(|v| v.as_str()) == Some("stop_after")
@@ -216,6 +228,69 @@ mod tests {
             "reason": "stop_after"
         }));
         assert_eq!(p.status, ProcessExecutionStatusDto::StoppedAfter);
+    }
+
+    #[test]
+    fn aut232_phase_maps_simulated_to_awaiting_agents() {
+        let p = project_phase_telemetry(&json!({
+            "phase_name": "Ejecución",
+            "status": "simulated"
+        }));
+        assert_eq!(p.status, ProcessExecutionStatusDto::AwaitingAgents);
+    }
+
+    #[test]
+    fn aut232_phase_maps_awaiting_agents_status() {
+        let p = project_phase_telemetry(&json!({
+            "phase_name": "Diseño",
+            "status": "awaiting_agents"
+        }));
+        assert_eq!(p.status, ProcessExecutionStatusDto::AwaitingAgents);
+    }
+
+    #[test]
+    fn aut232_skipped_prior_agent_maps_awaiting_agents() {
+        let p = project_phase_telemetry(&json!({
+            "phase_name": "Verificación",
+            "status": "skipped",
+            "reason": "prior_agent_phase_not_executed"
+        }));
+        assert_eq!(p.status, ProcessExecutionStatusDto::AwaitingAgents);
+    }
+
+    #[test]
+    fn aut232_skipped_forge_neutral_stays_completed() {
+        let p = project_phase_telemetry(&json!({
+            "phase_name": "Forja",
+            "status": "skipped",
+            "reason": "forge_already_present"
+        }));
+        assert_eq!(p.status, ProcessExecutionStatusDto::Completed);
+    }
+
+    #[test]
+    fn aut232_derive_global_awaiting_agents_not_completed() {
+        let reports = vec![
+            json!({"phase_name": "A", "status": "executed"}),
+            json!({"phase_name": "B", "status": "simulated"}),
+            json!({"phase_name": "C", "status": "skipped", "reason": "prior_agent_phase_not_executed"}),
+        ];
+        assert_eq!(
+            derive_process_execution_status(&reports, &json!({})),
+            ProcessExecutionStatusDto::AwaitingAgents
+        );
+    }
+
+    #[test]
+    fn aut232_derive_failed_beats_simulated() {
+        let reports = vec![
+            json!({"phase_name": "A", "status": "failed", "error_code": "ERR_PROVIDER_UNATTENDED_UNSUPPORTED"}),
+            json!({"phase_name": "B", "status": "simulated"}),
+        ];
+        assert_eq!(
+            derive_process_execution_status(&reports, &json!({})),
+            ProcessExecutionStatusDto::Failed
+        );
     }
 
     #[test]
