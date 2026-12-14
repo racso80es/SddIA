@@ -25,7 +25,8 @@ phases_closed:
 | workspace_init | `f068adef-194b-4c6d-8c31-69b030f6b43a` |
 | stabilization–design | Relay IDE (cascada `persist_ref`) |
 | execution | T1–T2 map_friction_code + oráculos (`oracle-green.log`) |
-| verification / doc_closure | Pendiente relevo Argos + DCC |
+| verification / doc_closure | `validacion.md` APTO |
+| delivery_close | Pendiente resume `feature` → DCC |
 
 ## Fricciones
 
