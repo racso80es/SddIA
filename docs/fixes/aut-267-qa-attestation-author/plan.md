@@ -5,9 +5,9 @@ process: bug-fix
 purpose: Blueprint — author no-null en qa-attestation/1.0 (AUT-267)
 phases:
   - id: t1-emit-author-and-contract-tests
-    status: pending
+    status: done
   - id: t2-verify-close
-    status: pending
+    status: done
 branch_name: fix/aut-267-qa-attestation-author
 persist_ref: docs/fixes/aut-267-qa-attestation-author
 tracker_ref: AUT-267
@@ -32,7 +32,7 @@ Blueprint alineado a `spec.md`. Esfuerzo **S**. Sin genoma nuevo. Una ola ≈ un
 phases:
   - id: t1-emit-author-and-contract-tests
     name: "T1 — cablear author + vacunas T1–T4"
-    status: pending
+    status: done
     intent: >
       En try_write_from_ppr incluir author = resolve_accept_pr_author(inputs, state)
       en el json! junto a SCHEMA. Añadir tests de contrato (preferencia inputs,
@@ -41,7 +41,7 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t2-verify-close
     name: "T2 — --lib verde + docs cierre"
-    status: pending
+    status: done
     intent: >
       cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib verde
       (filtros qa_attestation / PPR attestation); cerrar implementation.md,

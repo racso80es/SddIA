@@ -1153,6 +1153,7 @@ mod tests {
         });
         let path = try_write_from_ppr(repo, &state, &inputs).expect("write aprobado");
         assert!(path.is_file());
+        assert!(path.file_name().and_then(|n| n.to_str()).unwrap().len() <= 128);
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["verdict"], "aprobado");
         assert_eq!(doc["issuer_process"], ISSUER_PROCESS);
@@ -1194,6 +1195,7 @@ mod tests {
             "author": "racso"
         });
         let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        assert!(path.file_name().and_then(|n| n.to_str()).unwrap().len() <= 128);
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["author"].as_str(), Some("racso"));
         assert!(!doc["author"].is_null());
@@ -1230,6 +1232,7 @@ mod tests {
             "persist_ref": feat("aut-267-t2")
         });
         let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        assert!(path.file_name().and_then(|n| n.to_str()).unwrap().len() <= 128);
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["author"].as_str(), Some("pull-request-review"));
     }
@@ -1264,6 +1267,7 @@ mod tests {
             "persist_ref": feat("aut-267-t3")
         });
         let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        assert!(path.file_name().and_then(|n| n.to_str()).unwrap().len() <= 128);
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["author"].as_str(), Some("integration-operator"));
         assert!(doc.get("author").and_then(|v| v.as_str()).map(|s| !s.is_empty()) == Some(true));
