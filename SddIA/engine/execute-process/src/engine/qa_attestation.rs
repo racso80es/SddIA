@@ -375,6 +375,8 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let execution_id = str_field(state, "execution_id")
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    // AUT-267: SSOT accept-pr — nunca emitir author null/ausente.
+    let author = super::pull_request_review::resolve_accept_pr_author(inputs, state);
     let issued_at = Utc::now().to_rfc3339();
     let path = attestation_path_for_branch(repo, &branch);
     if let Some(parent) = path.parent() {
@@ -392,6 +394,7 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
         "correlation_id": correlation_id,
         "execution_id": execution_id,
         "issuer_process": ISSUER_PROCESS,
+        "author": author,
     });
     let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
     fs::write(&path, text).map_err(|e| format!("write attestation: {e}"))?;
@@ -1153,6 +1156,117 @@ mod tests {
         let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["verdict"], "aprobado");
         assert_eq!(doc["issuer_process"], ISSUER_PROCESS);
+        // AUT-267 T4: default contractual cuando no hay author/emitter.
+        let author = doc["author"].as_str().expect("author string");
+        assert!(!author.is_empty());
+        assert_eq!(author, "integration-operator");
+    }
+
+
+    /// AUT-267 T1: inputs.author gana la cascada SSOT.
+    #[test]
+    fn try_write_from_ppr_emits_author_from_inputs() {
+        let (tmp, _tree) = init_repo_with_branch("feat/aut-267-t1");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut-267-t1"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed", "message": "ok"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut-267-t1",
+            "persist_ref": feat("aut-267-t1"),
+            "author": "racso"
+        });
+        let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["author"].as_str(), Some("racso"));
+        assert!(!doc["author"].is_null());
+    }
+
+    /// AUT-267 T2: sin author → emitter_agent (state).
+    #[test]
+    fn try_write_from_ppr_emits_author_from_emitter_agent() {
+        let (tmp, _tree) = init_repo_with_branch("feat/aut-267-t2");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut-267-t2"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "emitter_agent": "pull-request-review",
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed", "message": "ok"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut-267-t2",
+            "persist_ref": feat("aut-267-t2")
+        });
+        let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["author"].as_str(), Some("pull-request-review"));
+    }
+
+    /// AUT-267 T3: sin author ni emitter → default integration-operator.
+    #[test]
+    fn try_write_from_ppr_emits_author_default_integration_operator() {
+        let (tmp, _tree) = init_repo_with_branch("feat/aut-267-t3");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut-267-t3"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_FULL,
+            "phase_reports": [
+                {"phase_name": "Triaje técnico", "status": "executed"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed", "message": "ok"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut-267-t3",
+            "persist_ref": feat("aut-267-t3")
+        });
+        let path = try_write_from_ppr(repo, &state, &inputs).expect("write");
+        let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["author"].as_str(), Some("integration-operator"));
+        assert!(doc.get("author").and_then(|v| v.as_str()).map(|s| !s.is_empty()) == Some(true));
     }
 
     fn aut190_init_repo(tmp: &Path, branch: &str, persist: &str) {
