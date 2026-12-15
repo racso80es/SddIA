@@ -49,6 +49,10 @@ git_changes:
   - SddIA/tools/sddia-qa/src/lib.rs
   - SddIA/tools/sddia-qa/src/main.rs
   - docs/features/aut-256-runtime-proofs-status/
+validated_base_sha: 7339ed1a0b161fcdb0888f3bf6d1c789e4f26b58
+validated_head_sha: 3b670269b91a362f6a7e1e8a40732289e5175dad
+validated_tree_sha: 2ac9e9dd9ba87d27cfa9604134e3e9e68db27662
+diff_digest: sha256:e1c18570ab1de834ff52f109f4237d459fdbc1b976d30dd77712643fabf080a9
 ---
 
 # Validación — AUT-256
