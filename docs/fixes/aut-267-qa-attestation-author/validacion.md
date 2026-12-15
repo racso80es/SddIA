@@ -42,10 +42,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/qa_attestation.rs
 - docs/audits/AUT-267.md
 - docs/fixes/aut-267-qa-attestation-author/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: 28e4393de161929c51cb32552461839a894ef1ba
+validated_head_sha: b20f581d316a3d86da8cb50537fa47a8ce154c24
+validated_tree_sha: e0080d5af5a472e2fda3109ecb50858c17c72eb9
+diff_digest: sha256:2dcd6c85769166fe75894e7b5bd5980ad6f6d3528a917e22c4c8d17b537f47ad
 ---
 
 # Validación — AUT-267 (Argos / Verificación)
