@@ -1,0 +1,70 @@
+# oracle-green.log — AUT-257
+# evidencia release tras sellado; 0 rutas absolutas de host
+
+## lib
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib aut257_
+result: ok. 6 passed; 0 failed
+names: aut257_elf_rel_no_duplicate_sddia_prefix aut257_dynamic_asset_extensible aut257_manifest_v1_deterministic aut257_verify_tools_index_json_mismatch aut257_json_has_no_absolute_host_paths aut257_verify_tools_index_json_ok
+
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib
+result: ok. 37 passed; 0 failed
+
+## release build
+RUSTFLAGS=-D warnings CARGO_TARGET_DIR=SddIA/target cargo build --manifest-path SddIA/Cargo.toml --release -p sddia-qa
+result: Finished release profile
+
+## seal
+execute-process --seal-capsules names=["sddia-qa"] write_genome=false write_witness=true
+result: count_ok=1 count_err=0 status=sealed elf_rel=SddIA/target/release/sddia-qa
+
+## capabilities-manifest --json
+exit: 0
+stderr_bytes: 0
+stdout_lines: 1
+schema_version: 1.0.0
+compiled_capsules.native_root: SddIA/target
+compiled_capsules.wasm_root: SddIA/target/wasm32-wasip1
+compiled_capsules.profiles: release, debug
+items: 41
+qa_commands: 39
+contracts: 16
+dynamic_asset.descriptor: dynamic_asset/1.0
+dynamic_asset.nft_ready: true
+dynamic_asset.domain_blind: true
+dynamic_asset.client_agnostic: true
+dynamic_asset.provider_agnostic: true
+dynamic_asset.dlt_agnostic: true
+dynamic_asset.slots: []
+dynamic_asset.extensions: {}
+origins: core
+elf_rel_duplicate_sddia: 0
+absolute_host_paths: 0
+missing_flag_exit: 1
+missing_flag_stderr: capabilities-manifest requiere --json
+
+## verify-tools-index --json
+exit: 0
+stderr_bytes: 0
+success: true
+definitions_count: 20
+index_count: 20
+findings_count: 0
+absolute_host_paths: 0
+
+## verify-tools-index (texto)
+exit: 0
+stdout: verify-tools-index: OK
+
+## verify-compiled-capsules --json
+exit: 0
+binary_count: 41
+crate_count: 41
+stale_count: 0
+missing_count: 0
+success: true
+
+## gate-eda-unit-no-real-backend --json
+exit: 0
+ok: true
+violation_count: 0
+scanned_files: 378

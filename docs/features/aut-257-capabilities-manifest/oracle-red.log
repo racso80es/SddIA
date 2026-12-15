@@ -1,0 +1,44 @@
+# oracle-red.log — AUT-257 ola0_red_oracles_manifest
+# KZ-PRM-01 — evidencia previa al genoma productivo
+
+## capabilities-manifest --json
+CMD_EXIT=1
+CMD_EXIT=1
+stdout:
+
+stderr_head:
+comando desconocido: capabilities-manifest
+sddia-qa — aduana QA SddIA (sin Python)
+Comandos:
+verify-tools-index
+verify-capability-contracts [--json]
+verify-process-integrity
+verify-compiled-capsules [--json]
+verify-contracts-parity [--json]
+audit-eda-coverage --scan [--json]
+recalc-process-hash-signatures [--write] [--files STEM ...]
+run-iota-ci-smoke [--simulate] [--require-physical] [--json]
+run-eda-e2e-lab [--entity-class CLASS] [--entity-name NAME] [--json]
+run-linear-direct-cycle-e2e-lab [--json]
+run-linear-done-gate-both-e2e-lab [--json]
+run-wasi-ci-smoke [--skip-e2e] [--json]
+validate-evolution-contract [--json] [--universe audit-cut|official] [--audit-ref PATH] [--manifest PATH]
+migrate-evolution-history manifest|apply|verify|reindex [--json] [--write PATH] [--manifest PATH] [--lot
+
+## capabilities_manifest.rs
+exists: false
+
+## verify-tools-index --json (pre-flag)
+VTI_EXIT=0
+stdout_head:
+verify-tools-index: OK
+stderr_head:
+
+note: salida texto plano; no es objeto JSON con success/counts/findings
+
+## cargo test -p sddia-qa --lib aut257_
+TEST_EXIT=101
+stdout_tail:
+
+stderr_tail:
+[path-redacted]

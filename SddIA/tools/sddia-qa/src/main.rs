@@ -1,5 +1,4 @@
 mod gate_allowlist_ratchet;
-mod gate_capsule_kind;
 mod gate_entity_no_anemia;
 mod gate_env_dotenv_shell_hazard;
 mod gate_no_env_bypass;
@@ -17,7 +16,6 @@ mod resolve;
 mod validate_evolution_contract;
 mod verify_compiled_capsules;
 mod verify_contracts_parity;
-mod verify_tools_index;
 mod wasi_ci_smoke;
 mod workspace_prune;
 mod reseal_diff_validacion;
@@ -35,9 +33,12 @@ use execute_process::core::repo::find_repo_root;
 use execute_process::engine::done_gate;
 use execute_process::engine::eda_coverage;
 use execute_process::engine::verify_process_integrity;
+use sddia_qa::capabilities_manifest;
+use sddia_qa::gate_capsule_kind;
 use sddia_qa::repo_baseline_status;
 use sddia_qa::runtime_concurrency_status;
 use sddia_qa::runtime_proofs_status;
+use sddia_qa::verify_tools_index;
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -46,7 +47,8 @@ use std::path::Path;
 fn usage() -> &'static str {
     "sddia-qa — aduana QA SddIA (sin Python)\n\
 Comandos:\n\
-  verify-tools-index\n\
+  verify-tools-index [--json]\n\
+  capabilities-manifest --json\n\
   verify-capability-contracts [--json]\n\
   verify-process-integrity\n\
   verify-compiled-capsules [--json]\n\
@@ -217,7 +219,8 @@ fn main() {
     };
 
     let code = match cmd {
-        "verify-tools-index" => verify_tools_index::run(&repo),
+        "verify-tools-index" => verify_tools_index::run(&repo, has_flag(rest, "--json")),
+        "capabilities-manifest" => capabilities_manifest::run(&repo, rest),
         "verify-capability-contracts" => {
             verify_capability_contracts::run(&repo, has_flag(rest, "--json"))
         }
