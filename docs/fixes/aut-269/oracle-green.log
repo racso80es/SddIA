@@ -1,0 +1,19 @@
+Ola 1 — AUT-269 (oráculo verde)
+command: SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut269
+exitCode: 0
+ok: true
+
+stdout:
+
+running 5 tests
+test engine::handlers::refine_item::run::envelope_phases_tests::aut269_path_for_json_project_root_dot_when_equals_repo ... ok
+test engine::executor::tests::aut269_relativize_cycle_paths_in_data_belt ... ok
+test engine::handlers::refine_item::run::envelope_phases_tests::aut269_envelope_workspace_path_relative_to_repo ... ok
+test engine::llm_interaction_audit::tests::aut269_append_interaction_path_relative ... ok
+test engine::workspace_init::tests::aut269_project_root_relative_with_project_binding ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1252 filtered out; finished in 0.00s
+
+No-regresión:
+- aut235_: 3 passed; 0 failed
+- t_freeze: 3 passed; 0 failed

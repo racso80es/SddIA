@@ -67,6 +67,13 @@ fn audits_dir(repo: &Path) -> Result<PathBuf, String> {
     Ok(repo.join(rel))
 }
 
+
+fn audit_path_for_json(repo: &Path, path: &Path) -> String {
+    crate::engine::diff_seal::path_for_json(repo, path).unwrap_or_else(|| {
+        crate::engine::diff_seal::normalize_persist_ref_relative(repo, &path.to_string_lossy())
+    })
+}
+
 fn audit_path(repo: &Path, tracker_ref: &str) -> Result<PathBuf, String> {
     let safe = tracker_ref
         .chars()
@@ -225,7 +232,7 @@ pub fn append_interaction(
         return Ok(json!({
             "skipped": true,
             "reason": "duplicate_row",
-            "path": path.to_string_lossy()
+            "path": audit_path_for_json(repo, &path)
         }));
     }
     let line = format!(
@@ -244,7 +251,7 @@ pub fn append_interaction(
         text.push_str(&line);
     }
     fs::write(&path, text).map_err(|e| e.to_string())?;
-    Ok(json!({"written": true, "path": path.to_string_lossy()}))
+    Ok(json!({"written": true, "path": audit_path_for_json(repo, &path)}))
 }
 
 pub fn append_friction(
@@ -273,7 +280,7 @@ pub fn append_friction(
     );
     text.push_str(&block);
     fs::write(&path, text).map_err(|e| e.to_string())?;
-    Ok(json!({"written": true, "path": path.to_string_lossy()}))
+    Ok(json!({"written": true, "path": audit_path_for_json(repo, &path)}))
 }
 
 fn agent_exec_row_key(row: &AgentExecutionAuditRow) -> String {
@@ -333,7 +340,7 @@ pub fn append_agent_execution(
         return Ok(json!({
             "skipped": true,
             "reason": "duplicate_row",
-            "path": path.to_string_lossy(),
+            "path": audit_path_for_json(repo, &path),
         }));
     }
     if !text.contains("## Ejecuciones de Agente") {
@@ -360,7 +367,7 @@ pub fn append_agent_execution(
     );
     text.push_str(&line);
     fs::write(&path, text).map_err(|e| e.to_string())?;
-    Ok(json!({"written": true, "path": path.to_string_lossy()}))
+    Ok(json!({"written": true, "path": audit_path_for_json(repo, &path)}))
 }
 
 /// Hook best-effort tras cada fase de agente en procesos de ciclo (`feature`, `bug-fix`, `refactorization`).
@@ -816,5 +823,28 @@ mod tests {
         assert!(text.contains("| entity_type | entity_id | invoked_by | timestamp |"));
         assert!(text.contains("## Ejecuciones de Agente"));
         assert!(text.contains("| mayeuta | reasoning | antigravity | gemini-2.5-pro | stabilization | 2026-11-23T19:00:05Z |"));
+    }
+
+    #[test]
+    fn aut269_append_interaction_path_relative() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"auditsPath":"docs/audits"}}"#,
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join("docs/audits")).unwrap();
+        let row = InteractionRow {
+            entity_type: "process".into(),
+            entity_id: "bug-fix".into(),
+            invoked_by: "execute-process".into(),
+            timestamp: "2026-12-15T00:00:00Z".into(),
+        };
+        let out = append_interaction(repo, "AUT-269", &row, false).expect("append");
+        let path = out.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        assert_eq!(path, "docs/audits/AUT-269.md");
+        assert!(!path.starts_with('/'), "peaje path no host: {path}");
     }
 }

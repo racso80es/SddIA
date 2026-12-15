@@ -391,6 +391,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         match resolve_remote_tracker_ref(tracker_ref.as_deref(), &snap.identifier) {
             RemoteTrackerRefResolution::Conflict => {
                 return Ok(envelope_status(
+                repo,
                     &item_ref,
                     &item_type,
                     tracker_ref.as_deref(),
@@ -446,13 +447,19 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         )
         .map_err(|e| e.to_string())?;
 
+        let ws_json = crate::engine::diff_seal::path_for_json(repo, &ws)
+            .unwrap_or_else(|| ".SddIA/workspaces/refine-item".to_string());
+        let project_root_json = crate::engine::diff_seal::path_for_json(repo, &bound.project_root)
+            .unwrap_or_else(|| ".".to_string());
+        let refine_input_json = crate::engine::diff_seal::path_for_json(repo, &refine_input_path)
+            .unwrap_or_else(|| refine_input_path.to_string_lossy().into_owned());
         let state = json!({
             "execution_id": execution_id,
-            "workspace_path": ws.to_string_lossy(),
-            "project_root": bound.project_root.to_string_lossy(),
+            "workspace_path": ws_json,
+            "project_root": project_root_json,
             "item_type": item_type.clone(),
             "dor_sections": dor_sections,
-            "refine_input_path": refine_input_path.to_string_lossy(),
+            "refine_input_path": refine_input_json,
             "dor_profile": item_type.clone(),
         });
         let agent_entry = invoke_agent_phase(
@@ -475,6 +482,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                 "awaiting_agents"
             };
             return Ok(envelope_status(
+                repo,
                 &item_ref,
                 &item_type,
                 tracker_ref.as_deref(),
@@ -508,6 +516,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         }
         if !verdict_path.is_file() {
             return Ok(envelope_status(
+                repo,
                 &item_ref,
                 &item_type,
                 tracker_ref.as_deref(),
@@ -542,6 +551,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             && fresh_snap.updated_at != initial_updated_at
         {
             return Ok(envelope_status(
+                repo,
                 &item_ref,
                 &item_type,
                 tracker_ref.as_deref(),
@@ -638,6 +648,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             )?;
         }
         return Ok(envelope_status(
+                repo,
             &item_ref,
             &item_type,
             tracker_ref.as_deref(),
@@ -668,6 +679,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             "clarification debe ser inmutable"
         );
         return Ok(envelope_status(
+                repo,
             &item_ref,
             &item_type,
             tracker_ref.as_deref(),
@@ -792,6 +804,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     };
 
     Ok(envelope_status(
+        repo,
         &item_ref,
         &item_type,
         tracker_ref.as_deref(),
@@ -812,6 +825,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
 }
 
 fn envelope_status(
+    repo: &Path,
     item_ref: &str,
     item_type: &str,
     tracker_ref: Option<&str>,
@@ -824,12 +838,14 @@ fn envelope_status(
     phases: Vec<Value>,
     evidence_erosion: Option<&dor::EvidenceErosion>,
 ) -> OrchestratorEnvelope {
+    let ws_json = crate::engine::diff_seal::path_for_json(repo, ws)
+        .unwrap_or_else(|| ws.to_string_lossy().into_owned());
     let mut data = json!({
         "item_ref": item_ref,
         "item_type": item_type,
         "tracker_ref": tracker_ref,
         "execution_id": execution_id,
-        "workspace_path": ws.to_string_lossy(),
+        "workspace_path": ws_json,
         "status": status,
         "open_questions": open_questions,
         "event_uri": event_path,
@@ -949,6 +965,59 @@ mod envelope_phases_tests {
         assert_eq!(
             dor::canonicalize_item_type("bug"),
             dor::canonicalize_item_type("fix")
+        );
+    }
+
+    #[test]
+    fn aut269_envelope_workspace_path_relative_to_repo() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let eid = "aut269-eid";
+        let ws = repo.join(".SddIA/workspaces/refine-item").join(eid);
+        std::fs::create_dir_all(&ws).unwrap();
+        let env = envelope_status(
+            repo,
+            "ITEM-1",
+            "bug",
+            Some("AUT-269"),
+            eid,
+            &ws,
+            "needs_clarification",
+            &[],
+            None,
+            false,
+            phases_for_terminal(
+                "needs_clarification",
+                MayeutaPhaseReport::Skipped,
+                Some("needs_clarification"),
+                false,
+            ),
+            None,
+        );
+        let wp = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("workspace_path"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        assert_eq!(
+            wp,
+            format!(".SddIA/workspaces/refine-item/{eid}"),
+            "workspace_path debe ser relativo al repo"
+        );
+        assert!(!wp.starts_with('/'), "no path de host: {wp}");
+    }
+
+    #[test]
+    fn aut269_path_for_json_project_root_dot_when_equals_repo() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let rel = crate::engine::diff_seal::path_for_json(repo, repo);
+        assert_eq!(rel.as_deref(), Some("."));
+        let outside = Path::new("/tmp/aut269-outside-host");
+        assert!(
+            crate::engine::diff_seal::path_for_json(repo, outside).is_none(),
+            "fuera del repo no debe serializar host"
         );
     }
 }

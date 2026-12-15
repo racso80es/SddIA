@@ -854,7 +854,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         "execution_profile": profile.to_json(),
         "delivery_mode": bound.as_ref().map(|b| b.delivery_mode.as_str()),
         "delivery_mode_source": bound.as_ref().map(|b| b.delivery_mode_source),
-        "project_root": bound.as_ref().map(|b| b.project_root.to_string_lossy().replace('\\', "/")),
+        "project_root": bound.as_ref().and_then(|b| crate::engine::diff_seal::path_for_json(repo, &b.project_root)),
     }))
 }
 
@@ -1879,6 +1879,39 @@ mod tests {
         assert!(!out_ref.starts_with('/'));
         let body = fs::read_to_string(client.join(art(&logical, "objectives.md"))).unwrap();
         assert_eq!(aut235_frontmatter_persist_ref(&body), logical);
+    }
+
+    #[test]
+    fn aut269_project_root_relative_with_project_binding() {
+        let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let client = aut235_binding_layout(root);
+
+        let logical = fix("aut269-wsinit");
+        let inputs = json!({
+            "project_slug": "demo",
+            "fix_name": "aut269-wsinit",
+            "branch_name": "fix/aut269-wsinit",
+            "persist_ref": logical,
+            "bug_summary": "AUT-269 project_root relative"
+        });
+        let out = run(root, &inputs, "bug-fix").expect("run ok");
+        let out_ref = out["persist_ref"].as_str().unwrap_or("");
+        assert_eq!(out_ref, logical, "persist_ref sigue relativo (AUT-235)");
+        assert!(!out_ref.starts_with('/'));
+
+        let pr = out["project_root"].as_str().unwrap_or("");
+        assert!(!pr.is_empty(), "project_root presente");
+        assert!(!pr.starts_with('/'), "project_root no path de host: {pr}");
+        let client_rel = client
+            .strip_prefix(root)
+            .expect("client bajo root")
+            .to_string_lossy()
+            .replace('\\', "/");
+        assert_eq!(pr, client_rel, "project_root relativo al repo Core: {pr}");
     }
 
     #[test]

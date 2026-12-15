@@ -1,0 +1,12 @@
+Ola 0 — AUT-269 (KZ-PRM-01)
+command: SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut269
+exitCode: 0
+outcome: 0 tests matched filter `aut269` (vacunas aún no materializadas; rojo contractual = ausencia de cobertura AC)
+
+stdout:
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1252 filtered out; finished in 0.00s
+
+stderr: (compile warnings only; Finished test profile)
