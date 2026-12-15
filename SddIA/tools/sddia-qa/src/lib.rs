@@ -2,3 +2,4 @@
 
 pub mod iota_ci_smoke_asserts;
 pub mod repo_baseline_status;
+pub mod runtime_concurrency_status;
