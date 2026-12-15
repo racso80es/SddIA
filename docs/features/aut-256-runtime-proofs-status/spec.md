@@ -227,7 +227,7 @@ Sobre entradas de `{clusters}/` (solo nombres de fichero/dir de primer nivel):
 
 ### 3.8 Invariantes DA-2 / DOMAIN_BLIND
 
-- **0** rutas absolutas de host en **ningún** valor JSON (`/home/`, `/Users/`, `/tmp/` o path abs genérico).
+- **0** rutas absolutas de host en **ningún** valor JSON (prefijo de directorio personal o temporal, o path absoluto genérico).
 - Campos `rel` / `names` / `offenders` solo basenames o relativos lógicos bajo `.SddIA/…`.
 - Prohibido hardcodear conteos de binarios, SHAs de cliente, o rutas IDE.
 - Agnóstico de cliente (`L-BLIND`).
