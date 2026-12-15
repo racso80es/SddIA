@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `56fcd47b-9fe8-459c-8336-d80b0fef0fba` | 2026-12-15 | fix/aut-252-dcc-stdout-sha-prefix-leak — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/56fcd47b-9fe8-459c-8336-d80b0fef0fba.md` |
 | `3d975579-b71a-4ae5-bbd4-83163fc79f3a` | 2026-12-15 | fix/aut-250-dcc-gate-pre-pr-sanitize-handoff — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/3d975579-b71a-4ae5-bbd4-83163fc79f3a.md` |
 | `beea56fd-c93f-4f1c-b8c9-c7ca2be09c1e` | 2026-12-14 | fix/aut-174 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/beea56fd-c93f-4f1c-b8c9-c7ca2be09c1e.md` |
 | `e150d24f-cdb7-4ef7-aaa2-d5b783fa0c17` | 2026-12-14 | feat/aut-234-kaizen-cursor-runtime-popen-stream — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/e150d24f-cdb7-4ef7-aaa2-d5b783fa0c17.md` |
