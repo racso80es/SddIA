@@ -5,11 +5,11 @@ process: bug-fix
 purpose: Blueprint — poda walk verify-tools-index (AUT-266)
 phases:
   - id: t0-baseline-duration
-    status: pending
+    status: done
   - id: t1-prune-and-unit-tests
-    status: pending
+    status: done
   - id: t2-verify-close
-    status: pending
+    status: done
 branch_name: fix/aut-266-verify-tools-index-prune
 persist_ref: docs/fixes/aut-266-verify-tools-index-prune
 tracker_ref: AUT-266
@@ -33,7 +33,7 @@ Blueprint alineado a `spec.md`. Esfuerzo **S**. Sin genoma nuevo. Una ola ≈ un
 phases:
   - id: t0-baseline-duration
     name: "T0 — baseline duración + oracle-red"
-    status: pending
+    status: done
     intent: >
       Evidencia skill:git-manager; medir verify-tools-index --json (wall-clock
       duration_ms) y capturar salida → oracle-red.log. Anclar vs semilla 70141 ms
@@ -41,7 +41,7 @@ phases:
     delegates_to: ["agent:tekton", "tool:sddia-qa"]
   - id: t1-prune-and-unit-tests
     name: "T1 — should_prune_walk_dir + aut266 TempDir"
-    status: pending
+    status: done
     intent: >
       Implementar poda (target, .git, node_modules, .SddIA/workspaces) en
       audit_legacy_tools_dirs; vacunas aut266_* en TempDir; 0 literales store
@@ -49,7 +49,7 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t2-verify-close
     name: "T2 — --lib verde + duración < 70141 + docs cierre"
-    status: pending
+    status: done
     intent: >
       cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib verde;
       verify-tools-index --json con duration_ms < 70141 y 0 regresiones;
