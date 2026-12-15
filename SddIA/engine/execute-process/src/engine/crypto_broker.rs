@@ -59,6 +59,7 @@ mod tests {
 
     #[test]
     fn crypto_broker_generate_uuid() {
+        let _anchor = crate::engine::capsule_paths::CapsuleAnchorEnvGuard::clear();
         let repo = find_repo_root().unwrap();
         let inputs = json!({
             "crypto_request": {

@@ -37,6 +37,52 @@ pub fn anchor_enabled() -> bool {
         .unwrap_or(false)
 }
 
+#[cfg(test)]
+fn capsule_anchor_process_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    &LOCK
+}
+
+/// Serializa `SDDIA_CAPSULE_ANCHOR` entre tests `--lib` y restaura el valor previo en `Drop`.
+#[cfg(test)]
+pub(crate) struct CapsuleAnchorEnvGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+    prev: Option<String>,
+}
+
+#[cfg(test)]
+impl CapsuleAnchorEnvGuard {
+    fn acquire() -> Self {
+        let lock = capsule_anchor_process_lock()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let prev = std::env::var("SDDIA_CAPSULE_ANCHOR").ok();
+        Self { _lock: lock, prev }
+    }
+
+    pub(crate) fn set_on() -> Self {
+        let guard = Self::acquire();
+        std::env::set_var("SDDIA_CAPSULE_ANCHOR", "1");
+        guard
+    }
+
+    pub(crate) fn clear() -> Self {
+        let guard = Self::acquire();
+        std::env::remove_var("SDDIA_CAPSULE_ANCHOR");
+        guard
+    }
+}
+
+#[cfg(test)]
+impl Drop for CapsuleAnchorEnvGuard {
+    fn drop(&mut self) {
+        match self.prev.take() {
+            Some(v) => std::env::set_var("SDDIA_CAPSULE_ANCHOR", v),
+            None => std::env::remove_var("SDDIA_CAPSULE_ANCHOR"),
+        }
+    }
+}
+
 pub fn load_compiled_capsule_roots(repo: &Path) -> Result<CompiledCapsuleRoots, String> {
     let cfg = load_paths_config(repo)?;
     let Some(cc) = cfg.get("compiled_capsules") else {
@@ -323,7 +369,7 @@ mod tests {
         fs::create_dir_all(root.join("SddIA/target/debug")).unwrap();
         fs::write(root.join("SddIA/target/release/demo-tool"), b"elf-release").unwrap();
         fs::write(root.join("SddIA/target/debug/demo-tool"), b"elf-debug").unwrap();
-        std::env::remove_var("SDDIA_CAPSULE_ANCHOR");
+        let _anchor = CapsuleAnchorEnvGuard::clear();
         std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
         let p = resolve_capsule_native_legacy(root, "demo-tool").unwrap();
         assert!(p.ends_with("release/demo-tool"));
@@ -341,10 +387,9 @@ mod tests {
         write_min_crate(root, "tools", "demo-tool");
         fs::create_dir_all(root.join("SddIA/target/release")).unwrap();
         fs::write(root.join("SddIA/target/release/demo-tool"), b"elf").unwrap();
-        std::env::set_var("SDDIA_CAPSULE_ANCHOR", "1");
+        let _anchor = CapsuleAnchorEnvGuard::set_on();
         let err = resolve_capsule_native_anchored(root, "demo-tool").unwrap_err();
         assert!(err.contains("capsule-stale-hash"));
-        std::env::remove_var("SDDIA_CAPSULE_ANCHOR");
     }
 
     #[test]
@@ -364,9 +409,8 @@ mod tests {
         let elf = root.join("SddIA/target/release/demo-tool");
         fs::write(&elf, b"elf-v1").unwrap();
         write_capsule_witness(&elf, &digest).unwrap();
-        std::env::set_var("SDDIA_CAPSULE_ANCHOR", "1");
+        let _anchor = CapsuleAnchorEnvGuard::set_on();
         let p = resolve_capsule_native_anchored(root, "demo-tool").unwrap();
         assert_eq!(p, elf);
-        std::env::remove_var("SDDIA_CAPSULE_ANCHOR");
     }
 }

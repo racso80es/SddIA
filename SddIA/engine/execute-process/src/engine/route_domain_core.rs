@@ -3156,6 +3156,9 @@ mod blocking_tests {
 
     #[test]
     fn simulate_batch_preseal_stamps_lab_sim_without_capsule() {
+        let _iota = super::super::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         let uuid = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee";
@@ -3294,6 +3297,9 @@ mod blocking_tests {
 
     #[test]
     fn aut197_t5_seal_roundtrip_via_event_manager_port() {
+        let _iota = super::super::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let _h = crate::engine::eda_port::EventManagerTestHarness::new();
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
@@ -3313,6 +3319,9 @@ mod blocking_tests {
 
     #[test]
     fn aut197_t6_lab_sim_digest_coherent_with_valid_anchor() {
+        let _iota = super::super::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         let uuid = "a1970000-0000-4000-8000-000000000006";

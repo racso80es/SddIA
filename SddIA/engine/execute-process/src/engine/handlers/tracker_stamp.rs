@@ -1332,6 +1332,9 @@ mod tests {
     }
 
     fn with_lab<F: FnOnce()>(f: F) {
+        let _iota = crate::engine::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let _eda = crate::engine::eda_port::test_lab::filesystem_eda();
         let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");

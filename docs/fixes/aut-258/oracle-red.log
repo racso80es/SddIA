@@ -1,0 +1,35 @@
+# AUT-258 — T0 oracle-red (Tekton)
+# execution_id: f922bb23-bd02-4eb4-a765-c10c8bb31329
+# ts: 2026-12-15
+
+## Baseline git (MCP git_status) pre-filtros
+?? docs/audits/AUT-258.md
+?? docs/fixes/aut-258/
+
+## Comando 1
+sddia-qa run-cargo-test -- -p execute-process --lib aut234_kalma2_prosthesis_mock_agent_phase_ok
+executable: SddIA/target/release/sddia-qa
+exit: 0
+stdout excerpt:
+  test engine::agent_runtime::tests::aut234_kalma2_prosthesis_mock_agent_phase_ok ... ok
+  test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1248 filtered out
+
+## Porcelain atribuible post-aut234 (MCP git_status)
+ M docs/features/aut-234-kaizen-cursor-runtime-popen-stream/validacion.md
+?? docs/features/aut-234-kaizen-cursor-runtime-popen-stream/_agent_handoff.md
+?? docs/audits/AUT-258.md
+?? docs/fixes/aut-258/
+
+Nota: el test pasa (mock) pero reconcile_persist_execution_id_for_reentry reescribe
+el persist REAL docs/features/aut-234-… (validacion.md + _agent_handoff.md).
+Evidencia de fuga FS = rojo de higiene / porcelain colateral, no fallo de assert.
+
+## Comando 2
+sddia-qa run-cargo-test -- -p execute-process --lib aut235
+executable: SddIA/target/release/sddia-qa
+exit: 0
+stdout excerpt:
+  3 tests ... ok (aut235_persist_ref_*)
+
+Nota: aut235_* verdes con restore manual; riesgo DA-2 (panic → env residual) + carrera
+en paralelo documentado en spec; no se fuerza rojo de assert aquí.

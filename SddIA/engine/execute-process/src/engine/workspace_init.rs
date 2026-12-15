@@ -1146,13 +1146,13 @@ mod tests {
     #[test]
     fn workspace_init_emits_work_initiated_after_phase1() {
         let _fs = crate::engine::eda_port::test_lab::filesystem_eda();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
-        let prev_skip_wi = std::env::var("SDDIA_LAB_SKIP_WORK_INITIATED").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let _skip_wi = crate::engine::eda_port::test_lab::EnvVarGuard::remove(
+            "SDDIA_LAB_SKIP_WORK_INITIATED",
+        );
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
-        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
-        std::env::remove_var("SDDIA_LAB_SKIP_WORK_INITIATED");
         let inputs = json!({
             "feature_name": "wi-phase1",
             "branch_name": "feat/wi-phase1",
@@ -1163,26 +1163,19 @@ mod tests {
         // MAN-34 D-WI: Fase 1 (workspace_init) ya no emite Work_Initiated; se emite al entrar en Tekton.
         assert_eq!(out["work_initiated_emitted"], json!(false));
         assert_eq!(out["work_initiated"], json!(null));
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
-        match prev_skip_wi {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_WORK_INITIATED", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_WORK_INITIATED"),
-        }
     }
 
     #[test]
     fn workspace_init_respects_lab_skip_work_initiated() {
         let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
-        let prev_skip_wi = std::env::var("SDDIA_LAB_SKIP_WORK_INITIATED").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let _skip_wi = crate::engine::eda_port::test_lab::EnvVarGuard::set(
+            "SDDIA_LAB_SKIP_WORK_INITIATED",
+            "1",
+        );
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
-        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
-        std::env::set_var("SDDIA_LAB_SKIP_WORK_INITIATED", "1");
         let inputs = json!({
             "feature_name": "wi-skip",
             "branch_name": "feat/wi-skip",
@@ -1191,14 +1184,6 @@ mod tests {
         let out = run(root, &inputs, "feature").expect("run ok");
         assert_eq!(out["work_initiated_emitted"], json!(false));
         assert_eq!(out["work_initiated"], json!(null));
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
-        match prev_skip_wi {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_WORK_INITIATED", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_WORK_INITIATED"),
-        }
     }
 
     #[test]
@@ -1309,11 +1294,10 @@ mod tests {
     #[test]
     fn run_skips_git_when_profile_git_not_required() {
         let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
         let inputs = json!({
             "feature_name": "no-git-boot",
             "branch_name": "feat/no-git-boot",
@@ -1333,10 +1317,6 @@ mod tests {
             .join(art(&feat("no-git-boot"), "objectives.md"))
             .is_file());
         assert_eq!(out["execution_profile"]["git_required"], json!(false));
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
     }
 
     #[test]
@@ -1344,7 +1324,7 @@ mod tests {
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
         let inputs = json!({
             "refactor_name": "kalma2-phase-barrier-timeout-persist",
             "branch_name": "refactor/kalma2-phase-barrier-timeout-persist",
@@ -1493,7 +1473,7 @@ mod tests {
         fs::write(root.join(&persist).join("validacion.md"), "draft reentry\n").unwrap();
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
 
         let inputs = json!({
             "fix_name": "reentry-persist",
@@ -1529,7 +1509,7 @@ mod tests {
         let prior = String::from_utf8_lossy(&prior_out.stdout).trim().to_string();
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
 
         let inputs = json!({
             "fix_name": "dirty-scope-test",
@@ -1578,7 +1558,7 @@ mod tests {
         link_capsule_target(root);
         init_git_repo(root);
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
 
         let inputs = json!({
             "fix_name": "bad-branch",
@@ -1647,7 +1627,7 @@ mod tests {
         }
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
         let branch = "fix/ca1-clean";
         let inputs = json!({
             "fix_name": "ca1-clean",
@@ -1809,12 +1789,11 @@ mod tests {
     #[test]
     fn aut235_persist_ref_relative_with_project_binding() {
         let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
         let client = aut235_binding_layout(root);
-        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
 
         let logical = fix("aut235-bound");
         let inputs = json!({
@@ -1851,21 +1830,15 @@ mod tests {
             !fm_ref.contains(&client_abs),
             "frontmatter sin path de host: {fm_ref}"
         );
-
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
     }
 
     #[test]
     fn aut235_persist_ref_relative_without_binding() {
         let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
-        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
 
         let logical = fix("aut235-unbound");
         let inputs = json!({
@@ -1880,22 +1853,16 @@ mod tests {
         assert!(!out_ref.starts_with('/'));
         let body = fs::read_to_string(root.join(art(&logical, "objectives.md"))).unwrap();
         assert_eq!(aut235_frontmatter_persist_ref(&body), logical);
-
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
     }
 
     #[test]
     fn aut235_persist_ref_absolute_input_relativized_with_binding() {
         let _scope = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let prev_skip_git = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
         let td = tempfile::tempdir().unwrap();
         let root = td.path();
         write_cumulo(root);
         let client = aut235_binding_layout(root);
-        std::env::set_var("SDDIA_LAB_SKIP_GIT", "1");
 
         let logical = fix("aut235-abs-in");
         let abs_in = client.join(&logical).to_string_lossy().replace('\\', "/");
@@ -1912,11 +1879,6 @@ mod tests {
         assert!(!out_ref.starts_with('/'));
         let body = fs::read_to_string(client.join(art(&logical, "objectives.md"))).unwrap();
         assert_eq!(aut235_frontmatter_persist_ref(&body), logical);
-
-        match prev_skip_git {
-            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_GIT", v),
-            None => std::env::remove_var("SDDIA_LAB_SKIP_GIT"),
-        }
     }
 
     #[test]
@@ -2010,7 +1972,7 @@ mod tests {
         let before = aut174_stash_tip_oid(&root);
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
         let branch = "fix/aut174-stash";
         let inputs = json!({
             "fix_name": "aut174-stash",
@@ -2099,7 +2061,7 @@ mod tests {
         );
 
         std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
-        std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
         let inputs = json!({
             "fix_name": "aut174-resume",
             "branch_name": branch,

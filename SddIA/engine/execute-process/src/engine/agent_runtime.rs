@@ -2483,15 +2483,45 @@ mod tests {
     fn aut234_kalma2_prosthesis_mock_agent_phase_ok() {
         let _guard = env_lock();
         clear_agent_env();
-        let repo = find_repo_root_for_tests();
-        let script_py = repo.join("SddIA/scripts/tools/kalma2-agent-runtime-cursor.py");
+        let real_repo = find_repo_root_for_tests();
+        let script_py = real_repo.join("SddIA/scripts/tools/kalma2-agent-runtime-cursor.py");
         if !script_py.is_file() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("sddia-aut234-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
+        let real_validacion = real_repo.join(
+            "docs/features/aut-234-kaizen-cursor-runtime-popen-stream/validacion.md",
+        );
+        let real_before = real_validacion
+            .is_file()
+            .then(|| fs::read(&real_validacion).expect("snapshot real validacion.md"));
+
+        // TempDir aislado (file_name <= 128 B) + symlink SddIA; no anclar persist real AUT-234.
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let repo = lab.root.clone();
+        let leaf = lab
+            ._dir
+            .path()
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        assert!(
+            leaf.len() <= 128,
+            "TempDir file_name must be <= 128 B, got {} ({leaf})",
+            leaf.len()
+        );
+
+        let persist_ref = "docs/features/_fixture-aut234-mock";
+        let persist_dir = repo.join(persist_ref);
+        fs::create_dir_all(&persist_dir).unwrap();
+        fs::write(
+            persist_dir.join("seed.md"),
+            "---\nfeature_name: fixture-aut234-mock\nexecution_id: \"seed\"\n---\n# seed\n",
+        )
+        .unwrap();
+
+        let wrap_dir = tempfile::tempdir().unwrap();
         let wrapper = mock_script(
-            &dir,
+            wrap_dir.path(),
             &format!(
                 r#"#!/bin/sh
 export SDDIA_AGENT_RUNTIME_MOCK=1
@@ -2507,19 +2537,40 @@ exec python3 "{}" "$@"
             "Ejecución",
             &[json!("agent:tekton")],
             &json!({
-                "persist_ref": "docs/features/aut-234-kaizen-cursor-runtime-popen-stream",
+                "persist_ref": persist_ref,
                 "execution_id": "aut234-lib-integration",
             }),
             &json!({}),
             None,
         );
         std::env::remove_var(ENV_CMD);
-        let _ = fs::remove_dir_all(&dir);
+        let wrapper_name = wrapper.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        assert!(
+            wrapper_name.len() <= 128,
+            "wrapper file_name {} B > 128",
+            wrapper_name.len()
+        );
+        for ent in fs::read_dir(&persist_dir).unwrap().flatten() {
+            let name = ent.file_name();
+            let name = name.to_string_lossy();
+            assert!(
+                name.len() <= 128,
+                "runtime file_name {} B > 128: {name}",
+                name.len()
+            );
+        }
         assert_eq!(entry["status"], "executed", "{entry}");
         assert_eq!(
             entry["runtime_response"]["data"]["backend"].as_str(),
             Some("mock")
         );
+        if let Some(before) = real_before {
+            let after = fs::read(&real_validacion).expect("re-read real validacion.md");
+            assert_eq!(
+                before, after,
+                "persist real AUT-234 validacion.md no debe mutar"
+            );
+        }
     }
 
     #[test]

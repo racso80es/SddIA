@@ -715,6 +715,71 @@ pub mod test_lab {
         }
     }
 
+    /// RAII genérico: snapshot + set/remove de una env var; restaura en `Drop`.
+    pub struct EnvVarGuard {
+        key: &'static str,
+        prev: Option<String>,
+    }
+
+    impl EnvVarGuard {
+        pub fn set(key: &'static str, value: &str) -> Self {
+            let prev = std::env::var(key).ok();
+            std::env::set_var(key, value);
+            Self { key, prev }
+        }
+
+        pub fn remove(key: &'static str) -> Self {
+            let prev = std::env::var(key).ok();
+            std::env::remove_var(key);
+            Self { key, prev }
+        }
+    }
+
+    impl Drop for EnvVarGuard {
+        fn drop(&mut self) {
+            restore_env_var(self.key, self.prev.take());
+        }
+    }
+
+    fn skip_git_process_lock() -> &'static std::sync::Mutex<()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        &LOCK
+    }
+
+    /// RAII + lock de proceso: serializa `SDDIA_LAB_SKIP_GIT` y restaura el valor previo en `Drop`.
+    pub struct LabSkipGitEnvGuard {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        prev: Option<String>,
+    }
+
+    impl LabSkipGitEnvGuard {
+        fn acquire() -> Self {
+            let lock = skip_git_process_lock()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let prev = std::env::var("SDDIA_LAB_SKIP_GIT").ok();
+            Self { _lock: lock, prev }
+        }
+
+        pub fn set(value: &str) -> Self {
+            let guard = Self::acquire();
+            std::env::set_var("SDDIA_LAB_SKIP_GIT", value);
+            guard
+        }
+
+        pub fn clear() -> Self {
+            let guard = Self::acquire();
+            std::env::remove_var("SDDIA_LAB_SKIP_GIT");
+            guard
+        }
+    }
+
+    impl Drop for LabSkipGitEnvGuard {
+        fn drop(&mut self) {
+            restore_env_var("SDDIA_LAB_SKIP_GIT", self.prev.take());
+        }
+    }
+
     /// RAII: restaura env lab compartido (incl. `SDDIA_REPO_ROOT`). Combinar con [`ParallelLabGuard`].
     pub struct LabOutboundEnvGuard {
         prev_out: Option<String>,

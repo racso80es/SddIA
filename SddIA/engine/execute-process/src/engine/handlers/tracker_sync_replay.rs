@@ -353,6 +353,9 @@ mod tests {
 
     #[test]
     fn replay_fallback_only_with_lab_mock() {
+        let _iota = crate::engine::dlt_telemetry_anchor::IOTA_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
         let prev_iota = std::env::var("SDDIA_LAB_SIMULATE_IOTA").ok();
         std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
