@@ -9,7 +9,7 @@ branch_name: feat/aut-254-runtime-concurrency-status
 persist_ref: docs/features/aut-254-runtime-concurrency-status
 tracker_ref: AUT-254
 document_id: PBI-CORE-RUNTIME-CONCURRENCY-STATUS
-execution_id: "96980ffd-bdd1-479f-bf94-c8e9051bb59d"
+execution_id: 96980ffd-bdd1-479f-bf94-c8e9051bb59d
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
@@ -49,6 +49,10 @@ git_changes:
   - SddIA/engine/execute-process/src/engine/execution_registry.rs
   - docs/features/aut-254-runtime-concurrency-status/
   - docs/audits/AUT-254.md
+validated_base_sha: e84efff4c94f311cfdbb55a1e90eba67bba466f8
+validated_head_sha: e6e07be48f79d5848614915f3f7cf258bd962691
+validated_tree_sha: 39ddef9486066b157c2d54824a393daeaca9807f
+diff_digest: sha256:4503d88c0455096b5a0a1a02e311e2d8d19e754608f85866f1fcab9decc6ac97
 ---
 
 # Validación — AUT-254
