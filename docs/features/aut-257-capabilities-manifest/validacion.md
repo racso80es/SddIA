@@ -51,6 +51,10 @@ git_changes:
   - SddIA/tools/sddia-qa/Cargo.toml
   - docs/features/aut-257-capabilities-manifest/
   - docs/audits/AUT-257.md
+validated_base_sha: 66453bcc842e17b290641a26f0857995c85c6edc
+validated_head_sha: e6840434c0ae00778213757c4db01e64089ffef6
+validated_tree_sha: c96795cda094853161905f21f5dba1a572c7b8b1
+diff_digest: sha256:0cbcd1b9cc3c0ac30a5e787dff65d112f9579e168145d18288bcb64bbd90af25
 ---
 
 # Validación — AUT-257
