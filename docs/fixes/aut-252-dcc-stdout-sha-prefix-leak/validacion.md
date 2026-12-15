@@ -13,26 +13,30 @@ checks:
 branch: fix/aut-252-dcc-stdout-sha-prefix-leak
 branch_name: fix/aut-252-dcc-stdout-sha-prefix-leak
 feature_name: aut-252-dcc-stdout-sha-prefix-leak
-created: "2026-12-15"
+created: 2026-12-15
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-252-dcc-stdout-sha-prefix-leak
 tracker_ref: AUT-252
 pbi_ref: AUT-252
 document_id: PBI-CORE-DCC-STDOUT-SHA-PREFIX-LEAK
-execution_id: "6048956a-59fb-4034-b9d8-8f5e0e5aa493"
+execution_id: 6048956a-59fb-4034-b9d8-8f5e0e5aa493
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "dd3180308042313d0953d3475d262c28"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: dd3180308042313d0953d3475d262c28
 git_evidence_source: prosthesis_subprocess
 oracle_evidence_source: tekton_custody_execution_md
 blocking_findings: []
 non_blocking_findings:
-  - ARGOS_SDDIA_QA_PATH_ABSENT_NO_LIVE_RERUN
-  - HANDOFF_TEKTON_STATUS_STALE_VS_EXECUTION_MD
+- ARGOS_SDDIA_QA_PATH_ABSENT_NO_LIVE_RERUN
+- HANDOFF_TEKTON_STATUS_STALE_VS_EXECUTION_MD
 git_changes:
-  - SddIA/engine/execute-process/src/engine/phase_capsules.rs
-  - docs/fixes/aut-252-dcc-stdout-sha-prefix-leak/
+- SddIA/engine/execute-process/src/engine/phase_capsules.rs
+- docs/fixes/aut-252-dcc-stdout-sha-prefix-leak/
+validated_base_sha: 9aca4a80e316a67290c90a02c303a341d11c94d8
+validated_head_sha: a9e6312a9a2eb14f93ac2db370953f9a7947961b
+validated_tree_sha: 0a1eeb8d2423c5c561560f3e329a717e542b6cb1
+diff_digest: sha256:d25489d5a3caf08668d3528444b6464808ba2f674caf27635fcff8a871d9a06d
 ---
 
 # Validación — AUT-252 (Argos / Verificación)
