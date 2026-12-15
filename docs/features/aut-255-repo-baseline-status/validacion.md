@@ -1,6 +1,6 @@
 ---
 feature_name: aut-255-repo-baseline-status
-created: "2026-12-15"
+created: 2026-12-15
 process: feature
 phase: Verificación
 agent: argos
@@ -10,7 +10,7 @@ persist_ref: docs/features/aut-255-repo-baseline-status
 tracker_provider: linear
 tracker_ref: AUT-255
 document_id: PBI-CORE-REPO-BASELINE-STATUS
-execution_id: "ab86076d-4b32-47af-8a8c-b6d6ea0f7339"
+execution_id: ab86076d-4b32-47af-8a8c-b6d6ea0f7339
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
@@ -18,14 +18,14 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-native_state+mcp-git_status
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: handoff-git-apto; handoff-formal-scan; idempotent-hit
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -45,12 +45,14 @@ git_changes:
   base: main
   source: path-assert-fs+mcp-git_status
   paths:
-    - SddIA/tools/sddia-qa/src/repo_baseline_status.rs
-    - SddIA/tools/sddia-qa/src/lib.rs
-    - SddIA/tools/sddia-qa/src/main.rs
-    - docs/features/aut-255-repo-baseline-status/
+  - SddIA/tools/sddia-qa/src/repo_baseline_status.rs
+  - SddIA/tools/sddia-qa/src/lib.rs
+  - SddIA/tools/sddia-qa/src/main.rs
+  - docs/features/aut-255-repo-baseline-status/
 validated_base_sha: 7fff606cfc2507135b1be3838674e75b44020c74
-validated_head_sha: 137d34e69d72c8b9c6f3c9d63fc68872154a9edd
+validated_head_sha: 58f87e4c2d4183e9df128b16668cf9c7d92330db
+validated_tree_sha: 6472a062d17fbb618e02f26732418bc23e472121
+diff_digest: sha256:689e18953121dc36f0f4573a4220f737bd045531b7dc6896b37498c2aa63bd3f
 ---
 
 # Validación — AUT-255
