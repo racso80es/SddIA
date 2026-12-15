@@ -1261,6 +1261,19 @@ pub fn capsule_delivery_snapshot_final_with_repo(
     }))
 }
 
+/// AUT-252: sonda `git rev-parse --verify --quiet` sin heredar stdout/stderr del padre.
+/// `--quiet` solo suprime el error si la ref no existe; si existe Git imprime el SHA a stdout.
+fn remote_tracking_ref_exists(repo: &Path, origin_ref: &str) -> bool {
+    std::process::Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", origin_ref])
+        .current_dir(repo)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 pub fn capsule_delivery_impact_assessment(
     repo: &Path,
     inputs: &Value,
@@ -1285,13 +1298,7 @@ pub fn capsule_delivery_impact_assessment(
     }
     let target = str_field(inputs, "target_branch").unwrap_or_else(|| "main".into());
     let origin_ref = format!("origin/{target}");
-    let ref_spec = if std::process::Command::new("git")
-        .args(["rev-parse", "--verify", "--quiet", &origin_ref])
-        .current_dir(repo)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
-    {
+    let ref_spec = if remote_tracking_ref_exists(repo, &origin_ref) {
         format!("{origin_ref}...HEAD")
     } else {
         format!("{target}...HEAD")
@@ -1308,6 +1315,7 @@ pub fn capsule_delivery_impact_assessment(
                 "handler": "delivery-impact-assessment",
                 "impact": "unknown",
                 "sddia_paths": [],
+                "ref_spec": ref_spec,
                 "error": e,
             });
         }
@@ -3821,5 +3829,170 @@ mod aut215_dcc_hygiene_tests {
             json!("removed_untracked")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod aut252_dcc_stdout_sha_prefix_leak_tests {
+    use super::*;
+    use serde_json::json;
+    use std::ffi::OsString;
+    use std::process::{Command, Stdio};
+
+    struct SkipImpactEnvGuard(Option<OsString>);
+
+    impl Drop for SkipImpactEnvGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(v) => std::env::set_var("SDDIA_LAB_SKIP_IMPACT_ASSESSMENT", v),
+                None => std::env::remove_var("SDDIA_LAB_SKIP_IMPACT_ASSESSMENT"),
+            }
+        }
+    }
+
+    fn run_git(dir: &std::path::Path, args: &[&str]) {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// Captura el fd 1 del proceso de test mientras corre `f` (no el stdout del hijo ya redirigido).
+    fn parent_stdout_during(f: impl FnOnce()) -> Vec<u8> {
+        use std::io::Read;
+        use std::os::fd::FromRawFd;
+        let mut fds = [0i32; 2];
+        assert_eq!(unsafe { libc::pipe(fds.as_mut_ptr()) }, 0, "pipe");
+        let saved = unsafe { libc::dup(1) };
+        assert!(saved >= 0, "dup stdout");
+        assert_eq!(unsafe { libc::dup2(fds[1], 1) }, 1, "dup2 pipe");
+        f();
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        assert_eq!(unsafe { libc::dup2(saved, 1) }, 1, "restore stdout");
+        unsafe {
+            libc::close(saved);
+            libc::close(fds[1]);
+        }
+        let mut file = unsafe { std::fs::File::from_raw_fd(fds[0]) };
+        let mut buf = Vec::new();
+        let _ = file.read_to_end(&mut buf);
+        buf
+    }
+
+    fn assert_basenames_fit_ecryptfs(root: &std::path::Path) {
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                assert!(
+                    name.len() <= 128,
+                    "basename {} B > 128 (ecryptfs): {name}",
+                    name.len()
+                );
+                if path.is_dir() {
+                    stack.push(path);
+                }
+            }
+        }
+    }
+
+    /// AC-3: `ref_spec` con `origin/<target>` presente; silencio estructural vía Stdio::null.
+    #[test]
+    fn aut252_impact_assessment_origin_ref_spec_silent_stdio() {
+        let prev = std::env::var_os("SDDIA_LAB_SKIP_IMPACT_ASSESSMENT");
+        std::env::remove_var("SDDIA_LAB_SKIP_IMPACT_ASSESSMENT");
+        let _guard = SkipImpactEnvGuard(prev);
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path();
+        run_git(repo, &["init", "-q"]);
+        run_git(repo, &["config", "user.email", "test@example.com"]);
+        run_git(repo, &["config", "user.name", "Test"]);
+        run_git(repo, &["checkout", "-q", "-b", "main"]);
+        std::fs::write(repo.join("seed.txt"), "seed\n").unwrap();
+        run_git(repo, &["add", "."]);
+        run_git(repo, &["commit", "-q", "-m", "seed"]);
+        run_git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+
+        assert!(remote_tracking_ref_exists(repo, "origin/main"));
+        assert!(!remote_tracking_ref_exists(repo, "origin/nope"));
+
+        // Sin Stdio::null, rev-parse escribe el SHA a Output.stdout (causa raíz).
+        let leaky = Command::new("git")
+            .args(["rev-parse", "--verify", "--quiet", "origin/main"])
+            .current_dir(repo)
+            .output()
+            .expect("leaky rev-parse");
+        assert!(leaky.status.success());
+        let sha = String::from_utf8_lossy(&leaky.stdout).trim().to_string();
+        assert_eq!(sha.len(), 40, "expected 40-hex SHA, got {sha:?}");
+        assert!(sha.chars().all(|c| c.is_ascii_hexdigit()), "{sha}");
+
+        // Con Stdio::null (misma política que el helper), stdout del hijo queda vacío.
+        let silent = Command::new("git")
+            .args(["rev-parse", "--verify", "--quiet", "origin/main"])
+            .current_dir(repo)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .expect("silent rev-parse");
+        assert!(silent.status.success());
+        assert!(
+            silent.stdout.is_empty(),
+            "Stdio::null must swallow SHA: {:?}",
+            silent.stdout
+        );
+
+        let inputs = json!({
+            "source_process": "feature",
+            "target_branch": "main",
+        });
+        let mut state = json!({});
+        let mut out = json!(null);
+        let captured = parent_stdout_during(|| {
+            out = capsule_delivery_impact_assessment(repo, &inputs, &mut state);
+        });
+        let parent_out = String::from_utf8_lossy(&captured);
+        assert!(
+            !parent_out.contains(&sha),
+            "SHA-40 leaked to parent stdout: {parent_out:?}"
+        );
+        assert!(
+            !parent_out.lines().any(|line| {
+                let t = line.trim();
+                t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit())
+            }),
+            "40-hex line on parent stdout: {parent_out:?}"
+        );
+        assert_eq!(
+            out.get("ref_spec").and_then(|v| v.as_str()),
+            Some("origin/main...HEAD"),
+            "expected origin ref_spec (even on git-manager early-return): {out}"
+        );
+
+        run_git(repo, &["update-ref", "-d", "refs/remotes/origin/main"]);
+        assert!(!remote_tracking_ref_exists(repo, "origin/main"));
+        let mut state_missing = json!({});
+        let missing = capsule_delivery_impact_assessment(repo, &inputs, &mut state_missing);
+        assert_eq!(
+            missing.get("ref_spec").and_then(|v| v.as_str()),
+            Some("main...HEAD"),
+            "fallback ref_spec: {missing}"
+        );
+        assert_basenames_fit_ecryptfs(repo);
     }
 }
