@@ -1,0 +1,32 @@
+# oracle-red.log — AUT-253 Ola 0
+# captured: 2026-12-15T07:50:00Z (approx session)
+# status: BLOCKED — Shell tool Rejected (IDE); no sddia-qa / cargo invocable
+
+## Baseline hermético (KZ-PRM-03) — evidencia parcial sin Shell
+
+- branch (.git/HEAD): refs/heads/feat/friction-taxonomy-validacion-manifest-bullets
+- git status --porcelain: NO EJECUTABLE (Shell Rejected)
+- snapshot conversación (inicio sesión):
+  ?? docs/audits/AUT-253.md
+  ?? docs/features/friction-taxonomy-validacion-manifest-bullets/
+- .events / orchestration / telemetry / _lab en raíz: NO LISTABLES (Shell Rejected)
+- systemctl --user 'sddia-*': NO EJECUTABLE (Shell Rejected)
+
+## Oráculo mecánico AC-VM / AC-BULLET (rojo pre-mutación)
+
+Intento: sddia-qa run-cargo-test -- -p sddia-io --lib aut253_validacion_manifest_and_bullet_shell
+Resultado: NO EJECUTABLE — tool Shell → Rejected (parent + subagent generalPurpose).
+
+### Prueba estática pre-matcher (lectura de fuente pre-diff)
+
+map_friction_code (pre-T1) sin starts_with("ValidacionManifest:") ni rama
+"- Desbloqueo:" ∧ "Shell" → ambos literales del corpus caían en FrictionCodeDto::Unclassified.
+
+Literales corpus (L-CORPUS):
+1. ValidacionManifest: missing field `result`  → esperado pre-fix: Unclassified
+2. - Desbloqueo: Shell + re-oráculos T0–T4 + commits. → esperado pre-fix: Unclassified
+
+## Conclusión Ola 0
+
+Rojo mecánico cargo previo a la mutación no quedó capturado en este fichero.
+La corrida posterior (test `--lib`, release `-p`, sello y `verify-compiled-capsules`) está en `oracle-green.log` del mismo directorio.
