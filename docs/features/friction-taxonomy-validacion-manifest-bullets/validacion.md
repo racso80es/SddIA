@@ -1,7 +1,7 @@
 ---
 feature_name: friction-taxonomy-validacion-manifest-bullets
-created: "2026-12-15"
-updated: "2026-12-15T08:05:00Z"
+created: 2026-12-15
+updated: 2026-12-15T08:05:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -12,7 +12,7 @@ persist_ref: docs/features/friction-taxonomy-validacion-manifest-bullets
 tracker_provider: linear
 tracker_ref: AUT-253
 document_id: PBI-CORE-FRICTION-TAXONOMY-VALIDACION-MANIFEST-BULLETS
-execution_id: "9d712939-9521-46a5-a5f7-7643b0a03195"
+execution_id: 9d712939-9521-46a5-a5f7-7643b0a03195
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,8 +22,8 @@ approval_status: aprobado
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-machine-prosthesis_subprocess
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-15T08:03:30Z + session prosthesis_subprocess; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 1acdcc8c31b82fc6d18856e71f465d07; sin stdout inventado"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-15T08:03:30Z + session prosthesis_subprocess; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 1acdcc8c31b82fc6d18856e71f465d07; sin stdout inventado
 head_commit_sha_fs: eff5ed785af34da576a031d2acd82f3c162f9a20
 base_sha_fs: 903113a6f46f4ecfd4009023951efc699ee38f23
 shell_session: Rejected — sin cargo/sddia-qa re-ejecutado en esta sesión Argos; ACs vía oracle-green.log + FS target
@@ -56,8 +56,12 @@ git_changes:
   source: evidence-bridge-prosthesis_subprocess
   head_sha_fs: eff5ed785af34da576a031d2acd82f3c162f9a20
   paths_observed_static:
-    - SddIA/sddia-io/src/execution_telemetry_contracts.rs
-    - docs/features/friction-taxonomy-validacion-manifest-bullets/
+  - SddIA/sddia-io/src/execution_telemetry_contracts.rs
+  - docs/features/friction-taxonomy-validacion-manifest-bullets/
+validated_base_sha: 903113a6f46f4ecfd4009023951efc699ee38f23
+validated_head_sha: b2a0505581b1b190f1a66a45e10d30246802bfe6
+validated_tree_sha: 5d286c1aec3509e6b6634bfe47ca94ef8e7d9859
+diff_digest: sha256:d3e94e56dcc850b8e2eadb86a0b08fa3f98b8113e7beec215fd694ed9162f114
 ---
 
 # Validación — AUT-253 (Argos / Verificación)
