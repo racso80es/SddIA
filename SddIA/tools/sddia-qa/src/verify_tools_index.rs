@@ -8,6 +8,8 @@ use std::path::Path;
 const EXCLUDE_STEMS: &[&str] = &["index", "tools-contract", "README"];
 const EXCLUDE_SUFFIXES: &[&str] = &["-contract.md"];
 const LEGACY_LOCAL_DIRNAME: &str = "Tools";
+/// Basenames que el walk de legacy no debe atravesar (AUT-266).
+const PRUNE_DIR_STEMS: &[&str] = &["target", ".git", "node_modules"];
 
 struct Audit {
     text: Vec<String>,
@@ -123,6 +125,23 @@ fn push_finding(audit: &mut Audit, scope: &str, kind: &str, path_or_name: String
     }));
 }
 
+/// AUT-266: no recursar en árboles pesados/irrelevantes durante el audit legacy.
+fn should_prune_walk_dir(path: &Path) -> bool {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    if PRUNE_DIR_STEMS.contains(&name) {
+        return true;
+    }
+    if name == "workspaces" {
+        let parent = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        return parent == ".SddIA";
+    }
+    false
+}
+
 fn audit_legacy_tools_dirs(repo: &Path, audit: &mut Audit) {
     fn walk(dir: &Path, repo: &Path, audit: &mut Audit) {
         let Ok(rd) = fs::read_dir(dir) else { return };
@@ -149,6 +168,9 @@ fn audit_legacy_tools_dirs(repo: &Path, audit: &mut Audit) {
                             }
                         }
                     }
+                }
+                if should_prune_walk_dir(&path) {
+                    continue;
                 }
                 walk(&path, repo, audit);
             }
@@ -288,6 +310,7 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
 mod tests {
     use super::*;
     use std::fs;
+    use std::path::PathBuf;
 
     fn assert_filename_budget(name: &str) {
         assert!(name.len() <= 128, "filename exceeds 128 bytes");
@@ -313,6 +336,23 @@ mod tests {
         for name in indexed.iter().chain(extra.iter()) {
             write_named(&tools, name, "---\nid: fixture\n---\n\n# fixture\n");
         }
+    }
+
+    fn plant_legacy_tools(under: &Path) {
+        let legacy = under.join(".SddIA").join(LEGACY_LOCAL_DIRNAME);
+        fs::create_dir_all(&legacy).unwrap();
+        write_named(&legacy, "dummy.md", "# fixture\n");
+    }
+
+    fn legacy_findings(report: &Value) -> Vec<&Value> {
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| {
+                f["scope"] == "legacy" && f["kind"] == "fractal_legacy"
+            })
+            .collect()
     }
 
     #[test]
@@ -342,5 +382,95 @@ mod tests {
         let token = finding["path_or_name"].as_str().unwrap();
         assert!(!token.starts_with('/'));
         assert!(token.contains("extra.md"));
+    }
+
+    #[test]
+    fn aut266_should_prune_walk_dir_stems_and_workspaces() {
+        assert!(should_prune_walk_dir(Path::new("target")));
+        assert!(should_prune_walk_dir(Path::new(".git")));
+        assert!(should_prune_walk_dir(Path::new("node_modules")));
+        assert!(should_prune_walk_dir(Path::new("prefix/target")));
+        assert!(should_prune_walk_dir(Path::new(".SddIA/workspaces")));
+        assert!(!should_prune_walk_dir(Path::new("workspaces")));
+        assert!(!should_prune_walk_dir(Path::new("apps/workspaces")));
+        assert!(!should_prune_walk_dir(Path::new(".SddIA")));
+        assert!(!should_prune_walk_dir(Path::new("apps")));
+    }
+
+    #[test]
+    fn aut266_prunes_target_git_node_modules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        seed_tools(repo, &["listed.md"], &[]);
+
+        plant_legacy_tools(&repo.join("target").join("deep"));
+        plant_legacy_tools(&repo.join(".git").join("objects"));
+        plant_legacy_tools(&repo.join("node_modules").join("pkg"));
+
+        let report = collect_report(repo);
+        let legacy = legacy_findings(&report);
+        assert!(
+            legacy.is_empty(),
+            "poda debe omitir Tools bajo target/.git/node_modules: {legacy:?}"
+        );
+        assert_eq!(report["success"], true);
+        let raw = serde_json::to_string(&report).unwrap();
+        assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(&raw));
+    }
+
+    #[test]
+    fn aut266_prunes_sddia_workspaces() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        seed_tools(repo, &["listed.md"], &[]);
+
+        let buried = repo
+            .join(".SddIA")
+            .join("workspaces")
+            .join("bug-fix")
+            .join("exec-id");
+        plant_legacy_tools(&buried);
+
+        let report = collect_report(repo);
+        let legacy = legacy_findings(&report);
+        assert!(
+            legacy.is_empty(),
+            "poda debe omitir Tools bajo .SddIA/workspaces: {legacy:?}"
+        );
+        assert_eq!(report["success"], true);
+    }
+
+    #[test]
+    fn aut266_detects_legacy_tools_intact() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        seed_tools(repo, &["listed.md"], &[]);
+
+        plant_legacy_tools(repo);
+        plant_legacy_tools(&repo.join("apps").join("foo"));
+
+        let report = collect_report(repo);
+        let legacy = legacy_findings(&report);
+        assert_eq!(legacy.len(), 2, "esperado 2 fractal_legacy: {legacy:?}");
+        for f in &legacy {
+            let token = f["path_or_name"].as_str().unwrap();
+            assert!(!token.starts_with('/'));
+            assert!(token.contains(LEGACY_LOCAL_DIRNAME) || token.contains("Tools"));
+        }
+        let raw = serde_json::to_string(&report).unwrap();
+        assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(&raw));
+        assert_eq!(report["success"], false);
+
+        // basename workspaces fuera de .SddIA no se poda
+        let mut orphan_ws = PathBuf::from(repo);
+        orphan_ws.push("workspaces");
+        orphan_ws.push("other");
+        plant_legacy_tools(&orphan_ws);
+        let report2 = collect_report(repo);
+        let legacy2 = legacy_findings(&report2);
+        assert!(
+            legacy2.len() >= 3,
+            "workspaces fuera de .SddIA debe seguir detectando: {legacy2:?}"
+        );
     }
 }
