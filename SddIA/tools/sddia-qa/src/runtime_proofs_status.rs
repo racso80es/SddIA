@@ -989,10 +989,7 @@ mod tests {
         assert_eq!(v["pr_merged"]["merge_commit_hash"], "aaaa1111bbbb2222");
         assert_eq!(v["pr_merged"]["rel"], "pr-merged/AUT-256.json");
         assert_eq!(v["runtime_store"]["reanchor_queue"]["rel"], ".SddIA/alt-queue");
-        assert_eq!(
-            v["runtime_store"]["events_redb"]["rel"],
-            ".SddIA/runtime/events.redb"
-        );
+        assert_eq!(v["runtime_store"]["events_redb"]["rel"], REDB_REL);
         for key in [
             "pr_merged",
             "dlt_anchor",
@@ -1121,8 +1118,8 @@ mod tests {
     fn aut256_bak_count_and_reanchor_queue() {
         let fx = Fx::new();
         standard(&fx);
-        fx.write(".SddIA/runtime/events.redb", "redb");
-        fx.write(".SddIA/runtime/events.redb.bak", "b1");
+        fx.write(REDB_REL, "redb");
+        fx.write(&format!("{REDB_REL}.bak"), "b1");
         fx.write(".SddIA/runtime/snapshot.bak", "b2");
         fx.write(".SddIA/runtime/notes.txt", "no");
         fx.write(
