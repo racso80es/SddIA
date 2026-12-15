@@ -4,16 +4,16 @@ created: "2026-12-15"
 process: feature
 purpose: Blueprint de ejecución — runtime-concurrency-status --json en sddia-qa (AUT-254)
 phases:
-  - id: workspace_init
-    status: complete
-  - id: stabilization
-    status: complete
-  - id: design
-    status: complete
-  - id: execution
-  - id: verification
-  - id: doc_closure
-  - id: delivery_close
+  - id: ola0_red_oracles_baseline
+    status: done
+  - id: registry_ro_export
+    status: done
+  - id: module_lib_cli_wire
+    status: done
+  - id: tempdir_lib_vaccines
+    status: done
+  - id: release_gates_doc_close
+    status: done
 branch_name: feat/aut-254-runtime-concurrency-status
 persist_ref: docs/features/aut-254-runtime-concurrency-status
 tracker_ref: AUT-254
@@ -37,19 +37,19 @@ Blueprint alineado a `spec.md` y laudos `L-CMD`…`L-ANCHOR`. Esfuerzo **S**. Un
 
 ```yaml
 phases:
-  - id: workspace_init
-    status: complete
-  - id: stabilization
-    status: complete
-  - id: design
-    status: complete
-  - id: execution
-  - id: verification
-  - id: doc_closure
-  - id: delivery_close
+  - id: ola0_red_oracles_baseline
+    status: done
+  - id: registry_ro_export
+    status: done
+  - id: module_lib_cli_wire
+    status: done
+  - id: tempdir_lib_vaccines
+    status: done
+  - id: release_gates_doc_close
+    status: done
 ```
 
-Las tareas T0–T3 de la tabla siguiente son trabajo de la fase `execution`; no son ids de fase del proceso.
+Ids alineados a `execution.md:phases_closed`.
 
 ## Tabla de tareas
 

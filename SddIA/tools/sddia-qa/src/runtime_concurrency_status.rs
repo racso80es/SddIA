@@ -35,6 +35,15 @@ const BENIGN_TOKENS: &[&str] = &[
     "linear-bridge-watcher",
     "iota-publish-relay",
     "sddia-qa",
+    "route-domain-event",
+    "route-domain",
+    "route-orchestration",
+    "route-telemetry",
+    "system-vitality-probe",
+    "verify-tools-index",
+    "daemon-heartbeat-audit",
+    "query-ecosystem-health",
+    "tracker-backlog-query",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -250,6 +259,15 @@ fn classify_token(token: &str) -> Option<TokenClass> {
 }
 
 fn classify_pair(argv0: &str, flag: Option<&str>) -> Option<(String, TokenClass)> {
+    // Wrapper genérico: el slug `--process` clasificado prevalece sobre el binario.
+    if argv0 == "execute-process" {
+        if let Some(proc_name) = flag.map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(class) = classify_token(proc_name) {
+                return Some((proc_name.to_string(), class));
+            }
+        }
+        return Some(("execute-process".to_string(), TokenClass::Mutating));
+    }
     let mut found: Vec<(String, TokenClass)> = Vec::new();
     for token in [Some(argv0), flag].into_iter().flatten() {
         if token.is_empty() {
@@ -690,5 +708,48 @@ mod tests {
         assert_filename_budget("active-executions.json");
         assert_filename_budget("runtime_concurrency_status.rs");
         assert_filename_budget("oracle-red.log");
+    }
+
+    #[test]
+    fn aut254_execute_process_benign_flag_overrides_wrapper() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = tmp.path();
+        assert_filename_budget("active-executions.json");
+        let procs = vec![snap(
+            40,
+            "execute-process",
+            Some("system-vitality-probe"),
+            None,
+        )];
+        let v = assemble(repo, None, &procs, 1, 2, true);
+        assert!(v["mutating_active"].as_array().unwrap().is_empty());
+        assert_eq!(v["benign_daemons"][0]["token"], "system-vitality-probe");
+        assert_eq!(v["benign_daemons"][0]["pid"], 40);
+        assert_eq!(v["safe_to_mutate"], true);
+        assert_eq!(v["git_index_lock"], false);
+        let s = serde_json::to_string(&v).unwrap();
+        assert!(!json_has_absolute_host_paths(&s), "{s}");
+    }
+
+    #[test]
+    fn aut254_execute_process_unknown_flag_fails_closed() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = tmp.path();
+        let procs = vec![
+            snap(41, "execute-process", Some("unknown-proc"), None),
+            snap(42, "execute-process", None, None),
+        ];
+        let v = assemble(repo, None, &procs, 1, 2, true);
+        let tokens: Vec<&str> = v["mutating_active"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["token"].as_str().unwrap())
+            .collect();
+        assert_eq!(tokens, vec!["execute-process", "execute-process"]);
+        assert!(v["benign_daemons"].as_array().unwrap().is_empty());
+        assert_eq!(v["safe_to_mutate"], false);
+        let s = serde_json::to_string(&v).unwrap();
+        assert!(!json_has_absolute_host_paths(&s), "{s}");
     }
 }

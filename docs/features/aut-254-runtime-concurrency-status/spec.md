@@ -155,14 +155,20 @@ print JSON; exit 0 if success else 1
 - Sin substrings, globs ni case-fold creativo (comparación byte-a-byte / Unicode scalar equality sobre el token ya basename).
 - Excluir siempre PID propio y PPID (`L-PID`).
 - Un proceso puede aparecer en `debug_target_active` **además** de mutante/benigno si su exe cae bajo `SddIA/target/debug/`.
-- Si un token cae en **ambas** tablas mutante y benigno (error de diseño): priorizar **mutante** (fail-closed para `safe_to_mutate`).
+- Si un token cae en **ambas** tablas mutante y benigno (error de diseño): priorizar **mutante** (fail-closed para `safe_to_mutate`), salvo la precedencia del wrapper `execute-process` en §3.2.
 
 ### 3.2 Tablas cerradas v1 (constantes `&'static [&str]` — no conteos runtime)
 
 | Clase | Tokens exactos (basename o `--process`) |
 |-------|-----------------------------------------|
 | **Mutating** | Binarios: `execute-process`, `git-manager`, `filesystem-manager`, `entity-manager`, `shell-executor`, `event-manager`, `sw-cycle-persist`, `cargo`. Slugs `--process`: `refine-item`, `feature`, `bug-fix`, `refactorization`, `delivery-close-cycle`, `pull-request-review`, `accept-pr` |
-| **Benign** | `event-watcher`, `telegram-watcher`, `email-watcher`, `github-bridge-watcher`, `linear-bridge-watcher`, `iota-publish-relay`, `sddia-qa` |
+| **Benign** | `event-watcher`, `telegram-watcher`, `email-watcher`, `github-bridge-watcher`, `linear-bridge-watcher`, `iota-publish-relay`, `sddia-qa`, `route-domain-event`, `route-domain`, `route-orchestration`, `route-telemetry`, `system-vitality-probe`, `verify-tools-index`, `daemon-heartbeat-audit`, `query-ecosystem-health`, `tracker-backlog-query` |
+
+Precedencia exacta cuando `argv0 == execute-process` y hay `--process <proc_name>`:
+
+1. `proc_name` en **Benign** → `(proc_name, Benign)`. El slug prevalece sobre el wrapper.
+2. `proc_name` en **Mutating** → `(proc_name, Mutating)`.
+3. `--process` ausente o `proc_name` fuera de ambas tablas → `("execute-process", Mutating)` (fail-closed).
 
 Notas:
 
