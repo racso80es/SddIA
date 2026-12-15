@@ -277,6 +277,13 @@ fn str_field(v: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// `inputs.persist_ref`, luego `state.inputs.persist_ref` (AUT-250), luego `state.persist_ref`.
+fn resolve_persist_ref(inputs: &Value, state: &Value) -> Option<String> {
+    str_field(inputs, "persist_ref")
+        .or_else(|| state.get("inputs").and_then(|i| str_field(i, "persist_ref")))
+        .or_else(|| str_field(state, "persist_ref"))
+}
+
 fn resolve_pr_branch(inputs: &Value, state: &Value) -> Option<String> {
     str_field(inputs, "pr_branch")
         .or_else(|| str_field(inputs, "branch_name"))
@@ -309,7 +316,7 @@ pub(crate) fn ppr_verdict_aprobado(repo: &Path, state: &Value, inputs: &Value) -
     if state.get("argos_verdict").and_then(|v| v.as_str()) == Some("pass") {
         return true;
     }
-    let persist = str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref"));
+    let persist = resolve_persist_ref(inputs, state);
     let Some(persist) = persist else {
         return false;
     };
@@ -341,7 +348,7 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
     if !ppr_verdict_aprobado(repo, state, inputs) {
         return Err("verdict not aprobado".into());
     }
-    let persist_for_gate = str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref"));
+    let persist_for_gate = resolve_persist_ref(inputs, state);
     if let Some(ref persist) = persist_for_gate {
         super::apto_coherence::validate_apto_coherence(repo, persist)
             .map_err(|f| f.to_error_string())?;
@@ -822,6 +829,26 @@ mod tests {
         let state = json!({});
         let inputs = json!({"persist_ref": persist});
         assert!(super::ppr_verdict_aprobado(repo, &state, &inputs));
+    }
+
+    #[test]
+    fn aut250_ppr_verdict_reads_persist_ref_from_state_inputs() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = feat("aut-250");
+        fs::create_dir_all(repo.join(&persist)).unwrap();
+        fs::write(
+            repo.join(&persist).join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        let state = json!({"inputs": {"persist_ref": persist}});
+        let inputs = json!({});
+        assert!(super::ppr_verdict_aprobado(repo, &state, &inputs));
+        assert_eq!(
+            super::resolve_persist_ref(&inputs, &state).as_deref(),
+            Some(persist.as_str())
+        );
     }
 
     #[test]

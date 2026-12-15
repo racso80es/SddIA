@@ -463,6 +463,18 @@ fn capsule_gate_pre_pr_qa(repo: &Path, inputs: &Value, state: &Value) -> Value {
         entry["message"] = json!("persist_ref requerido para gate pre-PR");
         return entry;
     };
+    // AUT-250: el handoff puede reaparecer untracked entre Snapshot final y este gate.
+    match super::pull_request_review::sanitize_persist_handoff(repo, &persist_ref) {
+        Ok(hygiene) => {
+            entry["handoff_hygiene"] = hygiene;
+        }
+        Err(e) => {
+            entry["status"] = json!("failed");
+            entry["handler"] = json!("sanitize-persist-handoff");
+            entry["error"] = json!(e);
+            return entry;
+        }
+    }
     match qa_attestation::worktree_violations_except_validacion(repo, &persist_ref) {
         Ok(violations) if violations.is_empty() => {}
         Ok(violations) => {
@@ -2410,6 +2422,76 @@ mod tests {
                 "codex debe referenciar evolution-write"
             );
         }
+    }
+
+    fn aut250_git_repo(prefix: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "sddia-aut250-{prefix}-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = |args: &[&str]| {
+            assert!(
+                std::process::Command::new("git")
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap()
+                    .success(),
+                "git {args:?}"
+            );
+        };
+        run(&["init", "-q"]);
+        run(&["config", "user.email", "test@example.com"]);
+        run(&["config", "user.name", "Test"]);
+        std::fs::write(dir.join("README.md"), "root\n").unwrap();
+        run(&["add", "README.md"]);
+        run(&["commit", "-q", "-m", "init"]);
+        dir
+    }
+
+    #[test]
+    fn aut250_gate_sanitizes_untracked_handoff_and_executes() {
+        let dir = aut250_git_repo("gate-ok");
+        let persist_rel = "docs/fixes/aut-250-gate";
+        let persist = dir.join(persist_rel);
+        std::fs::create_dir_all(&persist).unwrap();
+        std::fs::write(persist.join("_agent_handoff.md"), "ephemeral\n").unwrap();
+        let inputs = json!({"persist_ref": persist_rel});
+        let state = json!({});
+        let entry = capsule_gate_pre_pr_qa(&dir, &inputs, &state);
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(entry["handoff_hygiene"]["action"], "removed_untracked");
+        assert!(!persist.join("_agent_handoff.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut250_gate_blocks_other_untracked_files() {
+        let dir = aut250_git_repo("gate-dirty");
+        let persist_rel = "docs/fixes/aut-250-gate";
+        let persist = dir.join(persist_rel);
+        std::fs::create_dir_all(&persist).unwrap();
+        std::fs::write(persist.join("_agent_handoff.md"), "ephemeral\n").unwrap();
+        std::fs::write(dir.join("stray.txt"), "no\n").unwrap();
+        let inputs = json!({});
+        let state = json!({"inputs": {"persist_ref": persist_rel}});
+        let entry = capsule_gate_pre_pr_qa(&dir, &inputs, &state);
+        assert_eq!(entry["status"], "blocked", "{entry}");
+        assert_eq!(entry["friction_id"], "worktree_not_closed");
+        let dirty = entry["dirty_paths"].as_array().cloned().unwrap_or_default();
+        assert!(
+            dirty.iter().any(|p| p.as_str() == Some("stray.txt")),
+            "{entry}"
+        );
+        assert!(
+            !dirty
+                .iter()
+                .any(|p| p.as_str().unwrap_or("").ends_with("_agent_handoff.md")),
+            "{entry}"
+        );
+        assert!(!persist.join("_agent_handoff.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
