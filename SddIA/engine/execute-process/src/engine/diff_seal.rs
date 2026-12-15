@@ -260,6 +260,43 @@ pub fn normalize_persist_ref_relative(repo: &Path, persist_ref: &str) -> String 
     }
 }
 
+
+/// AUT-269 / DA-2: serializar ruta para JSON/documental relativa al `repo`.
+/// Si `path` coincide con `repo`, devuelve `"."`. Si el abs no está bajo `repo`,
+/// no fuga el host: devuelve `None` (omitir campo).
+pub fn path_for_json(repo: &Path, path: &Path) -> Option<String> {
+    if !path.is_absolute() {
+        let t = path.to_string_lossy().replace('\\', "/");
+        let t = t.trim().trim_start_matches("./");
+        return Some(if t.is_empty() {
+            ".".to_string()
+        } else {
+            t.to_string()
+        });
+    }
+    match path.strip_prefix(repo) {
+        Ok(p) => {
+            let s = p.to_string_lossy().replace('\\', "/");
+            Some(if s.is_empty() {
+                ".".to_string()
+            } else {
+                s
+            })
+        }
+        Err(_) => None,
+    }
+}
+
+/// AUT-269: relativiza un string de path ya serializado (abs→relativo; vacío→`"."`).
+/// Si tras normalizar sigue absoluto (fuera del repo), devuelve `None`.
+pub fn path_str_for_json(repo: &Path, raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    path_for_json(repo, Path::new(trimmed))
+}
+
 /// HEAD auditado en PPR: rama de trabajo si existe, si no `HEAD` actual.
 pub fn resolve_audit_head_sha(repo: &Path, pr_branch: Option<&str>) -> Result<String, String> {
     if let Some(branch) = pr_branch {

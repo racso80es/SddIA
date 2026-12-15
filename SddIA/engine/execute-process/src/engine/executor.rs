@@ -358,6 +358,33 @@ fn barrier_from_phase_entry(
     None
 }
 
+
+/// AUT-269 / DA-2: cinturón — relativiza campos path en envelope `data` (y peaje).
+pub(crate) fn relativize_cycle_paths_in_data(repo: &Path, data: &mut Value) {
+    if let Some(obj) = data.as_object_mut() {
+        for key in ["workspace_path", "project_root"] {
+            if let Some(raw) = obj.get(key).and_then(|v| v.as_str()).map(str::to_string) {
+                match crate::engine::diff_seal::path_str_for_json(repo, &raw) {
+                    Some(rel) => {
+                        obj.insert(key.to_string(), Value::String(rel));
+                    }
+                    None => {
+                        obj.remove(key);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(path_v) = data.pointer_mut("/thermodynamic_toll/llm_process_peaje/path") {
+        if let Some(raw) = path_v.as_str().map(str::to_string) {
+            match crate::engine::diff_seal::path_str_for_json(repo, &raw) {
+                Some(rel) => *path_v = Value::String(rel),
+                None => *path_v = Value::Null,
+            }
+        }
+    }
+}
+
 fn flush_reports(workspace_path: Option<&str>, reports: &[Value]) {
     if let Some(ws) = workspace_path {
         if let Err(e) = persist_phase_reports_atomic(ws, reports) {
@@ -381,8 +408,10 @@ fn flush_active(
     let Some(ws) = workspace_path.map(str::trim).filter(|s| !s.is_empty()) else {
         return;
     };
+    let ws_ledger = crate::engine::diff_seal::path_str_for_json(repo, ws)
+        .unwrap_or_else(|| ws.to_string());
     let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
-    let entry = active_execution_entry(process_name, ws, pref, status, stop_after);
+    let entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
     if let Err(e) = upsert_active_execution(repo, eid, entry) {
         eprintln!("active-executions.json: {e}");
     }
@@ -1481,6 +1510,7 @@ pub fn run_generic(
         );
         data["thermodynamic_toll"] = toll;
     }
+    relativize_cycle_paths_in_data(repo, &mut data);
 
     let workspace_path = state
         .get("workspace_path")
@@ -2298,5 +2328,37 @@ mod tests {
         let v = crate::engine::phase_terminal::aggregate_execution_terminal(&reports, &json!({}));
         assert!(!v.success);
         assert_eq!(v.status_code, 1);
+    }
+
+    #[test]
+    fn aut269_relativize_cycle_paths_in_data_belt() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let abs_ws = repo
+            .join(".SddIA/workspaces/bug-fix/eid-aut269")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let abs_audit = repo
+            .join("docs/audits/AUT-269.md")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mut data = json!({
+            "workspace_path": abs_ws,
+            "project_root": repo.to_string_lossy().replace('\\', "/"),
+            "thermodynamic_toll": {
+                "llm_process_peaje": { "path": abs_audit, "written": true }
+            }
+        });
+        relativize_cycle_paths_in_data(repo, &mut data);
+        assert_eq!(
+            data["workspace_path"].as_str(),
+            Some(".SddIA/workspaces/bug-fix/eid-aut269")
+        );
+        assert_eq!(data["project_root"].as_str(), Some("."));
+        assert_eq!(
+            data["thermodynamic_toll"]["llm_process_peaje"]["path"].as_str(),
+            Some("docs/audits/AUT-269.md")
+        );
+        assert!(!data["workspace_path"].as_str().unwrap().starts_with('/'));
     }
 }
