@@ -122,7 +122,9 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::EvolMaterialUnregistered
     } else if trimmed.starts_with("suite pre-PR falló") {
         FrictionCodeDto::PrePrSuiteFail
-    } else if trimmed.starts_with("validacion parse:") {
+    } else if trimmed.starts_with("validacion parse:")
+        || trimmed.starts_with("ValidacionManifest:")
+    {
         FrictionCodeDto::YamlFrontmatterInvalid
     } else if trimmed.starts_with("global APTO con fases abiertas:") {
         FrictionCodeDto::AptoCoherenceOpenPhases
@@ -146,7 +148,9 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             == "narración/success parental con tokens de hito/diferimiento sin refine sellado previo"
     {
         FrictionCodeDto::ParentalCloseGateBlocked
-    } else if trimmed.contains("Shell Rejected") {
+    } else if trimmed.contains("Shell Rejected")
+        || (trimmed.starts_with("- Desbloqueo:") && trimmed.contains("Shell"))
+    {
         FrictionCodeDto::HeadlessShellDenied
     } else if trimmed.contains("Sin escritura de `validacion.md`") {
         FrictionCodeDto::ValidacionMdAbsent
@@ -458,6 +462,35 @@ mod tests {
             FrictionCodeDto::ValidacionMdAbsent
         );
         assert_eq!(map_friction_code("custom_noise").code, FrictionCodeDto::Unclassified);
+    }
+
+    #[test]
+    fn aut253_validacion_manifest_and_bullet_shell() {
+        let vm_raw = "ValidacionManifest: missing field `result`";
+        let vm = map_friction_code(vm_raw);
+        assert_eq!(vm.code, FrictionCodeDto::YamlFrontmatterInvalid);
+        assert_eq!(vm.raw_code, vm_raw);
+
+        let bullet_raw = "- Desbloqueo: Shell + re-oráculos T0–T4 + commits.";
+        let bullet = map_friction_code(bullet_raw);
+        assert_eq!(bullet.code, FrictionCodeDto::HeadlessShellDenied);
+        assert_eq!(bullet.raw_code, bullet_raw);
+
+        assert_eq!(
+            map_friction_code("custom_noise").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code(
+                "- Non-blocking: Shell Rejected (sin gitStdout); handoff leído al inicio, ausente ahora."
+            )
+            .code,
+            FrictionCodeDto::HeadlessShellDenied
+        );
+        assert_eq!(
+            map_friction_code("validacion parse: did not find expected key").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
     }
 
     #[test]
