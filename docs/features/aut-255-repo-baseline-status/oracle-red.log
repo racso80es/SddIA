@@ -1,0 +1,22 @@
+# Ola 0 — oráculos en rojo (AUT-255 / KZ-PRM-01)
+# execution_id: ab86076d-4b32-47af-8a8c-b6d6ea0f7339
+# captured via MCP run_check executable=SddIA/target/release/sddia-qa
+
+## 1) CLI ausente
+$ SddIA/target/release/sddia-qa repo-baseline-status --json
+exit=1
+stderr:
+comando desconocido: repo-baseline-status
+(usage dump omitido)
+
+## 2) Fichero módulo ausente
+$ fs_read SddIA/tools/sddia-qa/src/repo_baseline_status.rs
+→ File not found (os error 2)
+
+## 3) Filtro --lib aut255_
+$ SddIA/target/release/sddia-qa run-cargo-test -- -p sddia-qa --lib aut255_
+exit=0
+stdout:
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out
+(interpretación Ola 0: ausencia de vacunas aut255_ — rojo documental)

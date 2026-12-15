@@ -35,6 +35,7 @@ use execute_process::core::repo::find_repo_root;
 use execute_process::engine::done_gate;
 use execute_process::engine::eda_coverage;
 use execute_process::engine::verify_process_integrity;
+use sddia_qa::repo_baseline_status;
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -77,7 +78,8 @@ Comandos:\n\
   verify-tracker-done-pre-push --persist-ref PATH\n\
   verify-diff-digest [--json] [--head SHA] [--target-branch NAME]\n\
   reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n\
-  run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n"
+  run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n\
+  repo-baseline-status [--json]\n"
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -315,6 +317,7 @@ fn main() {
         "verify-diff-digest" => verify_diff_digest::run(&repo, rest),
         "reseal-diff-validacion" => reseal_diff_validacion::run(&repo, rest),
         "run-cargo-test" => run_cargo_test::run(&repo, rest),
+        "repo-baseline-status" => repo_baseline_status::run(&repo, rest),
         other => {
             eprintln!("comando desconocido: {other}\n{}", usage());
             1

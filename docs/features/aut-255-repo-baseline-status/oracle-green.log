@@ -1,0 +1,21 @@
+# Ola verde — AUT-255
+# execution_id: ab86076d-4b32-47af-8a8c-b6d6ea0f7339
+
+## release repo-baseline-status --json
+exit=0
+stderr_bytes=0
+stdout_lines=1
+da2_absolute_host_paths=0
+
+{"branch":"feat/aut-255-repo-baseline-status","head_eq_main_eq_origin":false,"head_full":"d91b5f5b90419938203df2bd05e6aa07440e01af","head_short":"d91b5f5b","porcelain_count":0,"stash_top":{"ref":"stash@{0}","short_sha":"ecc8dcdf","subject":"On refactor/aut-132-gate-anti-anemia-reglas-contractuales: ppr2-wip"},"success":true,"vscode_ignored":true,"vscode_present":true,"worktree_clean":true}
+
+## cargo test -p sddia-qa --lib (paralelo)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+porcelain_residues_new=0
+
+## verify-compiled-capsules --json
+binary_count=41
+crate_count=41
+stale_count=0
+missing_count=0
+success=true
