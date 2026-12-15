@@ -1043,13 +1043,21 @@ fn flush_lifecycle_peaje_pre_snapshot(repo: &Path, inputs: &Value, state: &mut V
 /// AUT-176 H1: sanear `<persist_ref>/_agent_handoff.md` antes del Snapshot final
 /// (elimina untracked o restaura tracked dirty a HEAD; preserva `validacion.md` y resto).
 fn sanitize_handoff_pre_snapshot(repo: &Path, inputs: &Value, state: &mut Value) {
-    let persist = str_field(inputs, "persist_ref").or_else(|| {
-        state
-            .get("workspace")
-            .and_then(|w| w.get("persist_ref"))
-            .and_then(|v| v.as_str())
-            .map(str::to_string)
-    });
+    let persist = str_field(inputs, "persist_ref")
+        .or_else(|| {
+            state
+                .get("inputs")
+                .and_then(|i| str_field(i, "persist_ref"))
+        })
+        .or_else(|| {
+            state
+                .get("workspace")
+                .and_then(|w| w.get("persist_ref"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        });
     let hygiene = match persist.as_deref() {
         None | Some("") => json!({"skipped": true, "reason": "persist_ref_absent"}),
         Some(p) => match super::pull_request_review::sanitize_persist_handoff(repo, p) {
@@ -3775,6 +3783,42 @@ mod aut215_dcc_hygiene_tests {
         assert_eq!(
             std::fs::read_to_string(persist.join("validacion.md")).unwrap(),
             "---\nglobal: APTO\nverdict: ok\n---\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut250_snapshot_handoff_fallback_state_inputs_persist_ref() {
+        let dir = std::env::temp_dir().join(format!("sddia-aut250-snap-{}", uuid::Uuid::new_v4()));
+        let persist_rel = "docs/fixes/aut-250-snap";
+        let persist = dir.join(persist_rel);
+        std::fs::create_dir_all(&persist).unwrap();
+        let run_git = |args: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .args(args)
+                    .current_dir(&dir)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        run_git(&["init", "-q"]);
+        run_git(&["config", "user.email", "test@example.com"]);
+        run_git(&["config", "user.name", "Test"]);
+        std::fs::write(persist.join("validacion.md"), "---\nglobal: APTO\n---\n").unwrap();
+        run_git(&["add", "."]);
+        run_git(&["commit", "-q", "-m", "init"]);
+        std::fs::write(persist.join("_agent_handoff.md"), "ephemeral\n").unwrap();
+
+        let inputs = json!({});
+        let mut state = json!({"inputs": {"persist_ref": persist_rel}});
+        sanitize_handoff_pre_snapshot(&dir, &inputs, &mut state);
+
+        assert!(!persist.join("_agent_handoff.md").exists());
+        assert_eq!(
+            state["snapshot_handoff_hygiene"]["action"],
+            json!("removed_untracked")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
