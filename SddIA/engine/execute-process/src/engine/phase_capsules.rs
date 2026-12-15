@@ -3532,6 +3532,25 @@ mod evolution_write_before_digest_auto_seal_tests {
             "persist_ref": "docs/fixes/aut-244",
             "tracker_ref": "AUT-244",
         });
+        let evo_records = |wt: &std::path::Path| -> Vec<String> {
+            let out = Command::new("git")
+                .args([
+                    "diff",
+                    "--name-only",
+                    "origin/main...HEAD",
+                    "--",
+                    "SddIA/evolution/",
+                ])
+                .current_dir(wt)
+                .output()
+                .expect("diff evo");
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|l| l.ends_with(".md") && !l.contains("Evolution_log"))
+                .map(|l| l.to_string())
+                .collect()
+        };
+        let records_before = evo_records(&path);
         let mut state = json!({});
         let entry1 = capsule_evolution_write_before_digest(&path, &inputs, &mut state);
         assert_eq!(
@@ -3576,24 +3595,17 @@ mod evolution_write_before_digest_auto_seal_tests {
             "reintento no debe añadir commit evolution"
         );
 
-        let record_files = {
-            let out = Command::new("git")
-                .args([
-                    "diff",
-                    "--name-only",
-                    "origin/main...HEAD",
-                    "--",
-                    "SddIA/evolution/",
-                ])
-                .current_dir(&path)
-                .output()
-                .expect("diff evo");
-            String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .filter(|l| l.ends_with(".md") && !l.contains("Evolution_log"))
-                .count()
-        };
-        assert_eq!(record_files, 1, "una sola ficha evolution en rango");
+        let records_after = evo_records(&path);
+        let added: Vec<&String> = records_after
+            .iter()
+            .filter(|f| !records_before.iter().any(|b| b == *f))
+            .collect();
+        assert_eq!(
+            added.len(),
+            1,
+            "una sola ficha evolution nueva en rango (previas {}): {added:?}",
+            records_before.len()
+        );
 
         let _ = Command::new("git")
             .args(["worktree", "remove", "-f"])
