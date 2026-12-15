@@ -80,3 +80,40 @@ execution_id: "ab86076d-4b32-47af-8a8c-b6d6ea0f7339"
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: blocked**\n\nMaterializado vía MCP bajo `docs/features/aut-255-repo-baseline-status` y genoma `sddia-qa`:\n- `SddIA/tools/sddia-qa/src/repo_baseline_status.rs` (nuevo) + `lib.rs` + `main.rs` (usage/match)\n- `implementation.md`, `execution.md`, `oracle-red.log`\n- Vacunas `--lib aut255_`: **6 passed** vía `run_check` → `sddia-qa run-cargo-test`\n- CA-1 release CLI: **NO EJECUTADO** — `cargo build --release` → `CERBERO_DENY` (binario release/debug stale)"}]},"session_id":"7590a642-e350-4af5-9524-8a7435a69c65"}
 {"type":"result","subtype":"success","duration_ms":375097,"duration_api_ms":375097,"is_error":false,"result":"Voy a materializar AUT-255 como Tekton: primero inspecciono el MCP, la semilla y el código de `sddia-qa`, y luego aplico el cambio por la aduana.Corrigiendo los nombres de parámetros MCP y leyendo la semilla y el código existente.Reviso patrones existentes (`lib`, `verify_diff_digest`, `Cargo.toml`) y capturo la Ola 0 en rojo.El binario en `target/debug` está obsoleto; pruebo el release en `SddIA/target/release`.Ola 0 en rojo confirmada. Materializo el módulo, el cableado CLI y las vacunas TempDir.Cableando `lib.rs` y `main.rs`, y simplificando el assert del stash.`fs_patch` falla con el hunk; escribo `main.rs` completo vía MCP.Simplifico el test de stash y ejecuto las vacunas `aut255_`.Vacunas verdes. Intento el build release y el oráculo CLI CA-1.Cerbero deniega `cargo` crudo. Compilo el bin vía `run-cargo-test` (sin `--lib`) y verifico el CLI en debug.Sin vía MCP para `cargo build --release`. Documentaré CA-1 como `NO EJECUTADO` / `Shell Rejected` y materializaré `implementation.md` y `execution.md`.**Veredicto: blocked**\n\nMaterializado vía MCP bajo `docs/features/aut-255-repo-baseline-status` y genoma `sddia-qa`:\n- `SddIA/tools/sddia-qa/src/repo_baseline_status.rs` (nuevo) + `lib.rs` + `main.rs` (usage/match)\n- `implementation.md`, `execution.md`, `oracle-red.log`\n- Vacunas `--lib aut255_`: **6 passed** vía `run_check` → `sddia-qa run-cargo-test`\n- CA-1 release CLI: **NO EJECUTADO** — `cargo build --release` → `CERBERO_DENY` (binario release/debug stale)","session_id":"7590a642-e350-4af5-9524-8a7435a69c65","request_id":"6469ea9a-f4e8-4109-8910-768a994a1057","usage":{"inputTokens":82213,"outputTokens":24924,"cacheReadTokens":1208192,"cacheWriteTokens":0,"reasoningTokens":5879}}
 ```
+
+### Runtime evidence (machine)
+
+```yaml
+schema: kalma2-agent-runtime-evidence/v1
+materialized_at: "2026-12-15T10:09:14Z"
+source: prosthesis_subprocess
+git_manager_invoked: true
+formal_execute_process: true
+TECH_FORMAL_EXECUTE_PROCESS: APTO
+GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
+git_evidence_digest: "22bf816c6fd13d1c531bf151e0470166"
+formal_evidence_detail: "verify-process-integrity: OK"
+```
+
+## 2026-12-15T10:11:13Z — Verificación
+- process: `feature`
+- agents: `argos`
+- execution_id: `ab86076d-4b32-47af-8a8c-b6d6ea0f7339`
+- correlation_id: ``
+- pbi_ref: `AUT-255`
+- runtime: kalma2-agent-runtime-cursor
+- backend: `cli`
+- status: `blocked`
+- message: - Sin semillas KM; sin inventar APTO de cápsulas
+
+### Transcript (tail)
+
+```
+e42bae58e2b-11-9ak3","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","timestamp_ms":1797329470147}
+{"type":"tool_call","subtype":"completed","call_id":"call-940ae5f5-13c0-449b-885e-19ba725b7db3-44\nfc_dbf37e93-4a82-986d-a1aa-280a3ff3b480_1","tool_call":{"mcpToolCall":{"args":{"name":"sddia-workspace-server-fs_list","args":{"target_path":"docs/features/aut-255-repo-baseline-status"},"toolCallId":"call-940ae5f5-13c0-449b-885e-19ba725b7db3-44\nfc_dbf37e93-4a82-986d-a1aa-280a3ff3b480_1","providerIdentifier":"sddia-workspace-server","toolName":"fs_list","smartModeApprovalOnly":false,"skipApproval":false,"serverIdentifier":"sddia-workspace-server","symbolicPathArguments":[],"argumentsRepaired":false,"refuseSavedSecrets":false},"result":{"success":{"content":[{"text":{"text":"{\"exitCode\":0,\"result\":{\"data\":[\"_agent_handoff.md\",\"clarify.md\",\"execution.md\",\"implementation.md\",\"objectives.md\",\"oracle-green.log\",\"oracle-red.log\",\"plan.md\",\"spec.md\",\"validacion.md\"],\"exitCode\":0,\"success\":true},\"success\":true}"}}],"isError":false,"systemReminders":[]}},"description":"Confirmar persist_ref tras escritura"},"hookAdditionalContexts":[],"toolCallId":"call-940ae5f5-13c0-449b-885e-19ba725b7db3-44\nfc_dbf37e93-4a82-986d-a1aa-280a3ff3b480_1","startedAtMs":"1797329470000","completedAtMs":"1797329470129"},"model_call_id":"b36d1810-25af-401b-a23e-8e42bae58e2b-11-9ak3","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","timestamp_ms":1797329470147}
+{"type":"thinking","subtype":"delta","text":"I've","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","timestamp_ms":1797329471576}
+{"type":"thinking","subtype":"delta","text":" completed the Argos audit.","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","timestamp_ms":1797329471745}
+{"type":"thinking","subtype":"completed","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","timestamp_ms":1797329471745}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"**Veredicto: blocked** (`global: NO_APTO`)\n\n- Escrito vía MCP: `docs/features/aut-255-repo-baseline-status/validacion.md`\n- R1/R2 machine: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` = APTO; R3 KM `docs/todos/**` = APTO\n- CA-1…CA-4 APTO (CLI JSON + 6 vacunas `aut255_` verdes)\n- Bloqueo: **KA_TOR_01** — `verify-compiled-capsules` con `sddia-qa:source_drift` (`stale_count=1`, 40/41)\n- Sin semillas KM; sin inventar APTO de cápsulas"}]},"session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d"}
+{"type":"result","subtype":"success","duration_ms":114955,"duration_api_ms":114955,"is_error":false,"result":"Actúo como Argos en verificación. Primero inspecciono el MCP y la evidencia de runtime del handoff.Reintento con los parámetros correctos del MCP.Evidencia machine APTO. Sigo con artefactos de entrega, PBI y política KM.Hay discrepancia entre Tekton `blocked` y `execution.md` en `ok`. Cruzo oráculos, un `validacion.md` canónico y el PBI.Busco plantilla Argos con checks R1/R2/R3 y verifico el código y el PBI.El binario release ya expone el subcomando. Ejecuto oráculos y busco plantilla con checks de aduana.Detecté `stale_count: 1` en cápsulas. Busco plantilla Evidence Bridge y digiero el estado git.Materializo `validacion.md`: KA_TOR_01 falla en vivo (`stale_count: 1`) → veredicto `blocked` / `NO_APTO`.**Veredicto: blocked** (`global: NO_APTO`)\n\n- Escrito vía MCP: `docs/features/aut-255-repo-baseline-status/validacion.md`\n- R1/R2 machine: `TECH_FORMAL_EXECUTE_PROCESS` / `GIT_EVIDENCE_VIA_GIT_MANAGER` = APTO; R3 KM `docs/todos/**` = APTO\n- CA-1…CA-4 APTO (CLI JSON + 6 vacunas `aut255_` verdes)\n- Bloqueo: **KA_TOR_01** — `verify-compiled-capsules` con `sddia-qa:source_drift` (`stale_count=1`, 40/41)\n- Sin semillas KM; sin inventar APTO de cápsulas","session_id":"0c8acf1a-fd38-4e88-abd7-12a0d01f647d","request_id":"b36d1810-25af-401b-a23e-8e42bae58e2b","usage":{"inputTokens":75240,"outputTokens":9624,"cacheReadTokens":460160,"cacheWriteTokens":0,"reasoningTokens":4798}}
+```

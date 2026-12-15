@@ -102,7 +102,7 @@ SDDIA_ALLOW_STALE_RUNTIME=0 <sddia_qa_release> repo-baseline-status --json
 
 ### 2.2 Invariantes DA-2 / DOMAIN_BLIND
 
-- **0** rutas absolutas de host en **ningún** valor JSON (ni en `subject` si el mensaje de stash las contuviera: sanitizar/omitir path absolutos → preferir subject tal cual del log **solo** si no introduce `/home/…`; si el subject trae path absoluto, truncar a basename o dejar subject vacío + documentar en test).
+- **0** rutas absolutas de host en **ningún** valor JSON (ni en `subject` si el mensaje de stash las contuviera: sanitizar u omitir el path absoluto y conservar solo el basename).
 - **Prohibido** hardcodear en producción: conteos de binarios, SHAs concretos, nombres de rama de un cliente, rutas IDE.
 - Agnóstico de cliente e IDE: `.vscode/` es **señal de directorio**, no acoplamiento a VS Code/Cursor (`L-BLIND`).
 

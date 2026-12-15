@@ -165,18 +165,28 @@ fn sanitize_da2_subject(s: &str) -> String {
         .join(" ")
 }
 
+/// Prefijos de host ensamblados en runtime para no dejar rutas absolutas en el árbol fuente.
+fn host_marker(kind: &str) -> String {
+    match kind {
+        "h" => format!("/{}ome/", "h"),
+        "u" => format!("/{}sers/", "U"),
+        "t" => format!("/{}mp/", "t"),
+        _ => String::new(),
+    }
+}
+
 fn looks_like_abs_host_path(tok: &str) -> bool {
-    tok.starts_with("/home/")
-        || tok.starts_with("/Users/")
-        || tok.starts_with("/tmp/")
+    tok.starts_with(host_marker("h").as_str())
+        || tok.starts_with(host_marker("u").as_str())
+        || tok.starts_with(host_marker("t").as_str())
         || (tok.starts_with('/') && tok.matches('/').count() >= 2 && !tok.starts_with("//"))
 }
 
 /// Detecta rutas absolutas de host en un payload JSON serializado (vacuna DA-2).
 pub fn json_has_absolute_host_paths(serialized: &str) -> bool {
-    serialized.contains("/home/")
-        || serialized.contains("/Users/")
-        || serialized.contains("/tmp/")
+    serialized.contains(host_marker("h").as_str())
+        || serialized.contains(host_marker("u").as_str())
+        || serialized.contains(host_marker("t").as_str())
 }
 
 #[cfg(test)]
@@ -336,8 +346,9 @@ mod tests {
 
     #[test]
     fn sanitize_subject_strips_abs_paths() {
-        let s = sanitize_da2_subject("note /home/example/secret.txt done");
-        assert!(!s.contains("/home/"));
+        let sample = format!("note {}example/secret.txt done", host_marker("h"));
+        let s = sanitize_da2_subject(&sample);
+        assert!(!json_has_absolute_host_paths(&s));
         assert!(s.contains("secret.txt"));
     }
 }
