@@ -1,0 +1,38 @@
+# Ola verde — AUT-256
+# execution_id: 02441ebd-39a0-4d78-b3e0-e73d37b47347
+
+## cargo test --release -p sddia-qa --lib
+CARGO_TARGET_DIR=target RUSTFLAGS="-D warnings"
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+aut256_: 8 passed (incluidas en las 29)
+
+## cargo build --release -p sddia-qa
+Finished `release` profile
+
+## --seal-capsules sddia-qa
+write_genome=false write_witness=true count_ok=1 count_err=0 status=sealed
+
+## verify-compiled-capsules --json
+binary_count=41
+crate_count=41
+stale_count=0
+missing_count=0
+success=true
+
+## runtime-proofs-status --json --tracker-ref AUT-256 --branch feat/aut-256-runtime-proofs-status
+exit=0
+stdout_lines=1
+da2_absolute_host_paths=0
+success=true
+pr_merged.exists=false
+dlt_anchor.found=false
+qa_attestations.count=0
+telemetry_cards.exists=false
+telemetry_clusters.count=30
+telemetry_clusters.max_name_bytes=124
+telemetry_clusters.within_128_bytes=true
+telemetry_clusters.offenders=0
+runtime_store.events_redb.exists=true
+runtime_store.bak_count=0
+runtime_store.reanchor_queue.total_entries=2
+runtime_store.reanchor_queue.matching_refs=0

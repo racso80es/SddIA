@@ -1,0 +1,18 @@
+# Ola 0 — oráculos en rojo (AUT-256 / KZ-PRM-01)
+# execution_id: 02441ebd-39a0-4d78-b3e0-e73d37b47347
+# binario: sddia-qa release resuelto vía compiled_capsules.native_root
+
+## 1) CLI ausente
+$ sddia-qa runtime-proofs-status --json
+exit=1
+stderr: comando desconocido: runtime-proofs-status
+
+## 2) Fichero módulo ausente
+SddIA/tools/sddia-qa/src/runtime_proofs_status.rs → inexistente
+
+## 3) Filtro --lib aut256_
+$ CARGO_TARGET_DIR=target RUSTFLAGS="-D warnings" cargo test --release -p sddia-qa --lib aut256_
+exit=0
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out
+(interpretación Ola 0: ausencia de vacunas aut256_)

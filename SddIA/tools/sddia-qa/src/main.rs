@@ -37,6 +37,7 @@ use execute_process::engine::eda_coverage;
 use execute_process::engine::verify_process_integrity;
 use sddia_qa::repo_baseline_status;
 use sddia_qa::runtime_concurrency_status;
+use sddia_qa::runtime_proofs_status;
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -81,7 +82,8 @@ Comandos:\n\
   reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n\
   run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n\
   repo-baseline-status [--json]\n\
-  runtime-concurrency-status [--json] [--execution-id <ID>]\n"
+  runtime-concurrency-status [--json] [--execution-id <ID>]\n\
+  runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n"
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -321,6 +323,7 @@ fn main() {
         "run-cargo-test" => run_cargo_test::run(&repo, rest),
         "repo-baseline-status" => repo_baseline_status::run(&repo, rest),
         "runtime-concurrency-status" => runtime_concurrency_status::run(&repo, rest),
+        "runtime-proofs-status" => runtime_proofs_status::run(&repo, rest),
         other => {
             eprintln!("comando desconocido: {other}\n{}", usage());
             1
