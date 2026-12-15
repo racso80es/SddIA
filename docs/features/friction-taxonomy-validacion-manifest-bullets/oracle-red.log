@@ -28,5 +28,5 @@ Literales corpus (L-CORPUS):
 
 ## Conclusión Ola 0
 
-Rojo mecánico cargo NO capturado. Fricción tipificable HeadlessShellDenied / Shell Rejected.
-Tekton materializa T1/T2 en código; AC-LIB / AC-KA-TOR-01 quedan NO VERIFICADOS.
+Rojo mecánico cargo previo a la mutación no quedó capturado en este fichero.
+La corrida posterior (test `--lib`, release `-p`, sello y `verify-compiled-capsules`) está en `oracle-green.log` del mismo directorio.

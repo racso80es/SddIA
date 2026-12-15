@@ -29,6 +29,8 @@ phases_closed:
 
 ## Oráculo `--lib`
 
+Evidencia en disco: `oracle-green.log` (mismo `persist_ref`).
+
 `CARGO_TARGET_DIR=SddIA/target`, `RUSTFLAGS="-D warnings"`, `cargo test --manifest-path SddIA/Cargo.toml -p sddia-io --lib`.
 
 Verdes: `aut253_validacion_manifest_and_bullet_shell`, `aut225_four_prefixes_and_edges`, `aut227_five_friction_cubets_and_precedence`, `aut245_three_unclassified_rollup_buckets`.

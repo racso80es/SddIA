@@ -1,0 +1,281 @@
+# oracle-green.log — AUT-253
+# captured_from: cargo test -p sddia-io --lib ; cargo build --release -p (stale) ; seal ; verify-compiled-capsules
+# RUSTFLAGS=-D warnings ; CARGO_TARGET_DIR=SddIA/target
+
+## cargo test -p sddia-io --lib
+exit: 0
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_io-6c7d77a1e5d3c49f)
+running 36 tests
+test contracts::evolution_intent::accepts_semantic_only_payload ... ok
+test execution_telemetry_build::tests::aut232_derive_failed_beats_simulated ... ok
+test contracts::evolution_intent::rejects_mechanical_fields_in_data ... ok
+test execution_telemetry_build::tests::aut232_derive_global_awaiting_agents_not_completed ... ok
+test execution_telemetry_build::tests::aut232_phase_maps_awaiting_agents_status ... ok
+test execution_telemetry_build::tests::aut232_phase_maps_simulated_to_awaiting_agents ... ok
+test execution_telemetry_build::tests::aut232_skipped_forge_neutral_stays_completed ... ok
+test execution_telemetry_build::tests::aut232_skipped_prior_agent_maps_awaiting_agents ... ok
+test execution_telemetry_build::tests::derive_stop_after_global_status ... ok
+test execution_telemetry_build::tests::build_includes_friction_dedup ... ok
+test execution_telemetry_build::tests::phase_maps_stop_after_status ... ok
+test execution_telemetry_contracts::tests::aut209_friction_corpus_typed ... ok
+test execution_telemetry_contracts::tests::aut225_four_prefixes_and_edges ... ok
+test execution_telemetry_contracts::tests::aut227_five_friction_cubets_and_precedence ... ok
+test execution_telemetry_contracts::tests::aut245_three_unclassified_rollup_buckets ... ok
+test execution_telemetry_contracts::tests::friction_table_known_codes ... ok
+test execution_telemetry_contracts::tests::aut253_validacion_manifest_and_bullet_shell ... ok
+test execution_telemetry_contracts::tests::friction_unclassified_preserves_raw ... ok
+test execution_telemetry_contracts::tests::llm_usage_cached_model_provider_aliases ... ok
+test execution_telemetry_contracts::tests::llm_usage_model_only_is_provider_reported ... ok
+test execution_telemetry_contracts::tests::llm_usage_null_not_zero ... ok
+test execution_telemetry_contracts::tests::llm_usage_thermodynamic_cost_keys ... ok
+test execution_telemetry_contracts::tests::llm_usage_sum_literals_only_when_both_present ... ok
+test execution_telemetry_contracts::tests::llm_usage_unavailable_when_empty ... ok
+test execution_telemetry_contracts::tests::schema_version_is_v110 ... ok
+test execution_telemetry_emit::emit_disk_tests::dump_schema_when_env_set ... ok
+test imprenta::tests::reject_rs_target ... ok
+test outbound_lab::tests::lab_sim_digest_has_prefix ... ok
+test tests::env_request_takes_precedence_over_skip_and_tty ... ok
+test tests::aut140_refine_output_schema_forbids_locked_evidence_field ... ok
+test tests::pipe_stdin_reads_json_when_not_tty ... ok
+test tests::tty_without_alternative_fails_fast ... ok
+test imprenta::tests::review_verdict_formal_evidence_with_colon_roundtrips ... ok
+test tests::request_file_takes_precedence_over_env_and_tty ... ok
+test imprenta::tests::yaml_special_chars_roundtrip ... ok
+test tests::skip_stdin_returns_empty_object_when_allowed_or_err_in_strict ... ok
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+## cargo build --release -p sddia-io and stale dependents
+packages: sddia-io email-watcher event-watcher execute-process github-bridge-watcher iota-publish-relay kalma2-bridge sddia-qa sddia-workspace-server telegram-watcher
+exit: 0
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+    Finished `release` profile [optimized] target(s) in 1m 13s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+
+## seal-capsules
+{"count_err":0,"count_ok":9,"dry_run":false,"errors":[],"profile":"release","sealed":[{"dry_run":false,"elf_path":"SddIA/target/release/email-watcher","genome_path":"SddIA/daemons/email-watcher.md","name":"email-watcher","profile":"release","source_sha256":"sha256:25d366a88e333c80ae2785775d7bc50447efa91c3d8df86e4c80225398b14bcc","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/event-watcher","genome_path":"SddIA/daemons/event-watcher.md","name":"event-watcher","profile":"release","source_sha256":"sha256:4f8fa68f80dae74a591f2aabb07218fba40e6f18f1d11366abf61fc31b1054ed","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/execute-process","name":"execute-process","profile":"release","source_sha256":"sha256:85b33784ba1dcead19253288c8a1b3850a08c1eed2de3752cbb0f8f3b9d3abcd","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/github-bridge-watcher","genome_path":"SddIA/daemons/github-bridge-watcher.md","name":"github-bridge-watcher","profile":"release","source_sha256":"sha256:d254b72808f605d5f90f05e5a3266918bb1157973019ec21401fea43bccba3ea","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/iota-publish-relay","genome_path":"SddIA/daemons/iota-publish-relay.md","name":"iota-publish-relay","profile":"release","source_sha256":"sha256:29f59d17d194d64a062ca525af4bea0f854772395fa1c4ac79d277667e1ea834","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/kalma2-bridge","genome_path":"SddIA/daemons/kalma2-bridge.md","name":"kalma2-bridge","profile":"release","source_sha256":"sha256:ff0d61ccac1764579c89c898d968881a20d03e1513d726cef85988334cd187ec","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/sddia-qa","name":"sddia-qa","profile":"release","source_sha256":"sha256:ea07ebae2e88501aa8d266b697876543e946ecae61413e350869bd4b18d462ad","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/sddia-workspace-server","genome_path":"SddIA/tools/sddia-workspace-server.md","name":"sddia-workspace-server","profile":"release","source_sha256":"sha256:f6ab87a6bc57714dfdc44bed435631b8c9faa98afd030a5074de9bff4dea2f00","status":"sealed","witness_written":true},{"dry_run":false,"elf_path":"SddIA/target/release/telegram-watcher","genome_path":"SddIA/daemons/telegram-watcher.md","name":"telegram-watcher","profile":"release","source_sha256":"sha256:b1c30556962fae400f33a9d6ae565584a3adcf9f4a41203c17c8e0b9c422876c","status":"sealed","witness_written":true}]}
+
+## verify-compiled-capsules --json
+{
+  "binary_count": 41,
+  "build_hint": "cd SddIA && CARGO_TARGET_DIR=$PWD/target cargo build --workspace",
+  "crate_count": 41,
+  "found": [
+    {
+      "binary": "SddIA/target/release/antigravity-cli-executor",
+      "crate_path": "SddIA/skills/antigravity-cli-executor",
+      "name": "antigravity-cli-executor"
+    },
+    {
+      "binary": "SddIA/target/release/bus-operator",
+      "crate_path": "SddIA/skills/bus-operator",
+      "name": "bus-operator"
+    },
+    {
+      "binary": "SddIA/target/release/cryptography-manager",
+      "crate_path": "SddIA/skills/cryptography-manager",
+      "name": "cryptography-manager"
+    },
+    {
+      "binary": "SddIA/target/release/email-watcher",
+      "crate_path": "SddIA/daemons/email-watcher",
+      "name": "email-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/ephemeral-cache-purger",
+      "crate_path": "SddIA/tools/ephemeral-cache-purger",
+      "name": "ephemeral-cache-purger"
+    },
+    {
+      "binary": "SddIA/target/release/event-bus-audit",
+      "crate_path": "SddIA/tools/event-bus-audit",
+      "name": "event-bus-audit"
+    },
+    {
+      "binary": "SddIA/target/release/event-watcher",
+      "crate_path": "SddIA/daemons/event-watcher",
+      "name": "event-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/execute-process",
+      "crate_path": "SddIA/engine/execute-process",
+      "name": "execute-process"
+    },
+    {
+      "binary": "SddIA/target/release/file-tracker-adapter",
+      "crate_path": "SddIA/tools/file-tracker-adapter",
+      "name": "file-tracker-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/filesystem-manager",
+      "crate_path": "SddIA/skills/filesystem-manager",
+      "name": "filesystem-manager"
+    },
+    {
+      "binary": "SddIA/target/release/gemini-http-infer",
+      "crate_path": "SddIA/tools/gemini-http-infer",
+      "name": "gemini-http-infer"
+    },
+    {
+      "binary": "SddIA/target/release/git-manager",
+      "crate_path": "SddIA/skills/git-manager",
+      "name": "git-manager"
+    },
+    {
+      "binary": "SddIA/target/release/github-bridge-watcher",
+      "crate_path": "SddIA/daemons/github-bridge-watcher",
+      "name": "github-bridge-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/github-raw-fetcher",
+      "crate_path": "SddIA/tools/github-raw-fetcher",
+      "name": "github-raw-fetcher"
+    },
+    {
+      "binary": "SddIA/target/release/io-choke",
+      "crate_path": "SddIA/tools/io-choke",
+      "name": "io-choke"
+    },
+    {
+      "binary": "SddIA/target/release/iota-immutable-publisher",
+      "crate_path": "SddIA/tools/iota-immutable-publisher",
+      "name": "iota-immutable-publisher"
+    },
+    {
+      "binary": "SddIA/target/release/iota-publish-relay",
+      "crate_path": "SddIA/daemons/iota-publish-relay",
+      "name": "iota-publish-relay"
+    },
+    {
+      "binary": "SddIA/target/release/kalma2-bridge",
+      "crate_path": "SddIA/interfaces/kalma2-bridge",
+      "name": "kalma2-bridge"
+    },
+    {
+      "binary": "SddIA/target/release/lancedb-memory-adapter",
+      "crate_path": "SddIA/tools/lancedb-memory-adapter",
+      "name": "lancedb-memory-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/linear-bridge-watcher",
+      "crate_path": "SddIA/daemons/linear-bridge-watcher",
+      "name": "linear-bridge-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/linear-tracker-adapter",
+      "crate_path": "SddIA/tools/linear-tracker-adapter",
+      "name": "linear-tracker-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/llm-router",
+      "crate_path": "SddIA/tools/llm-router",
+      "name": "llm-router"
+    },
+    {
+      "binary": "SddIA/target/release/manage-event-receipt",
+      "crate_path": "SddIA/tools/manage-event-receipt",
+      "name": "manage-event-receipt"
+    },
+    {
+      "binary": "SddIA/target/release/markdown-table-editor",
+      "crate_path": "SddIA/tools/markdown-table-editor",
+      "name": "markdown-table-editor"
+    },
+    {
+      "binary": "SddIA/target/release/mayeuta-llm",
+      "crate_path": "SddIA/skills/mayeuta-llm",
+      "name": "mayeuta-llm"
+    },
+    {
+      "binary": "SddIA/target/release/read-event-subscriptions",
+      "crate_path": "SddIA/tools/read-event-subscriptions",
+      "name": "read-event-subscriptions"
+    },
+    {
+      "binary": "SddIA/target/release/repo-retention-purger",
+      "crate_path": "SddIA/tools/repo-retention-purger",
+      "name": "repo-retention-purger"
+    },
+    {
+      "binary": "SddIA/target/release/sandbox-breacher",
+      "crate_path": "SddIA/tools/sandbox-breacher",
+      "name": "sandbox-breacher"
+    },
+    {
+      "binary": "SddIA/target/release/schema-corruptor",
+      "crate_path": "SddIA/tools/schema-corruptor",
+      "name": "schema-corruptor"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-artifacts",
+      "crate_path": "SddIA/tools/sddia-artifacts",
+      "name": "sddia-artifacts"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-evolution-register",
+      "crate_path": "SddIA/skills/sddia-evolution-register",
+      "name": "sddia-evolution-register"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-qa",
+      "crate_path": "SddIA/tools/sddia-qa",
+      "name": "sddia-qa"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-workspace-server",
+      "crate_path": "SddIA/tools/sddia-workspace-server",
+      "name": "sddia-workspace-server"
+    },
+    {
+      "binary": "SddIA/target/release/send-telegram-notification",
+      "crate_path": "SddIA/tools/send-telegram-notification",
+      "name": "send-telegram-notification"
+    },
+    {
+      "binary": "SddIA/target/release/shell-executor",
+      "crate_path": "SddIA/skills/shell-executor",
+      "name": "shell-executor"
+    },
+    {
+      "binary": "SddIA/target/release/sw-cycle-persist-capsule",
+      "crate_path": "SddIA/tools/sw-cycle-persist",
+      "name": "sw-cycle-persist-capsule"
+    },
+    {
+      "binary": "SddIA/target/release/telegram-gateway",
+      "crate_path": "SddIA/tools/telegram-gateway",
+      "name": "telegram-gateway"
+    },
+    {
+      "binary": "SddIA/target/release/telegram-watcher",
+      "crate_path": "SddIA/daemons/telegram-watcher",
+      "name": "telegram-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/transit-event-payload",
+      "crate_path": "SddIA/tools/transit-event-payload",
+      "name": "transit-event-payload"
+    },
+    {
+      "binary": "SddIA/target/release/user-preference-store",
+      "crate_path": "SddIA/skills/user-preference-store",
+      "name": "user-preference-store"
+    },
+    {
+      "binary": "SddIA/target/release/wasi-poc",
+      "crate_path": "SddIA/tools/wasi-poc",
+      "name": "wasi-poc"
+    }
+  ],
+  "missing": [],
+  "missing_count": 0,
+  "orphan_profile_hints": [],
+  "profiles_checked": [
+    "release",
+    "debug"
+  ],
+  "stale": [],
+  "stale_count": 0,
+  "success": true
+}
+
