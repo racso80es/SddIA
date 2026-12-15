@@ -25,7 +25,7 @@ checks:
 branch: fix/aut-258
 branch_name: fix/aut-258
 feature_name: aut-258
-created: "2026-12-15"
+created: 2026-12-15
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-258
@@ -55,6 +55,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/handlers/tracker_sync_replay.rs
 - docs/audits/AUT-258.md
 - docs/fixes/aut-258/
+validated_base_sha: 48602be36c99c808396f095b9e68e12ed984f55b
+validated_head_sha: 0956046cc7e7bba4710b04f5baa0de4b77e3c126
+validated_tree_sha: ab7251353c9db4d516385247a59826457e96d8d5
+diff_digest: sha256:88098ac8ac688b625c2d4874be022bd9267feace4a60b9297d0c9dbbb6eb6046
 ---
 
 # Validación — AUT-258 (Argos / Verificación)
