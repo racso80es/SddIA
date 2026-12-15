@@ -50,9 +50,9 @@ git_changes:
 - docs/audits/AUT-269.md
 - docs/fixes/aut-269/
 validated_base_sha: 5d1d33cc2d71ab902d5c528190aabe35500d564b
-validated_head_sha: a001b8a21547c3057ab9c4e7740e10b68a0e547d
-validated_tree_sha: ef36759aa6b80cbafd4eaed3422681a269e82547
-diff_digest: sha256:c7a76a1f0579aabf080d3c4f1b090c7e1d6b16c912b995245d9ba3e814981b49
+validated_head_sha: 75423c80889d807b5fae5c71d315c31b345c0657
+validated_tree_sha: 0dc2d5f3b95a7503c5c7fe700479460872be3b8a
+diff_digest: sha256:ba24fb474302146e5fe938dec221c25f5b413d0c380feab25cbde4a4e58c63da
 ---
 
 # Validación — AUT-269 (Argos / Verificación)
