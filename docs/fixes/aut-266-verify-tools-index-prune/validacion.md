@@ -31,7 +31,7 @@ phase: Verificación
 persist_ref: docs/fixes/aut-266-verify-tools-index-prune
 tracker_ref: AUT-266
 document_id: PBI-FIX-VERIFY-TOOLS-INDEX-PRUNE
-execution_id: "55553109-cb4a-47aa-b365-341d2d35ad12"
+execution_id: 55553109-cb4a-47aa-b365-341d2d35ad12
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: null
@@ -48,10 +48,10 @@ git_changes:
 - SddIA/tools/sddia-qa/src/verify_tools_index.rs
 - docs/audits/AUT-266.md
 - docs/fixes/aut-266-verify-tools-index-prune/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: e5a163a0022de9e06a2ca5cd5162611fabe8d11c
+validated_head_sha: 06b019eca218afe14fd69ce338680bf21929cddd
+validated_tree_sha: 365b2c2457336779df8746e36a27946b8d27c45b
+diff_digest: sha256:fac96c05984e0a93c27ee023de87646d6adf0e842cb4838d6cf0a7a94950ccfc
 ---
 
 # Validación — AUT-266 (Argos / Verificación)
