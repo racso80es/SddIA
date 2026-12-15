@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const ACTIVE_EXECUTIONS_REL: &str = ".SddIA/state/active-executions.json";
+pub const ACTIVE_EXECUTIONS_REL: &str = ".SddIA/state/active-executions.json";
 
 /// Normaliza `stop_after` (lista o string legacy) → `Vec<String>`.
 pub fn normalize_stop_after(value: &Value) -> Result<Vec<String>, String> {
@@ -157,7 +157,7 @@ fn active_executions_path(repo: &Path) -> PathBuf {
     repo.join(ACTIVE_EXECUTIONS_REL)
 }
 
-fn load_active_index(repo: &Path) -> Result<Value, String> {
+pub fn load_active_index(repo: &Path) -> Result<Value, String> {
     let path = active_executions_path(repo);
     if !path.is_file() {
         return Ok(json!({"version": 1, "executions": {}}));

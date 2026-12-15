@@ -1,0 +1,46 @@
+# oracle-red — AUT-254 Ola 0
+command: runtime-concurrency-status --json
+exit: 1
+module_runtime_concurrency_status_rs: absent
+filter_aut254_: absent
+stderr:
+comando desconocido: runtime-concurrency-status
+sddia-qa — aduana QA SddIA (sin Python)
+Comandos:
+verify-tools-index
+verify-capability-contracts [--json]
+verify-process-integrity
+verify-compiled-capsules [--json]
+verify-contracts-parity [--json]
+audit-eda-coverage --scan [--json]
+recalc-process-hash-signatures [--write] [--files STEM ...]
+run-iota-ci-smoke [--simulate] [--require-physical] [--json]
+run-eda-e2e-lab [--entity-class CLASS] [--entity-name NAME] [--json]
+run-linear-direct-cycle-e2e-lab [--json]
+run-linear-done-gate-both-e2e-lab [--json]
+run-wasi-ci-smoke [--skip-e2e] [--json]
+validate-evolution-contract [--json] [--universe audit-cut|official] [--audit-ref PATH] [--manifest PATH]
+migrate-evolution-history manifest|apply|verify|reindex [--json] [--write PATH] [--manifest PATH] [--lote L1|L2|L3|L4] [--dry-run]
+evolution-write [--json] [--dry-run] [--request-file <path>] (intent sddia.evolution.intent; UUID/relacionado/hash host)
+gate-evolution [--json] [--range|--all] [--if-touched] [--sync-base] [--require-synced-base]
+gate-event-manager-port [--json]
+gate-capsule-kind [--json]
+gate-no-env-bypass [--json]
+gate-entity-no-anemia [--json] [--if-touched] [--base REF]
+gate-env-dotenv-shell-hazard [--json] [--include-local-vault]
+gate-eda-unit-no-real-backend [--json]
+gate-allowlist-ratchet [--json] [--base REF]
+verify-hooks [--json] [--fix]
+workspace-prune --empty [--json]
+evolution-rehash --id <uuid> [--json] [--dry-run]
+evolution-register [--json] [--dry-run] [--request-file <path>] (lee JSON de --request-file, SDDIA_CAPSULE_REQUEST o stdin no-TTY)
+verify-domain-subscription-parity [--json]
+merge-thermo-timings-report [--json]
+telemetry-rollup --tracker-ref <ID> --json | --date YYYY-MM-DD --json | --since <ISO8601> --until <ISO8601> --json
+telemetry-session-close --date YYYY-MM-DD --json
+verify-tracker-done-pre-push --persist-ref PATH
+verify-diff-digest [--json] [--head SHA] [--target-branch NAME]
+reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]
+run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]
+repo-baseline-status [--json]
+
