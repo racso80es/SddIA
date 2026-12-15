@@ -50,9 +50,9 @@ git_changes:
   - SddIA/tools/sddia-qa/src/main.rs
   - docs/features/aut-256-runtime-proofs-status/
 validated_base_sha: 7339ed1a0b161fcdb0888f3bf6d1c789e4f26b58
-validated_head_sha: 3b670269b91a362f6a7e1e8a40732289e5175dad
-validated_tree_sha: 2ac9e9dd9ba87d27cfa9604134e3e9e68db27662
-diff_digest: sha256:e1c18570ab1de834ff52f109f4237d459fdbc1b976d30dd77712643fabf080a9
+validated_head_sha: 6f0db758c770589aa8a7462e44b4519c21eb16fa
+validated_tree_sha: baf20c19b6dda08278b657549570634a35b007cd
+diff_digest: sha256:cbdffab18af040ab3256150a94f01e12f78445e56d2f47b3d4a379ac5019ceb5
 ---
 
 # Validación — AUT-256
