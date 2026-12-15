@@ -1,0 +1,9 @@
+# T0 baseline — AUT-266 verify-tools-index
+# seed_baseline_duration_ms: 70141
+# executable: SddIA/target/release/sddia-qa
+# command: verify-tools-index --json
+# note: run_check no expone duration_ms wall-clock; ancla semilla 70141 ms
+# measured_at: 2026-12-15T17:42Z (Tekton Ejecución)
+# exit_code: 0
+
+{"definitions_count":20,"findings":[],"findings_count":0,"index_count":20,"success":true}
