@@ -399,7 +399,25 @@ pub(crate) fn idx_active_status_from_barrier(barrier_prior: bool, barrier_reason
     }
 }
 
-/// AUT-232: estado terminal persistido en `active-executions.json`.
+fn report_fail_soft(report: &Value) -> bool {
+    report
+        .get("fail_soft")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+/// AUT-251: fase en espera de relevo (sin `fail_soft`).
+fn report_awaits_relay(report: &Value) -> bool {
+    if report_fail_soft(report) {
+        return false;
+    }
+    matches!(
+        report.get("status").and_then(|v| v.as_str()),
+        Some("simulated") | Some("awaiting_agents") | Some("awaiting")
+    )
+}
+
+/// AUT-232 / AUT-251: estado terminal persistido en `active-executions.json`.
 pub(crate) fn final_active_status_from_reports(
     phase_reports: &[Value],
     cut_for_interrupt: bool,
@@ -415,11 +433,45 @@ pub(crate) fn final_active_status_from_reports(
             r.get("reason").and_then(|v| v.as_str()),
             Some("stop_after") | Some("prior_agent_phase_not_executed")
         )
-    }) {
+    }) || phase_reports.iter().any(report_awaits_relay)
+    {
         "awaiting_agents"
     } else {
         "completed"
     }
+}
+
+fn execution_status_label(status: sddia_io::ProcessExecutionStatusDto) -> &'static str {
+    match status {
+        sddia_io::ProcessExecutionStatusDto::Completed => "completed",
+        sddia_io::ProcessExecutionStatusDto::StoppedAfter => "stopped_after",
+        sddia_io::ProcessExecutionStatusDto::AwaitingAgents => "awaiting_agents",
+        sddia_io::ProcessExecutionStatusDto::Blocked => "blocked",
+        sddia_io::ProcessExecutionStatusDto::Failed => "failed",
+    }
+}
+
+/// AUT-251: proyecta `execution_status` y `awaiting_agents` en el sobre.
+/// Pausa voluntaria (`simulated` / `awaiting`) sigue siendo `success: true` / `exit_code: 0`
+/// vía `aggregate_execution_terminal`.
+fn project_execution_status_fields(
+    data: &mut Value,
+    phase_reports: &[Value],
+    state: &Value,
+    final_status: &str,
+) {
+    let derived = sddia_io::derive_process_execution_status(phase_reports, state);
+    let label = if final_status == "interrupted" {
+        "interrupted"
+    } else if final_status == "awaiting_agents"
+        || derived == sddia_io::ProcessExecutionStatusDto::AwaitingAgents
+    {
+        "awaiting_agents"
+    } else {
+        execution_status_label(derived)
+    };
+    data["execution_status"] = json!(label);
+    data["awaiting_agents"] = json!(label == "awaiting_agents");
 }
 
 fn prior_report_for_phase<'a>(prior: &'a [Value], phase: &Value) -> Option<&'a Value> {
@@ -1415,6 +1467,7 @@ pub fn run_generic(
         .unwrap_or(0);
 
     super::phase_terminal::apply_failed_phase_fields(&mut data, &verdict);
+    project_execution_status_fields(&mut data, &phase_reports, &state, final_status);
 
     if toll_start.is_some() {
         let toll = thermodynamic::run(
@@ -1571,6 +1624,53 @@ mod tests {
         assert_ne!(
             super::final_active_status_from_reports(&reports, false),
             "completed"
+        );
+    }
+
+    #[test]
+    fn aut251_simulated_verification_without_prior_reason_is_awaiting_agents() {
+        let reports = vec![
+            json!({"phase_name": "Diseño del fix", "status": "executed"}),
+            json!({"phase_name": "Ejecución", "status": "executed"}),
+            json!({
+                "phase_name": "Verificación",
+                "status": "simulated",
+                "handler": "agent-runtime",
+                "note": "SDDIA_AGENT_RELAY_IDE=1; relevo IDE"
+            }),
+            json!({"phase_name": "Cierre de entrega", "status": "executed"}),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "awaiting_agents"
+        );
+        let soft = vec![json!({
+            "phase_name": "Verificación",
+            "status": "simulated",
+            "fail_soft": true
+        })];
+        assert_eq!(
+            super::final_active_status_from_reports(&soft, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut251_run_generic_projects_awaiting_agents_under_relay() {
+        let reports = vec![json!({
+            "phase_name": "Verificación",
+            "status": "simulated",
+            "handler": "agent-runtime",
+            "note": "SDDIA_AGENT_RELAY_IDE=1; relevo IDE"
+        })];
+        let final_status = super::final_active_status_from_reports(&reports, false);
+        let mut data = json!({"process_name": "bug-fix"});
+        super::project_execution_status_fields(&mut data, &reports, &json!({}), final_status);
+        assert_eq!(data["execution_status"], "awaiting_agents");
+        assert_eq!(data["awaiting_agents"], true);
+        assert_eq!(
+            sddia_io::derive_process_execution_status(&reports, &json!({})),
+            sddia_io::ProcessExecutionStatusDto::AwaitingAgents
         );
     }
 
