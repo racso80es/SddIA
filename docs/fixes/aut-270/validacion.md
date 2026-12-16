@@ -48,10 +48,10 @@ git_changes:
 - SddIA/tools/sddia-qa/src/rollup_path.rs
 - docs/audits/AUT-270.md
 - docs/fixes/aut-270/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: 8cd1101356a67b4473c89544619399d82161f835
+validated_head_sha: ebbb5f9407f7e3cd645129a8843a31883131ab1e
+validated_tree_sha: 7d3b971070b631f3a4d356ade576f41e4b4088d1
+diff_digest: sha256:a185b9f689a9464c1b462bcffff60fa6cc064f3915a9a46a1b600bdf36270ad8
 ---
 
 # Validación — AUT-270 (Argos / Verificación)
