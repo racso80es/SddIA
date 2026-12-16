@@ -45,10 +45,10 @@ git_changes:
 - SddIA/sddia-runtime-parity/src/lib.rs
 - SddIA/tools/sddia-qa/src/verify_compiled_capsules.rs
 - docs/fixes/aut-273/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: d7f28e7c9264efa09af387fb7b323c784eb7715c
+validated_head_sha: 4648298417d71554602f661721d906507ad3cdd1
+validated_tree_sha: f4a3cc98a13dfdfae3b2be83664fb6791033c73f
+diff_digest: sha256:33a91b81da428c331c8d954b9de5e87f20622660bec44ca2f0aef2117ac65d51
 ---
 
 # Validación — AUT-273 (Argos / Verificación)
