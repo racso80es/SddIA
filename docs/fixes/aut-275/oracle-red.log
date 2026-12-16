@@ -1,0 +1,9 @@
+Ola 0 — AUT-275 (KZ-PRM-01)
+command: SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut275
+exitCode: 101
+outcome: 0 passed; 2 failed (filtro aut275; parche productivo aún no aplicado)
+
+- engine::workspace::tests::aut275_bootstrap_workspace_path_relative_to_repo: workspace_path de retorno absoluto (assert !starts_with('/'))
+- engine::executor::tests::aut275_relativize_attestation_path_belt: attestation_path no relativizado a docs/qa/aut275.json
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1258 filtered out

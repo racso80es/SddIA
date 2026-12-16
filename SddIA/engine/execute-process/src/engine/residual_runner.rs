@@ -406,6 +406,19 @@ fn run_telemetry_batch_stub_process(
     })
 }
 
+fn suite_child_workspace(
+    repo: &Path,
+    orchestrator_ws: &str,
+    index: usize,
+    process_name: &str,
+) -> (std::path::PathBuf, Option<String>) {
+    let child_ws = crate::engine::workspace::resolve_workspace_fs(repo, orchestrator_ws)
+        .join(format!("node-{index}-{process_name}"));
+    let rel = crate::engine::diff_seal::path_for_json(repo, &child_ws)
+        .filter(|s| !s.starts_with('/'));
+    (child_ws, rel)
+}
+
 fn run_execute_suite(
     repo: &Path,
     canonical: &str,
@@ -463,14 +476,17 @@ fn run_execute_suite(
             .and_then(|v| v.as_i64())
             .unwrap_or(0) as i32;
         let child_execution_id = Uuid::new_v4().to_string();
-        let child_ws = Path::new(&orchestrator_ws).join(format!("node-{index}-{process_name}"));
+        let (child_ws, child_ws_json) =
+            suite_child_workspace(repo, &orchestrator_ws, index, process_name);
         std::fs::create_dir_all(&child_ws).ok();
-        let child_inputs = json!({
-            "workspace_path": child_ws.to_string_lossy(),
+        let mut child_inputs = json!({
             "execution_id": child_execution_id,
             "parent_execution_id": state.get("execution_id"),
             "parent_suite_id": suite_id,
         });
+        if let Some(rel) = &child_ws_json {
+            child_inputs["workspace_path"] = json!(rel);
+        }
         let started = Instant::now();
         let body = invoke_process_full(repo, process_name, &child_inputs);
         let (actual_exit, child_error) = match body {
@@ -493,12 +509,14 @@ fn run_execute_suite(
             "index": index,
             "process_name": process_name,
             "execution_id": child_execution_id,
-            "workspace_path": child_ws.to_string_lossy(),
             "expected_exit_code": expected_exit,
             "actual_exit_code": actual_exit,
             "duration_ms": duration_ms,
             "verdict": verdict,
         });
+        if let Some(rel) = &child_ws_json {
+            report["workspace_path"] = json!(rel);
+        }
         if let Some(e) = child_error {
             report["error"] = json!(e);
         }
@@ -1362,7 +1380,11 @@ fn run_generic(
         if !attestation_written {
             if let Ok(path) = super::qa_attestation::try_write_from_ppr(repo, &state, &inputs_mut) {
                 if let Some(obj) = data.as_object_mut() {
-                    obj.insert("attestation_path".into(), json!(path.to_string_lossy()));
+                    if let Some(rel) = crate::engine::diff_seal::path_for_json(repo, &path)
+                        .filter(|s| !s.starts_with('/'))
+                    {
+                        obj.insert("attestation_path".into(), json!(rel));
+                    }
                 }
             }
         } else if let Some(obj) = data.as_object_mut() {
@@ -1383,6 +1405,8 @@ fn run_generic(
         duration_ms,
         &phase_reports,
     );
+
+    crate::engine::executor::relativize_cycle_paths_in_data(repo, &mut data);
 
     Ok(OrchestratorEnvelope {
         success: verdict.success,
@@ -1681,5 +1705,26 @@ mod tests {
         );
         assert!(porcelain.trim().is_empty(), "worktree limpio post-PPR: {porcelain}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut275_suite_child_workspace_path_relative() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let rel_orch = ".SddIA/workspaces/bug-fix/aut275-suite";
+        let (child, json_rel) = suite_child_workspace(repo, rel_orch, 0, "noop");
+        std::fs::create_dir_all(&child).unwrap();
+        let rel = json_rel.expect("relativo");
+        assert!(!rel.starts_with('/'));
+        assert!(rel.ends_with("node-0-noop"));
+        assert!(child.is_dir());
+        assert!(child.file_name().map(|n| n.len()).unwrap_or(999) <= 128);
+        let abs_orch = repo.join(rel_orch);
+        let abs_s = abs_orch.to_string_lossy().replace('\\', "/");
+        let (child_abs, json_abs) = suite_child_workspace(repo, &abs_s, 1, "noop");
+        let rel_abs = json_abs.expect("desde abs");
+        assert!(!rel_abs.starts_with('/'));
+        assert!(rel_abs.ends_with("node-1-noop"));
+        assert!(child_abs.starts_with(repo));
     }
 }

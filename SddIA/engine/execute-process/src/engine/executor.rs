@@ -362,7 +362,7 @@ fn barrier_from_phase_entry(
 /// AUT-269 / DA-2: cinturón — relativiza campos path en envelope `data` (y peaje).
 pub(crate) fn relativize_cycle_paths_in_data(repo: &Path, data: &mut Value) {
     if let Some(obj) = data.as_object_mut() {
-        for key in ["workspace_path", "project_root"] {
+        for key in ["workspace_path", "project_root", "attestation_path"] {
             if let Some(raw) = obj.get(key).and_then(|v| v.as_str()).map(str::to_string) {
                 match crate::engine::diff_seal::path_str_for_json(repo, &raw) {
                     Some(rel) => {
@@ -385,11 +385,13 @@ pub(crate) fn relativize_cycle_paths_in_data(repo: &Path, data: &mut Value) {
     }
 }
 
-fn flush_reports(workspace_path: Option<&str>, reports: &[Value]) {
-    if let Some(ws) = workspace_path {
-        if let Err(e) = persist_phase_reports_atomic(ws, reports) {
-            eprintln!("phase_reports.json: {e}");
-        }
+fn flush_reports(repo: &Path, workspace_path: Option<&str>, reports: &[Value]) {
+    let Some(ws) = workspace_path.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let abs = crate::engine::workspace::resolve_workspace_fs(repo, ws);
+    if let Err(e) = persist_phase_reports_atomic(&abs.to_string_lossy(), reports) {
+        eprintln!("phase_reports.json: {e}");
     }
 }
 
@@ -1142,7 +1144,10 @@ pub fn run_generic(
 
     let prior_reports: Vec<Value> = if do_resume {
         match workspace_path_str.as_deref() {
-            Some(ws) => load_phase_reports(ws)?.unwrap_or_default(),
+            Some(ws) => {
+                let abs = crate::engine::workspace::resolve_workspace_fs(repo, ws);
+                load_phase_reports(&abs.to_string_lossy())?.unwrap_or_default()
+            }
             None => Vec::new(),
         }
     } else {
@@ -1151,7 +1156,7 @@ pub fn run_generic(
     let frontier_consumed = do_resume && stop_after_frontier_consumed(&prior_reports, &stop_after);
 
     let mut phase_reports: Vec<Value> = phases.iter().map(skeleton_report).collect();
-    flush_reports(workspace_path_str.as_deref(), &phase_reports);
+    flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
     flush_active(
         repo,
         process_name,
@@ -1162,8 +1167,10 @@ pub fn run_generic(
         &stop_after,
     );
 
-    let ws_path = workspace_path_str.as_deref().map(Path::new);
-    let mut guard_session = ws_path.and_then(|ws| {
+    let ws_fs = workspace_path_str
+        .as_deref()
+        .map(|ws| crate::engine::workspace::resolve_workspace_fs(repo, ws));
+    let mut guard_session = ws_fs.as_deref().and_then(|ws| {
         super::execution_guard::hooks::maybe_start_session(
             repo,
             Some(ws),
@@ -1188,7 +1195,7 @@ pub fn run_generic(
             apply_interrupt_to_entry(&mut pending, phase);
             phase_reports[idx] = pending;
             skip_remaining_on_interrupt(&mut phase_reports, phases, idx + 1, idx);
-            flush_reports(workspace_path_str.as_deref(), &phase_reports);
+            flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
             flush_active(
                 repo,
                 process_name,
@@ -1214,7 +1221,7 @@ pub fn run_generic(
                 let mut skipped = skipped_barrier_entry_reason(phase, prior, barrier_reason);
                 attach_phase_id(&mut skipped, phase);
                 phase_reports[idx] = skipped;
-                flush_reports(workspace_path_str.as_deref(), &phase_reports);
+                flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
                 continue;
             }
         }
@@ -1224,13 +1231,13 @@ pub fn run_generic(
                 match resume_skip_or_block(repo, process_name, phase, prev, &inputs_mut) {
                     Ok(Some(skipped)) => {
                         phase_reports[idx] = skipped;
-                        flush_reports(workspace_path_str.as_deref(), &phase_reports);
+                        flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
                         continue;
                     }
                     Ok(None) => {}
                     Err(block) => {
                         phase_reports[idx] = block.clone();
-                        flush_reports(workspace_path_str.as_deref(), &phase_reports);
+                        flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
                         flush_active(
                             repo,
                             process_name,
@@ -1267,7 +1274,7 @@ pub fn run_generic(
             pending["status"] = json!("in_progress");
             attach_phase_id(&mut pending, phase);
             phase_reports[idx] = pending;
-            flush_reports(workspace_path_str.as_deref(), &phase_reports);
+            flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
         }
 
         let delegates = phase_delegates(phase);
@@ -1359,7 +1366,7 @@ pub fn run_generic(
                 let fractured = hook.fractured;
                 // AUT-154: preservar write-ahead / phase_reports; no borrar workspace.
                 phase_reports[idx] = entry.clone();
-                flush_reports(workspace_path_str.as_deref(), &phase_reports);
+                flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
                 flush_active(
                     repo,
                     process_name,
@@ -1421,7 +1428,7 @@ pub fn run_generic(
             }
             phase_reports[idx] = fixed;
             skip_remaining_on_interrupt(&mut phase_reports, phases, idx + 1, idx);
-            flush_reports(workspace_path_str.as_deref(), &phase_reports);
+            flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
             flush_active(
                 repo,
                 process_name,
@@ -1435,7 +1442,7 @@ pub fn run_generic(
             break;
         }
         phase_reports[idx] = entry;
-        flush_reports(workspace_path_str.as_deref(), &phase_reports);
+        flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
         let idx_status =
             idx_active_status_from_barrier(barrier_prior.is_some(), barrier_reason);
         flush_active(
@@ -1451,7 +1458,7 @@ pub fn run_generic(
     state["phase_reports"] = json!(phase_reports);
 
     let final_status = final_active_status_from_reports(&phase_reports, cut_for_interrupt);
-    flush_reports(workspace_path_str.as_deref(), &phase_reports);
+    flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
     flush_active(
         repo,
         process_name,
@@ -2360,5 +2367,37 @@ mod tests {
             Some("docs/audits/AUT-269.md")
         );
         assert!(!data["workspace_path"].as_str().unwrap().starts_with('/'));
+    }
+
+    #[test]
+    fn aut275_relativize_attestation_path_belt() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let abs_att = repo
+            .join("docs/qa/aut275.json")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let outside = td
+            .path()
+            .join("outside-aut275.json")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mut data = json!({
+            "attestation_path": abs_att,
+            "workspace_path": repo
+                .join(".SddIA/workspaces/bug-fix/aut275")
+                .to_string_lossy()
+                .replace('\\', "/"),
+        });
+        relativize_cycle_paths_in_data(&repo, &mut data);
+        assert_eq!(
+            data["attestation_path"].as_str(),
+            Some("docs/qa/aut275.json")
+        );
+        assert!(!data["attestation_path"].as_str().unwrap_or("/").starts_with('/'));
+        let mut escaped = json!({"attestation_path": outside});
+        relativize_cycle_paths_in_data(&repo, &mut escaped);
+        assert!(escaped.get("attestation_path").is_none());
     }
 }

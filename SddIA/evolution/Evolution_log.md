@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `488143b4-9a9e-4696-9bc8-4c34af0e0424` | 2026-12-16 | fix/aut-275 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/488143b4-9a9e-4696-9bc8-4c34af0e0424.md` |
 | `3c803cfa-8efb-4cf9-beab-994bb8b8f6ba` | 2026-12-16 | fix/aut-274 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/3c803cfa-8efb-4cf9-beab-994bb8b8f6ba.md` |
 | `dcb67cbe-ed23-485f-aaa9-1dfc7a4d15f9` | 2026-12-16 | fix/aut-273 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/dcb67cbe-ed23-485f-aaa9-1dfc7a4d15f9.md` |
 | `c4ff078e-02f4-4758-b0f8-b74b2d887072` | 2026-12-16 | feat/aut-272-capabilities-manifest-io-flags — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/c4ff078e-02f4-4758-b0f8-b74b2d887072.md` |
