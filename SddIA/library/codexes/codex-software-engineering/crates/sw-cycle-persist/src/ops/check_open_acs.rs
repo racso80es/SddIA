@@ -23,11 +23,19 @@ pub fn check_open_acs(
     }
 
     if let Ok(val) = read_validacion(fs, persist) {
+        let global_apto = val
+            .global
+            .as_deref()
+            .map(|g| g.trim().eq_ignore_ascii_case("APTO"))
+            .unwrap_or(false);
         for c in &val.checks {
             if !matches!(
                 CheckResult::parse(&c.result),
                 CheckResult::Apto | CheckResult::Pass | CheckResult::NotApplicable
             ) {
+                if global_apto && val.non_blocking_findings.iter().any(|id| id == &c.id) {
+                    continue;
+                }
                 if !open.contains(&c.id) {
                     open.push(c.id.clone());
                 }
@@ -38,4 +46,76 @@ pub fn check_open_acs(
     open.sort();
     open.dedup();
     Ok(open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::FakeArtifactFs;
+    use crate::PersistKind;
+
+    fn persist() -> PersistRef {
+        PersistRef::canonical(PersistKind::Fix, "aut-274-test").unwrap()
+    }
+
+    #[test]
+    fn non_blocking_no_apto_with_global_apto_does_not_block() {
+        let fs = FakeArtifactFs::new();
+        let p = persist();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: APTO
+checks:
+  foo: NO_APTO
+  bar: APTO
+non_blocking_findings:
+  - foo
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(!open.contains(&"foo".to_string()));
+        assert!(open.is_empty());
+    }
+
+    #[test]
+    fn no_apto_outside_non_blocking_still_blocks() {
+        let fs = FakeArtifactFs::new();
+        let p = persist();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: APTO
+checks:
+  foo: NO_APTO
+  bar: NO_APTO
+non_blocking_findings:
+  - foo
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(!open.contains(&"foo".to_string()));
+        assert!(open.contains(&"bar".to_string()));
+    }
+
+    #[test]
+    fn non_blocking_does_not_exempt_without_global_apto() {
+        let fs = FakeArtifactFs::new();
+        let p = persist();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: NO_APTO
+checks:
+  foo: NO_APTO
+non_blocking_findings:
+  - foo
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(open.contains(&"foo".to_string()));
+    }
 }

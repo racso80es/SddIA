@@ -22,6 +22,7 @@ pub fn reseal_validacion(
             validated_tree_sha: None,
             diff_digest: None,
             global: None,
+            non_blocking_findings: Vec::new(),
         },
     };
     let digest = git.diff_digest(base, head).map_err(|e| e.to_string())?;
