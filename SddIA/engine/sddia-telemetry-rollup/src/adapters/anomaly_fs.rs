@@ -1,14 +1,16 @@
 //! FsAnomalyStore — anomalías bajo telemetryRoot/anomalies/. Sin backfill.
 
 use crate::adapters::friction_dedupe_fs::{stem_for_dedupe_key, MAX_CLUSTER_FILENAME_BYTES};
+use crate::engine::hysteresis::{self, ReobservationPath};
 use crate::ports::anomaly_store::{
-    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, PromoteAnomalyInput,
-    RecordAnomalyObservation,
+    AnomalyStoreError, AnomalyStorePort, CleanWindowReport, ListedAnomaly, PersistedAnomalyResult,
+    PromoteAnomalyInput, RecordAnomalyObservation,
 };
 use sddia_io::{
     anomaly_fingerprint, map_friction_code, AnomalyRecord, AnomalyStatus, FrictionCodeDto,
 };
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -50,12 +52,10 @@ pub fn anomalies_rel_from_cumulo(repo: &Path) -> Option<String> {
 
 pub fn anomalies_rel_path_from_cumulo(repo: &Path) -> Result<String, AnomalyStoreError> {
     let raw = read_cumulo(repo)?;
-    let root = paths_str(&raw, "telemetryRoot").ok_or_else(|| {
-        AnomalyStoreError::Config("paths.telemetryRoot ausente".into())
-    })?;
-    let rel = paths_str(&raw, "telemetryAnomaliesRel").ok_or_else(|| {
-        AnomalyStoreError::Config("paths.telemetryAnomaliesRel ausente".into())
-    })?;
+    let root = paths_str(&raw, "telemetryRoot")
+        .ok_or_else(|| AnomalyStoreError::Config("paths.telemetryRoot ausente".into()))?;
+    let rel = paths_str(&raw, "telemetryAnomaliesRel")
+        .ok_or_else(|| AnomalyStoreError::Config("paths.telemetryAnomaliesRel ausente".into()))?;
     if !rel_token_ok(&root) || !rel_token_ok(&rel) {
         return Err(AnomalyStoreError::Config(
             "DA-2: ruta de cumulo rechazada".into(),
@@ -78,9 +78,8 @@ fn compute_pareto_score(occurrences: u64, duration_ms_impacted: i64) -> f64 {
 }
 
 fn read_cumulo(repo: &Path) -> Result<serde_json::Value, AnomalyStoreError> {
-    let text = fs::read_to_string(repo.join("SddIA/core/cumulo.paths.json")).map_err(|_| {
-        AnomalyStoreError::Config("cumulo.paths.json ausente o ilegible".into())
-    })?;
+    let text = fs::read_to_string(repo.join("SddIA/core/cumulo.paths.json"))
+        .map_err(|_| AnomalyStoreError::Config("cumulo.paths.json ausente o ilegible".into()))?;
     serde_json::from_str(&text)
         .map_err(|_| AnomalyStoreError::Config("cumulo.paths.json invalido".into()))
 }
@@ -101,17 +100,14 @@ fn rel_token_ok(raw: &str) -> bool {
 }
 
 fn token_is_absolute(token: &str) -> bool {
-    let t = token.trim().trim_matches(|c: char| {
-        matches!(c, '"' | '\'' | '`' | ',' | ';' | '(' | ')' | '[' | ']' )
-    });
+    let t = token
+        .trim()
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | ',' | ';' | '(' | ')' | '[' | ']'));
     if t.starts_with('/') || t.starts_with("~/") {
         return true;
     }
     let b = t.as_bytes();
-    b.len() >= 3
-        && b[0].is_ascii_alphabetic()
-        && b[1] == b':'
-        && (b[2] == b'\\' || b[2] == b'/')
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
 fn text_has_absolute_path(raw: &str) -> bool {
@@ -178,9 +174,7 @@ fn optional_clean(value: &Option<String>) -> Result<Option<String>, AnomalyStore
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
-                return Err(AnomalyStoreError::Validation(
-                    "identificador vacio".into(),
-                ));
+                return Err(AnomalyStoreError::Validation("identificador vacio".into()));
             }
             if text_has_absolute_path(trimmed) {
                 return Err(AnomalyStoreError::Validation(
@@ -225,7 +219,12 @@ fn raw_input_for_fingerprint(obs: &RecordAnomalyObservation) -> Result<String, A
         }
         return Ok(raw.to_string());
     }
-    match obs.raw_code.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    match obs
+        .raw_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(raw) => {
             if text_has_absolute_path(raw) {
                 return Err(AnomalyStoreError::Validation(
@@ -284,6 +283,8 @@ fn build_new(obs: &RecordAnomalyObservation, fingerprint: &str) -> AnomalyRecord
         tracker_ref: None,
         dismiss_reason: None,
         telegram_notified_at_utc: None,
+        recovered_at_utc: None,
+        clean_windows_count: 0,
     }
 }
 
@@ -308,31 +309,35 @@ fn accumulate(
         Some(raw) => Some(raw),
         None => stored_raw(obs),
     };
-    Ok(AnomalyRecord {
-        fingerprint: existing.fingerprint,
-        code: existing.code,
-        raw_code,
-        severity: existing.severity,
-        origin: existing.origin,
-        status: existing.status,
-        occurrences,
-        duration_ms_impacted: duration,
-        pareto_score: compute_pareto_score(occurrences, duration),
-        execution_ids,
-        tracker_refs,
-        first_seen_at_utc: existing.first_seen_at_utc,
-        last_seen_at_utc: obs.observed_at_utc.clone(),
-        tracker_ref: existing.tracker_ref,
-        dismiss_reason: existing.dismiss_reason,
-        telegram_notified_at_utc: existing.telegram_notified_at_utc,
-    })
+    Ok(hysteresis::reobserve(
+        AnomalyRecord {
+            fingerprint: existing.fingerprint,
+            code: existing.code,
+            raw_code,
+            severity: existing.severity,
+            origin: existing.origin,
+            status: existing.status,
+            occurrences,
+            duration_ms_impacted: duration,
+            pareto_score: compute_pareto_score(occurrences, duration),
+            execution_ids,
+            tracker_refs,
+            first_seen_at_utc: existing.first_seen_at_utc,
+            last_seen_at_utc: obs.observed_at_utc.clone(),
+            tracker_ref: existing.tracker_ref,
+            dismiss_reason: existing.dismiss_reason,
+            telegram_notified_at_utc: existing.telegram_notified_at_utc,
+            recovered_at_utc: existing.recovered_at_utc,
+            clean_windows_count: existing.clean_windows_count,
+        },
+        ReobservationPath::Accumulate,
+    ))
 }
 
 fn write_atomic(dir: &Path, file_name: &str, body: &str) -> Result<(), AnomalyStoreError> {
     let stem = file_name.trim_end_matches(".json");
     let tmp_name = format!("{stem}.json.tmp");
-    if file_name.len() > MAX_ANOMALY_FILENAME_BYTES || tmp_name.len() > MAX_ANOMALY_FILENAME_BYTES
-    {
+    if file_name.len() > MAX_ANOMALY_FILENAME_BYTES || tmp_name.len() > MAX_ANOMALY_FILENAME_BYTES {
         return Err(AnomalyStoreError::Validation(
             "nombre de fichero supera 128 bytes".into(),
         ));
@@ -374,9 +379,8 @@ impl AnomalyStorePort for FsAnomalyStore {
         } else {
             let text = fs::read_to_string(&final_path)
                 .map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
-            let existing: AnomalyRecord = serde_json::from_str(&text).map_err(|_| {
-                AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into())
-            })?;
+            let existing: AnomalyRecord = serde_json::from_str(&text)
+                .map_err(|_| AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into()))?;
             accumulate(existing, obs, &fingerprint)?
         };
         let body = format!(
@@ -406,8 +410,7 @@ impl AnomalyStorePort for FsAnomalyStore {
         if !path.is_file() {
             return Ok(None);
         }
-        let text =
-            fs::read_to_string(&path).map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+        let text = fs::read_to_string(&path).map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
         let record: AnomalyRecord = serde_json::from_str(&text)
             .map_err(|_| AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into()))?;
         if record.fingerprint != fingerprint {
@@ -461,13 +464,14 @@ impl AnomalyStorePort for FsAnomalyStore {
                 tracker_ref: None,
                 dismiss_reason: None,
                 telegram_notified_at_utc: None,
+                recovered_at_utc: None,
+                clean_windows_count: 0,
             }
         } else {
             let text = fs::read_to_string(&final_path)
                 .map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
-            let existing: AnomalyRecord = serde_json::from_str(&text).map_err(|_| {
-                AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into())
-            })?;
+            let existing: AnomalyRecord = serde_json::from_str(&text)
+                .map_err(|_| AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into()))?;
             if existing.fingerprint != fingerprint {
                 return Err(AnomalyStoreError::CorruptRecord(
                     "fingerprint de fichero no coincide".into(),
@@ -485,29 +489,29 @@ impl AnomalyStorePort for FsAnomalyStore {
             for item in &input.extra_tracker_refs {
                 push_unique(&mut tracker_refs, Some(item));
             }
-            let status = if existing.status == AnomalyStatus::Observed {
-                AnomalyStatus::PendingTriage
-            } else {
-                existing.status
-            };
-            AnomalyRecord {
-                fingerprint: existing.fingerprint,
-                code: existing.code,
-                raw_code: existing.raw_code.or_else(|| stored_raw(obs)),
-                severity: existing.severity,
-                origin: existing.origin,
-                status,
-                occurrences,
-                duration_ms_impacted: duration,
-                pareto_score: compute_pareto_score(occurrences, duration),
-                execution_ids,
-                tracker_refs,
-                first_seen_at_utc: existing.first_seen_at_utc,
-                last_seen_at_utc: obs.observed_at_utc.clone(),
-                tracker_ref: existing.tracker_ref,
-                dismiss_reason: existing.dismiss_reason,
-                telegram_notified_at_utc: existing.telegram_notified_at_utc,
-            }
+            hysteresis::reobserve(
+                AnomalyRecord {
+                    fingerprint: existing.fingerprint,
+                    code: existing.code,
+                    raw_code: existing.raw_code.or_else(|| stored_raw(obs)),
+                    severity: existing.severity,
+                    origin: existing.origin,
+                    status: existing.status,
+                    occurrences,
+                    duration_ms_impacted: duration,
+                    pareto_score: compute_pareto_score(occurrences, duration),
+                    execution_ids,
+                    tracker_refs,
+                    first_seen_at_utc: existing.first_seen_at_utc,
+                    last_seen_at_utc: obs.observed_at_utc.clone(),
+                    tracker_ref: existing.tracker_ref,
+                    dismiss_reason: existing.dismiss_reason,
+                    telegram_notified_at_utc: existing.telegram_notified_at_utc,
+                    recovered_at_utc: existing.recovered_at_utc,
+                    clean_windows_count: existing.clean_windows_count,
+                },
+                ReobservationPath::PendingTriage,
+            )
         };
         self.persist_record(&file_name, &record)?;
         Ok(PersistedAnomalyResult {
@@ -556,10 +560,114 @@ impl AnomalyStorePort for FsAnomalyStore {
         self.persist_record(&file_name, &record)?;
         Ok(true)
     }
+
+    fn list_anomalies(&self) -> Result<Vec<ListedAnomaly>, AnomalyStoreError> {
+        if !self.anomalies_dir.is_dir() {
+            return Ok(Vec::new());
+        }
+        let mut names = Vec::new();
+        let entries =
+            fs::read_dir(&self.anomalies_dir).map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+            if !entry
+                .file_type()
+                .map_err(|e| AnomalyStoreError::Io(e.to_string()))?
+                .is_file()
+            {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".json") || name.ends_with(".json.tmp") {
+                continue;
+            }
+            ensure_filename_budget(&name)?;
+            names.push(name);
+        }
+        names.sort();
+        let mut listed = Vec::with_capacity(names.len());
+        for name in names {
+            let text = fs::read_to_string(self.anomalies_dir.join(&name))
+                .map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+            let record: AnomalyRecord = serde_json::from_str(&text)
+                .map_err(|_| AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into()))?;
+            listed.push(ListedAnomaly {
+                file_name: name,
+                record,
+            });
+        }
+        Ok(listed)
+    }
+
+    fn persist_anomaly_update(
+        &self,
+        file_name: &str,
+        record: &AnomalyRecord,
+    ) -> Result<(), AnomalyStoreError> {
+        ensure_filename_budget(file_name)?;
+        if text_has_absolute_path(file_name) {
+            return Err(AnomalyStoreError::Validation(
+                "DA-2: ruta absoluta detectada en AnomalyRecord".into(),
+            ));
+        }
+        self.persist_record(file_name, record)
+    }
+
+    fn apply_clean_window(
+        &self,
+        seen_fingerprints: &[String],
+        evaluated_at_utc: &str,
+        clean_windows_threshold: u64,
+    ) -> Result<CleanWindowReport, AnomalyStoreError> {
+        let stamped = evaluated_at_utc.trim();
+        if stamped.is_empty() {
+            return Err(AnomalyStoreError::Validation(
+                "evaluated_at_utc vacio".into(),
+            ));
+        }
+        if text_has_absolute_path(stamped) {
+            return Err(AnomalyStoreError::Validation(
+                "DA-2: ruta absoluta detectada en AnomalyRecord".into(),
+            ));
+        }
+        let seen: BTreeSet<&str> = seen_fingerprints.iter().map(String::as_str).collect();
+        let listed = self.list_anomalies()?;
+        let mut report = CleanWindowReport {
+            scanned: listed.len() as u64,
+            written: 0,
+            transitioned: 0,
+            incremented: 0,
+            unchanged: 0,
+        };
+        for item in listed {
+            if seen.contains(item.record.fingerprint.as_str()) {
+                report.unchanged = report.unchanged.saturating_add(1);
+                continue;
+            }
+            let decision =
+                hysteresis::decide_absence(item.record, stamped, clean_windows_threshold);
+            if !decision.write {
+                report.unchanged = report.unchanged.saturating_add(1);
+                continue;
+            }
+            self.persist_anomaly_update(&item.file_name, &decision.record)?;
+            report.written = report.written.saturating_add(1);
+            if decision.transitioned {
+                report.transitioned = report.transitioned.saturating_add(1);
+            } else {
+                report.incremented = report.incremented.saturating_add(1);
+            }
+        }
+        Ok(report)
+    }
 }
 
 impl FsAnomalyStore {
-    fn persist_record(&self, file_name: &str, record: &AnomalyRecord) -> Result<(), AnomalyStoreError> {
+    fn persist_record(
+        &self,
+        file_name: &str,
+        record: &AnomalyRecord,
+    ) -> Result<(), AnomalyStoreError> {
         let body = format!(
             "{}\n",
             serde_json::to_string_pretty(record)
@@ -726,7 +834,10 @@ mod aut262_tests {
         assert_eq!(second.record.pareto_score, 50.0);
         assert_eq!(second.record.execution_ids, vec!["exec-1".to_string()]);
         assert_eq!(second.record.tracker_refs, vec!["AUT-262".to_string()]);
-        assert_eq!(second.record.first_seen_at_utc, first.record.first_seen_at_utc);
+        assert_eq!(
+            second.record.first_seen_at_utc,
+            first.record.first_seen_at_utc
+        );
         assert_eq!(second.record.last_seen_at_utc, "2026-12-16T12:05:00Z");
         assert_eq!(second.record.status, AnomalyStatus::Observed);
         assert!(second.record.tracker_ref.is_none());
@@ -905,9 +1016,14 @@ mod aut262_tests {
             .path()
             .join(".SddIA/telemetry/anomalies")
             .join(&created.file_name);
-        let mut raw: AnomalyRecord = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let mut raw: AnomalyRecord =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         raw.status = AnomalyStatus::Observed;
-        fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&raw).unwrap())).unwrap();
+        fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&raw).unwrap()),
+        )
+        .unwrap();
         let promoted = store
             .record_pending_triage(&promote(
                 obs(
@@ -926,7 +1042,11 @@ mod aut262_tests {
 
         let mut kept = promoted.record.clone();
         kept.status = AnomalyStatus::Dismissed;
-        fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&kept).unwrap())).unwrap();
+        fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&kept).unwrap()),
+        )
+        .unwrap();
         let dismissed = store
             .record_pending_triage(&promote(
                 obs(
@@ -947,7 +1067,10 @@ mod aut262_tests {
         promoted_status.status = AnomalyStatus::Promoted;
         fs::write(
             &path,
-            format!("{}\n", serde_json::to_string_pretty(&promoted_status).unwrap()),
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&promoted_status).unwrap()
+            ),
         )
         .unwrap();
         let stays = store
@@ -1019,5 +1142,196 @@ mod aut262_tests {
         let rel = store.record_rel(&saved.file_name);
         assert!(!rel.starts_with('/'));
         assert!(!rel.contains(".."));
+    }
+}
+
+#[cfg(test)]
+mod aut264_tests {
+    use super::*;
+    use crate::ports::anomaly_store::AnomalyStorePort;
+    use sddia_io::{FrictionCodeDto, FrictionOrigin, FrictionSeverity};
+
+    fn lab_store(tmp: &tempfile::TempDir) -> FsAnomalyStore {
+        let dir = tmp.path().join("lab-anomalies");
+        FsAnomalyStore::new(&dir, "lab-anomalies")
+    }
+
+    fn obs(context: &str, at: &str) -> RecordAnomalyObservation {
+        RecordAnomalyObservation {
+            code: FrictionCodeDto::PegamentoCognitivo,
+            raw_code: Some("PEGAMENTO_COGNITIVO".into()),
+            severity: FrictionSeverity::Friction,
+            origin: FrictionOrigin::Engine,
+            context: context.into(),
+            duration_ms_impacted: 1,
+            execution_id: None,
+            tracker_ref: None,
+            observed_at_utc: at.into(),
+        }
+    }
+
+    fn seed(store: &FsAnomalyStore, context: &str) -> PersistedAnomalyResult {
+        store
+            .record_observation(&obs(context, "2026-12-16T00:00:00Z"))
+            .unwrap()
+    }
+
+    fn file_bytes(store: &FsAnomalyStore, file_name: &str) -> Vec<u8> {
+        fs::read(store.anomalies_dir.join(file_name)).unwrap()
+    }
+
+    fn assert_no_tmp(store: &FsAnomalyStore) {
+        let names: Vec<_> = fs::read_dir(&store.anomalies_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().all(|n| n.len() <= 128));
+        assert!(!names.iter().any(|n| n.contains(".tmp")));
+    }
+
+    #[test]
+    fn aut264_legacy_json_without_hysteresis_fields_loads() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = lab_store(&tmp);
+        fs::create_dir_all(&store.anomalies_dir).unwrap();
+        let fingerprint = "friction|PEGAMENTO_COGNITIVO|legado";
+        let file_name = anomaly_json_filename(fingerprint);
+        let legacy = serde_json::json!({
+            "fingerprint": fingerprint,
+            "code": "PEGAMENTO_COGNITIVO",
+            "severity": "friction",
+            "origin": "engine",
+            "status": "observed",
+            "occurrences": 1,
+            "duration_ms_impacted": 1,
+            "pareto_score": 1.0,
+            "execution_ids": [],
+            "tracker_refs": [],
+            "first_seen_at_utc": "2026-12-16T00:00:00Z",
+            "last_seen_at_utc": "2026-12-16T00:00:00Z"
+        });
+        fs::write(
+            store.anomalies_dir.join(&file_name),
+            format!("{}\n", serde_json::to_string_pretty(&legacy).unwrap()),
+        )
+        .unwrap();
+        let loaded = store.load_by_fingerprint(fingerprint).unwrap().unwrap();
+        assert_eq!(loaded.clean_windows_count, 0);
+        assert!(loaded.recovered_at_utc.is_none());
+        assert!(file_name.len() <= 128);
+    }
+
+    #[test]
+    fn aut264_fs_hysteresis_threshold_reset_idempotent_and_atomic() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = lab_store(&tmp);
+        let saved = seed(&store, "ventana");
+        let fp = saved.record.fingerprint.clone();
+        let absent: Vec<String> = Vec::new();
+        let n = 3u64;
+        for step in 1..n {
+            let report = store
+                .apply_clean_window(&absent, &format!("2026-12-16T00:0{step}:00Z"), n)
+                .unwrap();
+            assert_eq!(report.written, 1);
+            assert_eq!(report.incremented, 1);
+            assert_eq!(report.transitioned, 0);
+            let loaded = store.load_by_fingerprint(&fp).unwrap().unwrap();
+            assert_eq!(loaded.status, AnomalyStatus::Observed);
+            assert_eq!(loaded.clean_windows_count, step);
+            assert!(loaded.recovered_at_utc.is_none());
+            assert_no_tmp(&store);
+        }
+        let closed = store
+            .apply_clean_window(&absent, "2026-12-16T00:03:00Z", n)
+            .unwrap();
+        assert_eq!(closed.transitioned, 1);
+        let recovered = store.load_by_fingerprint(&fp).unwrap().unwrap();
+        assert_eq!(recovered.status, AnomalyStatus::Recovered);
+        assert_eq!(
+            recovered.recovered_at_utc.as_deref(),
+            Some("2026-12-16T00:03:00Z")
+        );
+        let before = file_bytes(&store, &saved.file_name);
+        let second = store
+            .apply_clean_window(&absent, "2026-12-16T00:04:00Z", n)
+            .unwrap();
+        assert_eq!(second.written, 0);
+        assert_eq!(second.unchanged, 1);
+        assert_eq!(file_bytes(&store, &saved.file_name), before);
+        let reloaded = store.load_by_fingerprint(&fp).unwrap().unwrap();
+        assert_eq!(
+            reloaded.recovered_at_utc.as_deref(),
+            Some("2026-12-16T00:03:00Z")
+        );
+
+        let reactivated = store
+            .record_observation(&obs("ventana", "2026-12-16T00:05:00Z"))
+            .unwrap();
+        assert_eq!(reactivated.record.status, AnomalyStatus::Observed);
+        assert_eq!(reactivated.record.clean_windows_count, 0);
+        assert!(reactivated.record.recovered_at_utc.is_none());
+        assert_no_tmp(&store);
+    }
+
+    #[test]
+    fn aut264_pending_triage_reappearance_clears_recovered_stamp() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = lab_store(&tmp);
+        let _saved = seed(&store, "triage-back");
+        let closed = store
+            .apply_clean_window(&[], "2026-12-16T01:00:00Z", 0)
+            .unwrap();
+        assert_eq!(closed.transitioned, 1);
+        let input = PromoteAnomalyInput {
+            observation: obs("triage-back", "2026-12-16T02:00:00Z"),
+            occurrences: 1,
+            extra_execution_ids: Vec::new(),
+            extra_tracker_refs: Vec::new(),
+        };
+        let back = store.record_pending_triage(&input).unwrap();
+        assert_eq!(back.record.status, AnomalyStatus::PendingTriage);
+        assert_eq!(back.record.clean_windows_count, 0);
+        assert!(back.record.recovered_at_utc.is_none());
+    }
+
+    #[test]
+    fn aut264_terminal_statuses_are_immutable_on_disk() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = lab_store(&tmp);
+        for (idx, status) in [
+            AnomalyStatus::Promoted,
+            AnomalyStatus::Linked,
+            AnomalyStatus::Dismissed,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let context = format!("terminal-{idx}");
+            let saved = seed(&store, &context);
+            let mut raw = saved.record.clone();
+            raw.status = status;
+            raw.clean_windows_count = 2;
+            raw.recovered_at_utc = Some("2026-12-16T00:00:00Z".into());
+            store
+                .persist_anomaly_update(&saved.file_name, &raw)
+                .unwrap();
+            let before = file_bytes(&store, &saved.file_name);
+            let report = store
+                .apply_clean_window(&[], "2026-12-16T09:00:00Z", 1)
+                .unwrap();
+            assert_eq!(report.written, 0);
+            assert_eq!(file_bytes(&store, &saved.file_name), before);
+            let seen = store
+                .record_observation(&obs(&context, "2026-12-16T10:00:00Z"))
+                .unwrap();
+            assert_eq!(seen.record.status, status);
+            assert_eq!(seen.record.clean_windows_count, 2);
+            assert_eq!(
+                seen.record.recovered_at_utc.as_deref(),
+                Some("2026-12-16T00:00:00Z")
+            );
+        }
+        assert_no_tmp(&store);
     }
 }

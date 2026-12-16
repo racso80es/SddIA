@@ -2,12 +2,8 @@
 
 use crate::engine::llm_coverage::aggregate_llm;
 use crate::engine::rework::{compute_rework, sort_for_rework};
-use crate::types::report::{
-    BlockedPhaseCountDto, FrictionCodeCountDto, ItemRollupReportDto,
-};
-use sddia_io::{
-    FrictionCodeDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
-};
+use crate::types::report::{BlockedPhaseCountDto, FrictionCodeCountDto, ItemRollupReportDto};
+use sddia_io::{FrictionCodeDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto};
 use std::collections::BTreeMap;
 
 pub fn filter_by_tracker(
@@ -72,12 +68,36 @@ pub fn blocked_phases_for_runs(runs: &[ProcessExecutionTelemetryDto]) -> Vec<Blo
         .collect()
 }
 
+pub fn build_item_report(
+    mut runs: Vec<ProcessExecutionTelemetryDto>,
+    tracker_ref: &str,
+    generated_at_utc: String,
+) -> ItemRollupReportDto {
+    sort_for_rework(&mut runs);
+    let (total_duration_ms, rework_duration_ms, rework_ratio) = compute_rework(&runs);
+    ItemRollupReportDto {
+        query_kind: "tracker_ref".into(),
+        tracker_ref: tracker_ref.into(),
+        runs_total: runs.len() as u64,
+        total_duration_ms,
+        rework_duration_ms,
+        rework_ratio,
+        blocked_phases: blocked_phases_for_runs(&runs),
+        friction_codes: friction_counts(&runs),
+        llm_usage: aggregate_llm(&runs),
+        generated_at_utc,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use sddia_io::{LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto};
 
-    fn minimal_run(status: ProcessExecutionStatusDto, phase_status: ProcessExecutionStatusDto) -> ProcessExecutionTelemetryDto {
+    fn minimal_run(
+        status: ProcessExecutionStatusDto,
+        phase_status: ProcessExecutionStatusDto,
+    ) -> ProcessExecutionTelemetryDto {
         ProcessExecutionTelemetryDto {
             event_id: "e1".into(),
             execution_id: "ex1".into(),
@@ -120,26 +140,5 @@ mod tests {
         )];
         let blocked = blocked_phases_for_runs(&runs);
         assert!(blocked.is_empty());
-    }
-}
-
-pub fn build_item_report(
-    mut runs: Vec<ProcessExecutionTelemetryDto>,
-    tracker_ref: &str,
-    generated_at_utc: String,
-) -> ItemRollupReportDto {
-    sort_for_rework(&mut runs);
-    let (total_duration_ms, rework_duration_ms, rework_ratio) = compute_rework(&runs);
-    ItemRollupReportDto {
-        query_kind: "tracker_ref".into(),
-        tracker_ref: tracker_ref.into(),
-        runs_total: runs.len() as u64,
-        total_duration_ms,
-        rework_duration_ms,
-        rework_ratio,
-        blocked_phases: blocked_phases_for_runs(&runs),
-        friction_codes: friction_counts(&runs),
-        llm_usage: aggregate_llm(&runs),
-        generated_at_utc,
     }
 }
