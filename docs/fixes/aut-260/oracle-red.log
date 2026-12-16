@@ -1,0 +1,8 @@
+# AUT-260 Ola 0 — pre-fix
+# execution_id: 0fdf6a54-ddcb-4d34-8224-3050c9e5c8ca
+# cargo test -p sddia-telemetry-rollup --lib aut260_cluster_reclassifies_unclassified_like_pareto
+# exit: 101
+# test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 38 filtered out
+# assertion left: UNCLASSIFIED
+# assertion right: EVOL_MATERIAL_UNREGISTERED
+# panic: engine/sddia-telemetry-rollup/src/engine/friction_cluster.rs
