@@ -112,7 +112,7 @@ pub fn run(args: &[String]) -> i32 {
         let text = match fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
-                eprintln!("rollup diario ausente ({}): {e}", path.display());
+                eprintln!("rollup diario ausente: {e}");
                 return 1;
             }
         };
@@ -123,14 +123,23 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let sorted = sort_value(json!({
+        let rollup_path = match sddia_qa::rollup_path::rollup_path_for_json(&repo, &path) {
+            Some(rel) => rel,
+            None => {
+                eprintln!("rollup_path no relativizable respecto al repo (DA-2)");
+                return 1;
+            }
+        };
+        let mut payload = json!({
             "exitCode": 0,
             "mode": "daily_rollup",
             "date": d,
-            "rollup_path": path.display().to_string(),
+            "rollup_path": rollup_path,
             "envelope": envelope,
             "success": true,
-        }));
+        });
+        sddia_qa::rollup_path::relativize_rollup_path_fields(&repo, &mut payload);
+        let sorted = sort_value(payload);
         println!("{}", serde_json::to_string(&sorted).unwrap_or_default());
         return 0;
     }

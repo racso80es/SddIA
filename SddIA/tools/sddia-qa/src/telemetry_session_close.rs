@@ -145,15 +145,22 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
 
-    let rollup_path = match DailyRollupFsOutput::from_repo_cumulo(&repo) {
-        Ok(daily) => daily.path_for_calendar_date(date).display().to_string(),
+    let rollup_abs = match DailyRollupFsOutput::from_repo_cumulo(&repo) {
+        Ok(daily) => daily.path_for_calendar_date(date),
         Err(e) => {
             eprintln!("{e}");
             return 1;
         }
     };
+    let rollup_path = match sddia_qa::rollup_path::rollup_path_for_json(&repo, &rollup_abs) {
+        Some(rel) => rel,
+        None => {
+            eprintln!("rollup_path no relativizable respecto al repo (DA-2)");
+            return 1;
+        }
+    };
 
-    let out = json!({
+    let mut out = json!({
         "exitCode": 0,
         "closed_at_utc": closed_at_utc,
         "date": date,
@@ -163,6 +170,7 @@ pub fn run(args: &[String]) -> i32 {
         "since_utc": since_utc,
         "success": true,
     });
+    sddia_qa::rollup_path::relativize_rollup_path_fields(&repo, &mut out);
     println!(
         "{}",
         serde_json::to_string(&sort_value(out)).unwrap_or_default()
