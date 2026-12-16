@@ -103,6 +103,22 @@ pub fn preview_workspace_path(
     Ok(Some(ws_path))
 }
 
+/// Ancla FS: absoluto se conserva; relativo se resuelve bajo `repo`.
+pub fn resolve_workspace_fs(repo: &Path, ws: &str) -> PathBuf {
+    let p = PathBuf::from(ws.trim());
+    if p.as_os_str().is_empty() || p.is_absolute() {
+        p
+    } else {
+        repo.join(p)
+    }
+}
+
+fn workspace_json_from_abs(repo: &Path, abs: &Path) -> Result<String, String> {
+    crate::engine::diff_seal::path_for_json(repo, abs)
+        .filter(|s| !s.starts_with('/'))
+        .ok_or_else(|| "workspace_path fuera del repo".to_string())
+}
+
 /// Peek superficial: directorio + fichero `phase_reports.json` presente.
 /// Para waiver de seeds (AUT-237) usar `workspace_initialized_for_seed_waiver`
 /// (array cargable no vacío / init evidenciado).
@@ -130,34 +146,26 @@ pub fn bootstrap_workspace(
         })
         .unwrap_or_else(|| Uuid::new_v4().to_string());
 
-    let ws_str = if let Some(existing) = process_inputs.get("workspace_path").and_then(|v| v.as_str()) {
-        if !existing.trim().is_empty() {
-            let p = PathBuf::from(existing);
-            fs::create_dir_all(&p).map_err(|e| format!("create_dir_all {}: {e}", p.display()))?;
-            p.to_string_lossy().into_owned()
-        } else {
-            String::new()
-        }
+    let ws_abs = if let Some(existing) = process_inputs
+        .get("workspace_path")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        resolve_workspace_fs(repo, existing)
     } else {
-        String::new()
-    };
-
-    let ws_str = if ws_str.is_empty() {
         let rel = workspace_template
             .replace("{process_name}", process_name)
             .replace("{execution_id}", &execution_id)
             .replace('\\', "/");
-        let ws_path = if rel.starts_with(".SddIA/") || rel.starts_with("SddIA/") {
+        if rel.starts_with(".SddIA/") || rel.starts_with("SddIA/") {
             repo.join(&rel)
         } else {
             resolve_workspaces_root(repo, &load_paths_config(repo)?).join(&rel)
-        };
-        fs::create_dir_all(&ws_path)
-            .map_err(|e| format!("create_dir_all {}: {e}", ws_path.display()))?;
-        ws_path.to_string_lossy().into_owned()
-    } else {
-        ws_str
+        }
     };
+    let ws_str = workspace_json_from_abs(repo, &ws_abs)?;
+    fs::create_dir_all(&ws_abs).map_err(|e| format!("create_dir_all workspace: {e}"))?;
 
     if let Some(obj) = state.as_object_mut() {
         obj.insert("execution_id".into(), Value::String(execution_id.clone()));
@@ -173,4 +181,76 @@ pub fn bootstrap_workspace(
         "workspace_path": ws_str,
         "workspace_template": workspace_template,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aut275_bootstrap_workspace_path_relative_to_repo() {
+        let td = tempfile::tempdir().expect("temp");
+        let repo = td.path();
+        let mut inputs = json!({"execution_id": "aut275-boot"});
+        let mut state = json!({});
+        let out = bootstrap_workspace(
+            repo,
+            "bug-fix",
+            ".SddIA/workspaces/{process_name}/{execution_id}",
+            &mut inputs,
+            &mut state,
+        )
+        .expect("bootstrap");
+        for (label, raw) in [
+            ("out", out.get("workspace_path")),
+            ("state", state.get("workspace_path")),
+            ("inputs", inputs.get("workspace_path")),
+        ] {
+            let s = raw.and_then(|v| v.as_str()).unwrap_or("");
+            assert!(!s.is_empty(), "{label} vacío");
+            assert!(!s.starts_with('/'), "{label} abs host");
+            assert!(s.ends_with("aut275-boot"), "{label} plantilla");
+            for seg in s.split('/') {
+                assert!(seg.len() <= 128, "segmento > 128 B");
+            }
+        }
+        let rel = out["workspace_path"].as_str().unwrap();
+        assert!(repo.join(rel).is_dir());
+        let abs = resolve_workspace_fs(repo, rel);
+        crate::engine::execution_registry::persist_phase_reports_atomic(
+            &abs.to_string_lossy(),
+            &[json!({"phase_id": "aut275", "status": "executed"})],
+        )
+        .expect("persist");
+        let report = abs.join("phase_reports.json");
+        assert!(report.is_file());
+        assert!(report.file_name().unwrap().len() <= 128);
+        let loaded = crate::engine::execution_registry::load_phase_reports(&abs.to_string_lossy())
+            .expect("load")
+            .expect("array");
+        assert_eq!(loaded.len(), 1);
+    }
+
+    #[test]
+    fn aut275_bootstrap_rejects_workspace_outside_repo() {
+        let td = tempfile::tempdir().expect("temp");
+        let repo = td.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let outside = td.path().join("outside-ws");
+        let mut inputs = json!({
+            "execution_id": "aut275-out",
+            "workspace_path": outside.to_string_lossy().replace('\\', "/"),
+        });
+        let mut state = json!({});
+        let err = bootstrap_workspace(
+            &repo,
+            "bug-fix",
+            ".SddIA/workspaces/{process_name}/{execution_id}",
+            &mut inputs,
+            &mut state,
+        )
+        .expect_err("fuera de repo");
+        assert_eq!(err, "workspace_path fuera del repo");
+        assert!(state.get("workspace_path").is_none());
+    }
 }
