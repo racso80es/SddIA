@@ -41,6 +41,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "merge-thermo-timings-report",
         "migrate-evolution-history",
         "recalc-process-hash-signatures",
+        "record-friction",
         "repo-baseline-status",
         "reseal-diff-validacion",
         "run-cargo-test",
@@ -400,6 +401,10 @@ const F_RECALC: &[CliFlag] = &[
     fl("--write", false, false, None),
     fl("--files", true, false, Some("STEM")),
 ];
+const F_RECORD_FRICTION: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--request-file", true, false, Some("PATH")),
+];
 const F_BASELINE: &[CliFlag] = &[fl("--json", false, true, None)];
 const F_RESEAL: &[CliFlag] = &[
     fl("--json", false, false, None),
@@ -497,6 +502,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("merge-thermo-timings-report", F_JSON),
     ("migrate-evolution-history", F_MIGRATE),
     ("recalc-process-hash-signatures", F_RECALC),
+    ("record-friction", F_RECORD_FRICTION),
     ("repo-baseline-status", F_BASELINE),
     ("reseal-diff-validacion", F_RESEAL),
     ("run-cargo-test", F_CARGO_TEST),
