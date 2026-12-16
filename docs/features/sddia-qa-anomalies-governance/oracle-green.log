@@ -1,0 +1,9 @@
+AUT-265 oracle-green
+list-anomalies cli_flags: --json --state --sort pareto --fingerprint
+resolve-anomaly cli_flags: --json --fingerprint --action --tracker-ref --reason --priority 1..4
+cargo test --lib sddia-qa: 56 passed, 0 failed
+cargo test --lib sddia-telemetry-rollup: 66 passed, 0 failed
+release: -p sddia-qa -p sddia-telemetry-rollup; reseal execute-process por source_drift
+seal count_ok sddia-qa+execute-process, count_err 0
+KA-TOR-01 binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+host_paths=0

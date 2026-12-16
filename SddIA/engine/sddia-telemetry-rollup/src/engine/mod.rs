@@ -1,3 +1,4 @@
+pub mod anomaly_governance;
 pub mod friction_cluster;
 pub mod friction_normalize;
 pub mod hysteresis;

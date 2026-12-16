@@ -15,6 +15,12 @@ pub mod ports;
 pub mod testing;
 pub mod types;
 
+pub use engine::anomaly_governance::{
+    fingerprint_marker, issue_matches_fingerprint, resolve_anomaly, sweep_tracker_pages,
+    AnomalyTrackerPort, CreateIssueDraft, GovernanceError, ResolveAction, ResolveCommand,
+    ResolveOutcome, TrackerIssueView, TrackerPage, DEFAULT_WIP_LIMIT, LIST_PAGE_CAP,
+    LIST_PAGE_FIRST,
+};
 pub use engine::rollup::TelemetryRollupEngine;
 pub use ports::anomaly_store::{
     AnomalyStoreError, AnomalyStorePort, CleanWindowReport, ListedAnomaly, PersistedAnomalyResult,

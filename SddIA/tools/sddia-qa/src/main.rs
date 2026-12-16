@@ -84,6 +84,8 @@ Comandos:\n\
   reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n\
   run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n\
   record-friction [--request-file <path>] --json (registra fricción Canal 1 en .SddIA/telemetry/anomalies/)\n\
+  list-anomalies --json [--state <observed|pending_triage|promoted|linked|dismissed|recovered>] [--sort pareto] [--fingerprint <FP>]\n\
+  resolve-anomaly --json --fingerprint <FP> --action <promote_to_pbi|link_existing_pbi|dismiss> [--tracker-ref <REF>] [--reason <TEXT>] [--priority <1..4>]\n\
   repo-baseline-status [--json]\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
   runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n"
@@ -326,6 +328,8 @@ fn main() {
         "reseal-diff-validacion" => reseal_diff_validacion::run(&repo, rest),
         "run-cargo-test" => run_cargo_test::run(&repo, rest),
         "record-friction" => sddia_qa::record_friction::run(&repo, rest),
+        "list-anomalies" => sddia_qa::list_anomalies::run(&repo, rest),
+        "resolve-anomaly" => sddia_qa::resolve_anomaly::run(&repo, rest),
         "repo-baseline-status" => repo_baseline_status::run(&repo, rest),
         "runtime-concurrency-status" => runtime_concurrency_status::run(&repo, rest),
         "runtime-proofs-status" => runtime_proofs_status::run(&repo, rest),
