@@ -24,7 +24,7 @@ process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-277
 tracker_ref: AUT-277
-execution_id: "66413468-237b-48ba-8399-65018a7e1e15"
+execution_id: 66413468-237b-48ba-8399-65018a7e1e15
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: 5331b2d10ae092eb34c4e126259efb71
@@ -43,9 +43,9 @@ git_changes:
 - docs/fixes/aut-277/
 - docs/audits/AUT-277.md
 validated_base_sha: 555c81d85682670f29a1b048d0cdc339d212ed80
-validated_head_sha: 555c81d85682670f29a1b048d0cdc339d212ed80
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: ab0b0caff9dc2669281e72f0ad150d2d97e3be6b
+validated_tree_sha: 00cca41502bda5a7b2eb6400ffc4d25d7d55d2f5
+diff_digest: sha256:157ccf71c458db7788edeb4a731f4c59fe463f944611725f26d533cb40ec2ce3
 ---
 
 # Validación — AUT-277 (Argos / Verificación)
