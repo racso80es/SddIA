@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `4007d593-a36e-49ea-9dac-48cbee9bce7f` | 2026-12-16 | feat/sddia-io-contrato-unificado-anomalyrecord — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/4007d593-a36e-49ea-9dac-48cbee9bce7f.md` |
 | `87ce3272-c502-49b4-a372-cac6ae55532f` | 2026-12-16 | fix/aut-260 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/87ce3272-c502-49b4-a372-cac6ae55532f.md` |
 | `bdebfc1e-46ab-45f3-b01d-7d84a9f4fd39` | 2026-12-16 | fix/aut-277 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/bdebfc1e-46ab-45f3-b01d-7d84a9f4fd39.md` |
 | `52521e34-e7bc-4cf6-b628-aea0f4bc81ea` | 2026-12-16 | feat/kaizen-execute-process-accept-pr-hidratar-author-desde-qa — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/52521e34-e7bc-4cf6-b628-aea0f4bc81ea.md` |
