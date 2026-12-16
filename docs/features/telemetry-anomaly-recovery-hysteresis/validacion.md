@@ -60,9 +60,9 @@ git_changes:
   - docs/audits/AUT-264.md
   - docs/features/telemetry-anomaly-recovery-hysteresis/
 validated_base_sha: 402827a7b8a0cc535e066ff9d4926bb008feb04c
-validated_head_sha: c7614427eb53f3a505e7d81975be87fc720e9434
-validated_tree_sha: a93d358243119e272b896e1283960d86b5a800dc
-diff_digest: sha256:cb13ad49f2e42e8d7120335fee90094a0172bfa86a72ebe54d094f983e2d0575
+validated_head_sha: e44942930f60974d381d96adf069a5dc6de4fd28
+validated_tree_sha: 602796dad55058787c8a8292d0cbb756d450843e
+diff_digest: sha256:f52a444ab0ede2c9f44a6d27c81838ae018f24d8646273804411651a24fe489d
 ---
 
 # Validación — AUT-264
