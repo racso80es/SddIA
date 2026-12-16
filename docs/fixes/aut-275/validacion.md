@@ -46,10 +46,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/residual_runner.rs
 - SddIA/engine/execute-process/src/engine/executor.rs
 - docs/fixes/aut-275/
-validated_base_sha: null
-validated_head_sha: null
-validated_tree_sha: null
-diff_digest: null
+validated_base_sha: 0a4810dad886af228e4474ed91fb9861c4bfcb6e
+validated_head_sha: f6d70450c45e63cd4a3def5f6aeaadb3c2985c2c
+validated_tree_sha: 921bbe0342e8194f609c2118cf50af74d9f11edd
+diff_digest: sha256:537b0356f9f2b1c34bdacf8afcc00e6a2db16f163244d66546fac9f3faec05f2
 ---
 
 # Validación — AUT-275 (Argos / Verificación)
