@@ -1,4 +1,5 @@
 pub mod friction_cluster;
+pub mod friction_normalize;
 pub mod item;
 pub mod llm_coverage;
 pub mod pareto;

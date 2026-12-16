@@ -1,28 +1,10 @@
 //! Pareto fricciones — L-PARETO.
 //! score = frequency * duration_ms_impacted; orden score desc, code asc, raw_code asc.
 
+use crate::engine::friction_normalize::{code_key, normalize_friction_entry};
 use crate::types::report::FrictionParetoEntryDto;
-use sddia_io::{map_friction_code, FrictionCodeDto, FrictionCodeEntryDto, ProcessExecutionTelemetryDto};
+use sddia_io::ProcessExecutionTelemetryDto;
 use std::collections::BTreeMap;
-
-fn normalize_friction_entry(f: &FrictionCodeEntryDto) -> FrictionCodeEntryDto {
-    if f.code != FrictionCodeDto::Unclassified {
-        return f.clone();
-    }
-    map_friction_code(&f.raw_code)
-}
-
-fn code_key(code: FrictionCodeDto, raw: &str) -> (String, Option<String>) {
-    let code_s = serde_json::to_value(code)
-        .ok()
-        .and_then(|v| v.as_str().map(|s| s.to_string()))
-        .unwrap_or_else(|| format!("{code:?}"));
-    if code == FrictionCodeDto::Unclassified {
-        (code_s, Some(raw.to_string()))
-    } else {
-        (code_s, None)
-    }
-}
 
 pub fn friction_pareto(runs: &[ProcessExecutionTelemetryDto]) -> Vec<FrictionParetoEntryDto> {
     // key → (frequency, set of execution_ids for duration sum)
@@ -72,7 +54,8 @@ pub fn friction_pareto(runs: &[ProcessExecutionTelemetryDto]) -> Vec<FrictionPar
 mod tests {
     use super::*;
     use sddia_io::{
-        FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+        map_friction_code, FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto,
+        ProcessExecutionStatusDto,
     };
 
     fn run(

@@ -1,27 +1,16 @@
 //! Evaluación reactiva de clústeres de fricción (AUT-165).
 //! Ventana deslizante pura — sin FS / SystemTime / Instant.
 
+use crate::engine::friction_normalize::{code_key, normalize_friction_entry};
 use crate::engine::window::{format_utc_ord, parse_utc_ord};
 use crate::ports::friction_cluster_dedupe::{FrictionClusterDedupePort, FrictionClusterError};
 use crate::ports::kaizen_signal_sink::{KaizenRollupSignalDto, KaizenSignalSinkPort};
 use crate::types::friction_cluster::{FrictionClusterConfig, FrictionClusterHitDto};
 use crate::types::report::RollupError;
-use sddia_io::{FrictionCodeDto, ProcessExecutionTelemetryDto};
+use sddia_io::ProcessExecutionTelemetryDto;
 use std::collections::{BTreeMap, BTreeSet};
 
 const SIGNAL_KIND: &str = "Kaizen_Friction_Cluster_Detected";
-
-fn code_key(code: FrictionCodeDto, raw: &str) -> (String, Option<String>) {
-    let code_s = serde_json::to_value(code)
-        .ok()
-        .and_then(|v| v.as_str().map(|s| s.to_string()))
-        .unwrap_or_else(|| format!("{code:?}"));
-    if code == FrictionCodeDto::Unclassified {
-        (code_s, Some(raw.to_string()))
-    } else {
-        (code_s, None)
-    }
-}
 
 /// Ventana abierta a la izquierda, cerrada a la derecha: (anchor - hours, anchor].
 pub fn filter_sliding_window(
@@ -92,7 +81,8 @@ fn accumulate_friction_clusters(
     let mut map: BTreeMap<(String, Option<String>), Acc> = BTreeMap::new();
     for r in runs {
         for f in &r.friction_codes {
-            let key = code_key(f.code, &f.raw_code);
+            let norm = normalize_friction_entry(f);
+            let key = code_key(norm.code, &norm.raw_code);
             map.entry(key).or_insert_with(Acc::new).push_run(r);
         }
     }
@@ -354,5 +344,93 @@ mod tests {
         let h2 = evaluate_and_emit(&rows, "2026-12-04T04:00:00Z", &cfg, &dedupe, &sink).unwrap();
         assert!(h2.is_empty());
         assert_eq!(sink.signals().len(), 1);
+    }
+
+    /// Estímulo del suscriptor `Raw_Execution_Finished` → `evaluate_and_emit`.
+    /// Tres runs Unclassified con raw clasificable deben emitir el código canónico.
+    #[test]
+    fn aut260_cluster_reclassifies_unclassified_like_pareto() {
+        let raw = "diff material sin evolution correlacionada";
+        let rows = vec![
+            sample(
+                "aut260-a",
+                "2026-12-16T10:00:00Z",
+                vec![(raw, FrictionCodeDto::Unclassified)],
+                Some("AUT-260"),
+            ),
+            sample(
+                "aut260-b",
+                "2026-12-16T11:00:00Z",
+                vec![(raw, FrictionCodeDto::Unclassified)],
+                Some("AUT-260"),
+            ),
+            sample(
+                "aut260-c",
+                "2026-12-16T12:00:00Z",
+                vec![(raw, FrictionCodeDto::Unclassified)],
+                Some("AUT-260"),
+            ),
+        ];
+        let sink = FakeKaizenSignalSink::new();
+        let dedupe = FakeFrictionClusterDedupe::new();
+        let cfg = FrictionClusterConfig::default();
+        let hits = evaluate_and_emit(&rows, "2026-12-16T12:00:00Z", &cfg, &dedupe, &sink)
+            .expect("eval Raw_Execution_Finished cluster");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].friction_code, "EVOL_MATERIAL_UNREGISTERED");
+        assert_ne!(hits[0].friction_code, "UNCLASSIFIED");
+        assert!(hits[0].raw_code.is_none());
+        assert_eq!(hits[0].occurrences, 3);
+        assert_eq!(sink.signals().len(), 1);
+        assert_eq!(sink.signals()[0].kind, "Kaizen_Friction_Cluster_Detected");
+        let pareto = crate::engine::pareto::friction_pareto(&rows);
+        assert_eq!(pareto.len(), 1);
+        assert_eq!(pareto[0].code, hits[0].friction_code);
+    }
+
+    #[test]
+    fn aut260_classified_entry_is_not_remapped() {
+        let rows = vec![
+            sample(
+                "aut260-k1",
+                "2026-12-16T10:00:00Z",
+                vec![(
+                    "diff material sin evolution correlacionada",
+                    FrictionCodeDto::ProcessFracturedLoop,
+                )],
+                None,
+            ),
+            sample(
+                "aut260-k2",
+                "2026-12-16T11:00:00Z",
+                vec![(
+                    "diff material sin evolution correlacionada",
+                    FrictionCodeDto::ProcessFracturedLoop,
+                )],
+                None,
+            ),
+            sample(
+                "aut260-k3",
+                "2026-12-16T12:00:00Z",
+                vec![(
+                    "diff material sin evolution correlacionada",
+                    FrictionCodeDto::ProcessFracturedLoop,
+                )],
+                None,
+            ),
+        ];
+        let sink = FakeKaizenSignalSink::new();
+        let dedupe = FakeFrictionClusterDedupe::new();
+        let hits = evaluate_and_emit(
+            &rows,
+            "2026-12-16T12:00:00Z",
+            &FrictionClusterConfig::default(),
+            &dedupe,
+            &sink,
+        )
+        .expect("classified stays");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].friction_code, "PROCESS_FRACTURED_LOOP");
+        assert_ne!(hits[0].friction_code, "EVOL_MATERIAL_UNREGISTERED");
     }
 }
