@@ -61,6 +61,10 @@ git_changes:
   - SddIA/sddia-io/src/execution_telemetry_contracts.rs
   - docs/audits/AUT-263.md
   - docs/features/telemetry-friction-cluster-anomaly-promotion/
+validated_base_sha: 2a08ecfce0456f2363ae29b78e91bc8d51b642a0
+validated_head_sha: 3d73702b139c0dd59a9a0295924f651a0350bef9
+validated_tree_sha: c87cae0f5ff969fdf7c144d760fcf97f23dbb845
+diff_digest: sha256:2a0227ad5ff8b70665ea3ccea0eabf4b500fa34f6d3f04c4d205e98416f34c32
 ---
 
 # Validación — AUT-263
