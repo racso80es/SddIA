@@ -1,0 +1,33 @@
+# oracle-green — AUT-272
+
+cargo build --release --manifest-path SddIA/Cargo.toml -p sddia-qa
+RUSTFLAGS=-D warnings
+Finished release profile [optimized] target(s) in 15.28s
+exit 0
+
+seal-capsules names sddia-qa write_genome false write_witness true
+count_ok 1
+count_err 0
+profile release
+source_sha256 sha256:a7f64d74998ef9ec7af77a48f9fc7314f6fa9868ee84e2068f6501f543be4e34
+elf_rel SddIA/target/release/sddia-qa
+
+verify-compiled-capsules --json
+binary_count 41
+crate_count 41
+stale_count 0
+missing_count 0
+success true
+parity binary_count == crate_count
+
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+exit 0
+
+capabilities-manifest --json
+schema_version 1.0.0
+qa_commands 39
+cli_flags_missing 0
+processes 65
+sovereign refine-item feature bug-fix delivery-close-cycle accept-pr present
+DA-2 absolute host paths 0
