@@ -46,7 +46,7 @@ checks:
   DOC_IMPLEMENTATION: APTO
   DOC_EXECUTION: APTO
   DOC_ORACLE_GREEN: APTO
-  DOC_ORACLE_RED_FILE: NO_APTO
+  DOC_ORACLE_RED_FILE: N/A
 oracle_evidence:
   oracle_green_log: docs/features/aut-271-tracker-auto-pagination/oracle-green.log
   filtered_aut271:
@@ -112,7 +112,7 @@ Argos / Verificación. Evidence Bridge `prosthesis_subprocess` @ `2026-12-16T07:
 
 - Cascada presente: `clarify`, `objectives`, `spec`, `plan`, `tasks`, `implementation`, `execution`, `oracle-green.log`.
 - Touchpoints FS: `tracker_list_issues.rs`, `sddia-io/lib.rs`, `tracker_lifecycle_port.rs`, linear/file adapters + contrato linear MD.
-- Residual no bloqueante: `oracle-red.log` ausente bajo `persist_ref` (`DOC_ORACLE_RED_FILE: NO_APTO`).
+- Residual no bloqueante: `oracle-red.log` ausente bajo `persist_ref` (`DOC_ORACLE_RED_FILE: N/A`; retirado en `v1.10.3`).
 
 ## Veredicto
 
