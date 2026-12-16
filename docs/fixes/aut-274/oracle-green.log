@@ -1,0 +1,5 @@
+# Oráculo AUT-274 — execute-process --lib
+
+comando: CARGO_TARGET_DIR=SddIA/target cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib
+resultado: ok. 1257 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 37.30s
+exit: 0

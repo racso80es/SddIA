@@ -81,8 +81,8 @@ git_changes:
 | ID | Criterio | Resultado | Evidencia |
 |----|----------|-----------|-----------|
 | AC-1 | `ValidacionManifest` deserializa `non_blocking_findings` (ausente → `[]`) | **APTO** | Campo `#[serde(default)]` en `validacion_manifest.rs`; test `deserializes_non_blocking_findings`; default en `reseal_validacion` |
-| AC-2 | Con `global: APTO`, `NO_APTO` listado en `non_blocking_findings` no aparece en `open` | **APTO** | Filtro en `check_open_acs.rs`; test `non_blocking_no_apto_with_global_apto_does_not_block` |
-| AC-3 | `NO_APTO` fuera de la lista sí bloquea; sin `global: APTO` la lista no exime | **APTO** | Tests `no_apto_outside_non_blocking_still_blocks` + `non_blocking_does_not_exempt_without_global_apto` |
+| AC-2 | Con `global: APTO`, un hallazgo no conforme listado en `non_blocking_findings` no aparece en `open` | **APTO** | Filtro en `check_open_acs.rs`; test `non_blocking_no_apto_with_global_apto_does_not_block` |
+| AC-3 | Un hallazgo no conforme fuera de la lista sí bloquea; sin `global: APTO` la lista no exime | **APTO** | Tests `no_apto_outside_non_blocking_still_blocks` + `non_blocking_does_not_exempt_without_global_apto` |
 | AC-4 | `cargo test -p sw-cycle-persist --lib` 100 % verde | **APTO** | Argos MCP: `SddIA/target/release/sddia-qa run-cargo-test -p sw-cycle-persist --lib` → `21 passed; 0 failed` |
 
 ### Documentación / oráculos / gate

@@ -9,6 +9,10 @@ tracker_ref: AUT-274
 execution_id: "1ebcf3f7-99f8-4cf8-bb70-3cc071e18cf9"
 agent: tekton
 verdict: ok
+phases_closed:
+  - L1
+  - L2
+  - L3
 ---
 
 # Execution — AUT-274
