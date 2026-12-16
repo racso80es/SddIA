@@ -418,7 +418,6 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::materialize_fracture_pbi;
     use std::fs;
 
     fn setup_repo(repo: &Path) {
@@ -761,7 +760,7 @@ mod tests {
             "attempted_action": "delivery-close-cycle",
         });
 
-        materialize_fracture_pbi::run(repo, &inputs).expect("materialize");
+        seed_open_fracture_pbi(repo, "event-watcher", "colapsó el daemon pre-push hook");
 
         let out = run(repo, &inputs).expect("enrich");
         assert_eq!(out.get("success"), Some(&json!(true)));
@@ -800,12 +799,6 @@ mod tests {
         let repo = tmp.path();
         setup_repo(repo);
 
-        let first = json!({
-            "process_name": "event-watcher",
-            "error_trace": "Centinela event-watcher omitió 13 ciclos consecutivos de Daemon_Heartbeat (umbral=3). last_heartbeat=2026-07-16T15:55:03Z",
-            "agent_emitter": "argos",
-            "attempted_action": "daemon-heartbeat-audit",
-        });
         let second = json!({
             "process_name": "event-watcher",
             "error_trace": "Centinela event-watcher omitió 37 ciclos consecutivos de Daemon_Heartbeat (umbral=3). last_heartbeat=2026-07-16T16:08:11Z",
@@ -813,8 +806,11 @@ mod tests {
             "attempted_action": "daemon-heartbeat-audit",
         });
 
-        materialize_fracture_pbi::run(repo, &first).expect("materialize");
-        materialize_fracture_pbi::run(repo, &second).expect("dedup");
+        seed_open_fracture_pbi(
+            repo,
+            "event-watcher",
+            "Centinela event-watcher omitió 37 ciclos consecutivos de Daemon_Heartbeat (umbral=3). last_heartbeat=2026-07-16T16:08:11Z",
+        );
 
         let out = run(repo, &second).expect("enrich deduped");
         assert_eq!(out.get("success"), Some(&json!(true)));
@@ -842,7 +838,11 @@ mod tests {
             "agent_emitter": "execute-process",
             "attempted_action": "merkle-batch-preseal",
         });
-        materialize_fracture_pbi::run(repo, &inputs).expect("materialize");
+        seed_open_fracture_pbi(
+            repo,
+            "route-domain-event",
+            "test_trace_inedita_xyz unexplained-capsule-error",
+        );
         let out = run(repo, &inputs).expect("enrich");
         assert_eq!(out.get("unclassified"), Some(&json!(true)));
         let files = list_orch_events(repo);
@@ -1008,10 +1008,20 @@ mod tests {
             "agent_emitter": "event-watcher",
             "attempted_action": "delivery-close-cycle",
         });
-        materialize_fracture_pbi::run(repo, &inputs).expect("materialize");
+        seed_open_fracture_pbi(repo, "event-watcher", "colapsó el daemon pre-push hook");
         let out = run(repo, &inputs).expect("enrich");
         assert_eq!(out.get("unclassified"), Some(&json!(true)));
         assert_eq!(list_orch_events(repo).len(), 1);
+    }
+
+    fn seed_open_fracture_pbi(repo: &Path, process_name: &str, error_trace: &str) {
+        let hash = crate::core::fracture_pbi::fracture_trace_hash(error_trace);
+        let process = crate::core::fracture_pbi::slugify_process_name(process_name);
+        let name = crate::core::fracture_pbi::display_filename_fix(process_name, &hash);
+        let body = format!(
+            "---\ndocument_id: PBI-FIX-FRACTURE-{hash}\nfracture_hash: {hash}\nfracture_process: {process}\nstatus: abierto\n---\n\n## Conclusión Analítica y Propuesta Evolutiva\n\n_Pendiente de síntesis Mayeuta (Kintsugi async)._\n"
+        );
+        fs::write(repo.join("docs/todos/pending").join(name), body).unwrap();
     }
 
     fn write_pbi(repo: &Path, rel: &str) {

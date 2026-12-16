@@ -2042,6 +2042,74 @@ impl SubscriberDispatchPort for ProdSubscriberDispatchPort {
     }
 }
 
+pub(crate) enum FractureTelegramGuard {
+    SkippedAlready,
+    Sent,
+    Failed(String),
+}
+
+pub(crate) fn dispatch_fracture_telegram_with_guard<F>(
+    repo: &Path,
+    event: &Value,
+    mut send_fn: F,
+) -> FractureTelegramGuard
+where
+    F: FnMut(&str) -> Result<(bool, Value), String>,
+{
+    let payload = event.get("payload").cloned().unwrap_or_else(|| json!({}));
+    let Some(fp) = super::materialize_fracture_pbi::system_fracture_fingerprint(&payload) else {
+        return FractureTelegramGuard::Failed("fingerprint de fractura no resoluble".into());
+    };
+    let store = match sddia_telemetry_rollup::FsAnomalyStore::from_repo_cumulo(repo) {
+        Ok(store) => store,
+        Err(err) => return FractureTelegramGuard::Failed(err.to_string()),
+    };
+    match sddia_telemetry_rollup::AnomalyStorePort::load_by_fingerprint(&store, &fp) {
+        Ok(Some(rec)) if rec.telegram_notified_at_utc.is_some() => {
+            return FractureTelegramGuard::SkippedAlready;
+        }
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            let observed = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let input = match super::materialize_fracture_pbi::system_fracture_anomaly_observation(
+                &payload,
+                observed,
+            ) {
+                Ok(input) => input,
+                Err(err) => return FractureTelegramGuard::Failed(err),
+            };
+            if let Err(err) =
+                sddia_telemetry_rollup::AnomalyStorePort::record_pending_triage(&store, &input)
+            {
+                return FractureTelegramGuard::Failed(err.to_string());
+            }
+        }
+        Err(err) => return FractureTelegramGuard::Failed(err.to_string()),
+    }
+    let Some(message) = build_telegram_message_from_event(event) else {
+        return FractureTelegramGuard::Failed("mensaje Telegram vacio".into());
+    };
+    match send_fn(&message) {
+        Ok((true, _)) => {
+            let now = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+            match sddia_telemetry_rollup::AnomalyStorePort::mark_telegram_notified(&store, &fp, &now)
+            {
+                Ok(_) => FractureTelegramGuard::Sent,
+                Err(err) => FractureTelegramGuard::Failed(err.to_string()),
+            }
+        }
+        Ok((false, body)) => {
+            let err = body
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("send-telegram-notification failed")
+                .to_string();
+            FractureTelegramGuard::Failed(err)
+        }
+        Err(err) => FractureTelegramGuard::Failed(err),
+    }
+}
+
 pub(crate) fn dispatch_subscriber(
     repo: &Path,
     subscriber: &Value,
@@ -2196,6 +2264,23 @@ pub(crate) fn dispatch_subscriber_with_ports(
     }
 
     if subscriber.get("tool").and_then(|v| v.as_str()) == Some("send-telegram-notification") {
+        let event_type = event
+            .get("event_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if event_type == "System_Fracture_Detected" {
+            match dispatch_fracture_telegram_with_guard(repo, event, |message| {
+                invoke_send_telegram_notification(repo, message)
+            }) {
+                FractureTelegramGuard::SkippedAlready => {
+                    return (sid, "skipped-telegram-already-notified".into(), None, 0);
+                }
+                FractureTelegramGuard::Sent => return (sid, "success".into(), None, 0),
+                FractureTelegramGuard::Failed(err) => {
+                    return (sid, "failed".into(), Some(err), 1);
+                }
+            }
+        }
         let message = build_telegram_message_from_event(event);
         let Some(message) = message else {
             return (sid, "skipped-empty-message".into(), None, 0);
@@ -5838,5 +5923,78 @@ mod aut52_route_redb {
         let out = super::route_domain_batch(repo, vec![rel]);
         assert_eq!(out.get("success"), Some(&json!(false)));
         assert_eq!(out.get("exitCode"), Some(&json!(1)));
+    }
+}
+
+#[cfg(test)]
+mod aut263_fracture_telegram_guard {
+    use super::{dispatch_fracture_telegram_with_guard, FractureTelegramGuard};
+    use sddia_telemetry_rollup::AnomalyStorePort;
+    use serde_json::json;
+    use std::fs;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn lab() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("SddIA/core")).unwrap();
+        fs::write(
+            tmp.path().join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry/","telemetryAnomaliesRel":"anomalies/"}}"#,
+        )
+        .unwrap();
+        tmp
+    }
+
+    fn event() -> serde_json::Value {
+        json!({
+            "event_type": "System_Fracture_Detected",
+            "payload": {
+                "process_name": "event-watcher",
+                "error_trace": "colapso controlado",
+                "agent_emitter": "argos",
+                "attempted_action": "route-domain-event"
+            }
+        })
+    }
+
+    #[test]
+    fn aut263_fracture_telegram_sends_once_and_retries_after_failure() {
+        let tmp = lab();
+        let repo = tmp.path();
+        let ev = event();
+        let sends = AtomicUsize::new(0);
+        let first = dispatch_fracture_telegram_with_guard(repo, &ev, |_msg| {
+            sends.fetch_add(1, Ordering::SeqCst);
+            Err("red caida".into())
+        });
+        assert!(matches!(first, FractureTelegramGuard::Failed(_)));
+        assert_eq!(sends.load(Ordering::SeqCst), 1);
+        let fp = super::super::materialize_fracture_pbi::system_fracture_fingerprint(
+            ev.get("payload").unwrap(),
+        )
+        .unwrap();
+        let store = sddia_telemetry_rollup::FsAnomalyStore::from_repo_cumulo(repo).unwrap();
+        let rec = store.load_by_fingerprint(&fp).unwrap().unwrap();
+        assert!(rec.telegram_notified_at_utc.is_none());
+        assert_eq!(rec.status, sddia_io::AnomalyStatus::PendingTriage);
+        let name = sddia_telemetry_rollup::anomaly_json_filename(&fp);
+        assert!(name.len() <= 128);
+        assert!(format!("{name}.tmp").len() <= 128);
+
+        let second = dispatch_fracture_telegram_with_guard(repo, &ev, |_msg| {
+            sends.fetch_add(1, Ordering::SeqCst);
+            Ok((true, json!({"success": true})))
+        });
+        assert!(matches!(second, FractureTelegramGuard::Sent));
+        assert_eq!(sends.load(Ordering::SeqCst), 2);
+        let sealed = store.load_by_fingerprint(&fp).unwrap().unwrap();
+        assert!(sealed.telegram_notified_at_utc.is_some());
+
+        let third = dispatch_fracture_telegram_with_guard(repo, &ev, |_msg| {
+            sends.fetch_add(1, Ordering::SeqCst);
+            Ok((true, json!({"success": true})))
+        });
+        assert!(matches!(third, FractureTelegramGuard::SkippedAlready));
+        assert_eq!(sends.load(Ordering::SeqCst), 2);
     }
 }

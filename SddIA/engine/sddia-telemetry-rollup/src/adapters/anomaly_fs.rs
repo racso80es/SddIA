@@ -2,7 +2,8 @@
 
 use crate::adapters::friction_dedupe_fs::{stem_for_dedupe_key, MAX_CLUSTER_FILENAME_BYTES};
 use crate::ports::anomaly_store::{
-    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, RecordAnomalyObservation,
+    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, PromoteAnomalyInput,
+    RecordAnomalyObservation,
 };
 use sddia_io::{
     anomaly_fingerprint, map_friction_code, AnomalyRecord, AnomalyStatus, FrictionCodeDto,
@@ -282,6 +283,7 @@ fn build_new(obs: &RecordAnomalyObservation, fingerprint: &str) -> AnomalyRecord
         last_seen_at_utc: obs.observed_at_utc.clone(),
         tracker_ref: None,
         dismiss_reason: None,
+        telegram_notified_at_utc: None,
     }
 }
 
@@ -322,6 +324,7 @@ fn accumulate(
         last_seen_at_utc: obs.observed_at_utc.clone(),
         tracker_ref: existing.tracker_ref,
         dismiss_reason: existing.dismiss_reason,
+        telegram_notified_at_utc: existing.telegram_notified_at_utc,
     })
 }
 
@@ -414,6 +417,186 @@ impl AnomalyStorePort for FsAnomalyStore {
         }
         Ok(Some(record))
     }
+
+    fn record_pending_triage(
+        &self,
+        input: &PromoteAnomalyInput,
+    ) -> Result<PersistedAnomalyResult, AnomalyStoreError> {
+        let obs = &input.observation;
+        let raw_input = raw_input_for_fingerprint(obs)?;
+        validate_id_list(&input.extra_execution_ids)?;
+        validate_id_list(&input.extra_tracker_refs)?;
+        let fingerprint = anomaly_fingerprint(obs.severity, &raw_input, obs.context.trim());
+        let file_name = anomaly_json_filename(&fingerprint);
+        ensure_filename_budget(&file_name)?;
+        let final_path = self.anomalies_dir.join(&file_name);
+        let created = !final_path.is_file();
+        let occurrences = input.occurrences.max(1);
+        let added_duration = obs.duration_ms_impacted.max(0);
+        let record = if created {
+            let mut execution_ids = Vec::new();
+            let mut tracker_refs = Vec::new();
+            push_unique(&mut execution_ids, obs.execution_id.as_deref());
+            for item in &input.extra_execution_ids {
+                push_unique(&mut execution_ids, Some(item));
+            }
+            push_unique(&mut tracker_refs, obs.tracker_ref.as_deref());
+            for item in &input.extra_tracker_refs {
+                push_unique(&mut tracker_refs, Some(item));
+            }
+            AnomalyRecord {
+                fingerprint: fingerprint.clone(),
+                code: obs.code,
+                raw_code: stored_raw(obs),
+                severity: obs.severity,
+                origin: obs.origin,
+                status: AnomalyStatus::PendingTriage,
+                occurrences,
+                duration_ms_impacted: added_duration,
+                pareto_score: compute_pareto_score(occurrences, added_duration),
+                execution_ids,
+                tracker_refs,
+                first_seen_at_utc: obs.observed_at_utc.clone(),
+                last_seen_at_utc: obs.observed_at_utc.clone(),
+                tracker_ref: None,
+                dismiss_reason: None,
+                telegram_notified_at_utc: None,
+            }
+        } else {
+            let text = fs::read_to_string(&final_path)
+                .map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+            let existing: AnomalyRecord = serde_json::from_str(&text).map_err(|_| {
+                AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into())
+            })?;
+            if existing.fingerprint != fingerprint {
+                return Err(AnomalyStoreError::CorruptRecord(
+                    "fingerprint de fichero no coincide".into(),
+                ));
+            }
+            let duration = existing.duration_ms_impacted.saturating_add(added_duration);
+            let occurrences = existing.occurrences.saturating_add(occurrences);
+            let mut execution_ids = existing.execution_ids;
+            let mut tracker_refs = existing.tracker_refs;
+            push_unique(&mut execution_ids, obs.execution_id.as_deref());
+            for item in &input.extra_execution_ids {
+                push_unique(&mut execution_ids, Some(item));
+            }
+            push_unique(&mut tracker_refs, obs.tracker_ref.as_deref());
+            for item in &input.extra_tracker_refs {
+                push_unique(&mut tracker_refs, Some(item));
+            }
+            let status = if existing.status == AnomalyStatus::Observed {
+                AnomalyStatus::PendingTriage
+            } else {
+                existing.status
+            };
+            AnomalyRecord {
+                fingerprint: existing.fingerprint,
+                code: existing.code,
+                raw_code: existing.raw_code.or_else(|| stored_raw(obs)),
+                severity: existing.severity,
+                origin: existing.origin,
+                status,
+                occurrences,
+                duration_ms_impacted: duration,
+                pareto_score: compute_pareto_score(occurrences, duration),
+                execution_ids,
+                tracker_refs,
+                first_seen_at_utc: existing.first_seen_at_utc,
+                last_seen_at_utc: obs.observed_at_utc.clone(),
+                tracker_ref: existing.tracker_ref,
+                dismiss_reason: existing.dismiss_reason,
+                telegram_notified_at_utc: existing.telegram_notified_at_utc,
+            }
+        };
+        self.persist_record(&file_name, &record)?;
+        Ok(PersistedAnomalyResult {
+            record,
+            file_name,
+            created,
+        })
+    }
+
+    fn mark_telegram_notified(
+        &self,
+        fingerprint: &str,
+        notified_at_utc: &str,
+    ) -> Result<bool, AnomalyStoreError> {
+        let stamped = notified_at_utc.trim();
+        if stamped.is_empty() {
+            return Err(AnomalyStoreError::Validation(
+                "telegram_notified_at_utc vacio".into(),
+            ));
+        }
+        if text_has_absolute_path(stamped) {
+            return Err(AnomalyStoreError::Validation(
+                "DA-2: ruta absoluta detectada en AnomalyRecord".into(),
+            ));
+        }
+        let file_name = anomaly_json_filename(fingerprint);
+        ensure_filename_budget(&file_name)?;
+        let path = self.anomalies_dir.join(&file_name);
+        if !path.is_file() {
+            return Err(AnomalyStoreError::Validation(
+                "anomalía inexistente para sello Telegram".into(),
+            ));
+        }
+        let text = fs::read_to_string(&path).map_err(|e| AnomalyStoreError::Io(e.to_string()))?;
+        let mut record: AnomalyRecord = serde_json::from_str(&text)
+            .map_err(|_| AnomalyStoreError::CorruptRecord("AnomalyRecord ilegible".into()))?;
+        if record.fingerprint != fingerprint {
+            return Err(AnomalyStoreError::CorruptRecord(
+                "fingerprint de fichero no coincide".into(),
+            ));
+        }
+        if record.telegram_notified_at_utc.is_some() {
+            return Ok(false);
+        }
+        record.telegram_notified_at_utc = Some(stamped.to_string());
+        self.persist_record(&file_name, &record)?;
+        Ok(true)
+    }
+}
+
+impl FsAnomalyStore {
+    fn persist_record(&self, file_name: &str, record: &AnomalyRecord) -> Result<(), AnomalyStoreError> {
+        let body = format!(
+            "{}\n",
+            serde_json::to_string_pretty(record)
+                .map_err(|e| AnomalyStoreError::Io(e.to_string()))?
+        );
+        if json_body_has_absolute_path(&body) {
+            return Err(AnomalyStoreError::Validation(
+                "DA-2: ruta absoluta detectada en AnomalyRecord".into(),
+            ));
+        }
+        write_atomic(&self.anomalies_dir, file_name, &body)
+    }
+}
+
+fn ensure_filename_budget(file_name: &str) -> Result<(), AnomalyStoreError> {
+    let tmp_name = format!("{file_name}.tmp");
+    if file_name.len() > MAX_ANOMALY_FILENAME_BYTES || tmp_name.len() > MAX_ANOMALY_FILENAME_BYTES {
+        return Err(AnomalyStoreError::Validation(
+            "nombre de fichero supera 128 bytes".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_id_list(items: &[String]) -> Result<(), AnomalyStoreError> {
+    for item in items {
+        let trimmed = item.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if text_has_absolute_path(trimmed) {
+            return Err(AnomalyStoreError::Validation(
+                "DA-2: ruta absoluta detectada en AnomalyRecord".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -656,5 +839,185 @@ mod aut262_tests {
         assert!(matches!(err, AnomalyStoreError::Validation(_)));
         let dir = tmp.path().join(".SddIA/telemetry/anomalies");
         assert!(!dir.exists());
+    }
+
+    fn promote(obs: RecordAnomalyObservation, occurrences: u64) -> PromoteAnomalyInput {
+        PromoteAnomalyInput {
+            extra_execution_ids: obs.execution_id.clone().into_iter().collect(),
+            extra_tracker_refs: obs.tracker_ref.clone().into_iter().collect(),
+            occurrences,
+            observation: obs,
+        }
+    }
+
+    #[test]
+    fn aut263_record_pending_triage_creates_promotes_and_preserves_triaged_status() {
+        let tmp = TempDir::new().unwrap();
+        write_cumulo(tmp.path(), "anomalies/");
+        let store = FsAnomalyStore::from_repo_cumulo(tmp.path()).unwrap();
+        let created = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::PegamentoCognitivo,
+                    Some("PEGAMENTO_COGNITIVO"),
+                    "cluster-ctx",
+                    10,
+                    Some("exec-1"),
+                    Some("AUT-263"),
+                    "2026-12-16T12:00:00Z",
+                ),
+                3,
+            ))
+            .unwrap();
+        assert!(created.created);
+        assert_eq!(created.record.status, AnomalyStatus::PendingTriage);
+        assert_eq!(created.record.occurrences, 3);
+        assert_eq!(created.record.duration_ms_impacted, 10);
+        assert_eq!(created.record.pareto_score, 30.0);
+        assert!(created.file_name.len() <= 128);
+        assert!(format!("{}.tmp", created.file_name).len() <= 128);
+        assert!(created.record.telegram_notified_at_utc.is_none());
+
+        let again = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::PegamentoCognitivo,
+                    Some("PEGAMENTO_COGNITIVO"),
+                    "cluster-ctx",
+                    5,
+                    Some("exec-2"),
+                    Some("AUT-264"),
+                    "2026-12-16T13:00:00Z",
+                ),
+                2,
+            ))
+            .unwrap();
+        assert!(!again.created);
+        assert_eq!(again.record.status, AnomalyStatus::PendingTriage);
+        assert_eq!(again.record.occurrences, 5);
+        assert_eq!(again.record.duration_ms_impacted, 15);
+        assert_eq!(
+            again.record.execution_ids,
+            vec!["exec-1".to_string(), "exec-2".to_string()]
+        );
+
+        let path = tmp
+            .path()
+            .join(".SddIA/telemetry/anomalies")
+            .join(&created.file_name);
+        let mut raw: AnomalyRecord = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        raw.status = AnomalyStatus::Observed;
+        fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&raw).unwrap())).unwrap();
+        let promoted = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::PegamentoCognitivo,
+                    Some("PEGAMENTO_COGNITIVO"),
+                    "cluster-ctx",
+                    1,
+                    None,
+                    None,
+                    "2026-12-16T14:00:00Z",
+                ),
+                1,
+            ))
+            .unwrap();
+        assert_eq!(promoted.record.status, AnomalyStatus::PendingTriage);
+
+        let mut kept = promoted.record.clone();
+        kept.status = AnomalyStatus::Dismissed;
+        fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&kept).unwrap())).unwrap();
+        let dismissed = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::PegamentoCognitivo,
+                    Some("PEGAMENTO_COGNITIVO"),
+                    "cluster-ctx",
+                    1,
+                    None,
+                    None,
+                    "2026-12-16T15:00:00Z",
+                ),
+                1,
+            ))
+            .unwrap();
+        assert_eq!(dismissed.record.status, AnomalyStatus::Dismissed);
+
+        let mut promoted_status = dismissed.record.clone();
+        promoted_status.status = AnomalyStatus::Promoted;
+        fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string_pretty(&promoted_status).unwrap()),
+        )
+        .unwrap();
+        let stays = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::PegamentoCognitivo,
+                    Some("PEGAMENTO_COGNITIVO"),
+                    "cluster-ctx",
+                    0,
+                    None,
+                    None,
+                    "2026-12-16T16:00:00Z",
+                ),
+                0,
+            ))
+            .unwrap();
+        assert_eq!(stays.record.status, AnomalyStatus::Promoted);
+    }
+
+    #[test]
+    fn aut263_mark_telegram_notified_is_idempotent_and_rejects_da2() {
+        let tmp = TempDir::new().unwrap();
+        write_cumulo(tmp.path(), "anomalies/");
+        let store = FsAnomalyStore::from_repo_cumulo(tmp.path()).unwrap();
+        let saved = store
+            .record_pending_triage(&promote(
+                obs(
+                    FrictionCodeDto::ContrabandoSustrato,
+                    Some("CONTRABANDO_SUSTRATO"),
+                    "sello",
+                    1,
+                    None,
+                    None,
+                    "2026-12-16T12:00:00Z",
+                ),
+                1,
+            ))
+            .unwrap();
+        assert!(saved.file_name.len() <= 128);
+        let first = store
+            .mark_telegram_notified(&saved.record.fingerprint, "2026-12-16T18:00:00Z")
+            .unwrap();
+        assert!(first);
+        let loaded = store
+            .load_by_fingerprint(&saved.record.fingerprint)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            loaded.telegram_notified_at_utc.as_deref(),
+            Some("2026-12-16T18:00:00Z")
+        );
+        let second = store
+            .mark_telegram_notified(&saved.record.fingerprint, "2026-12-16T19:00:00Z")
+            .unwrap();
+        assert!(!second);
+        let loaded_again = store
+            .load_by_fingerprint(&saved.record.fingerprint)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            loaded_again.telegram_notified_at_utc.as_deref(),
+            Some("2026-12-16T18:00:00Z")
+        );
+        let missing = store.mark_telegram_notified("no-such-fingerprint", "2026-12-16T18:00:00Z");
+        assert!(matches!(missing, Err(AnomalyStoreError::Validation(_))));
+        let leaked = format!("2026-12-16T18:00:00Z /{}pt/leak", "o");
+        let rejected = store.mark_telegram_notified(&saved.record.fingerprint, &leaked);
+        assert!(matches!(rejected, Err(AnomalyStoreError::Validation(_))));
+        let rel = store.record_rel(&saved.file_name);
+        assert!(!rel.starts_with('/'));
+        assert!(!rel.contains(".."));
     }
 }

@@ -17,7 +17,8 @@ pub mod types;
 
 pub use engine::rollup::TelemetryRollupEngine;
 pub use ports::anomaly_store::{
-    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, RecordAnomalyObservation,
+    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, PromoteAnomalyInput,
+    RecordAnomalyObservation,
 };
 pub use ports::friction_cluster_dedupe::{FrictionClusterDedupePort, FrictionClusterError};
 pub use ports::kaizen_signal_sink::{KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort};

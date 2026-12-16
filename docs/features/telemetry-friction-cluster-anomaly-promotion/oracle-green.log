@@ -1,0 +1,28 @@
+# oracle-green AUT-263 telemetry-friction-cluster-anomaly-promotion
+
+## cargo test --lib
+cargo test --manifest-path SddIA/Cargo.toml --lib -p sddia-io -p sddia-telemetry-rollup -p execute-process
+execute-process: 1264 passed; 0 failed; 1 ignored
+sddia-io: 43 passed; 0 failed
+sddia-telemetry-rollup: 48 passed; 0 failed
+Total: 1355 passed / 0 failed
+
+## cargo build --release -p
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa
+Finished release. exit 0.
+Lote previo de crates stale (sin --workspace): exit 0.
+
+## verify-compiled-capsules --json
+SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa verify-compiled-capsules --json
+binary_count: 41
+crate_count: 41
+stale_count: 0
+missing_count: 0
+success: true
+
+## --seal-capsules
+write_genome: false
+write_witness: true
+count_ok: 33
+count_err: 0
+Resello puntual execute-process + sddia-qa: count_ok 2, count_err 0.

@@ -35,6 +35,14 @@ pub struct PersistedAnomalyResult {
     pub created: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct PromoteAnomalyInput {
+    pub observation: RecordAnomalyObservation,
+    pub occurrences: u64,
+    pub extra_execution_ids: Vec<String>,
+    pub extra_tracker_refs: Vec<String>,
+}
+
 pub trait AnomalyStorePort {
     fn record_observation(
         &self,
@@ -45,4 +53,15 @@ pub trait AnomalyStorePort {
         &self,
         fingerprint: &str,
     ) -> Result<Option<AnomalyRecord>, AnomalyStoreError>;
+
+    fn record_pending_triage(
+        &self,
+        input: &PromoteAnomalyInput,
+    ) -> Result<PersistedAnomalyResult, AnomalyStoreError>;
+
+    fn mark_telegram_notified(
+        &self,
+        fingerprint: &str,
+        notified_at_utc: &str,
+    ) -> Result<bool, AnomalyStoreError>;
 }
