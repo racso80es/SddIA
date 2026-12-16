@@ -1,7 +1,7 @@
 ---
 feature_name: sddia-io-contrato-unificado-anomalyrecord
-created: "2026-12-16"
-updated: "2026-12-16T15:08:00Z"
+created: 2026-12-16
+updated: 2026-12-16T15:08:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -11,7 +11,7 @@ branch_name: feat/sddia-io-contrato-unificado-anomalyrecord
 persist_ref: docs/features/sddia-io-contrato-unificado-anomalyrecord
 tracker_ref: AUT-261
 document_id: AUT-261
-execution_id: "ef16ca51-a2c0-4a3e-9bef-3bc79d097b1f"
+execution_id: ef16ca51-a2c0-4a3e-9bef-3bc79d097b1f
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -20,8 +20,8 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-machine-prosthesis_subprocess
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-16T15:07:59Z; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 11788fbe604aba49051db56ff83559a1; sin stdout inventado"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-16T15:07:59Z; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 11788fbe604aba49051db56ff83559a1; sin stdout inventado
 checks:
   global: APTO
   branch: APTO
@@ -49,10 +49,14 @@ git_changes:
   base: main
   source: evidence-bridge-prosthesis_subprocess
   paths_observed_static:
-    - SddIA/sddia-io/src/execution_telemetry_contracts.rs
-    - SddIA/sddia-io/src/lib.rs
-    - docs/features/sddia-io-contrato-unificado-anomalyrecord/
-    - docs/audits/AUT-261.md
+  - SddIA/sddia-io/src/execution_telemetry_contracts.rs
+  - SddIA/sddia-io/src/lib.rs
+  - docs/features/sddia-io-contrato-unificado-anomalyrecord/
+  - docs/audits/AUT-261.md
+validated_base_sha: a9f9e7d22792b45c49622f0bcc814c303725eee3
+validated_head_sha: 518be5997f6c0805275e7081a8466dac44a9619c
+validated_tree_sha: 19739ceb4e742d3a1f9ec41b8446ff22554ea27a
+diff_digest: sha256:e9dc46acf204d81ec9865cc6df68e86cf9c09e946e9d3b41bfda4a62dec212f4
 ---
 
 # Validación — AUT-261 (Argos / Verificación)
