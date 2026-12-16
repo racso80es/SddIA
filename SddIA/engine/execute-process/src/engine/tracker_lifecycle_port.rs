@@ -184,7 +184,8 @@ pub fn invoke(
             }
         }
     }
-    match resolve_target(repo, &inputs)? {
+    passthrough_list_issues(&mut request);
+    let result = match resolve_target(repo, &inputs)? {
         LifecycleTarget::Remote { tool } => super::capsules::invoke_tool_for_process(
             repo,
             &tool,
@@ -198,7 +199,60 @@ pub fn invoke(
             "TRACKER_UNCONFIGURED: sin tracker.provider resuelto; no se escribe backlog local"
                 .into(),
         ),
+    }?;
+    Ok(propagate_list_issues_meta(&request, result))
+}
+
+/// Inyecta los params aditivos de `list_issues` sin retirar `team_key`, `kind` ni el resto.
+fn passthrough_list_issues(request: &mut Value) {
+    if request.get("operation").and_then(|v| v.as_str()) != Some("list_issues") {
+        return;
     }
+    let params = sddia_io::tracker_list_issues::ListIssuesParams::from_value(request);
+    let Some(obj) = request.as_object_mut() else {
+        return;
+    };
+    obj.insert("paginate_all".into(), json!(params.paginate_all));
+    obj.insert("only_open".into(), json!(params.only_open));
+    obj.insert("max_pages".into(), json!(params.max_pages));
+    obj.insert("max_items".into(), json!(params.max_items));
+    obj.insert("first".into(), json!(params.first));
+    obj.insert("labels".into(), json!(params.merged_labels()));
+    match &params.state_types {
+        Some(types) => {
+            obj.insert("state_types".into(), json!(types));
+        }
+        None => {
+            obj.remove("state_types");
+        }
+    }
+    if let Some(after) = &params.after {
+        obj.insert("after".into(), json!(after));
+    }
+    if let Some(label) = &params.label {
+        obj.insert("label".into(), json!(label));
+    }
+}
+
+/// Conserva `list_truncated`, `pages_fetched` y `page_info` si el adaptador ya los emitió.
+fn propagate_list_issues_meta(request: &Value, mut result: Value) -> Value {
+    if request.get("operation").and_then(|v| v.as_str()) != Some("list_issues") {
+        return result;
+    }
+    let Some(obj) = result.as_object_mut() else {
+        return result;
+    };
+    let returned = obj
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|items| items.len())
+        .unwrap_or(0);
+    obj.entry("pages_fetched").or_insert(json!(1));
+    obj.entry("total_returned").or_insert(json!(returned));
+    obj.entry("list_truncated").or_insert(json!(false));
+    obj.entry("page_info")
+        .or_insert(json!({ "has_next_page": false, "end_cursor": null }));
+    result
 }
 
 pub fn pending_dir(repo: &Path) -> Result<PathBuf, String> {
@@ -528,5 +582,82 @@ mod tests {
         let _ = fs::remove_file(core.join(".SddIA/projects").join(format!("{slug}.md")));
         let _ = fs::remove_file(core.join(".SddIA").join(format!("{slug}.md")));
         let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
+    }
+
+    #[test]
+    fn list_issues_passthrough_keeps_additive_meta() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"todos":{"pending":"cola/abiertos","done":"cola/cerrados"}}}"#,
+        )
+        .unwrap();
+        project_pair(repo, "lab-file", "tracker:\n  provider: file\n");
+        let names = ["pbi-open.md", "HU-story.md", "pbi-done.md"];
+        for name in names {
+            assert!(name.len() <= 128, "file_name.len()={}", name.len());
+        }
+        fs::create_dir_all(repo.join("cola/abiertos")).unwrap();
+        fs::create_dir_all(repo.join("cola/cerrados")).unwrap();
+        fs::write(
+            repo.join("cola/abiertos/pbi-open.md"),
+            "---\nstatus: backlog\nlabels:\n  - pbi\n---\n# open\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join("cola/abiertos/HU-story.md"),
+            "---\nstatus: started\nlabel: hu\n---\n# story\n",
+        )
+        .unwrap();
+        fs::write(
+            repo.join("cola/cerrados/pbi-done.md"),
+            "---\nstatus: completed\nlabels:\n  - pbi\n---\n# done\n",
+        )
+        .unwrap();
+        let out = invoke(
+            repo,
+            &json!({"project_slug": "lab-file"}),
+            json!({
+                "operation": "list_issues",
+                "team_key": "MAN",
+                "kind": "all",
+                "paginate_all": true,
+                "only_open": true,
+                "label": "pbi",
+                "max_items": 10,
+                "state_types": ["backlog", "started"]
+            }),
+            "tracker-stamp",
+        )
+        .unwrap();
+        assert_eq!(out["pages_fetched"], 1);
+        assert_eq!(out["list_truncated"], false);
+        assert_eq!(out["page_info"]["has_next_page"], false);
+        assert!(out["page_info"]["end_cursor"].is_null());
+        let items = out["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["issue_ref"], "pbi-open");
+        assert_eq!(items[0]["state_type"], "backlog");
+        let path = items[0]["path"].as_str().unwrap();
+        assert_eq!(path, "cola/abiertos/pbi-open.md");
+        assert!(!path.starts_with('/'));
+        assert_eq!(out["total_returned"], 1);
+
+        let truncated = invoke(
+            repo,
+            &json!({"project_slug": "lab-file"}),
+            json!({
+                "operation": "list_issues",
+                "kind": "all",
+                "max_items": 1
+            }),
+            "tracker-stamp",
+        )
+        .unwrap();
+        assert_eq!(truncated["list_truncated"], true);
+        assert_eq!(truncated["pages_fetched"], 1);
+        assert_eq!(truncated["total_returned"], 1);
     }
 }

@@ -192,6 +192,7 @@ fn issue_reduced(node: &Value) -> Value {
         "title": node.get("title"),
         "description": node.get("description"),
         "state": node.pointer("/state/name"),
+        "state_type": node.pointer("/state/type"),
         "priority": node.get("priority"),
         "labels": labels,
         "parent": node.pointer("/parent/identifier"),
@@ -274,12 +275,20 @@ fn graphql_post(url: &str, token: &str, query: &str, variables: Value) -> Result
     Ok(body)
 }
 
-fn build_list_issues_query(include_label_filter: bool, include_project: bool) -> String {
+fn build_list_issues_query(
+    include_label_filter: bool,
+    include_project: bool,
+    include_state_filter: bool,
+) -> String {
     let mut vars = "$teamKey: String!, $first: Int!, $after: String".to_string();
     let mut filter_parts = Vec::new();
     if include_label_filter {
         vars.push_str(", $labels: [String!]");
         filter_parts.push("labels: { name: { in: $labels } }");
+    }
+    if include_state_filter {
+        vars.push_str(", $stateTypes: [String!]");
+        filter_parts.push("state: { type: { in: $stateTypes } }");
     }
     if include_project {
         vars.push_str(", $projectId: ID!");
@@ -298,7 +307,7 @@ fn build_list_issues_query(include_label_filter: bool, include_project: bool) ->
   teams(filter: {{ key: {{ eq: $teamKey }} }}) {{
     nodes {{
       {issues} {{
-        nodes {{ id identifier title description priority url updatedAt state {{ name }} labels {{ nodes {{ name }} }} parent {{ identifier }} }}
+        nodes {{ id identifier title description priority url updatedAt state {{ name type }} labels {{ nodes {{ name }} }} parent {{ identifier }} }}
         pageInfo {{ hasNextPage endCursor }}
       }}
     }}
@@ -432,48 +441,34 @@ fn lab_inline_mock(req: &Value) -> Result<Value, LinearFail> {
         "list_issues" => {
             let team_key = required_str(inner, "team_key")?;
             let project_id = optional_str(inner, "project_id");
-            let labels = inner.get("labels").and_then(|v| v.as_array());
-            let mut items = if labels.map(|a| !a.is_empty()).unwrap_or(false) {
-                vec![json!({
+            let mut items = vec![
+                json!({
                     "id": "i1",
                     "identifier": format!("{team_key}-1"),
                     "title": "HU mock",
                     "state": "Backlog",
+                    "state_type": "backlog",
                     "priority": 2,
                     "labels": ["hu"],
                     "parent": null,
                     "children": [],
                     "url": format!("https://linear.app/{team_key}-1"),
                     "updated_at": "2026-10-02T00:00:00Z",
-                })]
-            } else {
-                vec![
-                    json!({
-                        "id": "i1",
-                        "identifier": format!("{team_key}-1"),
-                        "title": "HU mock",
-                        "state": "Backlog",
-                        "priority": 2,
-                        "labels": ["hu"],
-                        "parent": null,
-                        "children": [],
-                        "url": format!("https://linear.app/{team_key}-1"),
-                        "updated_at": "2026-10-02T00:00:00Z",
-                    }),
-                    json!({
-                        "id": "i2",
-                        "identifier": format!("{team_key}-2"),
-                        "title": "other label",
-                        "state": "Backlog",
-                        "priority": 1,
-                        "labels": ["other"],
-                        "parent": null,
-                        "children": [],
-                        "url": format!("https://linear.app/{team_key}-2"),
-                        "updated_at": "2026-10-02T00:00:00Z",
-                    }),
-                ]
-            };
+                }),
+                json!({
+                    "id": "i2",
+                    "identifier": format!("{team_key}-2"),
+                    "title": "other label",
+                    "state": "Backlog",
+                    "state_type": "backlog",
+                    "priority": 1,
+                    "labels": ["other"],
+                    "parent": null,
+                    "children": [],
+                    "url": format!("https://linear.app/{team_key}-2"),
+                    "updated_at": "2026-10-02T00:00:00Z",
+                }),
+            ];
             let prefix = format!("{team_key}-");
             for stored in lab_state::lab_list_issues() {
                 let id = stored
@@ -501,10 +496,7 @@ fn lab_inline_mock(req: &Value) -> Result<Value, LinearFail> {
                     item.get("project_id").and_then(|v| v.as_str()) == Some(pid.as_str())
                 });
             }
-            Ok(json!({
-                "items": items,
-                "page_info": { "has_next_page": false, "end_cursor": null }
-            }))
+            Ok(lab_list_result(inner, items))
         }
         "update_issue_state" => {
             let issue_ref_scope = optional_str(inner, "issue_ref").unwrap_or_default();
@@ -703,73 +695,184 @@ fn run_fetch_issue(req: &Value, url: &str, token: &str) -> Result<Value, LinearF
 }
 
 fn list_issues_first(inner: &Value) -> i64 {
-    match inner.get("first") {
-        None => 20,
-        Some(v) => {
-            if let Some(n) = v.as_u64() {
-                if n == 0 {
-                    return 20;
-                }
-                return n.min(20) as i64;
-            }
-            if let Some(n) = v.as_i64() {
-                if n <= 0 {
-                    return 20;
-                }
-                return (n as u64).min(20) as i64;
-            }
-            20
+    sddia_io::tracker_list_issues::ListIssuesParams::from_value(inner).first
+}
+
+fn lab_state_type(item: &Value) -> Option<String> {
+    if let Some(explicit) = item.get("state_type").and_then(|v| v.as_str()) {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
         }
+    }
+    match item
+        .get("state")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "backlog" => Some("backlog".into()),
+        "cancelled" | "canceled" => Some("canceled".into()),
+        "done" | "completed" => Some("completed".into()),
+        "todo" | "unstarted" => Some("unstarted".into()),
+        "in progress" | "started" => Some("started".into()),
+        _ => None,
     }
 }
 
-fn run_list_issues(req: &Value, url: &str, token: &str) -> Result<Value, LinearFail> {
-    let inner = request_inner(req);
-    let team_key = required_str(inner, "team_key")?;
-    let first = list_issues_first(inner);
-    let after = optional_str(inner, "after");
-    let label_filter: Option<Vec<String>> = inner
-        .get("labels")
-        .and_then(|v| {
-            v.as_array().map(|arr| {
-                arr.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect::<Vec<_>>()
-            })
+fn item_label_names(item: &Value) -> Vec<String> {
+    item.get("labels")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|n| {
+                    n.as_str().map(str::to_string).or_else(|| {
+                        n.get("name")
+                            .and_then(|v| v.as_str())
+                            .map(str::to_string)
+                    })
+                })
+                .collect()
         })
-        .filter(|v| !v.is_empty());
+        .unwrap_or_default()
+}
 
-    let include_labels = label_filter.is_some();
-    let project_id = optional_str(inner, "project_id");
-    let query = build_list_issues_query(include_labels, project_id.is_some());
-    let mut variables = Map::new();
-    variables.insert("teamKey".into(), json!(team_key));
-    variables.insert("first".into(), json!(first));
-    if let Some(a) = after {
-        variables.insert("after".into(), json!(a));
+fn lab_list_result(inner: &Value, mut items: Vec<Value>) -> Value {
+    use sddia_io::tracker_list_issues::{ListIssuesParams, ListIssuesResult};
+    let params = ListIssuesParams::from_value(inner);
+    let wanted = params.merged_labels();
+    let state_filter = params.effective_state_types();
+    for item in &mut items {
+        if item.get("state_type").and_then(|v| v.as_str()).is_none() {
+            item["state_type"] = json!(lab_state_type(item));
+        }
     }
-    if let Some(labels) = label_filter {
-        variables.insert("labels".into(), json!(labels));
+    items.retain(|item| {
+        if !wanted.is_empty() {
+            let names = item_label_names(item);
+            if !names.iter().any(|n| wanted.iter().any(|w| w == n)) {
+                return false;
+            }
+        }
+        let state_type = item.get("state_type").and_then(|v| v.as_str());
+        match state_filter.as_deref() {
+            None => true,
+            Some([]) => false,
+            Some(filter) => match state_type {
+                Some(st) => filter.iter().any(|t| t == st),
+                None => filter
+                    .iter()
+                    .any(|t| matches!(t.as_str(), "backlog" | "unstarted" | "started")),
+            },
+        }
+    });
+    let total_matched = items.len();
+    let list_truncated = total_matched > params.max_items;
+    if items.len() > params.max_items {
+        items.truncate(params.max_items);
     }
-    if let Some(pid) = project_id {
-        variables.insert("projectId".into(), json!(pid));
-    }
+    ListIssuesResult::assemble(items, 1, list_truncated, false, None).to_value()
+}
 
-    let body = graphql_post(url, token, &query, Value::Object(variables))?;
-    let issues = body
+fn parse_issues_page(body: &Value) -> (Vec<Value>, bool, Option<String>) {
+    let nodes = body
         .pointer("/data/teams/nodes/0/issues/nodes")
         .and_then(|v| v.as_array())
         .cloned()
         .unwrap_or_default();
-    let page = body.pointer("/data/teams/nodes/0/issues/pageInfo").cloned().unwrap_or(json!({}));
-    let items: Vec<Value> = issues.iter().map(issue_reduced).collect();
-    Ok(json!({
-        "items": items,
-        "page_info": {
-            "has_next_page": page.get("hasNextPage"),
-            "end_cursor": page.get("endCursor"),
+    let page = body.pointer("/data/teams/nodes/0/issues/pageInfo");
+    let has_next = page
+        .and_then(|p| p.get("hasNextPage"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let end_cursor = page
+        .and_then(|p| p.get("endCursor"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    (nodes, has_next, end_cursor)
+}
+
+fn run_list_issues(req: &Value, url: &str, token: &str) -> Result<Value, LinearFail> {
+    use sddia_io::tracker_list_issues::{ListIssuesParams, ListIssuesResult};
+    let inner = request_inner(req);
+    let params = ListIssuesParams::from_value(inner);
+    let team_key = required_str(inner, "team_key")?;
+    let state_filter = params.effective_state_types();
+    if matches!(state_filter.as_ref(), Some(v) if v.is_empty()) {
+        return Ok(ListIssuesResult::assemble(Vec::new(), 0, false, false, None).to_value());
+    }
+    let labels = params.merged_labels();
+    let include_labels = !labels.is_empty();
+    let include_state = state_filter.as_ref().is_some_and(|v| !v.is_empty());
+    let project_id = optional_str(inner, "project_id");
+    let query = build_list_issues_query(include_labels, project_id.is_some(), include_state);
+
+    let mut items = Vec::new();
+    let mut pages_fetched = 0u32;
+    let mut cursor = params.after.clone();
+    let mut has_next = false;
+    let mut end_cursor: Option<String> = None;
+    let mut truncated = false;
+
+    loop {
+        if params.paginate_all {
+            if pages_fetched >= params.max_pages || items.len() >= params.max_items {
+                truncated = true;
+                break;
+            }
+        } else if pages_fetched >= 1 {
+            break;
         }
-    }))
+        let mut variables = Map::new();
+        variables.insert("teamKey".into(), json!(team_key));
+        variables.insert("first".into(), json!(list_issues_first(inner)));
+        if let Some(after) = &cursor {
+            variables.insert("after".into(), json!(after));
+        }
+        if include_labels {
+            variables.insert("labels".into(), json!(labels));
+        }
+        if include_state {
+            variables.insert("stateTypes".into(), json!(state_filter.clone().unwrap_or_default()));
+        }
+        if let Some(pid) = &project_id {
+            variables.insert("projectId".into(), json!(pid));
+        }
+        let body = graphql_post(url, token, &query, Value::Object(variables))?;
+        pages_fetched += 1;
+        let (nodes, page_has_next, page_end) = parse_issues_page(&body);
+        has_next = page_has_next;
+        end_cursor = page_end.clone();
+        for node in &nodes {
+            if items.len() >= params.max_items {
+                truncated = true;
+                break;
+            }
+            items.push(issue_reduced(node));
+        }
+        if truncated {
+            break;
+        }
+        if !params.paginate_all {
+            truncated = page_has_next;
+            break;
+        }
+        if !page_has_next {
+            break;
+        }
+        match page_end {
+            Some(next) => cursor = Some(next),
+            None => {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    Ok(ListIssuesResult::assemble(items, pages_fetched, truncated, has_next, end_cursor).to_value())
 }
 
 fn resolve_workflow_state_id(
@@ -1290,10 +1393,11 @@ mod tests {
 
     #[test]
     fn list_issues_query_includes_label_filter() {
-        let q = build_list_issues_query(true, false);
+        let q = build_list_issues_query(true, false, false);
         assert!(q.contains("labels: { name: { in: $labels } }"));
+        assert!(q.contains("state { name type }"));
         assert!(!q.contains("children { nodes"));
-        let q2 = build_list_issues_query(false, true);
+        let q2 = build_list_issues_query(false, true, false);
         assert!(q2.contains("project: { id: { eq: $projectId } }"));
         assert!(q2.contains("$projectId: ID!"));
         assert!(!q2.contains("$labels"));
@@ -1527,5 +1631,257 @@ mod tests {
         let text = std::fs::read_to_string(path).expect("main.rs");
         assert!(text.contains("mutation UpdateProject($id: String!, $projectId: ID!)"));
         assert!(text.contains("mutation UpdateState($id: String!, $stateId: String)"));
+    }
+
+    fn issue_node(id: &str, title: &str, state_type: &str) -> Value {
+        json!({
+            "id": id,
+            "identifier": id,
+            "title": title,
+            "description": "",
+            "priority": 0,
+            "url": "https://linear.app/lab",
+            "updatedAt": "2026-12-16T00:00:00Z",
+            "state": { "name": state_type, "type": state_type },
+            "labels": { "nodes": [{ "name": "pbi" }] },
+            "parent": { "identifier": null }
+        })
+    }
+
+    fn page_body(nodes: Vec<Value>, has_next: bool, cursor: Option<&str>) -> Value {
+        json!({
+            "data": {
+                "teams": {
+                    "nodes": [{
+                        "issues": {
+                            "nodes": nodes,
+                            "pageInfo": { "hasNextPage": has_next, "endCursor": cursor }
+                        }
+                    }]
+                }
+            }
+        })
+    }
+
+    fn serve_graphql(pages: Vec<Value>) -> (u16, Arc<Mutex<Vec<String>>>) {
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let cap = captured.clone();
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let listen = match server.server_addr() {
+            tiny_http::ListenAddr::IP(addr) => addr,
+            _ => panic!("expected IP listen addr"),
+        };
+        let port = listen.port();
+        thread::spawn(move || {
+            for page in pages {
+                let Ok(mut req) = server.recv() else {
+                    break;
+                };
+                let mut body = String::new();
+                let _ = req.as_reader().read_to_string(&mut body);
+                cap.lock().unwrap().push(body);
+                let _ = req.respond(Response::from_string(page.to_string()).with_header(
+                    tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]).unwrap(),
+                ));
+            }
+        });
+        (port, captured)
+    }
+
+    fn with_mock_url<F: FnOnce()>(port: u16, f: F) {
+        env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        env::set_var("SDDIA_LAB_MOCK_LINEAR_URL", format!("http://127.0.0.1:{port}/graphql"));
+        env::set_var("LINEAR_API_TOKEN", "pagination-token");
+        f();
+        env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
+        env::remove_var("SDDIA_LAB_MOCK_LINEAR_URL");
+        env::remove_var("LINEAR_API_TOKEN");
+    }
+
+    #[test]
+    fn aut271_query_builder_state_type_and_filters() {
+        let q = build_list_issues_query(true, false, true);
+        assert!(q.contains("state { name type }"));
+        assert!(q.contains("state: { type: { in: $stateTypes } }"));
+        assert!(q.contains("$stateTypes: [String!]"));
+        assert!(q.contains("labels: { name: { in: $labels } }"));
+        let reduced = issue_reduced(&issue_node("AUT-1", "uno", "started"));
+        assert_eq!(reduced["state"], "started");
+        assert_eq!(reduced["state_type"], "started");
+    }
+
+    #[test]
+    fn aut271_paginate_all_multipage() {
+        let _guard = TEST_ENV.lock().unwrap();
+        let (port, _) = serve_graphql(vec![
+            page_body(vec![issue_node("A-1", "uno", "backlog"), issue_node("A-2", "dos", "started")], true, Some("c1")),
+            page_body(vec![issue_node("A-3", "tres", "unstarted")], false, Some("c2")),
+        ]);
+        with_mock_url(port, || {
+            let out = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "A",
+                    "paginate_all": true,
+                    "max_pages": 5,
+                    "max_items": 10
+                }
+            }))
+            .unwrap();
+            assert_eq!(out["pages_fetched"], 2);
+            assert_eq!(out["total_returned"], 3);
+            assert_eq!(out["list_truncated"], false);
+            assert_eq!(out["page_info"]["has_next_page"], false);
+            assert_eq!(out["page_info"]["end_cursor"], "c2");
+            assert_eq!(out["items"][0]["state_type"], "backlog");
+        });
+
+        let (port_cap, _) = serve_graphql(vec![
+            page_body(vec![issue_node("B-1", "uno", "backlog")], true, Some("c1")),
+        ]);
+        with_mock_url(port_cap, || {
+            let capped = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "B",
+                    "paginate_all": true,
+                    "max_pages": 1,
+                    "max_items": 10
+                }
+            }))
+            .unwrap();
+            assert_eq!(capped["pages_fetched"], 1);
+            assert_eq!(capped["list_truncated"], true);
+            assert_eq!(capped["page_info"]["has_next_page"], true);
+        });
+
+        let (port_items, _) = serve_graphql(vec![
+            page_body(
+                vec![issue_node("C-1", "uno", "backlog"), issue_node("C-2", "dos", "started")],
+                true,
+                Some("c1"),
+            ),
+        ]);
+        with_mock_url(port_items, || {
+            let cut = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "C",
+                    "paginate_all": true,
+                    "max_items": 1
+                }
+            }))
+            .unwrap();
+            assert_eq!(cut["total_returned"], 1);
+            assert_eq!(cut["list_truncated"], true);
+            assert_eq!(cut["pages_fetched"], 1);
+        });
+    }
+
+    #[test]
+    fn aut271_paginate_false_truncation_flag() {
+        let _guard = TEST_ENV.lock().unwrap();
+        let (port, captured) = serve_graphql(vec![
+            page_body(vec![issue_node("D-1", "uno", "backlog")], true, Some("c1")),
+            page_body(vec![issue_node("D-2", "dos", "started")], false, Some("c2")),
+        ]);
+        with_mock_url(port, || {
+            let out = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "D",
+                    "paginate_all": false
+                }
+            }))
+            .unwrap();
+            assert_eq!(out["pages_fetched"], 1);
+            assert_eq!(out["total_returned"], 1);
+            assert_eq!(out["list_truncated"], true);
+            assert_eq!(out["page_info"]["has_next_page"], true);
+            assert_eq!(out["list_truncated"], out["page_info"]["has_next_page"]);
+        });
+        assert_eq!(captured.lock().unwrap().len(), 1);
+
+        let (port_done, _) = serve_graphql(vec![
+            page_body(vec![issue_node("E-1", "uno", "backlog")], false, None),
+        ]);
+        with_mock_url(port_done, || {
+            let done = dispatch(&json!({
+                "request": { "operation": "list_issues", "team_key": "E" }
+            }))
+            .unwrap();
+            assert_eq!(done["pages_fetched"], 1);
+            assert_eq!(done["list_truncated"], false);
+            assert_eq!(done["list_truncated"], done["page_info"]["has_next_page"]);
+        });
+    }
+
+    #[test]
+    fn aut271_lab_inline_mock_filters_and_meta() {
+        with_lab(|| {
+            let list = dispatch(&json!({
+                "request": { "operation": "list_issues", "team_key": "BX" }
+            }))
+            .unwrap();
+            assert_eq!(list["pages_fetched"], 1);
+            assert_eq!(list["total_returned"], 2);
+            assert_eq!(list["list_truncated"], false);
+            assert_eq!(list["page_info"]["has_next_page"], false);
+            assert!(list["page_info"]["end_cursor"].is_null());
+            assert_eq!(list["items"][0]["state_type"], "backlog");
+
+            let hu = dispatch(&json!({
+                "request": { "operation": "list_issues", "team_key": "BX", "label": "hu" }
+            }))
+            .unwrap();
+            assert_eq!(hu["items"].as_array().unwrap().len(), 1);
+            assert_eq!(hu["items"][0]["identifier"], "BX-1");
+
+            let open = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "BX",
+                    "only_open": true,
+                    "state_types": ["backlog"]
+                }
+            }))
+            .unwrap();
+            assert_eq!(open["total_returned"], 2);
+
+            let closed = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "BX",
+                    "state_types": ["completed"]
+                }
+            }))
+            .unwrap();
+            assert_eq!(closed["items"].as_array().unwrap().len(), 0);
+            assert_eq!(closed["list_truncated"], false);
+
+            let cut = dispatch(&json!({
+                "request": {
+                    "operation": "list_issues",
+                    "team_key": "BX",
+                    "max_items": 1
+                }
+            }))
+            .unwrap();
+            assert_eq!(cut["pages_fetched"], 1);
+            assert_eq!(cut["total_returned"], 1);
+            assert_eq!(cut["list_truncated"], true);
+
+            let synthetic = vec![
+                json!({"identifier": "Z-1", "state": "Cancelled", "labels": ["pbi"]}),
+                json!({"identifier": "Z-2", "state": "Backlog", "labels": ["pbi"]}),
+            ];
+            let filtered = lab_list_result(
+                &json!({"only_open": true, "labels": ["pbi"]}),
+                synthetic,
+            );
+            assert_eq!(filtered["items"].as_array().unwrap().len(), 1);
+            assert_eq!(filtered["items"][0]["identifier"], "Z-2");
+            assert_eq!(filtered["items"][0]["state_type"], "backlog");
+        });
     }
 }
