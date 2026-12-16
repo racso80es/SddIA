@@ -60,7 +60,7 @@ oracle_evidence:
     linear-tracker-adapter: 19 ok
     file-tracker-adapter: 3 ok
   seal_capsules: 'count_ok: 10; count_err: 0'
-  ka_tor_01: 'binary_count=41; crate_count=41; stale_count=0; missing_count=0; success=true'
+  ka_tor_01: binary_count=41; crate_count=41; stale_count=0; missing_count=0; success=true
 git_changes:
   branch: feat/aut-271-tracker-auto-pagination
   base: main
@@ -79,6 +79,10 @@ git_changes:
 blocking_findings: []
 non_blocking_findings:
 - DOC_ORACLE_RED_FILE
+validated_base_sha: 1895d5e6c8d57d0478ec6ea270af62fe7faa6fd9
+validated_head_sha: 9e4d3f6268713bd575f1a7cc4e8b48878a35e594
+validated_tree_sha: 746fc3248fe454bcaa7393d6ea33ed386a1d4bed
+diff_digest: sha256:5d49dc4cd6e2535cc894cadb2abf6b7113843e18da626619eb0815f3d1fce751
 ---
 
 # Validación — aut-271-tracker-auto-pagination (`AUT-271`)
