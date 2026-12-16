@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `52c0b6fd-055b-4a97-8d48-0d76dac00fe0` | 2026-12-16 | feat/sddia-qa-anomalies-governance — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/52c0b6fd-055b-4a97-8d48-0d76dac00fe0.md` |
 | `b3fb67a5-6062-4fc4-aa9c-e5df6d124f78` | 2026-12-16 | feat/telemetry-anomaly-recovery-hysteresis — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b3fb67a5-6062-4fc4-aa9c-e5df6d124f78.md` |
 | `5b4bf414-bf10-42b2-9ae7-eadbe720c9f8` | 2026-12-16 | feat/telemetry-friction-cluster-anomaly-promotion — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/5b4bf414-bf10-42b2-9ae7-eadbe720c9f8.md` |
 | `d2e722d8-2a66-4531-9a13-d571c6088445` | 2026-12-16 | feat/aut-262-anomalies-store-record-friction — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/d2e722d8-2a66-4531-9a13-d571c6088445.md` |
