@@ -28,10 +28,10 @@ phase: Verificación
 persist_ref: docs/fixes/aut-274
 tracker_ref: AUT-274
 document_id: PBI-FIX-CHECK-OPEN-ACS-NON-BLOCKING
-execution_id: "1ebcf3f7-99f8-4cf8-bb70-3cc071e18cf9"
+execution_id: 1ebcf3f7-99f8-4cf8-bb70-3cc071e18cf9
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: "22ac9b68b2dddc86ac21f4e6d828402c"
+git_evidence_digest: 22ac9b68b2dddc86ac21f4e6d828402c
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: argos_mcp_run_check_sddia_qa
@@ -46,6 +46,10 @@ git_changes:
 - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/reseal_validacion.rs
 - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/validacion_manifest.rs
 - docs/fixes/aut-274/
+validated_base_sha: 832466ecd82573b8a4a26871426f2e598c008129
+validated_head_sha: c2a4001f65f356147bc876dc139e7c5468b7d4ee
+validated_tree_sha: 62d770636938493408954c8a6df612628d3dd19f
+diff_digest: sha256:114fb637b201bb30875beee3d9b99f462703969ff996fcbf63424ce2c0bb1a2c
 ---
 
 # Validación — AUT-274 (Argos / Verificación)
