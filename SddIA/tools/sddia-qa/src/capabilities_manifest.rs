@@ -1,8 +1,11 @@
 //! Manifiesto declarativo de capacidades v1 (AUT-257). Solo lectura.
 
+use execute_process::core::parser::load_frontmatter_yaml;
 use execute_process::core::paths::load_paths_config;
+use execute_process::core::resolver::process_search_roots;
 use execute_process::engine::capsule_paths::load_compiled_capsule_roots;
 use serde_json::{json, Value};
+use serde_yaml::Value as YamlValue;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -327,6 +330,354 @@ fn identity(
     })
 }
 
+#[derive(Clone, Copy)]
+struct CliFlag {
+    name: &'static str,
+    takes_value: bool,
+    required: bool,
+    value_hint: Option<&'static str>,
+}
+
+const fn fl(
+    name: &'static str,
+    takes_value: bool,
+    required: bool,
+    value_hint: Option<&'static str>,
+) -> CliFlag {
+    CliFlag {
+        name,
+        takes_value,
+        required,
+        value_hint,
+    }
+}
+
+const F_AUDIT: &[CliFlag] = &[
+    fl("--scan", false, true, None),
+    fl("--json", false, false, None),
+];
+const F_CAPABILITIES: &[CliFlag] = &[fl("--json", false, true, None)];
+const F_EVOL_REHASH: &[CliFlag] = &[
+    fl("--id", true, true, Some("UUID")),
+    fl("--json", false, false, None),
+    fl("--dry-run", false, false, None),
+];
+const F_EVOL_IO: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--dry-run", false, false, None),
+    fl("--request-file", true, false, Some("PATH")),
+];
+const F_ALLOWLIST: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--base", true, false, Some("REF")),
+];
+const F_JSON: &[CliFlag] = &[fl("--json", false, false, None)];
+const F_ENTITY_ANEMIA: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--if-touched", false, false, None),
+    fl("--base", true, false, Some("REF")),
+];
+const F_DOTENV: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--include-local-vault", false, false, None),
+];
+const F_GATE_EVOL: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--range", false, false, None),
+    fl("--all", false, false, None),
+    fl("--if-touched", false, false, None),
+    fl("--sync-base", false, false, None),
+    fl("--require-synced-base", false, false, None),
+];
+const F_MIGRATE: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--write", true, false, Some("PATH")),
+    fl("--manifest", true, false, Some("PATH")),
+    fl("--lote", true, false, Some("LOTE")),
+    fl("--dry-run", false, false, None),
+];
+const F_RECALC: &[CliFlag] = &[
+    fl("--write", false, false, None),
+    fl("--files", true, false, Some("STEM")),
+];
+const F_BASELINE: &[CliFlag] = &[fl("--json", false, true, None)];
+const F_RESEAL: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--persist-ref", true, true, Some("PATH")),
+    fl("--branch", true, false, Some("NAME")),
+    fl("--head", true, false, Some("SHA")),
+    fl("--target-branch", true, false, Some("NAME")),
+];
+const F_CARGO_TEST: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("-p", true, false, Some("CRATE")),
+    fl("--package", true, false, Some("CRATE")),
+    fl("--lib", false, false, None),
+    fl("--exact", false, false, None),
+    fl("--test-threads", true, false, Some("N")),
+    fl("--nocapture", false, false, None),
+    fl("--quiet", false, false, None),
+];
+const F_EDA_E2E: &[CliFlag] = &[
+    fl("--entity-class", true, false, Some("CLASS")),
+    fl("--entity-name", true, false, Some("NAME")),
+    fl("--json", false, false, None),
+    fl("--event-file-path", true, false, Some("PATH")),
+    fl("--skip-create", false, false, None),
+];
+const F_IOTA: &[CliFlag] = &[
+    fl("--simulate", false, false, None),
+    fl("--require-physical", false, false, None),
+    fl("--json", false, false, None),
+    fl("--no-json", false, false, None),
+];
+const F_WASI: &[CliFlag] = &[
+    fl("--skip-e2e", false, false, None),
+    fl("--json", false, false, None),
+];
+const F_CONCURRENCY: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--execution-id", true, false, Some("ID")),
+];
+const F_PROOFS: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--tracker-ref", true, false, Some("ITEM")),
+    fl("--commit", true, false, Some("SHA")),
+    fl("--branch", true, false, Some("BRANCH")),
+];
+const F_ROLLUP: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--date", true, false, Some("YYYY-MM-DD")),
+    fl("--tracker-ref", true, false, Some("ITEM")),
+    fl("--since", true, false, Some("ISO8601")),
+    fl("--until", true, false, Some("ISO8601")),
+];
+const F_SESSION: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--date", true, true, Some("YYYY-MM-DD")),
+];
+const F_VALIDATE_EVOL: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--universe", true, false, Some("UNIVERSE")),
+    fl("--audit-ref", true, false, Some("PATH")),
+    fl("--manifest", true, false, Some("PATH")),
+];
+const F_DIFF: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--head", true, false, Some("SHA")),
+    fl("--target-branch", true, false, Some("NAME")),
+    fl("--base", true, false, Some("REF")),
+];
+const F_HOOKS: &[CliFlag] = &[
+    fl("--json", false, false, None),
+    fl("--fix", false, false, None),
+];
+const F_NONE: &[CliFlag] = &[];
+const F_PRE_PUSH: &[CliFlag] = &[fl("--persist-ref", true, true, Some("PATH"))];
+const F_PRUNE: &[CliFlag] = &[
+    fl("--empty", false, true, None),
+    fl("--json", false, false, None),
+];
+
+/// Cobertura 1:1 de `qa_command_slugs()`. Slug ausente → slice vacío.
+const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
+    ("audit-eda-coverage", F_AUDIT),
+    ("capabilities-manifest", F_CAPABILITIES),
+    ("evolution-rehash", F_EVOL_REHASH),
+    ("evolution-register", F_EVOL_IO),
+    ("evolution-write", F_EVOL_IO),
+    ("gate-allowlist-ratchet", F_ALLOWLIST),
+    ("gate-capsule-kind", F_JSON),
+    ("gate-eda-unit-no-real-backend", F_JSON),
+    ("gate-entity-no-anemia", F_ENTITY_ANEMIA),
+    ("gate-env-dotenv-shell-hazard", F_DOTENV),
+    ("gate-event-manager-port", F_JSON),
+    ("gate-evolution", F_GATE_EVOL),
+    ("gate-no-env-bypass", F_JSON),
+    ("merge-thermo-timings-report", F_JSON),
+    ("migrate-evolution-history", F_MIGRATE),
+    ("recalc-process-hash-signatures", F_RECALC),
+    ("repo-baseline-status", F_BASELINE),
+    ("reseal-diff-validacion", F_RESEAL),
+    ("run-cargo-test", F_CARGO_TEST),
+    ("run-eda-e2e-lab", F_EDA_E2E),
+    ("run-iota-ci-smoke", F_IOTA),
+    ("run-linear-direct-cycle-e2e-lab", F_JSON),
+    ("run-linear-done-gate-both-e2e-lab", F_JSON),
+    ("run-wasi-ci-smoke", F_WASI),
+    ("runtime-concurrency-status", F_CONCURRENCY),
+    ("runtime-proofs-status", F_PROOFS),
+    ("telemetry-rollup", F_ROLLUP),
+    ("telemetry-session-close", F_SESSION),
+    ("validate-evolution-contract", F_VALIDATE_EVOL),
+    ("verify-capability-contracts", F_JSON),
+    ("verify-compiled-capsules", F_JSON),
+    ("verify-contracts-parity", F_JSON),
+    ("verify-diff-digest", F_DIFF),
+    ("verify-domain-subscription-parity", F_JSON),
+    ("verify-hooks", F_HOOKS),
+    ("verify-process-integrity", F_NONE),
+    ("verify-tools-index", F_JSON),
+    ("verify-tracker-done-pre-push", F_PRE_PUSH),
+    ("workspace-prune", F_PRUNE),
+];
+
+fn qa_cli_flags_ssot(slug: &str) -> &'static [CliFlag] {
+    QA_CLI_FLAG_TABLE
+        .iter()
+        .find(|(name, _)| *name == slug)
+        .map(|(_, flags)| *flags)
+        .unwrap_or(&[])
+}
+
+fn cli_flags_json(slug: &str) -> Vec<Value> {
+    qa_cli_flags_ssot(slug)
+        .iter()
+        .map(|flag| {
+            json!({
+                "name": flag.name,
+                "takes_value": flag.takes_value,
+                "required": flag.required,
+                "value_hint": flag.value_hint,
+            })
+        })
+        .collect()
+}
+
+fn yaml_text(value: &YamlValue) -> String {
+    match value {
+        YamlValue::String(text) => text.trim().to_string(),
+        YamlValue::Number(number) => number.to_string(),
+        YamlValue::Bool(bit) => bit.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn summary_da2(summary: &str) -> String {
+    let summary = summary.trim();
+    if crate::repo_baseline_status::json_has_absolute_host_paths(&format!("\"{summary}\"")) {
+        String::new()
+    } else {
+        summary.to_string()
+    }
+}
+
+fn push_io(out: &mut Vec<Value>, name: &str, summary: &str) {
+    let name = name.trim().trim_matches('"').trim_matches('\'');
+    if name.is_empty() || !is_relative_token(name) {
+        return;
+    }
+    out.push(json!({
+        "name": name,
+        "summary": summary_da2(summary),
+    }));
+}
+
+fn io_list(value: Option<&YamlValue>) -> Vec<Value> {
+    let mut out = Vec::new();
+    let Some(YamlValue::Sequence(seq)) = value else {
+        return out;
+    };
+    for item in seq {
+        match item {
+            YamlValue::Mapping(map) => {
+                for (key, val) in map {
+                    let Some(name) = key.as_str() else {
+                        continue;
+                    };
+                    push_io(&mut out, name, &yaml_text(val));
+                }
+            }
+            YamlValue::String(raw) => {
+                let raw = raw.trim();
+                if let Some((name, summary)) = raw.split_once(':') {
+                    push_io(&mut out, name, summary);
+                } else {
+                    push_io(&mut out, raw, "");
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn rel_under_repo(repo: &Path, path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(repo).ok()?;
+    let token = rel.to_string_lossy().replace('\\', "/");
+    if is_relative_token(&token) {
+        Some(token)
+    } else {
+        None
+    }
+}
+
+/// Procesos RO: `process_search_roots` (domain → core), dedupe por `name`, orden `(name, rel)`.
+fn collect_processes_ro(repo: &Path) -> Vec<Value> {
+    let Ok(roots) = process_search_roots(repo) else {
+        return Vec::new();
+    };
+    let mut seen = BTreeSet::new();
+    let mut rows = Vec::new();
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        if let Ok(rd) = fs::read_dir(&root) {
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|ext| ext.to_str()) == Some("md") {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        for path in files {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if stem.is_empty() || stem == "index" || stem == "process-contract" {
+                continue;
+            }
+            let fm = match load_frontmatter_yaml(&path) {
+                Ok(fm) => fm,
+                Err(_) => continue,
+            };
+            let fm_name = fm.get("name").and_then(YamlValue::as_str).map(str::trim);
+            let name = match fm_name {
+                Some(token) if is_relative_token(token) => token.to_string(),
+                _ => stem.to_string(),
+            };
+            if !is_relative_token(&name) || !seen.insert(name.clone()) {
+                continue;
+            }
+            let Some(rel) = rel_under_repo(repo, &path) else {
+                seen.remove(&name);
+                continue;
+            };
+            let contract = fm
+                .get("contract")
+                .and_then(YamlValue::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            let contract = summary_da2(contract);
+            rows.push(json!({
+                "name": name,
+                "contract": contract,
+                "inputs": io_list(fm.get("inputs")),
+                "outputs": io_list(fm.get("outputs")),
+                "rel": rel,
+            }));
+        }
+    }
+    rows.sort_by(|left, right| {
+        let ln = left["name"].as_str().unwrap_or("");
+        let rn = right["name"].as_str().unwrap_or("");
+        ln.cmp(rn)
+            .then_with(|| left["rel"].as_str().unwrap_or("").cmp(right["rel"].as_str().unwrap_or("")))
+    });
+    rows
+}
+
 fn contracts_of(repo: &Path, cfg: &Value) -> Vec<Value> {
     let Some(map) = cfg.get("contracts").and_then(Value::as_object) else {
         return Vec::new();
@@ -391,7 +742,7 @@ pub fn collect_manifest(repo: &Path) -> Result<Value, String> {
     slugs.sort_unstable();
     slugs.dedup();
     for slug in slugs {
-        commands.push(identity(
+        let mut entry = identity(
             slug,
             qa_version,
             "core",
@@ -399,7 +750,9 @@ pub fn collect_manifest(repo: &Path) -> Result<Value, String> {
             None,
             None,
             Vec::new(),
-        ));
+        );
+        entry["cli_flags"] = Value::Array(cli_flags_json(slug));
+        commands.push(entry);
     }
 
     Ok(json!({
@@ -411,6 +764,7 @@ pub fn collect_manifest(repo: &Path) -> Result<Value, String> {
             "items": items,
         },
         "qa_commands": commands,
+        "processes": collect_processes_ro(repo),
         "contracts": contracts_of(repo, &cfg),
         "dynamic_asset": {
             "descriptor": "dynamic_asset/1.0",
@@ -585,5 +939,166 @@ mod tests {
         assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(
             &report_raw
         ));
+    }
+
+    fn flag_names(value: &Value, slug: &str) -> Vec<String> {
+        value["qa_commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["slug"].as_str() == Some(slug))
+            .unwrap()["cli_flags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|flag| flag["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn seed_proc(root: &Path, rel_dir: &str, stem: &str, body: &str) {
+        let name = format!("{stem}.md");
+        write_named(&root.join(rel_dir), &name, body);
+    }
+
+    fn seed_aut272(root: &Path) {
+        seed_repo(root);
+        write_named(
+            &root.join("SddIA/core"),
+            "cumulo.paths.json",
+            r#"{"compiled_capsules":{"native_root":"SddIA/target","wasm_root":"SddIA/target/wasm32-wasip1","profiles":["release","debug"]},"contracts":{"tools":"SddIA/tools/tools-contract.md"},"execution_capsules":{"tools":"SddIA/tools/"},"directories":{"process":"SddIA/process","process_domain_roots":["SddIA/library/codexes/codex-se/process"]}}"#,
+        );
+        let domain = "SddIA/library/codexes/codex-se/process";
+        let core = "SddIA/process";
+        let sovereign = [
+            ("refine-item", "item_ref: Referencia opaca", "item_ref: Referencia sellada"),
+            ("feature", "feature_name: Nombre kebab-case", "delivery_artifacts: Artefactos de codigo"),
+            ("bug-fix", "bug_summary: Semilla del defecto", "fix_artifacts: Artefactos de codigo"),
+            (
+                "delivery-close-cycle",
+                "source_process: Origen del flujo",
+                "pr_url: URL del pull request",
+            ),
+            ("accept-pr", "source_branch: Rama feature", "verdict: aprobado o abortado"),
+        ];
+        for (stem, input, output) in sovereign {
+            let body = format!(
+                "---\nname: {stem}\ncontract: process-contract v1.4.0\ninputs:\n- {input}\noutputs:\n- {output}\n---\n\n# {stem}\n"
+            );
+            seed_proc(root, domain, stem, &body);
+        }
+        seed_proc(
+            root,
+            domain,
+            "index",
+            "---\nname: index\ncontract: skip\n---\n\n# index\n",
+        );
+        seed_proc(
+            root,
+            domain,
+            "process-contract",
+            "---\nname: process-contract\ncontract: skip\n---\n\n# contract\n",
+        );
+        seed_proc(
+            root,
+            core,
+            "feature",
+            "---\nname: feature\ncontract: core-loses\ninputs:\n- feature_name: no debe ganar\noutputs:\n- delivery_artifacts: no\n---\n\n# feature\n",
+        );
+        seed_proc(
+            root,
+            core,
+            "core-aux",
+            "---\nname: core-aux\ncontract: process-contract v1.4.0\ninputs:\n- only_core: solo nucleo\noutputs:\n- 'echo: texto simple'\n---\n\n# core-aux\n",
+        );
+    }
+
+    #[test]
+    fn aut272_cli_flags_parity_with_slugs() {
+        let mut table: Vec<&str> = QA_CLI_FLAG_TABLE.iter().map(|(slug, _)| *slug).collect();
+        table.sort_unstable();
+        let mut slugs = qa_command_slugs().to_vec();
+        slugs.sort_unstable();
+        assert_eq!(table, slugs);
+        let mut uniq = table.clone();
+        uniq.dedup();
+        assert_eq!(uniq, table);
+        assert!(qa_cli_flags_ssot("slug-ausente").is_empty());
+
+        let tmp = tempfile::tempdir().unwrap();
+        seed_repo(tmp.path());
+        let value = collect_manifest(tmp.path()).unwrap();
+        let commands = value["qa_commands"].as_array().unwrap();
+        assert_eq!(commands.len(), slugs.len());
+        for row in commands {
+            for key in ["uuid", "slug", "version", "origin", "mode", "elf_rel", "io_contracts", "cli_flags"] {
+                assert!(row.get(key).is_some(), "falta {key}");
+            }
+            let flags = row["cli_flags"].as_array().unwrap();
+            let slug = row["slug"].as_str().unwrap();
+            assert_eq!(flags.len(), qa_cli_flags_ssot(slug).len());
+            for flag in flags {
+                assert!(flag["name"].as_str().unwrap().starts_with('-'));
+                assert!(flag["takes_value"].is_boolean());
+                assert!(flag["required"].is_boolean());
+                assert!(flag["value_hint"].is_string() || flag["value_hint"].is_null());
+            }
+        }
+        let items = value["compiled_capsules"]["items"].as_array().unwrap();
+        assert!(items[0].get("cli_flags").is_none());
+        assert_eq!(flag_names(&value, "runtime-proofs-status"), ["--json", "--tracker-ref", "--commit", "--branch"]);
+        assert_eq!(
+            flag_names(&value, "telemetry-rollup"),
+            ["--json", "--date", "--tracker-ref", "--since", "--until"]
+        );
+        let cap = value["qa_commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["slug"].as_str() == Some("capabilities-manifest"))
+            .unwrap();
+        assert_eq!(cap["cli_flags"][0]["name"], "--json");
+        assert_eq!(cap["cli_flags"][0]["required"], true);
+        assert_eq!(value["schema_version"], "1.0.0");
+        assert!(value.get("processes").unwrap().is_array());
+        assert!(value.get("contracts").is_some());
+        assert!(value.get("dynamic_asset").is_some());
+        assert!(value.get("compiled_capsules").is_some());
+    }
+
+    #[test]
+    fn aut272_processes_sovereign_order_and_da2() {
+        let tmp = tempfile::tempdir().unwrap();
+        seed_aut272(tmp.path());
+        let first = collect_manifest(tmp.path()).unwrap();
+        let second = collect_manifest(tmp.path()).unwrap();
+        assert_eq!(first, second);
+        let processes = first["processes"].as_array().unwrap();
+        let names: Vec<&str> = processes.iter().filter_map(|row| row["name"].as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["accept-pr", "bug-fix", "core-aux", "delivery-close-cycle", "feature", "refine-item"]
+        );
+        assert!(!names.contains(&"index"));
+        assert!(!names.contains(&"process-contract"));
+        let feature = processes.iter().find(|row| row["name"] == "feature").unwrap();
+        assert_eq!(feature["contract"], "process-contract v1.4.0");
+        assert!(feature["rel"].as_str().unwrap().contains("codex-se/process/feature.md"));
+        assert_eq!(feature["inputs"][0]["name"], "feature_name");
+        assert!(feature["inputs"][0]["summary"].as_str().unwrap().contains("kebab-case"));
+        assert_eq!(feature["outputs"][0]["name"], "delivery_artifacts");
+        let aux = processes.iter().find(|row| row["name"] == "core-aux").unwrap();
+        assert!(aux["rel"].as_str().unwrap().starts_with("SddIA/process/"));
+        assert_eq!(aux["outputs"][0]["name"], "echo");
+        assert_eq!(aux["outputs"][0]["summary"], "texto simple");
+        for row in processes {
+            for key in ["name", "contract", "inputs", "outputs", "rel"] {
+                assert!(row.get(key).is_some());
+            }
+            assert!(is_relative_token(row["rel"].as_str().unwrap()));
+        }
+        let raw = serde_json::to_string(&first).unwrap();
+        assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(&raw));
+        assert_eq!(first["schema_version"], "1.0.0");
+        assert_eq!(first["dynamic_asset"]["domain_blind"], true);
     }
 }

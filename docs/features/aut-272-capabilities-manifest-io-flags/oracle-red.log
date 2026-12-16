@@ -1,0 +1,9 @@
+# oracle-red — AUT-272 (antes de genoma productivo)
+
+schema_version: 1.0.0
+top_level: compiled_capsules, contracts, dynamic_asset, qa_commands, schema_version
+processes: ausente
+qa_commands.cli_flags: ausente
+identidad qa_commands: elf_rel, io_contracts, mode, origin, slug, uuid, version
+filtro aut272_ en --lib: sin vacunas materializadas
+DA-2 payload frio: 0 rutas absolutas de host
