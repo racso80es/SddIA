@@ -56,6 +56,10 @@ pub struct ValidacionManifest {
     pub diff_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global: Option<String>,
+    /// Hallazgos documentados no bloqueantes (Argos / apto_coherence).
+    /// Solo eximen en `check_open_acs` cuando `global` es APTO.
+    #[serde(default)]
+    pub non_blocking_findings: Vec<String>,
 }
 
 impl ValidacionManifest {
@@ -129,10 +133,26 @@ checks:
         assert_eq!(m.checks.len(), 2);
         assert!(m.checks.iter().any(|c| c.id == "AC-1" && c.result == "APTO"));
         assert!(m.checks.iter().any(|c| c.id == "AC-2" && c.result == "OPEN"));
+        assert!(m.non_blocking_findings.is_empty());
         let yaml = m.to_canonical_yaml().unwrap();
         assert!(yaml.contains("id:"));
         let round = ValidacionManifest::from_yaml_or_json(&yaml).unwrap();
         assert_eq!(round.checks.len(), 2);
+    }
+
+    #[test]
+    fn deserializes_non_blocking_findings() {
+        let raw = r#"
+global: APTO
+checks:
+  foo: NO_APTO
+  bar: APTO
+non_blocking_findings:
+  - foo
+"#;
+        let m = ValidacionManifest::from_yaml_or_json(raw).unwrap();
+        assert_eq!(m.non_blocking_findings, vec!["foo".to_string()]);
+        assert_eq!(m.global.as_deref(), Some("APTO"));
     }
 
     #[test]
@@ -163,6 +183,7 @@ checks:
             validated_tree_sha: None,
             diff_digest: None,
             global: Some("APTO".into()),
+            non_blocking_findings: Vec::new(),
         };
         assert_eq!(m.open_check_ids(), Vec::<String>::new());
     }
@@ -180,6 +201,7 @@ checks:
             validated_tree_sha: None,
             diff_digest: None,
             global: Some("APTO".into()),
+            non_blocking_findings: Vec::new(),
         };
         let yaml = m.to_canonical_yaml().unwrap();
         assert!(yaml.contains("AC-1"));
