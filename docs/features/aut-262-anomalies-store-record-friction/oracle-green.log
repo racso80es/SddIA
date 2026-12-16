@@ -1,0 +1,28 @@
+oracle: green
+tracker_ref: AUT-262
+execution_id: 4bdfc613-4d72-4edd-9ec3-73b621b823c8
+baseline_head: 032d2855
+branch_name: feat/aut-262-anomalies-store-record-friction
+
+cargo_test_lib sddia-telemetry-rollup: exit 0, 45 passed, 0 failed, aut262_count 6
+cargo_test_lib sddia-qa: exit 0, 51 passed, 0 failed
+aut272_cli_flags_parity_with_slugs: ok
+aut262_record_friction: 4 ok
+
+release: cargo build --release -p sddia-telemetry-rollup -p sddia-qa -p execute-process
+RUSTFLAGS: -D warnings
+release_exit: 0
+
+seal: count_ok 2, count_err 0, write_genome false, write_witness true
+sealed: execute-process, sddia-qa
+source_sha256 execute-process: sha256:56214ebf86d617d1b66f9776985658f41df2e1759e98d8cdb84486cf5220b288
+source_sha256 sddia-qa: sha256:d35015484f9fbea977a494c54517be42881ee9a7904016a9883a3c86978c376a
+
+KA-TOR-01: binary_count 41, crate_count 41, stale_count 0, missing_count 0, success true, exit 0
+
+gate-eda-unit-no-real-backend: exit 0, ok true, violation_count 0, scanned_files 384
+verify-contracts-parity: exit 0, ok true
+capabilities-manifest: exit 0, slug record-friction, flags --json and --request-file PATH
+gate-no-env-bypass: exit 1, ok false, violation_count 1
+gate-no-env-bypass path: SddIA/engine/execute-process/src/engine/accept_pr_remote_ci.rs line 18
+note: violacion fuera del touch list AUT-262

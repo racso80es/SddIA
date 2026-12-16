@@ -83,6 +83,7 @@ Comandos:\n\
   verify-diff-digest [--json] [--head SHA] [--target-branch NAME]\n\
   reseal-diff-validacion [--json] --persist-ref PATH [--branch NAME] [--head SHA] [--target-branch NAME]\n\
   run-cargo-test [--json] -- -p <crate> [--lib] [--exact] [<filter>…] [-- --test-threads=N]\n\
+  record-friction [--request-file <path>] --json (registra fricción Canal 1 en .SddIA/telemetry/anomalies/)\n\
   repo-baseline-status [--json]\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
   runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n"
@@ -324,6 +325,7 @@ fn main() {
         "verify-diff-digest" => verify_diff_digest::run(&repo, rest),
         "reseal-diff-validacion" => reseal_diff_validacion::run(&repo, rest),
         "run-cargo-test" => run_cargo_test::run(&repo, rest),
+        "record-friction" => sddia_qa::record_friction::run(&repo, rest),
         "repo-baseline-status" => repo_baseline_status::run(&repo, rest),
         "runtime-concurrency-status" => runtime_concurrency_status::run(&repo, rest),
         "runtime-proofs-status" => runtime_proofs_status::run(&repo, rest),

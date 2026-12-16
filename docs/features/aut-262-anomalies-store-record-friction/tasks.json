@@ -1,0 +1,188 @@
+{
+  "schema_version": "1.0.0",
+  "feature_name": "aut-262-anomalies-store-record-friction",
+  "tracker_ref": "AUT-262",
+  "execution_id": "4bdfc613-4d72-4edd-9ec3-73b621b823c8",
+  "branch_name": "feat/aut-262-anomalies-store-record-friction",
+  "base_branch": "main",
+  "persist_ref": "docs/features/aut-262-anomalies-store-record-friction",
+  "anchor_sha": "48602be3",
+  "baseline_head": "032d2855",
+  "effort_est": "M",
+  "depends_on": [
+    "AUT-261"
+  ],
+  "related": [
+    "AUT-257",
+    "AUT-261"
+  ],
+  "phases": [
+    {
+      "id": "ola0_red_oracles_anomalies",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T0.1",
+          "status": "done",
+          "title": "Verificar baseline en rama feat/aut-262-anomalies-store-record-friction y artefactos de diseño en persist_ref",
+          "touchpoints": [
+            "docs/features/aut-262-anomalies-store-record-friction/spec.md",
+            "docs/features/aut-262-anomalies-store-record-friction/plan.md",
+            "docs/features/aut-262-anomalies-store-record-friction/tasks.md"
+          ]
+        },
+        {
+          "id": "T0.2",
+          "status": "done",
+          "title": "Capturar oracle-red.log pre-PBI (cumulo sin telemetryAnomaliesRel, record-friction desconocido, sin tests aut262_*)",
+          "touchpoints": [
+            "docs/features/aut-262-anomalies-store-record-friction/oracle-red.log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cumulo_and_anomaly_fs_store",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "status": "done",
+          "title": "Declarar paths.telemetryAnomaliesRel: anomalies/ en SddIA/core/cumulo.paths.json",
+          "touchpoints": [
+            "SddIA/core/cumulo.paths.json"
+          ]
+        },
+        {
+          "id": "T1.2",
+          "status": "done",
+          "title": "Crear puerto AnomalyStorePort y DTOs internos en sddia-telemetry-rollup/src/ports/anomaly_store.rs",
+          "touchpoints": [
+            "SddIA/engine/sddia-telemetry-rollup/src/ports/anomaly_store.rs",
+            "SddIA/engine/sddia-telemetry-rollup/src/ports/mod.rs"
+          ]
+        },
+        {
+          "id": "T1.3",
+          "status": "done",
+          "title": "Implementar adaptador atómico FsAnomalyStore (<=128 B ecryptfs, .json.tmp->rename, acumulación idempotente, pareto_score, 0 backfill, DA-2)",
+          "touchpoints": [
+            "SddIA/engine/sddia-telemetry-rollup/src/adapters/anomaly_fs.rs"
+          ]
+        },
+        {
+          "id": "T1.4",
+          "status": "done",
+          "title": "Re-exportar puerto y adaptador en sddia-telemetry-rollup preservando DAG limpio",
+          "touchpoints": [
+            "SddIA/engine/sddia-telemetry-rollup/src/adapters/mod.rs",
+            "SddIA/engine/sddia-telemetry-rollup/src/lib.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sddia_qa_record_friction_cli_and_manifest",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "status": "done",
+          "title": "Crear módulo sddia-qa/src/record_friction.rs (DTO tipado, origin BoundaryBackend/Agent, capsule-json-io, output_schema DOMAIN_BLIND, guardia DA-2)",
+          "touchpoints": [
+            "SddIA/tools/sddia-qa/src/record_friction.rs"
+          ]
+        },
+        {
+          "id": "T2.2",
+          "status": "done",
+          "title": "Exportar pub mod record_friction en sddia-qa/src/lib.rs",
+          "touchpoints": [
+            "SddIA/tools/sddia-qa/src/lib.rs"
+          ]
+        },
+        {
+          "id": "T2.3",
+          "status": "done",
+          "title": "Despachar record-friction [--request-file <path>] --json en sddia-qa/src/main.rs",
+          "touchpoints": [
+            "SddIA/tools/sddia-qa/src/main.rs"
+          ]
+        },
+        {
+          "id": "T2.4",
+          "status": "done",
+          "title": "Registrar record-friction y flags en capabilities_manifest.rs (paridad AUT-257 / aut272_cli_flags_parity_with_slugs)",
+          "touchpoints": [
+            "SddIA/tools/sddia-qa/src/capabilities_manifest.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tempdir_lib_vaccines_da2_ecryptfs",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "status": "done",
+          "title": "Añadir tests unitarios --lib aut262_* en anomaly_fs.rs bajo TempDir aislado",
+          "touchpoints": [
+            "SddIA/engine/sddia-telemetry-rollup/src/adapters/anomaly_fs.rs"
+          ]
+        },
+        {
+          "id": "T3.2",
+          "status": "done",
+          "title": "Añadir tests unitarios --lib aut262_* en record_friction.rs bajo TempDir aislado",
+          "touchpoints": [
+            "SddIA/tools/sddia-qa/src/record_friction.rs"
+          ]
+        },
+        {
+          "id": "T3.3",
+          "status": "done",
+          "title": "Ejecutar run-cargo-test --lib sobre sddia-telemetry-rollup y sddia-qa",
+          "touchpoints": [
+            "SddIA/engine/sddia-telemetry-rollup/src/adapters/anomaly_fs.rs",
+            "SddIA/tools/sddia-qa/src/record_friction.rs",
+            "SddIA/tools/sddia-qa/src/capabilities_manifest.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "release_kator01_gates_doc_close",
+      "status": "done",
+      "tasks": [
+        {
+          "id": "T4.1",
+          "status": "done",
+          "title": "Compilar release de sddia-qa y verificar KA-TOR-01 en verde",
+          "touchpoints": [
+            "SddIA/target/release/sddia-qa"
+          ]
+        },
+        {
+          "id": "T4.2",
+          "status": "done",
+          "title": "Ejecutar gates QA (gate-eda-unit-no-real-backend, capabilities-manifest, verify-contracts-parity, gate-no-env-bypass) y capturar oracle-green.log",
+          "touchpoints": [
+            "docs/features/aut-262-anomalies-store-record-friction/oracle-green.log"
+          ]
+        },
+        {
+          "id": "T4.3",
+          "status": "done",
+          "title": "Cerrar cascada documental (implementation.md, execution.md, plan.md, tasks.md) y verificar higiene DA-2/stash",
+          "touchpoints": [
+            "docs/features/aut-262-anomalies-store-record-friction/implementation.md",
+            "docs/features/aut-262-anomalies-store-record-friction/execution.md",
+            "docs/features/aut-262-anomalies-store-record-friction/plan.md",
+            "docs/features/aut-262-anomalies-store-record-friction/tasks.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+oracle: red
+tracker_ref: AUT-262
+execution_id: 4bdfc613-4d72-4edd-9ec3-73b621b823c8
+baseline_head: 032d2855
+branch_name: feat/aut-262-anomalies-store-record-friction
+
+telemetryAnomaliesRel: absent
+record-friction --json: exit 1
+stderr: comando desconocido: record-friction
+stdout: empty
+aut262_fn_count: 0
+binary: SddIA/target/release/sddia-qa
