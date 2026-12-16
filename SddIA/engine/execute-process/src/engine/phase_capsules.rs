@@ -3481,9 +3481,16 @@ mod evolution_write_before_digest_auto_seal_tests {
         let id = Uuid::new_v4().to_string();
         let path = root.join("target/aut244-worktrees").join(&id);
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        // AUT-277: origin/main aísla el worktree de fichas evolution ya commiteadas en la rama activa.
         assert!(
             Command::new("git")
-                .args(["worktree", "add", "-q", path.to_str().expect("wt"), "HEAD"])
+                .args([
+                    "worktree",
+                    "add",
+                    "-q",
+                    path.to_str().expect("wt"),
+                    "origin/main",
+                ])
                 .current_dir(&root)
                 .status()
                 .expect("worktree")
