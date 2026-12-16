@@ -59,6 +59,10 @@ git_changes:
   - SddIA/sddia-io/src/validate.rs
   - docs/audits/AUT-264.md
   - docs/features/telemetry-anomaly-recovery-hysteresis/
+validated_base_sha: 402827a7b8a0cc535e066ff9d4926bb008feb04c
+validated_head_sha: c7614427eb53f3a505e7d81975be87fc720e9434
+validated_tree_sha: a93d358243119e272b896e1283960d86b5a800dc
+diff_digest: sha256:cb13ad49f2e42e8d7120335fee90094a0172bfa86a72ebe54d094f983e2d0575
 ---
 
 # Validación — AUT-264
