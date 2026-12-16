@@ -4,6 +4,7 @@ pub mod capabilities_manifest;
 pub mod gate_capsule_kind;
 pub mod iota_ci_smoke_asserts;
 pub mod repo_baseline_status;
+pub mod rollup_path;
 pub mod runtime_concurrency_status;
 pub mod runtime_proofs_status;
 pub mod verify_tools_index;
