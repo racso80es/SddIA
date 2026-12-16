@@ -54,7 +54,8 @@ fn truthy_flag(v: &Value, key: &str) -> bool {
     }
 }
 
-/// `author` contractual de `accept-pr` v2.0.0 (no está en DEFAULTABLE del resolver).
+/// Cascada al emitir `qa-attestation/1.0` (AUT-267). El sello `PullRequest_Merged`
+/// usa `hydrate_merged_event_author` (inputs → atestación → `integration-operator`).
 pub(crate) fn resolve_accept_pr_author(inputs: &Value, state: &Value) -> String {
     str_field(inputs, "author")
         .or_else(|| str_field(state, "author"))

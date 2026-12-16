@@ -7,7 +7,7 @@ contract: process-contract v1.4.0
 hash_signature: "sha256:0706128202e013ba6adf2a965a6fbcfc05ffbae2e2f369e3e22469541f148622"
 inputs:
 - source_branch: Rama feature a fusionar hacia main (validada por git-operations antes de invocar)
-- author: Autor del merge para el evento PullRequest_Merged
+- author: Opcional. Si se omite, se hidrata desde author de qa-attestation/1.0 validada y, en su defecto, integration-operator
 - correlation_id: UUID v4 de correlación causal (Sagas)
 - cumulo_topology: Topología SSOT inyectada (paths, contratos, repository_path)
 minteo_maximo: null
@@ -22,31 +22,31 @@ outputs:
 phases:
 - delegates_to:
   - agent:argos
+  id: auditoria_genomica
   intent: Argos evalúa la rama origen y la aduana exige qa-attestation/1.0 PPR del mismo tree_sha. Si detecta fricción letal, atestación inválida o vulnerabilidad, aborta el proceso.
   name: Auditoría Genómica
-  id: auditoria_genomica
 - delegates_to:
   - skill:git-manager
+  id: fusion_soberana
   intent: Validar sello diff + coherencia APTO (apto_coherence) antes del checkout/merge soberano; abortar sin merge si falla.
   name: Fusión Soberana
   requires_capability:
   - contract: proc.git_sync
     id: proc:git-sync
     version: '>=1.0.0'
-  id: fusion_soberana
 - delegates_to:
   - action:emit-pr-merged-event
+  id: sello_criptografico_de_fusion
   intent: Emitir el evento inmutable PullRequest_Merged en el bus local.
   name: Sello Criptográfico de Fusión
-  id: sello_criptografico_de_fusion
 - delegates_to:
   - skill:git-manager
+  id: sincronizacion_y_limpieza
   intent: Hacer push de main al repositorio remoto y eliminar la rama de origen tanto en local como en remoto.
   name: Sincronización y Limpieza
-  id: sincronizacion_y_limpieza
 porcentaje_de_exito: null
 uuid: bd81c878-5e1c-4fe5-b204-85c9136d8bc7
-version: 2.2.0
+version: 2.2.1
 workspace_template: .SddIA/workspaces/{process_name}/{execution_id}/
 ---
 
@@ -90,7 +90,7 @@ Invocar **`action:emit-pr-merged-event`** con:
 | Input | Origen |
 | :--- | :--- |
 | `source_branch` | input del proceso |
-| `author` | input del proceso |
+| `author` | input opcional; si falta, `author` de `qa-attestation/1.0` validada; si tampoco, `integration-operator` |
 | `correlation_id` | input del proceso |
 
 `repository_path` desde `cumulo_topology`. Salidas: `success`, `event_id`, `event_uri`.

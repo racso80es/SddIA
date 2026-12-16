@@ -9,10 +9,8 @@ use super::eda_bus_topology;
 use super::qa_attestation;
 use super::tracker_pbi_meta;
 use serde_json::{json, Value};
-use std::path::Path;
-
-#[cfg(test)]
 use std::fs;
+use std::path::Path;
 
 fn str_field(v: &Value, key: &str) -> Option<String> {
     v.get(key)
@@ -20,6 +18,32 @@ fn str_field(v: &Value, key: &str) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+}
+
+/// `author` no vacío dentro de una atestación `qa-attestation/1.0` ya validada.
+fn read_attestation_author(path: &Path) -> Option<String> {
+    if path.as_os_str().is_empty() || !path.is_file() {
+        return None;
+    }
+    let text = fs::read_to_string(path).ok()?;
+    let doc: Value = serde_json::from_str(&text).ok()?;
+    str_field(&doc, "author")
+}
+
+/// Cascada del sello `PullRequest_Merged` (AUT-276):
+/// `inputs.author` → `author` de la atestación vigente → `integration-operator`.
+pub(crate) fn hydrate_merged_event_author(
+    inputs: &Value,
+    attestation_author: Option<&str>,
+) -> String {
+    str_field(inputs, "author")
+        .or_else(|| {
+            attestation_author
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "integration-operator".to_string())
 }
 
 fn env_truthy(key: &str) -> bool {
@@ -225,6 +249,7 @@ pub fn execute_accept_pr_phase(
                     Err(fault) => return Some(Err(fault.to_error_string())),
                 }
             };
+            let attested_author = read_attestation_author(&hit.path);
             let presented = scan_presented_for_branch(repo, &source);
             let persist_ref = str_field(inputs, "persist_ref");
             let orphan = orphan_merge_for_branch(repo, &source, persist_ref.as_deref());
@@ -235,6 +260,9 @@ pub fn execute_accept_pr_phase(
                     "qa_attestation_execution_id".into(),
                     json!(hit.execution_id.clone()),
                 );
+                if let Some(author) = attested_author.clone() {
+                    obj.insert("qa_attestation_author".into(), json!(author));
+                }
                 if orphan {
                     let handoff = obj.entry("handoff".to_string()).or_insert(json!({}));
                     if let Some(h) = handoff.as_object_mut() {
@@ -428,9 +456,15 @@ pub fn execute_accept_pr_phase(
                 })
                 .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
             });
+            let merged_author = hydrate_merged_event_author(
+                inputs,
+                state
+                    .get("qa_attestation_author")
+                    .and_then(|v| v.as_str()),
+            );
             let mut action_inputs = json!({
                 "source_branch": source,
-                "author": inputs.get("author").unwrap_or(&json!("integration-operator")),
+                "author": merged_author,
                 "correlation_id": correlation_id,
                 "merge_commit_hash": merge_hash,
                 "emitter_agent": "accept-pr",
@@ -656,6 +690,52 @@ pub(crate) fn adjudicate_sync_fail_soft_post_merge(phase_reports: &mut [Value], 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::resolver::{validate_process_inputs, ProcessDef};
+
+    #[test]
+    fn aut276_author_omitted_hydrates_from_attestation() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - source_branch: Rama feature
+  - author: Opcional
+  - correlation_id: UUID
+"#,
+        )
+        .expect("process def");
+        let inputs = json!({
+            "source_branch": "feat/aut276",
+            "correlation_id": "c-276"
+        });
+        validate_process_inputs(&def, &inputs, "accept-pr").expect("author optional");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("att.json");
+        assert!(path.file_name().unwrap().len() <= 128);
+        fs::write(
+            &path,
+            r#"{"schema":"qa-attestation/1.0","author":"attested-operator"}"#,
+        )
+        .expect("write attestation");
+        let from_file = read_attestation_author(&path);
+        assert_eq!(from_file.as_deref(), Some("attested-operator"));
+        assert_eq!(
+            hydrate_merged_event_author(&inputs, from_file.as_deref()),
+            "attested-operator"
+        );
+        let explicit = json!({
+            "source_branch": "feat/aut276",
+            "author": "given-operator"
+        });
+        assert_eq!(
+            hydrate_merged_event_author(&explicit, from_file.as_deref()),
+            "given-operator"
+        );
+        assert_eq!(
+            hydrate_merged_event_author(&inputs, None),
+            "integration-operator"
+        );
+    }
 
     #[test]
     fn sync_skips_hygiene_without_merge_commit() {
