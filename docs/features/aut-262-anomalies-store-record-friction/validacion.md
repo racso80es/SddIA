@@ -56,6 +56,10 @@ git_changes:
   - SddIA/tools/sddia-qa/src/main.rs
   - SddIA/tools/sddia-qa/src/record_friction.rs
   - docs/features/aut-262-anomalies-store-record-friction/
+validated_base_sha: 032d28558aa590f8a272dbc92530f91ed232480e
+validated_head_sha: f534459cbf44020935667013d47426876d44adef
+validated_tree_sha: 1e2c753284e2a4fce80ae8382c2f82bb4fbf6247
+diff_digest: sha256:16408e92fdea86548b35dbf682f6cda6d443e8ba6911c4f45d62dc99081f7c53
 ---
 
 # Validación — AUT-262
