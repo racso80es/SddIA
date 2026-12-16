@@ -42,17 +42,17 @@ impl Default for ListIssuesParams {
 
 impl ListIssuesParams {
     pub fn from_value(value: &Value) -> Self {
-        let mut params = Self::default();
-        params.paginate_all = field_bool(value, "paginate_all").unwrap_or(false);
-        params.only_open = field_bool(value, "only_open").unwrap_or(false);
-        params.state_types = field_string_list(value, "state_types");
-        params.label = field_string(value, "label");
-        params.labels = field_string_list(value, "labels").unwrap_or_default();
-        params.max_pages = field_u32(value, "max_pages").unwrap_or(DEFAULT_MAX_PAGES);
-        params.max_items = field_usize(value, "max_items").unwrap_or(DEFAULT_MAX_ITEMS);
-        params.first = clamp_first(field_i64(value, "first"));
-        params.after = field_string(value, "after");
-        params
+        Self {
+            paginate_all: field_bool(value, "paginate_all").unwrap_or(false),
+            only_open: field_bool(value, "only_open").unwrap_or(false),
+            state_types: field_string_list(value, "state_types"),
+            label: field_string(value, "label"),
+            labels: field_string_list(value, "labels").unwrap_or_default(),
+            max_pages: field_u32(value, "max_pages").unwrap_or(DEFAULT_MAX_PAGES),
+            max_items: field_usize(value, "max_items").unwrap_or(DEFAULT_MAX_ITEMS),
+            first: clamp_first(field_i64(value, "first")),
+            after: field_string(value, "after"),
+        }
     }
 
     pub fn merged_labels(&self) -> Vec<String> {
@@ -67,11 +67,10 @@ impl ListIssuesParams {
             (true, None) => Some(OPEN_STATE_TYPES.iter().map(|s| (*s).to_string()).collect()),
             (false, Some(types)) => Some(types.clone()),
             (true, Some(types)) => {
-                let open: Vec<&str> = OPEN_STATE_TYPES.to_vec();
                 Some(
                     types
                         .iter()
-                        .filter(|t| open.iter().any(|o| *o == t.as_str()))
+                        .filter(|t| OPEN_STATE_TYPES.contains(&t.as_str()))
                         .cloned()
                         .collect(),
                 )
@@ -183,7 +182,9 @@ fn field_u32(value: &Value, key: &str) -> Option<u32> {
     if raw.is_null() {
         return None;
     }
-    let n = raw.as_u64().or_else(|| raw.as_i64().filter(|n| *n >= 0).map(|n| n as u64))?;
+    let n = raw
+        .as_u64()
+        .or_else(|| raw.as_i64().filter(|n| *n >= 0).map(|n| n as u64))?;
     u32::try_from(n).ok()
 }
 
@@ -192,7 +193,9 @@ fn field_usize(value: &Value, key: &str) -> Option<usize> {
     if raw.is_null() {
         return None;
     }
-    let n = raw.as_u64().or_else(|| raw.as_i64().filter(|n| *n >= 0).map(|n| n as u64))?;
+    let n = raw
+        .as_u64()
+        .or_else(|| raw.as_i64().filter(|n| *n >= 0).map(|n| n as u64))?;
     usize::try_from(n).ok()
 }
 
@@ -256,8 +259,14 @@ mod tests {
 
     #[test]
     fn aut271_merged_labels_dedupe() {
-        let merged = merged_labels(Some("hu"), &["pbi".into(), "hu".into(), " pbi ".into(), "bug".into()]);
-        assert_eq!(merged, vec!["pbi".to_string(), "hu".to_string(), "bug".to_string()]);
+        let merged = merged_labels(
+            Some("hu"),
+            &["pbi".into(), "hu".into(), " pbi ".into(), "bug".into()],
+        );
+        assert_eq!(
+            merged,
+            vec!["pbi".to_string(), "hu".to_string(), "bug".to_string()]
+        );
         let params = ListIssuesParams::from_value(&json!({
             "label": "kaizen",
             "labels": ["pbi", "kaizen"]

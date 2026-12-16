@@ -82,8 +82,7 @@ pub fn validate_envelope(value: &Value) -> Result<TypedEnvelope, ContractError> 
         );
     }
     serde_json::from_value(value.clone()).map_err(|e| {
-        ContractError::new("CONTRACT_ENVELOPE_PARSE", format!("{e}"))
-            .with_schema(schema, version)
+        ContractError::new("CONTRACT_ENVELOPE_PARSE", format!("{e}")).with_schema(schema, version)
     })
 }
 
@@ -238,30 +237,30 @@ pub fn load_schema_file(contracts_dir: &Path, stem: &str) -> Result<Value, Contr
 /// Schema emitido por schemars para el DTO smoke (paridad).
 pub fn emit_imprenta_artifact_schema() -> Value {
     let schema = schema_for!(ImprentaArtifactV1);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
 pub fn emit_typed_envelope_schema() -> Value {
     let schema = schema_for!(TypedEnvelope);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
 pub fn emit_review_verdict_schema() -> Value {
     let schema = schema_for!(ReviewVerdictDto);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
 pub fn emit_refine_input_schema() -> Value {
     let schema = schema_for!(RefineInputDto);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
 pub fn emit_refine_output_schema() -> Value {
     let schema = schema_for!(RefineOutputDto);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }
 
 pub fn emit_evolution_intent_schema() -> Value {
     let schema = schema_for!(EvolutionIntentDto);
-    serde_json::to_value(schema).unwrap_or_else(|_| Value::Null)
+    serde_json::to_value(schema).unwrap_or(Value::Null)
 }

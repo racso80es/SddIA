@@ -111,7 +111,8 @@ impl ProcessExecutionTelemetryDto {
     pub const SCHEMA_VERSION: &'static str = "1.1.0";
 }
 
-pub fn execution_telemetry_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)] {
+pub fn execution_telemetry_schema_catalog() -> &'static [(&'static str, &'static str, &'static str)]
+{
     &[(
         ProcessExecutionTelemetryDto::SCHEMA_ID,
         ProcessExecutionTelemetryDto::SCHEMA_VERSION,
@@ -129,9 +130,9 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         || trimmed.starts_with("ValidacionManifest:")
     {
         FrictionCodeDto::YamlFrontmatterInvalid
-    } else if trimmed.starts_with("global APTO con fases abiertas:") {
-        FrictionCodeDto::AptoCoherenceOpenPhases
-    } else if trimmed.starts_with("fases abiertas en plan/execution: ") {
+    } else if trimmed.starts_with("global APTO con fases abiertas:")
+        || trimmed.starts_with("fases abiertas en plan/execution: ")
+    {
         FrictionCodeDto::AptoCoherenceOpenPhases
     } else if trimmed.starts_with("árbol no cerrado:") {
         FrictionCodeDto::DirtyWorktreeUnclosed
@@ -239,6 +240,12 @@ pub struct AnomalyRecord {
     pub dismiss_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub telegram_notified_at_utc: Option<String>,
+    /// Instante UTC de la transición a `Recovered`. Ausente en registros previos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered_at_utc: Option<String>,
+    /// Ventanas limpias consecutivas. `0` en JSON legado.
+    #[serde(default)]
+    pub clean_windows_count: u64,
 }
 
 fn enum_token<T: Serialize>(value: &T) -> String {
@@ -249,21 +256,17 @@ fn enum_token<T: Serialize>(value: &T) -> String {
 }
 
 fn token_is_absolute_host_path(token: &str) -> bool {
-    let t = token.trim_matches(|c: char| {
-        matches!(c, '"' | '\'' | ',' | ';' | ')' | '(' | '[' | ']' | '`' )
-    });
+    let t = token
+        .trim_matches(|c: char| matches!(c, '"' | '\'' | ',' | ';' | ')' | '(' | '[' | ']' | '`'));
     if t.starts_with('/') || t.starts_with("~/") {
         return true;
     }
     let b = t.as_bytes();
-    b.len() >= 3
-        && b[0].is_ascii_alphabetic()
-        && b[1] == b':'
-        && (b[2] == b'\\' || b[2] == b'/')
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
 fn token_is_timestamp(token: &str) -> bool {
-    let t = token.trim_matches(|c: char| matches!(c, ',' | ';' | '.' | '"' | '\'' | '`' ));
+    let t = token.trim_matches(|c: char| matches!(c, ',' | ';' | '.' | '"' | '\'' | '`'));
     let bytes = t.as_bytes();
     if bytes.len() < 10 {
         return false;
@@ -376,10 +379,18 @@ pub fn build_llm_usage_from_provider(
     let mut provider: Option<String> = None;
 
     if let Some(u) = usage.filter(|v| v.is_object()) {
-        input = u64_field(u, &["input_tokens", "inputTokens", "prompt_tokens", "tokens_in"]);
+        input = u64_field(
+            u,
+            &["input_tokens", "inputTokens", "prompt_tokens", "tokens_in"],
+        );
         output = u64_field(
             u,
-            &["output_tokens", "outputTokens", "completion_tokens", "tokens_out"],
+            &[
+                "output_tokens",
+                "outputTokens",
+                "completion_tokens",
+                "tokens_out",
+            ],
         );
         total = u64_field(u, &["total_tokens", "totalTokens"]);
         cached = u64_field(
@@ -482,15 +493,15 @@ mod tests {
             FrictionCodeDto::DocCoherence
         );
         assert_eq!(
-            map_friction_code("global APTO incoherente con execution.verdict=blocked status=failed")
-                .code,
+            map_friction_code(
+                "global APTO incoherente con execution.verdict=blocked status=failed"
+            )
+            .code,
             FrictionCodeDto::DocCoherence
         );
         assert_eq!(
-            map_friction_code(
-                "global APTO incoherente con matriz AC/CA no cerrada: AC-1, AC-2"
-            )
-            .code,
+            map_friction_code("global APTO incoherente con matriz AC/CA no cerrada: AC-1, AC-2")
+                .code,
             FrictionCodeDto::DocCoherence
         );
         assert_eq!(
@@ -505,8 +516,7 @@ mod tests {
             FrictionCodeDto::CerberoRbacDenied
         );
         assert_eq!(
-            map_friction_code("fases abiertas en plan/execution: doc_closure, delivery_close")
-                .code,
+            map_friction_code("fases abiertas en plan/execution: doc_closure, delivery_close").code,
             FrictionCodeDto::AptoCoherenceOpenPhases
         );
         // Precedencia: prefijo AUT-225 conservado frente a UNCLASSIFIED.
@@ -518,7 +528,10 @@ mod tests {
             map_friction_code("apto_coherence_open_phases").code,
             FrictionCodeDto::DocCoherence
         );
-        assert_eq!(map_friction_code("custom_noise").code, FrictionCodeDto::Unclassified);
+        assert_eq!(
+            map_friction_code("custom_noise").code,
+            FrictionCodeDto::Unclassified
+        );
     }
 
     #[test]
@@ -587,7 +600,10 @@ mod tests {
             map_friction_code("- Sin escritura de `validacion.md` ni de `docs/todos/`").code,
             FrictionCodeDto::ValidacionMdAbsent
         );
-        assert_eq!(map_friction_code("custom_noise").code, FrictionCodeDto::Unclassified);
+        assert_eq!(
+            map_friction_code("custom_noise").code,
+            FrictionCodeDto::Unclassified
+        );
     }
 
     #[test]
@@ -627,7 +643,9 @@ mod tests {
         assert_eq!(doc.code, FrictionCodeDto::DocCoherence);
         let apto = map_friction_code("apto_coherence_open_phases");
         assert_eq!(apto.code, FrictionCodeDto::DocCoherence);
-        let suite = map_friction_code("suite pre-PR falló (exit 1); detalle en stderr/stdout del reporte de fase");
+        let suite = map_friction_code(
+            "suite pre-PR falló (exit 1); detalle en stderr/stdout del reporte de fase",
+        );
         assert_eq!(suite.code, FrictionCodeDto::PrePrSuiteFail);
     }
 
@@ -663,10 +681,8 @@ mod tests {
 
     #[test]
     fn llm_usage_thermodynamic_cost_keys() {
-        let u = build_llm_usage_from_provider(
-            None,
-            Some(&json!({"tokens_in": 1, "tokens_out": 4})),
-        );
+        let u =
+            build_llm_usage_from_provider(None, Some(&json!({"tokens_in": 1, "tokens_out": 4})));
         assert_eq!(u.input_tokens, Some(1));
         assert_eq!(u.output_tokens, Some(4));
         assert_eq!(u.total_tokens, Some(5));
@@ -760,16 +776,8 @@ mod tests {
     fn aut261_anomaly_record_roundtrip_and_fingerprint_ignores_window() {
         let ctx_a = "gate boundary 2026-12-16T14:27:25Z";
         let ctx_b = "gate boundary 2026-01-01T00:00:00Z";
-        let fp_a = anomaly_fingerprint(
-            FrictionSeverity::Friction,
-            "CONTRABANDO_SUSTRATO",
-            ctx_a,
-        );
-        let fp_b = anomaly_fingerprint(
-            FrictionSeverity::Friction,
-            "CONTRABANDO_SUSTRATO",
-            ctx_b,
-        );
+        let fp_a = anomaly_fingerprint(FrictionSeverity::Friction, "CONTRABANDO_SUSTRATO", ctx_a);
+        let fp_b = anomaly_fingerprint(FrictionSeverity::Friction, "CONTRABANDO_SUSTRATO", ctx_b);
         assert_eq!(fp_a, fp_b);
         assert!(!fp_a.contains("2026"));
         assert!(!fp_a.contains('/'));
@@ -800,6 +808,8 @@ mod tests {
             tracker_ref: None,
             dismiss_reason: None,
             telegram_notified_at_utc: None,
+            recovered_at_utc: None,
+            clean_windows_count: 0,
         };
         let wire = serde_json::to_value(&record).expect("serialize");
         assert!(wire.get("tracker_ref").is_none());
@@ -850,8 +860,58 @@ mod tests {
         );
         let wire = serde_json::to_value(&with_stamp).expect("serialize");
         assert_eq!(
-            wire.get("telegram_notified_at_utc").and_then(|v| v.as_str()),
+            wire.get("telegram_notified_at_utc")
+                .and_then(|v| v.as_str()),
             Some("2026-12-16T01:00:00Z")
+        );
+    }
+
+    #[test]
+    fn aut264_anomaly_record_hysteresis_fields_are_retrocompatible() {
+        let legacy = json!({
+            "fingerprint": "friction|CONTRABANDO_SUSTRATO|gate",
+            "code": "CONTRABANDO_SUSTRATO",
+            "severity": "friction",
+            "origin": "engine",
+            "status": "observed",
+            "occurrences": 1,
+            "duration_ms_impacted": 0,
+            "pareto_score": 0.0,
+            "execution_ids": [],
+            "tracker_refs": [],
+            "first_seen_at_utc": "2026-12-16T00:00:00Z",
+            "last_seen_at_utc": "2026-12-16T00:00:00Z"
+        });
+        let parsed: AnomalyRecord = serde_json::from_value(legacy).expect("json legado");
+        assert!(parsed.recovered_at_utc.is_none());
+        assert_eq!(parsed.clean_windows_count, 0);
+        let mut stamped = parsed.clone();
+        stamped.status = AnomalyStatus::Recovered;
+        stamped.recovered_at_utc = Some("2026-12-16T02:00:00Z".into());
+        stamped.clean_windows_count = 3;
+        let wire = serde_json::to_value(&stamped).expect("serialize");
+        assert_eq!(
+            wire.get("recovered_at_utc").and_then(|v| v.as_str()),
+            Some("2026-12-16T02:00:00Z")
+        );
+        assert_eq!(
+            wire.get("clean_windows_count").and_then(|v| v.as_u64()),
+            Some(3)
+        );
+        let back: AnomalyRecord = serde_json::from_value(wire).expect("roundtrip");
+        assert_eq!(back, stamped);
+        let quiet = AnomalyRecord {
+            recovered_at_utc: None,
+            clean_windows_count: 0,
+            ..stamped
+        };
+        let quiet_wire = serde_json::to_value(&quiet).expect("serialize none");
+        assert!(quiet_wire.get("recovered_at_utc").is_none());
+        assert_eq!(
+            quiet_wire
+                .get("clean_windows_count")
+                .and_then(|v| v.as_u64()),
+            Some(0)
         );
     }
 }

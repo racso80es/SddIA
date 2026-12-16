@@ -1,6 +1,6 @@
 //! Puerto de almacén de anomalías. Sin `std::fs` ni reloj de sistema.
 
-use sddia_io::{FrictionCodeDto, FrictionOrigin, FrictionSeverity, AnomalyRecord};
+use sddia_io::{AnomalyRecord, FrictionCodeDto, FrictionOrigin, FrictionSeverity};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -35,6 +35,21 @@ pub struct PersistedAnomalyResult {
     pub created: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListedAnomaly {
+    pub file_name: String,
+    pub record: AnomalyRecord,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CleanWindowReport {
+    pub scanned: u64,
+    pub written: u64,
+    pub transitioned: u64,
+    pub incremented: u64,
+    pub unchanged: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct PromoteAnomalyInput {
     pub observation: RecordAnomalyObservation,
@@ -64,4 +79,19 @@ pub trait AnomalyStorePort {
         fingerprint: &str,
         notified_at_utc: &str,
     ) -> Result<bool, AnomalyStoreError>;
+
+    fn list_anomalies(&self) -> Result<Vec<ListedAnomaly>, AnomalyStoreError>;
+
+    fn persist_anomaly_update(
+        &self,
+        file_name: &str,
+        record: &AnomalyRecord,
+    ) -> Result<(), AnomalyStoreError>;
+
+    fn apply_clean_window(
+        &self,
+        seen_fingerprints: &[String],
+        evaluated_at_utc: &str,
+        clean_windows_threshold: u64,
+    ) -> Result<CleanWindowReport, AnomalyStoreError>;
 }

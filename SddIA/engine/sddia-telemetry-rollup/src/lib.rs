@@ -4,7 +4,7 @@
 pub mod adapters;
 
 pub use adapters::anomaly_fs::{
-    anomaly_json_filename, anomalies_rel_path_from_cumulo, FsAnomalyStore,
+    anomalies_rel_path_from_cumulo, anomaly_json_filename, FsAnomalyStore,
     MAX_ANOMALY_FILENAME_BYTES,
 };
 pub use adapters::friction_dedupe_fs::{
@@ -17,11 +17,13 @@ pub mod types;
 
 pub use engine::rollup::TelemetryRollupEngine;
 pub use ports::anomaly_store::{
-    AnomalyStoreError, AnomalyStorePort, PersistedAnomalyResult, PromoteAnomalyInput,
-    RecordAnomalyObservation,
+    AnomalyStoreError, AnomalyStorePort, CleanWindowReport, ListedAnomaly, PersistedAnomalyResult,
+    PromoteAnomalyInput, RecordAnomalyObservation,
 };
 pub use ports::friction_cluster_dedupe::{FrictionClusterDedupePort, FrictionClusterError};
-pub use ports::kaizen_signal_sink::{KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort};
+pub use ports::kaizen_signal_sink::{
+    KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort,
+};
 pub use ports::rollup_output::{RollupOutputError, RollupOutputPort};
 pub use ports::telemetry_source::{TelemetrySourceError, TelemetrySourcePort};
 pub use sddia_process_guard::{ClockPort, FakeClock};
@@ -43,6 +45,7 @@ mod acceptance_tests {
         ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
     };
 
+    #[allow(clippy::too_many_arguments)]
     fn sample(
         id: &str,
         tracker: Option<&str>,
