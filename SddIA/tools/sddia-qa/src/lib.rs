@@ -1,6 +1,9 @@
 //! Biblioteca de helpers QA reutilizables (vacunas `--lib`).
 
 pub mod capabilities_manifest;
+pub mod linear_anomaly_tracker;
+pub mod list_anomalies;
+pub mod resolve_anomaly;
 pub mod gate_capsule_kind;
 pub mod iota_ci_smoke_asserts;
 pub mod record_friction;
