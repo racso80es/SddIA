@@ -20,15 +20,15 @@ checks:
 branch: fix/aut-260
 branch_name: fix/aut-260
 feature_name: aut-260
-created: "2026-12-16"
+created: 2026-12-16
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-260
 tracker_ref: AUT-260
-execution_id: "0fdf6a54-ddcb-4d34-8224-3050c9e5c8ca"
+execution_id: 0fdf6a54-ddcb-4d34-8224-3050c9e5c8ca
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: "89348febb977cafbe03bf72f5f970d37"
+git_evidence_digest: 89348febb977cafbe03bf72f5f970d37
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: ide_tekton_custody_execution_md
@@ -44,8 +44,10 @@ git_changes:
 - SddIA/engine/sddia-telemetry-rollup/src/engine/mod.rs
 - docs/audits/AUT-260.md
 - docs/fixes/aut-260/
-validated_base_sha: "31117cb0f5670234d603fb06d0fff5556a3685a8"
-validated_head_sha: "31117cb0f5670234d603fb06d0fff5556a3685a8"
+validated_base_sha: 31117cb0f5670234d603fb06d0fff5556a3685a8
+validated_head_sha: 8f24efb2f129ceae49f49327627b6b3690e2040f
+validated_tree_sha: 0711f6672eeed8c5af606c266fe66a7df75352c4
+diff_digest: sha256:36b801e01c46d6b98bc22fe386ac4e81256d93b0341140720d261fc2512756b0
 ---
 
 # Validación — AUT-260 (Argos / Verificación)
