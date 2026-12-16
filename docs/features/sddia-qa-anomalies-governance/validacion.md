@@ -15,10 +15,10 @@ verdict: ok
 delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
-git_evidence_source: evidence-bridge-prosthesis_subprocess+session-status-snapshot
+git_evidence_source: evidence-bridge-prosthesis_subprocess+session
 formal_execute_process: true
 formal_evidence_detail: 'verify-process-integrity: OK'
-evidence_bridge_notes: handoff-git-apto; git_evidence_digest=fcfa2de2cfa7b38912dd7075099bdbf4
+evidence_bridge_notes: handoff-git-apto; git_evidence_digest=22bf816c6fd13d1c531bf151e0470166
 phases_closed:
 - workspace_init
 - stabilization
@@ -41,12 +41,12 @@ checks:
   AC-7: APTO
 blocking_findings: []
 non_blocking_findings:
-- Tekton execution: Shell Rejected; re-oráculo vivo diferido — AC-7 apoyado en oracle-green.log (rama) + implementation/execution; sin re-ejecutar cargo/KA-TOR-01 esta sesión Argos
-- shell git raw Rejected esta sesión Argos; R2 = copia Evidence Bridge prosthesis_subprocess — sin inventar gitStdout
+- Shell git/cargo Rejected esta sesión Argos; R1/R2 = copia Evidence Bridge prosthesis_subprocess — sin inventar stdout ni re-ejecutar oráculos vivos
+- AC-7 apoyado en oracle-green.log (rama) + vacunas --lib estáticas; re-oráculo vivo diferido
 git_changes:
   branch: feat/sddia-qa-anomalies-governance
   base: main
-  source: evidence-bridge+session-status-snapshot+execution.md
+  source: evidence-bridge+implementation.md+execution.md+fs_audit
   paths:
   - SddIA/engine/sddia-telemetry-rollup/src/engine/anomaly_governance.rs
   - SddIA/engine/sddia-telemetry-rollup/src/engine/mod.rs
@@ -67,45 +67,45 @@ git_changes:
 
 ## Evidence Bridge (R1 / R2 / R3)
 
-Copia del bloque machine en `_agent_handoff.md` (prosthesis) + Runtime evidence (session) — **sin inventar stdout**:
+Copia del bloque machine en `_agent_handoff.md` + Runtime evidence (session) — **sin inventar stdout**:
 
 | Campo | Valor |
 |-------|-------|
 | `schema` | `kalma2-agent-runtime-evidence/v1` |
 | `source` | `prosthesis_subprocess` |
-| `materialized_at` | `2026-12-16T19:29:11Z` |
+| `materialized_at` | `2026-12-16T19:59:15Z` |
 | `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** |
 | `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** |
 | `formal_execute_process` | `true` |
 | `git_manager_invoked` | `true` |
 | `formal_evidence_detail` | `verify-process-integrity: OK` |
-| `git_evidence_digest` | `fcfa2de2cfa7b38912dd7075099bdbf4` |
-| `notes` | `(none)` — session; bridge sin notes |
-| `RBAC_AUTHORING_KM_POLICY` | **APTO** — 0 writes bajo `docs/todos/**` en esta entrega (snapshot status sin paths KM); Cumulo/`Kaizen_Alert_Required` = vía legítima no usada |
+| `git_evidence_digest` | `22bf816c6fd13d1c531bf151e0470166` |
+| `notes` | `(none)` |
+| `RBAC_AUTHORING_KM_POLICY` | **APTO** — 0 artefactos bajo `docs/todos/**` ligados a AUT-265; Cumulo/`Kaizen_Alert_Required` no usados |
 
 ## Criterios de aceptación
 
 | AC | Estado | Evidencia |
 |----|--------|-----------|
-| AC-1 | APTO | `list_anomalies.rs`: `--state` / `--sort pareto` (score desc, FP asc) / `--fingerprint` → detalle o `NOT_FOUND`; `record_rel` relativo; gate DA-2 `json_has_absolute_host_paths`; schema `$id` `sddia.qa.list-anomalies.output/1.0.0` |
-| AC-2 | APTO | `anomaly_governance.rs` `dismiss_requires_reason_and_skips_tracker` + CLI `resolve-anomaly --action dismiss` exige `--reason`; sin tracker |
-| AC-3 | APTO | `link_existing_pbi` sella `linked` con `--tracker-ref`; `SilentTracker`/script sin `create_issue` en ruta link |
-| AC-4 | APTO | `promote_*` vacunas: dedupe `fingerprint: <FP>` sin create; create con `priority` 1..4; sello `Promoted` solo con `issue_ref`; `LIST_PAGE_CAP=50` × `first=20` |
-| AC-5 | APTO | Reuso `AnomalyStorePort`; motor en rollup; basename `<= 128` B (`file_name_for`); 0 mutación `execute-process` / `cumulo.paths.json` |
-| AC-6 | APTO | Terminales + `recovered` → `ILLEGAL_TRANSITION` sin escritura; `promote_blocks_when_list_truncated` / WIP / `promote_tracker_failure_does_not_mutate_record` |
-| AC-7 | APTO | `oracle-green.log`: `sddia-qa` 56 / rollup 66 `--lib` passed; KA-TOR-01 `41/41` `stale=0` `missing=0` `success=true`; seal `count_err: 0`; `host_paths=0` |
+| AC-1 | APTO | `list_anomalies.rs`: `--state` / `--sort pareto` / `--fingerprint` → detalle o `NOT_FOUND`; gate DA-2; `$id` `sddia.qa.list-anomalies.output/1.0.0` |
+| AC-2 | APTO | `dismiss_requires_reason_and_skips_tracker` + CLI `dismiss` exige `--reason`; sin tracker |
+| AC-3 | APTO | `link_existing_seals_ref_without_create_issue`; CLI `link_existing_pbi` + `--tracker-ref` |
+| AC-4 | APTO | `promote_*`: dedupe fingerprint; `priority` 1..4; sello solo con `issue_ref`; `LIST_PAGE_CAP=50` |
+| AC-5 | APTO | Reuso `AnomalyStorePort`; motor en rollup; `persisted_file_name_stays_within_128_bytes`; 0 mutación `execute-process` / `cumulo.paths.json` |
+| AC-6 | APTO | `illegal_transition_on_terminal_and_recovered`; `promote_blocks_when_list_truncated` / WIP / `promote_tracker_failure_does_not_mutate_record` |
+| AC-7 | APTO | `oracle-green.log`: sddia-qa 56 / rollup 66 `--lib`; KA-TOR-01 `41/41` `stale=0` `missing=0` `success=true`; `host_paths=0` |
 
 ## branch / git_changes
 
 | Check | Estado | Evidencia |
 |-------|--------|-----------|
 | `branch` | APTO | inject `feat/sddia-qa-anomalies-governance` ≡ frontmatter docs de fase |
-| `git_changes` | APTO | Touch list rollup (`anomaly_governance`) + `sddia-qa` (list/resolve/linear/manifest) + `persist_ref` (+ audit AUT-265); sin `docs/todos/**` |
-| `GIT_EVIDENCE_VIA_GIT_MANAGER` | APTO | Evidence Bridge `prosthesis_subprocess` (copia); sin reinvocar cápsula esta sesión |
+| `git_changes` | APTO | Touch list rollup + `sddia-qa` (list/resolve/linear/manifest) + `persist_ref` (+ audit AUT-265); sin `docs/todos/**` |
+| `GIT_EVIDENCE_VIA_GIT_MANAGER` | APTO | Evidence Bridge `prosthesis_subprocess` (copia); cápsula no reinvocada esta sesión |
 
-Sin `validated_*_sha` / `diff_digest` rematerializados en esta sesión Argos (shell git Rejected; cápsula no reinvocada) — **no inventados**.
+Sin `validated_*_sha` / `diff_digest` rematerializados en esta sesión Argos (shell git Rejected) — **no inventados**.
 
 ## Notas
 
 - Argos **no** escribe bajo `docs/todos/`.
-- Re-oráculo vivo no ejecutado aquí (Shell Rejected); veredicto AC-7 = artefacto `oracle-green.log` de rama + coherencia estática AC-1…AC-6.
+- Re-oráculo vivo no ejecutado aquí (Shell Rejected); veredicto AC-7 = artefacto `oracle-green.log` + coherencia estática AC-1…AC-6.
