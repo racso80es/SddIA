@@ -9,7 +9,7 @@ branch_name: feat/kaizen-execute-process-accept-pr-hidratar-author-desde-qa
 persist_ref: docs/features/kaizen-execute-process-accept-pr-hidratar-author-desde-qa
 tracker_ref: AUT-276
 document_id: AUT-276
-execution_id: "479be183-10e1-4876-93c0-acae56163b76"
+execution_id: 479be183-10e1-4876-93c0-acae56163b76
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
@@ -48,6 +48,10 @@ git_changes:
   - SddIA/engine/execute-process/src/engine/pull_request_review.rs
   - SddIA/library/codexes/codex-software-engineering/process/accept-pr.md
   - docs/features/kaizen-execute-process-accept-pr-hidratar-author-desde-qa/
+validated_base_sha: bb45d6c49dd450a6e79f84f7c2f64359faa71f5e
+validated_head_sha: 9632db2d20b8c9ec73dc9ce90f4384e106e09594
+validated_tree_sha: ff652f5a36a6ccba7e8cd8c8f18c001ca47cc3ad
+diff_digest: sha256:a1f2ff3d77e29f5d15f3e7cbe346fd696da1804c32d8e0b8d89def1113494b21
 ---
 
 # Validación — AUT-276
