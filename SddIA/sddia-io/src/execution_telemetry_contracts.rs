@@ -36,6 +36,9 @@ pub enum FrictionCodeDto {
     ValidacionMdAbsent,
     CerberoRbacDenied,
     ParentalCloseGateBlocked,
+    ContrabandoSustrato,
+    EsperaSincronaOSondeo,
+    PegamentoCognitivo,
     Unclassified,
 }
 
@@ -172,6 +175,9 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             "COSMETIC_MD_DIRTY" => FrictionCodeDto::CosmeticMdDirty,
             "EVOL_MATERIAL_UNREGISTERED" => FrictionCodeDto::EvolMaterialUnregistered,
             "KA_TOR_01_DRIFT" => FrictionCodeDto::KaTor01Drift,
+            "CONTRABANDO_SUSTRATO" => FrictionCodeDto::ContrabandoSustrato,
+            "ESPERA_SINCRONA_O_SONDEO" => FrictionCodeDto::EsperaSincronaOSondeo,
+            "PEGAMENTO_COGNITIVO" => FrictionCodeDto::PegamentoCognitivo,
             _ => FrictionCodeDto::Unclassified,
         }
     };
@@ -179,6 +185,124 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         code,
         raw_code: raw.to_string(),
     }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FrictionSeverity {
+    Friction,
+    Fracture,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FrictionOrigin {
+    Engine,
+    Gate,
+    BoundaryBackend,
+    Agent,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AnomalyStatus {
+    Observed,
+    PendingTriage,
+    Promoted,
+    Linked,
+    Dismissed,
+    Recovered,
+}
+
+/// Registro determinista de anomalía. No extiende el ledger histórico
+/// (`FrictionCodeEntryDto` / `PhaseTelemetryDto` siguen `deny_unknown_fields`).
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AnomalyRecord {
+    pub fingerprint: String,
+    pub code: FrictionCodeDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_code: Option<String>,
+    pub severity: FrictionSeverity,
+    pub origin: FrictionOrigin,
+    pub status: AnomalyStatus,
+    pub occurrences: u64,
+    pub duration_ms_impacted: i64,
+    pub pareto_score: f64,
+    pub execution_ids: Vec<String>,
+    pub tracker_refs: Vec<String>,
+    pub first_seen_at_utc: String,
+    pub last_seen_at_utc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracker_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dismiss_reason: Option<String>,
+}
+
+fn enum_token<T: Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn token_is_absolute_host_path(token: &str) -> bool {
+    let t = token.trim_matches(|c: char| {
+        matches!(c, '"' | '\'' | ',' | ';' | ')' | '(' | '[' | ']' | '`' )
+    });
+    if t.starts_with('/') || t.starts_with("~/") {
+        return true;
+    }
+    let b = t.as_bytes();
+    b.len() >= 3
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && (b[2] == b'\\' || b[2] == b'/')
+}
+
+fn token_is_timestamp(token: &str) -> bool {
+    let t = token.trim_matches(|c: char| matches!(c, ',' | ';' | '.' | '"' | '\'' | '`' ));
+    let bytes = t.as_bytes();
+    if bytes.len() < 10 {
+        return false;
+    }
+    bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes[0..4].iter().all(u8::is_ascii_digit)
+        && bytes[5..7].iter().all(u8::is_ascii_digit)
+        && bytes[8..10].iter().all(u8::is_ascii_digit)
+}
+
+/// Texto estable: sin marcas de tiempo ni rutas absolutas de host.
+fn normalize_stable_text(raw: &str) -> String {
+    let mut out = String::new();
+    for token in raw.split_whitespace() {
+        if token_is_absolute_host_path(token) || token_is_timestamp(token) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(token);
+    }
+    out
+}
+
+/// Huella sin ventana temporal. El código canónico sale de `map_friction_code`;
+/// si queda `Unclassified`, entra el `raw` normalizado. El contexto se estabiliza igual.
+pub fn anomaly_fingerprint(severity: FrictionSeverity, raw: &str, context: &str) -> String {
+    let mapped = map_friction_code(raw);
+    let identity = if mapped.code == FrictionCodeDto::Unclassified {
+        normalize_stable_text(raw)
+    } else {
+        enum_token(&mapped.code)
+    };
+    format!(
+        "{}|{}|{}",
+        enum_token(&severity),
+        identity,
+        normalize_stable_text(context)
+    )
 }
 
 fn u64_field(v: &Value, keys: &[&str]) -> Option<u64> {
@@ -579,5 +703,106 @@ mod tests {
     #[test]
     fn schema_version_is_v110() {
         assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+    }
+
+    #[test]
+    fn aut261_boundary_codes_are_exact_literals() {
+        assert_eq!(
+            map_friction_code("CONTRABANDO_SUSTRATO").code,
+            FrictionCodeDto::ContrabandoSustrato
+        );
+        assert_eq!(
+            map_friction_code("  ESPERA_SINCRONA_O_SONDEO  ").code,
+            FrictionCodeDto::EsperaSincronaOSondeo
+        );
+        assert_eq!(
+            map_friction_code("PEGAMENTO_COGNITIVO").code,
+            FrictionCodeDto::PegamentoCognitivo
+        );
+        assert_eq!(
+            map_friction_code("prefix CONTRABANDO_SUSTRATO").code,
+            FrictionCodeDto::Unclassified
+        );
+        let wire = serde_json::to_value(FrictionCodeDto::PegamentoCognitivo).expect("token");
+        assert_eq!(wire.as_str(), Some("PEGAMENTO_COGNITIVO"));
+    }
+
+    #[test]
+    fn aut261_historical_ledger_denies_unknown_and_keeps_old_shape() {
+        let phase = json!({
+            "phase_name": "execution",
+            "status": "completed",
+            "started_at_utc": null,
+            "finished_at_utc": null,
+            "duration_ms": null,
+            "reason": null,
+            "friction_code": {
+                "code": "QA_ATTESTATION_REQUIRED",
+                "raw_code": "qa_attestation_required"
+            }
+        });
+        let parsed: PhaseTelemetryDto = serde_json::from_value(phase).expect("ledger historico");
+        assert_eq!(
+            parsed.friction_code.expect("entry").code,
+            FrictionCodeDto::QaAttestationRequired
+        );
+        let extra = json!({
+            "code": "INPUT_VALIDATION",
+            "raw_code": "INPUT_VALIDATION",
+            "fingerprint": "no-en-el-ledger"
+        });
+        assert!(serde_json::from_value::<FrictionCodeEntryDto>(extra).is_err());
+    }
+
+    #[test]
+    fn aut261_anomaly_record_roundtrip_and_fingerprint_ignores_window() {
+        let ctx_a = "gate boundary 2026-12-16T14:27:25Z";
+        let ctx_b = "gate boundary 2026-01-01T00:00:00Z";
+        let fp_a = anomaly_fingerprint(
+            FrictionSeverity::Friction,
+            "CONTRABANDO_SUSTRATO",
+            ctx_a,
+        );
+        let fp_b = anomaly_fingerprint(
+            FrictionSeverity::Friction,
+            "CONTRABANDO_SUSTRATO",
+            ctx_b,
+        );
+        assert_eq!(fp_a, fp_b);
+        assert!(!fp_a.contains("2026"));
+        assert!(!fp_a.contains('/'));
+        assert_eq!(fp_a, "friction|CONTRABANDO_SUSTRATO|gate boundary");
+
+        let mut raw_with_path = String::from("custom_noise ");
+        raw_with_path.push('/');
+        raw_with_path.push_str("var/tmp/secret.rs");
+        let noisy = anomaly_fingerprint(FrictionSeverity::Fracture, &raw_with_path, "ctx");
+        let clean = anomaly_fingerprint(FrictionSeverity::Fracture, "custom_noise", "ctx");
+        assert_eq!(noisy, clean);
+        assert!(!noisy.contains("tmp"));
+
+        let record = AnomalyRecord {
+            fingerprint: fp_a.clone(),
+            code: FrictionCodeDto::ContrabandoSustrato,
+            raw_code: Some("CONTRABANDO_SUSTRATO".into()),
+            severity: FrictionSeverity::Friction,
+            origin: FrictionOrigin::BoundaryBackend,
+            status: AnomalyStatus::PendingTriage,
+            occurrences: 2,
+            duration_ms_impacted: 40,
+            pareto_score: 1.0,
+            execution_ids: vec!["exec-a".into()],
+            tracker_refs: vec!["ITEM-1".into()],
+            first_seen_at_utc: "2026-12-16T00:00:00Z".into(),
+            last_seen_at_utc: "2026-12-16T00:00:01Z".into(),
+            tracker_ref: None,
+            dismiss_reason: None,
+        };
+        let wire = serde_json::to_value(&record).expect("serialize");
+        assert!(wire.get("tracker_ref").is_none());
+        assert!(wire.get("dismiss_reason").is_none());
+        let back: AnomalyRecord = serde_json::from_value(wire).expect("deserialize");
+        assert_eq!(back, record);
+        assert_eq!(back.fingerprint, fp_a);
     }
 }

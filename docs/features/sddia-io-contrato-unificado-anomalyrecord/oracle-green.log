@@ -1,0 +1,4 @@
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-io --lib
+RUSTFLAGS=-D warnings
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+filters aut261_: 3 passed
