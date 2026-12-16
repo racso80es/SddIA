@@ -81,10 +81,21 @@ fn mandatory_bins() -> BTreeSet<&'static str> {
     BTreeSet::from(["execute-process", "sddia-qa"])
 }
 
-pub fn check_binary_freshness(repo: &Path, name: &str, bin: &Path) -> Option<String> {
-    if !sddia_runtime_parity::LIVE_ORGANS.contains(&name) {
-        return None;
+fn crate_dir_for_binary(repo: &Path, name: &str) -> Option<PathBuf> {
+    if let Some(rel) = discover_crates(repo).get(name) {
+        let dir = repo.join(rel);
+        if dir.join("Cargo.toml").is_file() {
+            return Some(dir);
+        }
     }
+    sddia_runtime_parity::resolve_organ_crate_dir(repo, name)
+}
+
+pub fn check_binary_freshness(repo: &Path, name: &str, bin: &Path) -> Option<String> {
+    let crate_dir = match crate_dir_for_binary(repo, name) {
+        Some(dir) => dir,
+        None => return Some(format!("{name}:crate_unresolved")),
+    };
     let wit_path = PathBuf::from(format!("{}.sha256", bin.display()));
 
     if wit_path.is_file() {
@@ -99,7 +110,7 @@ pub fn check_binary_freshness(repo: &Path, name: &str, bin: &Path) -> Option<Str
             Err(e) => return Some(format!("{name}:elf_read_error:{e}")),
             _ => {}
         }
-        match sddia_runtime_parity::compute_organ_source_digest(repo, name) {
+        match sddia_runtime_parity::compute_crate_source_digest(repo, &crate_dir) {
             Ok(src_hex) if src_hex != witness.source_sha256 => {
                 return Some(format!("{name}:source_drift"));
             }
@@ -110,7 +121,9 @@ pub fn check_binary_freshness(repo: &Path, name: &str, bin: &Path) -> Option<Str
     }
 
     let bin_mtime = fs::metadata(bin).ok()?.modified().ok()?;
-    if let Ok(src_files) = sddia_runtime_parity::collect_organ_source_files(repo, name) {
+    if let Ok(src_files) =
+        sddia_runtime_parity::collect_crate_bundle_source_files(repo, &crate_dir)
+    {
         for f in src_files {
             if let Ok(meta) = fs::metadata(&f) {
                 if let Ok(src_mtime) = meta.modified() {
@@ -305,6 +318,47 @@ mod tests {
         assert_eq!(
             check_binary_freshness(r, "sddia-qa", &bin).as_deref(),
             Some("sddia-qa:source_newer_than_binary")
+        );
+    }
+
+    #[test]
+    fn path_dep_of_non_live_organ_newer_than_binary_is_stale() {
+        let td = tempfile::tempdir().unwrap();
+        let r = td.path();
+        let name = "lab-bin-consumer";
+        assert!(
+            !sddia_runtime_parity::LIVE_ORGANS.contains(&name),
+            "el fixture debe quedar fuera de LIVE_ORGANS"
+        );
+        let lib = r.join("SddIA/tools/lab-lib");
+        let crate_dir = r.join("SddIA/tools/lab-bin-consumer");
+        fs::create_dir_all(lib.join("src")).unwrap();
+        fs::create_dir_all(crate_dir.join("src")).unwrap();
+        fs::write(
+            lib.join("Cargo.toml"),
+            "[package]\nname = \"lab-lib\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(lib.join("src/lib.rs"), "pub fn marker() {}\n").unwrap();
+        fs::write(
+            crate_dir.join("Cargo.toml"),
+            "[package]\nname = \"lab-bin-consumer\"\nversion = \"0.1.0\"\n\n[dependencies]\nlab-lib = { path = \"../lab-lib\" }\n",
+        )
+        .unwrap();
+        fs::write(crate_dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+
+        let bin_dir = r.join("SddIA/target/release");
+        fs::create_dir_all(&bin_dir).unwrap();
+        let bin = bin_dir.join(name);
+        fs::write(&bin, b"fake-elf").unwrap();
+        assert!(!bin_dir.join(format!("{name}.sha256")).exists());
+
+        thread::sleep(Duration::from_millis(50));
+        fs::write(lib.join("src/lib.rs"), "pub fn marker() { let _ = 1; }\n").unwrap();
+
+        assert_eq!(
+            check_binary_freshness(r, name, &bin).as_deref(),
+            Some("lab-bin-consumer:source_newer_than_binary")
         );
     }
 }

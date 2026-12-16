@@ -198,10 +198,22 @@ fn collect_bundle_source_files(repo: &Path, crate_dir: &Path) -> Result<Vec<Path
     Ok(files)
 }
 
+/// Fuentes transitivas de un crate del workspace (path deps locales + manifiesto del workspace).
+/// Reutiliza `collect_bundle_source_files`; no exige que `crate_dir` sea un órgano de `LIVE_ORGANS`.
+pub fn collect_crate_bundle_source_files(repo: &Path, crate_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    collect_bundle_source_files(repo, crate_dir)
+}
+
+/// Digest de fuentes transitivas de un crate arbitrario del workspace.
+pub fn compute_crate_source_digest(repo: &Path, crate_dir: &Path) -> Result<String, String> {
+    let mut files = collect_bundle_source_files(repo, crate_dir)?;
+    digest_from_file_list(repo, &mut files)
+}
+
 pub fn collect_organ_source_files(repo: &Path, name: &str) -> Result<Vec<PathBuf>, String> {
     let crate_dir = resolve_organ_crate_dir(repo, name)
         .ok_or_else(|| format!("crate no localizable: {name}"))?;
-    collect_bundle_source_files(repo, &crate_dir)
+    collect_crate_bundle_source_files(repo, &crate_dir)
 }
 
 fn digest_from_file_list(repo: &Path, files: &mut [PathBuf]) -> Result<String, String> {
@@ -224,8 +236,9 @@ fn digest_from_file_list(repo: &Path, files: &mut [PathBuf]) -> Result<String, S
 }
 
 pub fn compute_organ_source_digest(repo: &Path, name: &str) -> Result<String, String> {
-    let mut files = collect_organ_source_files(repo, name)?;
-    digest_from_file_list(repo, &mut files)
+    let crate_dir = resolve_organ_crate_dir(repo, name)
+        .ok_or_else(|| format!("crate no localizable: {name}"))?;
+    compute_crate_source_digest(repo, &crate_dir)
 }
 
 pub fn escape_systemd_path(repo: &Path) -> String {
@@ -392,6 +405,35 @@ pub fn merge_touches_live_organs(changed_paths: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collect_crate_bundle_includes_path_dep_sources() {
+        let td = tempfile::tempdir().unwrap();
+        let r = td.path();
+        let lib = r.join("SddIA/tools/lab-lib");
+        let bin = r.join("SddIA/tools/lab-bin-consumer");
+        fs::create_dir_all(lib.join("src")).unwrap();
+        fs::create_dir_all(bin.join("src")).unwrap();
+        fs::write(
+            lib.join("Cargo.toml"),
+            "[package]\nname = \"lab-lib\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(lib.join("src/lib.rs"), "pub fn marker() {}\n").unwrap();
+        fs::write(
+            bin.join("Cargo.toml"),
+            "[package]\nname = \"lab-bin-consumer\"\nversion = \"0.1.0\"\n\n[dependencies]\nlab-lib = { path = \"../lab-lib\" }\n",
+        )
+        .unwrap();
+        fs::write(bin.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let files = collect_crate_bundle_source_files(r, &bin).unwrap();
+        assert!(
+            files.iter().any(|p| p.ends_with("lab-lib/src/lib.rs")),
+            "falta fuente transitiva: {files:?}"
+        );
+        let digest = compute_crate_source_digest(r, &bin).unwrap();
+        assert!(digest.starts_with("sha256:"));
+    }
 
     #[test]
     fn live_organs_covers_all_nine_organs() {
