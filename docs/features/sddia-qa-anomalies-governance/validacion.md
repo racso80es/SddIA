@@ -59,6 +59,10 @@ git_changes:
   - SddIA/tools/sddia-qa/src/resolve_anomaly.rs
   - docs/audits/AUT-265.md
   - docs/features/sddia-qa-anomalies-governance/
+validated_base_sha: 1351dd0f3b83e2031738404a9d3be8ec16dbdd67
+validated_head_sha: f0bc231d6cf468deeb05b812fd51d28fb85c4544
+validated_tree_sha: a63d70f087c6178bc4e51d1912c88e1b1a433f4a
+diff_digest: sha256:f17b390ea5edc3f60c031be300f06aeb16504f8eb06c2f1187a28eade9d96741
 ---
 
 # Validación — AUT-265
