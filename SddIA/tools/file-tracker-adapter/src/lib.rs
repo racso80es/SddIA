@@ -1,6 +1,7 @@
 //! Cápsula `tracker:lifecycle` para `provider: file`.
 //! Lee el manifiesto y escribe el bucket de Cúmulo. El proceso no elige la ruta.
 
+use sddia_io::tracker_list_issues::{ListIssuesParams, ListIssuesResult};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -231,12 +232,11 @@ fn fetch_issue(repo: &Path, req: &Value) -> Result<Value, String> {
 }
 
 fn list_issues(repo: &Path, req: &Value) -> Result<Value, String> {
+    let params = ListIssuesParams::from_value(req);
     let layout = layout(repo, req)?;
-    let kind = req
-        .get("kind")
-        .and_then(|v| v.as_str())
-        .unwrap_or("all");
-    let mut items = Vec::new();
+    let kind = req.get("kind").and_then(|v| v.as_str()).unwrap_or("all");
+    let wanted_labels = params.merged_labels();
+    let state_filter = params.effective_state_types();
     let buckets: Vec<&String> = if kind == "hu" {
         vec![&layout.stories, &layout.pending, &layout.done]
     } else if kind == "all" {
@@ -244,35 +244,132 @@ fn list_issues(repo: &Path, req: &Value) -> Result<Value, String> {
     } else {
         vec![&layout.pending, &layout.done]
     };
+    let mut matched = Vec::new();
     for rel in buckets {
         let dir = layout.root.join(rel);
         let Ok(rd) = fs::read_dir(&dir) else {
             continue;
         };
-        for ent in rd.flatten() {
-            let path = ent.path();
+        let mut paths: Vec<PathBuf> = rd.flatten().map(|ent| ent.path()).collect();
+        paths.sort();
+        let bucket_closed = rel == &layout.done;
+        for path in paths {
             if path.extension().and_then(|e| e.to_str()) != Some("md") {
                 continue;
             }
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            if name.len() > 128 {
+                return Err(format!("file_name supera 128 bytes: {name}"));
+            }
             let item_kind = if name.contains("HU-") { "hu" } else { "pbi" };
             if kind != "all" && kind != item_kind {
                 continue;
             }
-            let rel_path = path
-                .strip_prefix(&layout.root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            items.push(json!({
+            let text = fs::read_to_string(&path).unwrap_or_default();
+            let fm = frontmatter(&text).unwrap_or(Value::Null);
+            let status = fm
+                .get("status")
+                .and_then(|v| v.as_str())
+                .unwrap_or(if bucket_closed { "done" } else { "pending" });
+            let state_type = derive_state_type(bucket_closed, status);
+            if !passes_state_filter(bucket_closed, status, state_type.as_deref(), state_filter.as_deref(), params.only_open)
+            {
+                continue;
+            }
+            let labels = fm_labels(&fm);
+            if !wanted_labels.is_empty() && !labels.iter().any(|l| wanted_labels.iter().any(|w| w == l)) {
+                continue;
+            }
+            let rel_path = format!("{}/{name}", rel.trim_end_matches('/'));
+            if rel_path.starts_with('/') {
+                return Err("path de ítem absoluto rechazado".into());
+            }
+            matched.push(json!({
                 "kind": item_kind,
                 "title": name,
                 "path": rel_path,
                 "issue_ref": name.trim_end_matches(".md"),
+                "state": status,
+                "state_type": state_type,
+                "labels": labels,
             }));
         }
     }
-    Ok(json!({ "items": items }))
+    let total_matched = matched.len();
+    let list_truncated = total_matched > params.max_items;
+    if matched.len() > params.max_items {
+        matched.truncate(params.max_items);
+    }
+    Ok(ListIssuesResult::assemble(matched, 1, list_truncated, false, None).to_value())
+}
+
+fn derive_state_type(bucket_closed: bool, status: &str) -> Option<String> {
+    let normalized = status.trim().to_ascii_lowercase();
+    match normalized.as_str() {
+        "cancelled" | "canceled" | "cerrado" => Some("canceled".into()),
+        "done" | "completed" => Some("completed".into()),
+        "backlog" | "pending" | "open" | "abierto" => Some("backlog".into()),
+        "unstarted" | "todo" | "to do" | "to-do" => Some("unstarted".into()),
+        "started" | "in progress" | "in_progress" | "doing" => Some("started".into()),
+        _ if bucket_closed => Some("completed".into()),
+        _ => None,
+    }
+}
+
+fn closed_status(status: &str) -> bool {
+    matches!(
+        status.trim().to_ascii_lowercase().as_str(),
+        "done" | "cancelled" | "canceled" | "cerrado" | "completed"
+    )
+}
+
+fn passes_state_filter(
+    bucket_closed: bool,
+    status: &str,
+    state_type: Option<&str>,
+    filter: Option<&[String]>,
+    only_open: bool,
+) -> bool {
+    if only_open && (bucket_closed || closed_status(status)) {
+        return false;
+    }
+    let Some(filter) = filter else {
+        return true;
+    };
+    if filter.is_empty() {
+        return false;
+    }
+    if let Some(state_type) = state_type {
+        return filter.iter().any(|t| t == state_type);
+    }
+    !bucket_closed && filter.iter().any(|t| matches!(t.as_str(), "backlog" | "unstarted" | "started"))
+}
+
+fn fm_labels(fm: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    match fm.get("labels") {
+        Some(Value::Array(arr)) => {
+            for item in arr {
+                if let Some(s) = item.as_str() {
+                    push_label(&mut out, s);
+                }
+            }
+        }
+        Some(Value::String(s)) => push_label(&mut out, s),
+        _ => {}
+    }
+    if let Some(s) = fm.get("label").and_then(|v| v.as_str()) {
+        push_label(&mut out, s);
+    }
+    out
+}
+
+fn push_label(out: &mut Vec<String>, raw: &str) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || out.iter().any(|e| e == trimmed) {
+        return;
+    }
+    out.push(trimmed.to_string());
 }
 
 fn update_state(repo: &Path, req: &Value) -> Result<Value, String> {
@@ -347,4 +444,127 @@ fn archive_issue(repo: &Path, req: &Value) -> Result<Value, String> {
         obj.insert("state_name".into(), json!("cancelled"));
     }
     update_state(repo, &owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn write_md(dir: &Path, name: &str, body: &str) {
+        assert!(name.len() <= 128, "file_name.len()={}", name.len());
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join(name), body).unwrap();
+    }
+
+    fn seed(root: &Path) {
+        write_md(
+            &root.join("docs/todos/pending"),
+            "pbi-open.md",
+            "---\nstatus: backlog\nlabels:\n  - pbi\n---\n# open\n",
+        );
+        write_md(
+            &root.join("docs/todos/pending"),
+            "HU-story.md",
+            "---\nstatus: started\nlabel: hu\n---\n# story\n",
+        );
+        write_md(
+            &root.join("docs/todos/done"),
+            "pbi-done.md",
+            "---\nstatus: completed\nlabels:\n  - pbi\n---\n# done\n",
+        );
+        write_md(
+            &root.join("docs/todos/pending"),
+            "pbi-plain.md",
+            "---\nstatus: pending\n---\n# plain\n",
+        );
+    }
+
+    fn req(extra: Value) -> Value {
+        let mut body = json!({
+            "operation": "list_issues",
+            "kind": "all",
+        });
+        if let (Some(obj), Some(extra_obj)) = (body.as_object_mut(), extra.as_object()) {
+            for (k, v) in extra_obj {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        body
+    }
+
+    #[test]
+    fn aut271_file_list_meta_filters() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        seed(root);
+        let all = dispatch(root, &req(json!({}))).unwrap();
+        assert_eq!(all["pages_fetched"], 1);
+        assert_eq!(all["total_returned"], 4);
+        assert_eq!(all["list_truncated"], false);
+        assert_eq!(all["page_info"]["has_next_page"], false);
+        assert!(all["page_info"]["end_cursor"].is_null());
+
+        let open_pbi = dispatch(
+            root,
+            &req(json!({"only_open": true, "label": "pbi"})),
+        )
+        .unwrap();
+        let items = open_pbi["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["issue_ref"], "pbi-open");
+        assert_eq!(items[0]["state"], "backlog");
+        assert_eq!(items[0]["state_type"], "backlog");
+        assert_eq!(open_pbi["total_returned"], 1);
+        assert_eq!(open_pbi["pages_fetched"], 1);
+
+        let started = dispatch(root, &req(json!({"state_types": ["started"]}))).unwrap();
+        assert_eq!(started["items"].as_array().unwrap().len(), 1);
+        assert_eq!(started["items"][0]["state_type"], "started");
+
+        let both = dispatch(
+            root,
+            &req(json!({"only_open": true, "state_types": ["completed"]})),
+        )
+        .unwrap();
+        assert_eq!(both["items"].as_array().unwrap().len(), 0);
+        assert_eq!(both["list_truncated"], false);
+    }
+
+    #[test]
+    fn aut271_file_list_truncated_when_exceeds_max_items() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        seed(root);
+        let out = dispatch(root, &req(json!({"max_items": 2}))).unwrap();
+        assert_eq!(out["pages_fetched"], 1);
+        assert_eq!(out["total_returned"], 2);
+        assert_eq!(out["list_truncated"], true);
+        assert_eq!(out["items"].as_array().unwrap().len(), 2);
+        assert_eq!(out["page_info"]["has_next_page"], false);
+        assert!(out["page_info"]["end_cursor"].is_null());
+    }
+
+    #[test]
+    fn aut271_file_list_no_host_abs_paths() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        seed(root);
+        let out = dispatch(root, &req(json!({"labels": ["hu"], "label": "pbi"}))).unwrap();
+        let blob = out.to_string();
+        let host = root.to_string_lossy();
+        assert!(!blob.contains(host.as_ref()));
+        let items = out["items"].as_array().unwrap();
+        assert_eq!(items.len(), 3);
+        for item in items {
+            let path = item["path"].as_str().unwrap();
+            assert!(!path.starts_with('/'), "{path}");
+            assert!(!path.contains('\\'));
+        }
+        assert!(out["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["path"] == "docs/todos/pending/pbi-open.md"));
+    }
 }
