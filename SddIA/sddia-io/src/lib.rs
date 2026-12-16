@@ -26,8 +26,9 @@ pub use execution_telemetry_build::{
     project_phase_telemetry, BuildProcessExecutionTelemetryArgs,
 };
 pub use execution_telemetry_contracts::{
-    build_llm_usage_from_provider, execution_telemetry_schema_catalog, map_friction_code,
-    FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto,
+    anomaly_fingerprint, build_llm_usage_from_provider, execution_telemetry_schema_catalog,
+    map_friction_code, AnomalyRecord, AnomalyStatus, FrictionCodeDto, FrictionCodeEntryDto,
+    FrictionOrigin, FrictionSeverity, LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto,
     ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
 };
 pub use execution_telemetry_emit::emit_process_execution_telemetry_schema;
