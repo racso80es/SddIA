@@ -47,6 +47,10 @@ git_changes:
   - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
   - docs/features/aut-272-capabilities-manifest-io-flags/
   - docs/audits/AUT-272.md
+validated_base_sha: a6270838d85cd4dad2bbf3bfdb3470af615d83d7
+validated_head_sha: f17588628abca7650d1943368db9b8aee9adc5ba
+validated_tree_sha: a897d20fa357b407f26a3058c3a5cdbee47cffa0
+diff_digest: sha256:c1b8d4ded0615da0582077268149caaf8f9ce44905a81f3240e2830af99e4c93
 ---
 
 # Validación — AUT-272
