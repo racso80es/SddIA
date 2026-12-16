@@ -237,6 +237,8 @@ pub struct AnomalyRecord {
     pub tracker_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dismiss_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telegram_notified_at_utc: Option<String>,
 }
 
 fn enum_token<T: Serialize>(value: &T) -> String {
@@ -797,12 +799,59 @@ mod tests {
             last_seen_at_utc: "2026-12-16T00:00:01Z".into(),
             tracker_ref: None,
             dismiss_reason: None,
+            telegram_notified_at_utc: None,
         };
         let wire = serde_json::to_value(&record).expect("serialize");
         assert!(wire.get("tracker_ref").is_none());
         assert!(wire.get("dismiss_reason").is_none());
+        assert!(wire.get("telegram_notified_at_utc").is_none());
         let back: AnomalyRecord = serde_json::from_value(wire).expect("deserialize");
         assert_eq!(back, record);
         assert_eq!(back.fingerprint, fp_a);
+    }
+
+    #[test]
+    fn aut263_anomaly_record_telegram_notified_at_utc_is_retrocompatible() {
+        let legacy = json!({
+            "fingerprint": "friction|CONTRABANDO_SUSTRATO|gate",
+            "code": "CONTRABANDO_SUSTRATO",
+            "severity": "friction",
+            "origin": "engine",
+            "status": "pending_triage",
+            "occurrences": 1,
+            "duration_ms_impacted": 0,
+            "pareto_score": 0.0,
+            "execution_ids": [],
+            "tracker_refs": [],
+            "first_seen_at_utc": "2026-12-16T00:00:00Z",
+            "last_seen_at_utc": "2026-12-16T00:00:00Z"
+        });
+        let parsed: AnomalyRecord = serde_json::from_value(legacy).expect("sin sello");
+        assert!(parsed.telegram_notified_at_utc.is_none());
+        let stamped = json!({
+            "fingerprint": "friction|CONTRABANDO_SUSTRATO|gate",
+            "code": "CONTRABANDO_SUSTRATO",
+            "severity": "friction",
+            "origin": "engine",
+            "status": "pending_triage",
+            "occurrences": 1,
+            "duration_ms_impacted": 0,
+            "pareto_score": 0.0,
+            "execution_ids": [],
+            "tracker_refs": [],
+            "first_seen_at_utc": "2026-12-16T00:00:00Z",
+            "last_seen_at_utc": "2026-12-16T00:00:00Z",
+            "telegram_notified_at_utc": "2026-12-16T01:00:00Z"
+        });
+        let with_stamp: AnomalyRecord = serde_json::from_value(stamped).expect("con sello");
+        assert_eq!(
+            with_stamp.telegram_notified_at_utc.as_deref(),
+            Some("2026-12-16T01:00:00Z")
+        );
+        let wire = serde_json::to_value(&with_stamp).expect("serialize");
+        assert_eq!(
+            wire.get("telegram_notified_at_utc").and_then(|v| v.as_str()),
+            Some("2026-12-16T01:00:00Z")
+        );
     }
 }

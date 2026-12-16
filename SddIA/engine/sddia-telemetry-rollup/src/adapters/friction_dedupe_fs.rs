@@ -227,6 +227,7 @@ mod aut242_tests {
             window_started_at_utc: "2026-01-01T00:00:00Z".into(),
             window_ended_at_utc: "2026-01-02T00:00:00Z".into(),
             dedupe_key: dedupe_key.into(),
+            duration_ms_impacted: 0,
         }
     }
 

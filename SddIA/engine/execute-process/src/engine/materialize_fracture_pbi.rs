@@ -5,7 +5,6 @@ use crate::core::fracture_pbi::{
     resolve_materialize, scan_fracture_ledger,
     MaterializeReason,
 };
-use crate::core::fracture_signatures::load_fracture_catalog;
 use chrono::Utc;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -86,6 +85,7 @@ fn classify_remote_hash(
     }
 }
 
+#[allow(dead_code)]
 fn list_remote_issues(
     repo: &Path,
     inputs: &Value,
@@ -144,6 +144,7 @@ fn optional_str(inputs: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+#[allow(dead_code)]
 fn emit_resolver_telemetry(repo: &Path, scan: &crate::core::fracture_pbi::FractureLedgerScan) {
     use super::fractal::{load_fractal_dirs, write_fractal_event};
     let (tele_dir, _, _, _) = load_fractal_dirs(repo);
@@ -161,6 +162,7 @@ fn emit_resolver_telemetry(repo: &Path, scan: &crate::core::fracture_pbi::Fractu
     let _ = write_fractal_event(repo, &event, &tele_dir);
 }
 
+#[allow(dead_code)]
 fn build_pbi_body(
     process_name: &str,
     error_trace: &str,
@@ -253,6 +255,7 @@ _Pendiente de síntesis Mayeuta (Kintsugi async)._
     )
 }
 
+#[allow(dead_code)]
 fn emit_materialized_fact(
     repo: &Path,
     inputs: &Value,
@@ -289,6 +292,7 @@ fn emit_materialized_fact(
     .is_ok()
 }
 
+#[allow(dead_code)]
 fn finish(
     repo: &Path,
     inputs: &Value,
@@ -319,58 +323,71 @@ fn finish(
     out
 }
 
-/// Ejecuta `materialize-fracture-pbi`.
-pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
-    let bound = super::project_binding::inputs_with_self_hosted_slug(repo, inputs)?;
-    let process_name = required_str(&bound, "process_name")?;
-    let error_trace = required_str(&bound, "error_trace")?;
-    let agent_emitter = required_str(&bound, "agent_emitter")?;
-    let attempted_action = required_str(&bound, "attempted_action")?;
-
+pub(crate) fn system_fracture_anomaly_observation(
+    inputs: &Value,
+    observed_at_utc: String,
+) -> Result<sddia_telemetry_rollup::PromoteAnomalyInput, String> {
+    let process_name = required_str(inputs, "process_name")?;
+    let error_trace = required_str(inputs, "error_trace")?;
+    let _attempted_action = required_str(inputs, "attempted_action")?;
     let trace_hash = fracture_trace_hash(&error_trace);
     let fracture_process = slugify_process_name(&process_name);
-    let persist_ref = optional_str(&bound, "persist_ref");
-    let branch_name = optional_str(&bound, "branch_name");
-    let friction_id = optional_str(&bound, "friction_id").filter(|id| {
-        load_fracture_catalog(repo)
-            .map(|c| c.catalog_contains_id(id))
-            .unwrap_or(false)
-    });
-
-    match super::tracker_lifecycle_port::resolve_target(repo, &bound)? {
-        super::tracker_lifecycle_port::LifecycleTarget::Remote { .. } => run_remote(
-            repo,
-            &bound,
-            &process_name,
-            &error_trace,
-            &agent_emitter,
-            &attempted_action,
-            &trace_hash,
-            &fracture_process,
-            persist_ref.as_deref(),
-            branch_name.as_deref(),
-            friction_id.as_deref(),
-        ),
-        super::tracker_lifecycle_port::LifecycleTarget::File => run_file(
-            repo,
-            &bound,
-            &process_name,
-            &error_trace,
-            &agent_emitter,
-            &attempted_action,
-            &trace_hash,
-            &fracture_process,
-            persist_ref.as_deref(),
-            branch_name.as_deref(),
-            friction_id.as_deref(),
-        ),
-        super::tracker_lifecycle_port::LifecycleTarget::Unconfigured => Err(
-            "TRACKER_UNCONFIGURED: sin tracker.provider resuelto; no se escribe backlog local"
-                .into(),
-        ),
-    }
+    let raw_code = optional_str(inputs, "friction_id")
+        .unwrap_or_else(|| format!("SYSTEM_FRACTURE:{fracture_process}"));
+    let code = sddia_io::map_friction_code(&raw_code).code;
+    Ok(sddia_telemetry_rollup::PromoteAnomalyInput {
+        observation: sddia_telemetry_rollup::RecordAnomalyObservation {
+            code,
+            raw_code: Some(raw_code),
+            severity: sddia_io::FrictionSeverity::Fracture,
+            origin: sddia_io::FrictionOrigin::Engine,
+            context: format!("system_fracture:{fracture_process}:{trace_hash}"),
+            duration_ms_impacted: 0,
+            execution_id: None,
+            tracker_ref: None,
+            observed_at_utc,
+        },
+        occurrences: 1,
+        extra_execution_ids: Vec::new(),
+        extra_tracker_refs: Vec::new(),
+    })
 }
 
+pub(crate) fn system_fracture_fingerprint(payload: &Value) -> Option<String> {
+    let input = system_fracture_anomaly_observation(payload, "1970-01-01T00:00:00Z".into()).ok()?;
+    let raw = input.observation.raw_code.as_deref().unwrap_or("");
+    Some(sddia_io::anomaly_fingerprint(
+        sddia_io::FrictionSeverity::Fracture,
+        raw,
+        input.observation.context.trim(),
+    ))
+}
+
+/// Ejecuta `materialize-fracture-pbi` como observación `pending_triage` (sin Linear).
+pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
+    let _agent_emitter = required_str(inputs, "agent_emitter")?;
+    let error_trace = required_str(inputs, "error_trace")?;
+    let trace_hash = fracture_trace_hash(&error_trace);
+    let observed_at_utc = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let promote = system_fracture_anomaly_observation(inputs, observed_at_utc)?;
+    let store = sddia_telemetry_rollup::FsAnomalyStore::from_repo_cumulo(repo)
+        .map_err(|e| e.to_string())?;
+    let saved = sddia_telemetry_rollup::AnomalyStorePort::record_pending_triage(&store, &promote)
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "success": true,
+        "status": "pending_triage",
+        "reason": "pending_triage_recorded",
+        "anomaly_path": store.record_rel(&saved.file_name),
+        "fingerprint": saved.record.fingerprint,
+        "trace_hash": trace_hash,
+        "created": saved.created,
+        "occurrences": saved.record.occurrences,
+        "linear_create_issue_called": false,
+    }))
+}
+
+#[allow(dead_code)]
 fn run_remote(
     repo: &Path,
     inputs: &Value,
@@ -487,6 +504,7 @@ fn run_remote(
     ))
 }
 
+#[allow(dead_code)]
 fn run_file(
     repo: &Path,
     inputs: &Value,
@@ -629,7 +647,7 @@ mod tests {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"paths":{"todos":{"pending":"docs/todos/pending","done":"docs/todos/done"}}}"#,
+            r#"{"paths":{"todos":{"pending":"docs/todos/pending","done":"docs/todos/done"},"telemetryRoot":".SddIA/telemetry/","telemetryAnomaliesRel":"anomalies/"}}"#,
         )
         .unwrap();
         fs::create_dir_all(repo.join("docs/todos/pending")).unwrap();
@@ -701,26 +719,37 @@ process: bug-fix
 
         let out = run(repo, &inputs).expect("first run");
         assert_eq!(out.get("success"), Some(&json!(true)));
-        assert_eq!(out.get("reason"), Some(&json!("materialized")));
-        assert!(out.get("trace_hash").and_then(|v| v.as_str()).is_some());
-
-        let path = out
-            .get("target_path")
-            .and_then(|v| v.as_str())
-            .expect("target_path");
-        let full = repo.join(path);
-        assert!(full.is_file());
-        let content = fs::read_to_string(&full).unwrap();
-        assert!(content.contains("test-daemon"));
-        assert!(content.contains("colapsó el watcher"));
-        assert!(content.contains("fracture_hash:"));
-        assert!(content.contains("fracture_process: test-daemon"));
-        assert!(content.contains(&feat("foo")));
-        assert!(content.contains("branch: feat/test"));
-        assert!(content.contains("Pendiente de síntesis Mayeuta"));
+        assert_eq!(out.get("status"), Some(&json!("pending_triage")));
+        assert_eq!(out.get("reason"), Some(&json!("pending_triage_recorded")));
+        assert_eq!(out.get("linear_create_issue_called"), Some(&json!(false)));
+        assert_eq!(out.get("created"), Some(&json!(true)));
+        assert_eq!(out.get("occurrences"), Some(&json!(1)));
+        let rel = out.get("anomaly_path").and_then(|v| v.as_str()).unwrap();
+        assert!(rel.starts_with(".SddIA/telemetry/anomalies/"));
+        let file_name = std::path::Path::new(rel)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap();
+        assert!(file_name.len() <= 128);
+        assert!(format!("{file_name}.tmp").len() <= 128);
+        let content = fs::read_to_string(repo.join(rel)).unwrap();
+        assert!(content.contains("pending_triage"));
+        assert!(content.contains("\"severity\": \"fracture\""));
+        assert!(!content.contains("create_issue"));
+        let fp = out.get("fingerprint").and_then(|v| v.as_str()).unwrap();
+        assert_eq!(system_fracture_fingerprint(&inputs).as_deref(), Some(fp));
 
         let out2 = run(repo, &inputs).expect("second run");
-        assert_eq!(out2.get("reason"), Some(&json!("already_open")));
+        assert_eq!(out2.get("created"), Some(&json!(false)));
+        assert_eq!(out2.get("occurrences"), Some(&json!(2)));
+        assert_eq!(out2.get("anomaly_path"), out.get("anomaly_path"));
+        assert_eq!(out2.get("linear_create_issue_called"), Some(&json!(false)));
+        let md = fs::read_dir(repo.join("docs/todos/pending"))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("md"))
+            .count();
+        assert_eq!(md, 0);
     }
 
     #[test]
@@ -759,15 +788,17 @@ process: bug-fix
         });
 
         let out1 = run(repo, &first).expect("first");
-        assert_eq!(out1.get("reason"), Some(&json!("materialized")));
-        let path1 = out1.get("target_path").and_then(|v| v.as_str()).unwrap().to_string();
+        assert_eq!(out1.get("status"), Some(&json!("pending_triage")));
+        let path1 = out1.get("anomaly_path").and_then(|v| v.as_str()).unwrap().to_string();
 
         let out2 = run(repo, &second).expect("second");
-        assert_eq!(out2.get("reason"), Some(&json!("deduped_by_process")));
-        assert_eq!(
-            out2.get("target_path").and_then(|v| v.as_str()),
+        assert_ne!(
+            out2.get("anomaly_path").and_then(|v| v.as_str()),
             Some(path1.as_str())
         );
+        assert_eq!(out2.get("linear_create_issue_called"), Some(&json!(false)));
+        assert_eq!(out1.get("created"), Some(&json!(true)));
+        assert_eq!(out2.get("created"), Some(&json!(true)));
 
         let pending = repo.join("docs/todos/pending");
         let count = fs::read_dir(&pending)
@@ -775,7 +806,7 @@ process: bug-fix
             .filter_map(|e| e.ok())
             .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("md"))
             .count();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[test]
@@ -792,13 +823,14 @@ process: bug-fix
             "agent_emitter": "execute-process",
             "attempted_action": "merkle-batch-preseal",
         });
-        let out = run(repo, &inputs).expect("regression");
-        assert_eq!(out.get("reason"), Some(&json!("regression_opened")));
-        assert!(out.get("canonical_ref").is_some());
-        let path = out.get("target_path").and_then(|v| v.as_str()).unwrap();
-        let content = fs::read_to_string(repo.join(path)).unwrap();
-        assert!(content.contains("regression_of: PBI-FIX-FRACTURE-"));
-        assert!(content.contains("[REGRESIÓN]"));
+        let out = run(repo, &inputs).expect("anomaly");
+        assert_eq!(out.get("status"), Some(&json!("pending_triage")));
+        assert_eq!(out.get("linear_create_issue_called"), Some(&json!(false)));
+        assert_eq!(out.get("trace_hash").and_then(|v| v.as_str()), Some(hash.as_str()));
+        let rel = out.get("anomaly_path").and_then(|v| v.as_str()).unwrap();
+        let content = fs::read_to_string(repo.join(rel)).unwrap();
+        assert!(content.contains("pending_triage"));
+        assert!(!content.contains("regression_of"));
         let done = fs::read_to_string(repo.join(format!("docs/todos/done/canonical-{hash}.md"))).unwrap();
         assert!(!done.contains("regression_of"));
     }
@@ -816,22 +848,24 @@ process: bug-fix
             "agent_emitter": "execute-process",
             "attempted_action": "merkle-batch-preseal",
         });
-        let mut regression_path = String::new();
+        let mut anomaly_path = String::new();
         for i in 0..7 {
             let out = run(repo, &inputs).expect("burst");
+            assert_eq!(out.get("linear_create_issue_called"), Some(&json!(false)));
             if i == 0 {
-                assert_eq!(out.get("reason"), Some(&json!("regression_opened")));
-                regression_path = out
-                    .get("target_path")
+                assert_eq!(out.get("created"), Some(&json!(true)));
+                anomaly_path = out
+                    .get("anomaly_path")
                     .and_then(|v| v.as_str())
                     .unwrap()
                     .to_string();
             } else {
-                assert_eq!(out.get("reason"), Some(&json!("already_open")));
+                assert_eq!(out.get("created"), Some(&json!(false)));
                 assert_eq!(
-                    out.get("target_path").and_then(|v| v.as_str()),
-                    Some(regression_path.as_str())
+                    out.get("anomaly_path").and_then(|v| v.as_str()),
+                    Some(anomaly_path.as_str())
                 );
+                assert_eq!(out.get("occurrences").and_then(|v| v.as_u64()), Some(i as u64 + 1));
             }
         }
         let count = fs::read_dir(repo.join("docs/todos/pending"))
@@ -839,7 +873,7 @@ process: bug-fix
             .filter_map(|e| e.ok())
             .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("md"))
             .count();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[test]
@@ -849,11 +883,11 @@ process: bug-fix
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"paths":{"todos":{"pending":"docs/todos/pending","done":"docs/todos/done"}}}"#,
+            r#"{"paths":{"todos":{"pending":"docs/todos/pending","done":"docs/todos/done"},"telemetryRoot":".SddIA/telemetry/","telemetryAnomaliesRel":"anomalies/"}}"#,
         )
         .unwrap();
         fs::create_dir_all(repo.join("docs/todos/pending")).unwrap();
-        let err = run(
+        let out = run(
             repo,
             &json!({
                 "process_name": "event-watcher",
@@ -862,8 +896,9 @@ process: bug-fix
                 "attempted_action": "forge-pbi",
             }),
         )
-        .unwrap_err();
-        assert!(err.contains("TRACKER_UNCONFIGURED"));
+        .expect("sin tracker");
+        assert_eq!(out["status"], "pending_triage");
+        assert_eq!(out["linear_create_issue_called"], false);
         let count = fs::read_dir(repo.join("docs/todos/pending"))
             .unwrap()
             .filter_map(|e| e.ok())
@@ -895,87 +930,33 @@ process: bug-fix
     fn self_hosted_linear_ignores_orphan_markdown() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let core = crate::core::repo::find_repo_root().expect("repo");
-        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
-        let native = core.join("SddIA/target");
-        fs::write(
-            repo.join("SddIA/core/cumulo.paths.json"),
-            format!(
-                r#"{{
-  "paths": {{"todos": {{"pending": "docs/todos/pending", "done": "docs/todos/done"}}}},
-  "directories": {{"norms": "SddIA/norms"}},
-  "capability_di": {{"bindings": "SddIA/core/capability-bindings.md"}},
-  "compiled_capsules": {{
-    "native_root": "{}",
-    "wasm_root": "{}/wasm32-wasip1",
-    "profiles": ["debug", "release"]
-  }}
-}}"#,
-                native.display(),
-                native.display()
-            ),
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
-        fs::write(
-            repo.join("SddIA/core/capability-bindings.md"),
-            "---\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\nname: capability-bindings\nversion: \"1.0.0\"\nbindings:\n  - capability_id: \"tracker:lifecycle\"\n    contract: \"tracker.lifecycle\"\n    provider: \"tool:linear-tracker-adapter\"\n    provider_version: \">=1.0.0\"\n---\n",
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join("SddIA/norms")).unwrap();
-        fs::write(
-            repo.join("SddIA/norms/execution-contexts.md"),
-            "### 2.10. Tracker\n**Alcance:** crear issues.\n**Fuera de alcance:** borrar issues.\n",
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join("SddIA/actions")).unwrap();
-        fs::write(
-            repo.join("SddIA/actions/materialize-fracture-pbi.md"),
-            "---\nname: materialize-fracture-pbi\n---\n",
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join("SddIA/tools")).unwrap();
-        fs::copy(
-            core.join("SddIA/tools/linear-tracker-adapter.md"),
-            repo.join("SddIA/tools/linear-tracker-adapter.md"),
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join("docs/todos/pending")).unwrap();
-        fs::create_dir_all(repo.join("docs/todos/done")).unwrap();
-        fs::write(
-            repo.join("docs/todos/pending/huerfano.md"),
-            "---\nfracture_hash: pendiente\nfracture_process: event-watcher\nstatus: abierto\n---\n",
-        )
-        .unwrap();
-        fs::create_dir_all(repo.join(".SddIA/projects")).unwrap();
-        fs::write(
-            repo.join(".SddIA/projects/lab.md"),
-            "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\nproject_root: .\nmanifest_ref: .SddIA/project.md\nstatus: active\n---\n",
-        )
-        .unwrap();
+        setup_repo(repo);
         fs::write(
             repo.join(".SddIA/project.md"),
             "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: LAB\n  project_id: proj-lab\n  state_map:\n    backlog: Backlog\n    done: Done\n    cancelled: Cancelled\n  labels:\n    pbi: pbi\n    fix: fix\n---\n",
         )
         .unwrap();
-        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(repo));
-        std::env::set_var("SDDIA_LAB_RESET_STORE", "1");
+        fs::write(
+            repo.join("docs/todos/pending/huerfano.md"),
+            "---\nfracture_hash: pendiente\nfracture_process: event-watcher\nstatus: abierto\n---\n",
+        )
+        .unwrap();
         let inputs = json!({
             "process_name": "event-watcher",
             "error_trace": "fractura sin slug AUT-30",
             "agent_emitter": "domain-authority",
             "attempted_action": "forge-pbi",
         });
-        let out = run(repo, &inputs).expect("linear sin slug");
-        std::env::remove_var("SDDIA_LAB_RESET_STORE");
-        assert_eq!(out["reason"], "materialized");
-        let issue = out["target_path"].as_str().unwrap();
-        assert!(!issue.contains('/'), "{issue}");
-        assert_eq!(out["fact_emitted"], true);
-        let again = run(repo, &inputs).expect("dedupe");
-        assert_eq!(again["reason"], "already_open");
-        assert_eq!(again["target_path"], out["target_path"]);
+        let out = run(repo, &inputs).expect("linear sin create_issue");
+        assert_eq!(out["status"], "pending_triage");
+        assert_eq!(out["linear_create_issue_called"], false);
+        assert_eq!(out["reason"], "pending_triage_recorded");
+        let rel = out["anomaly_path"].as_str().unwrap();
+        assert!(rel.starts_with(".SddIA/telemetry/anomalies/"));
+        let again = run(repo, &inputs).expect("acumula");
+        assert_eq!(again["created"], false);
+        assert_eq!(again["anomaly_path"], out["anomaly_path"]);
+        assert_eq!(again["linear_create_issue_called"], false);
         let md = fs::read_dir(repo.join("docs/todos/pending"))
             .unwrap()
             .filter_map(|e| e.ok())

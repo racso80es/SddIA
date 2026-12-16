@@ -44,6 +44,7 @@ pub fn filter_sliding_window(
 
 struct Acc {
     occurrences: u64,
+    duration_ms_impacted: i64,
     execution_ids: Vec<String>,
     tracker_refs: Vec<String>,
     seen_exec: BTreeSet<String>,
@@ -54,6 +55,7 @@ impl Acc {
     fn new() -> Self {
         Self {
             occurrences: 0,
+            duration_ms_impacted: 0,
             execution_ids: Vec::new(),
             tracker_refs: Vec::new(),
             seen_exec: BTreeSet::new(),
@@ -63,6 +65,9 @@ impl Acc {
 
     fn push_run(&mut self, r: &ProcessExecutionTelemetryDto) {
         self.occurrences += 1;
+        self.duration_ms_impacted = self
+            .duration_ms_impacted
+            .saturating_add(r.duration_ms.max(0));
         if self.seen_exec.insert(r.execution_id.clone()) {
             self.execution_ids.push(r.execution_id.clone());
         }
@@ -107,6 +112,7 @@ pub fn evaluate_and_emit<K: KaizenSignalSinkPort>(
     dedupe: &dyn FrictionClusterDedupePort,
     kaizen: &K,
 ) -> Result<Vec<FrictionClusterHitDto>, RollupError> {
+    let cfg = cfg.normalized();
     let (runs, window_start_ord, window_end_ord) =
         filter_sliding_window(all, anchor_finished_at_utc, cfg.window_hours)?;
     let window_started_at_utc = format_utc_ord(window_start_ord);
@@ -141,6 +147,7 @@ pub fn evaluate_and_emit<K: KaizenSignalSinkPort>(
             window_started_at_utc: window_started_at_utc.clone(),
             window_ended_at_utc: window_ended_at_utc.clone(),
             dedupe_key: dedupe_key.clone(),
+            duration_ms_impacted: acc.duration_ms_impacted,
         };
         let payload = serde_json::to_value(&hit)
             .map_err(|e| RollupError::Message(e.to_string()))?;
@@ -237,6 +244,7 @@ mod tests {
             .expect("eval");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].occurrences, 3);
+        assert_eq!(hits[0].duration_ms_impacted, 30);
         assert_eq!(sink.signals().len(), 1);
         assert_eq!(sink.signals()[0].kind, SIGNAL_KIND);
     }
@@ -432,5 +440,28 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].friction_code, "PROCESS_FRACTURED_LOOP");
         assert_ne!(hits[0].friction_code, "EVOL_MATERIAL_UNREGISTERED");
+    }
+
+    #[test]
+    fn aut263_zero_threshold_and_window_normalize_to_defaults() {
+        let cfg = FrictionClusterConfig {
+            threshold: 0,
+            window_hours: 0,
+        }
+        .normalized();
+        assert_eq!(cfg.threshold, 3);
+        assert_eq!(cfg.window_hours, 24);
+        let fallback = FrictionClusterConfig::from_optional(Some(0), None);
+        assert_eq!(fallback.threshold, 3);
+        assert_eq!(fallback.window_hours, 24);
+        let custom = FrictionClusterConfig::from_optional(Some(5), Some(2));
+        assert_eq!(custom.threshold, 5);
+        assert_eq!(custom.window_hours, 2);
+        let wire = serde_json::to_value(FrictionClusterConfig::default()).unwrap();
+        let back: FrictionClusterConfig = serde_json::from_value(wire).unwrap();
+        assert_eq!(back, FrictionClusterConfig::default());
+        let partial: FrictionClusterConfig = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(partial.threshold, 3);
+        assert_eq!(partial.window_hours, 24);
     }
 }

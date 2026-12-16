@@ -14,7 +14,11 @@ use sddia_telemetry_rollup::ports::kaizen_signal_sink::{
     KaizenRollupSignalDto, KaizenSignalError, KaizenSignalSinkPort,
 };
 use sddia_telemetry_rollup::testing::fake_kaizen_signal_sink::FakeKaizenSignalSink;
-use sddia_telemetry_rollup::types::friction_cluster::FrictionClusterConfig;
+use sddia_io::{map_friction_code, FrictionCodeDto, FrictionOrigin, FrictionSeverity};
+use sddia_telemetry_rollup::types::friction_cluster::{FrictionClusterConfig, FrictionClusterHitDto};
+use sddia_telemetry_rollup::{
+    AnomalyStorePort, FsAnomalyStore, PromoteAnomalyInput, RecordAnomalyObservation,
+};
 use sddia_telemetry_rollup::types::query::RollupQuery;
 use sddia_telemetry_rollup::types::report::RollupReportDto;
 use sddia_telemetry_rollup::TelemetryRollupEngine;
@@ -271,14 +275,112 @@ pub fn evaluate_telemetry_friction_cluster(repo: &Path, inputs: &Value) -> Resul
     let noop = sddia_telemetry_rollup::adapters::stdout_json::NoopRollupOutput;
     let clock = SystemClock;
     let engine = TelemetryRollupEngine::new(source, noop, clock, sink);
-    let cfg = FrictionClusterConfig::default();
+    let cfg = resolve_friction_cluster_config(inputs);
     let hits = engine
         .evaluate_friction_clusters(&anchor, &cfg, &dedupe)
         .map_err(|e| e.to_string())?;
+    let store = FsAnomalyStore::from_repo_cumulo(repo).map_err(|e| e.to_string())?;
+    let mut promoted_anomalies = Vec::new();
+    for hit in &hits {
+        let (code, raw_code) = resolve_cluster_hit_code(hit)?;
+        let promote_input = PromoteAnomalyInput {
+            observation: RecordAnomalyObservation {
+                code,
+                raw_code,
+                severity: FrictionSeverity::Friction,
+                origin: FrictionOrigin::Engine,
+                context: format!("friction_cluster:{}", hit.friction_code),
+                duration_ms_impacted: hit.duration_ms_impacted,
+                execution_id: hit.execution_ids.first().cloned(),
+                tracker_ref: hit.tracker_refs.first().cloned(),
+                observed_at_utc: hit.window_ended_at_utc.clone(),
+            },
+            occurrences: hit.occurrences,
+            extra_execution_ids: hit.execution_ids.clone(),
+            extra_tracker_refs: hit.tracker_refs.clone(),
+        };
+        let saved = store
+            .record_pending_triage(&promote_input)
+            .map_err(|e| e.to_string())?;
+        promoted_anomalies.push(store.record_rel(&saved.file_name));
+    }
     Ok(json!({
         "success": true,
         "emitted_count": hits.len(),
+        "threshold": cfg.threshold,
+        "window_hours": cfg.window_hours,
+        "promoted_anomalies": promoted_anomalies,
     }))
+}
+
+fn json_positive_u64(value: &Value) -> Option<u64> {
+    if let Some(n) = value.as_u64().filter(|&n| n > 0) {
+        return Some(n);
+    }
+    if let Some(n) = value.as_i64().filter(|&n| n > 0) {
+        return Some(n as u64);
+    }
+    value
+        .as_str()
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .filter(|&n| n > 0)
+}
+
+fn positive_u64_from_inputs(inputs: &Value, keys: &[&str]) -> Option<u64> {
+    let mut sources = vec![inputs];
+    if let Some(payload) = inputs.get("payload") {
+        sources.push(payload);
+    }
+    for source in sources {
+        for key in keys {
+            if let Some(n) = source.get(*key).and_then(json_positive_u64) {
+                return Some(n);
+            }
+        }
+    }
+    None
+}
+
+fn env_positive_u64(name: &str) -> Option<u64> {
+    std::env::var(name)
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|&v| v > 0)
+}
+
+fn resolve_friction_cluster_config(inputs: &Value) -> FrictionClusterConfig {
+    let threshold = positive_u64_from_inputs(inputs, &["cluster_threshold", "threshold"])
+        .or_else(|| env_positive_u64("SDDIA_FRICTION_CLUSTER_THRESHOLD"));
+    let window_hours = positive_u64_from_inputs(inputs, &["cluster_window_hours", "window_hours"])
+        .or_else(|| env_positive_u64("SDDIA_FRICTION_CLUSTER_WINDOW_HOURS"));
+    FrictionClusterConfig::from_optional(threshold, window_hours)
+}
+
+fn resolve_cluster_hit_code(
+    hit: &FrictionClusterHitDto,
+) -> Result<(FrictionCodeDto, Option<String>), String> {
+    if hit.friction_code == "UNCLASSIFIED" {
+        let raw = hit
+            .raw_code
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| "raw_code obligatorio para UNCLASSIFIED".to_string())?;
+        return Ok((FrictionCodeDto::Unclassified, Some(raw)));
+    }
+    let code = serde_json::from_value::<FrictionCodeDto>(json!(hit.friction_code)).or_else(|_| {
+        let mapped = map_friction_code(&hit.friction_code);
+        if mapped.code == FrictionCodeDto::Unclassified {
+            Err(format!("friction_code desconocido: {}", hit.friction_code))
+        } else {
+            Ok(mapped.code)
+        }
+    })?;
+    let raw = hit
+        .raw_code
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .filter(|raw| map_friction_code(raw).code == code);
+    Ok((code, raw))
 }
 
 fn execution_finished_at_utc(inputs: &Value) -> Option<String> {
@@ -345,8 +447,8 @@ mod tests {
     use crate::core::repo::find_repo_root;
     use std::path::PathBuf;
     use sddia_io::{
-        FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto,
-        ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+        FrictionCodeEntryDto, LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+        ProcessExecutionTelemetryDto,
     };
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -371,7 +473,7 @@ mod tests {
             root.join("SddIA/core/cumulo.paths.json"),
         )
         .unwrap();
-        for sub in ["executions", "cards", "rollups", "clusters"] {
+        for sub in ["executions", "cards", "rollups", "clusters", "anomalies"] {
             fs::create_dir_all(root.join(".SddIA/telemetry").join(sub)).unwrap();
         }
         for segments in [
@@ -808,5 +910,71 @@ mod tests {
             "escrito: {basename}"
         );
         aut208_cleanup_attestation(&repo, &dedupe_key);
+    }
+
+    #[test]
+    fn aut263_cluster_promotes_pending_triage_with_configurable_threshold() {
+        let _g = port_harness();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
+        std::env::set_var("SDDIA_FRICTION_CLUSTER_THRESHOLD", "4");
+        std::env::set_var("SDDIA_FRICTION_CLUSTER_WINDOW_HOURS", "6");
+        let from_env = resolve_friction_cluster_config(&json!({}));
+        assert_eq!(from_env.threshold, 4);
+        assert_eq!(from_env.window_hours, 6);
+        let from_payload = resolve_friction_cluster_config(&json!({
+            "payload": { "threshold": 7, "window_hours": 9 }
+        }));
+        assert_eq!(from_payload.threshold, 7);
+        assert_eq!(from_payload.window_hours, 9);
+        std::env::remove_var("SDDIA_FRICTION_CLUSTER_THRESHOLD");
+        std::env::remove_var("SDDIA_FRICTION_CLUSTER_WINDOW_HOURS");
+        let defaults = resolve_friction_cluster_config(&json!({}));
+        assert_eq!(defaults.threshold, 3);
+        assert_eq!(defaults.window_hours, 24);
+
+        let suffix = Uuid::new_v4().simple().to_string();
+        let code = FrictionCodeDto::ProcessFracturedLoop;
+        for (i, t) in ["08:00", "09:00"].iter().enumerate() {
+            seed_execution(
+                repo,
+                &format!("aut263-{suffix}-{i}"),
+                Some("AUT-263"),
+                &format!("2026-12-04T{t}:00:00Z"),
+                Some(("loop", code)),
+            );
+        }
+        let out = evaluate_telemetry_friction_cluster(
+            repo,
+            &json!({
+                "cluster_threshold": 2,
+                "cluster_window_hours": 24,
+                "payload": {
+                    "execution_telemetry": { "finished_at_utc": "2026-12-04T09:00:00Z" }
+                }
+            }),
+        )
+        .unwrap();
+        assert_eq!(out["success"], true);
+        assert_eq!(out["threshold"], 2);
+        assert_eq!(out["window_hours"], 24);
+        assert_eq!(out["emitted_count"], 1);
+        let rel = out["promoted_anomalies"][0].as_str().unwrap();
+        assert!(rel.starts_with(".SddIA/telemetry/anomalies/"));
+        assert!(!rel.contains(".."));
+        let file_name = Path::new(rel).file_name().and_then(|n| n.to_str()).unwrap();
+        assert!(file_name.len() <= 128);
+        assert!(format!("{file_name}.tmp").len() <= 128);
+        let record: sddia_io::AnomalyRecord =
+            serde_json::from_str(&fs::read_to_string(repo.join(rel)).unwrap()).unwrap();
+        assert_eq!(record.status, sddia_io::AnomalyStatus::PendingTriage);
+        assert_eq!(record.severity, sddia_io::FrictionSeverity::Friction);
+        assert_eq!(record.origin, sddia_io::FrictionOrigin::Engine);
+        assert_eq!(record.occurrences, 2);
+        assert_eq!(record.duration_ms_impacted, 200);
+        assert_eq!(record.pareto_score, 400.0);
+        let body = fs::read_to_string(repo.join(rel)).unwrap();
+        assert!(!body.contains("Kaizen_Alert_Required"));
+        assert!(!LINEAR_TOUCHED.load(Ordering::SeqCst));
     }
 }

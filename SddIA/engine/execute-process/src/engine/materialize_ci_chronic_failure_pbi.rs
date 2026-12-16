@@ -1,8 +1,8 @@
-//! Handler nativo `materialize-ci-chronic-failure-pbi` — PBI Kaizen por cuota CI crónica.
+//! Handler nativo `materialize-ci-chronic-failure-pbi` — observación `pending_triage` (sin Linear).
 
+use chrono::Utc;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
-use uuid::Uuid;
+use std::path::Path;
 
 fn required_display(inputs: &Value, key: &str) -> Result<String, String> {
     match inputs.get(key) {
@@ -39,170 +39,67 @@ pub fn chronic_document_id(job_slug: &str) -> String {
     format!("PBI-KAIZEN-CI-CHRONIC-{}", job_slug.to_uppercase())
 }
 
-fn find_pbi_by_document_id(repo: &Path, document_id: &str) -> Option<PathBuf> {
-    let body = file_tracker_adapter::dispatch(
-        repo,
-        &json!({
-            "request": { "operation": "fetch_issue", "issue_ref": document_id }
-        }),
-    )
-    .ok()?;
-    let rel = body.get("artifact_path").and_then(|v| v.as_str())?;
-    Some(repo.join(rel))
+fn sanitize_ctx(raw: &str) -> String {
+    raw.split_whitespace()
+        .filter(|token| {
+            let t = token.trim();
+            !t.is_empty() && !t.starts_with('/') && !t.starts_with("~/")
+        })
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
-fn build_pbi_body(
-    document_id: &str,
-    uuid: &str,
-    job_name: &str,
-    workflow_name: &str,
-    failure_count: &str,
-    quota_limit: &str,
-    head_sha: &str,
-    html_url: &str,
-    sample_check_run_id: &str,
-    repository: &str,
-) -> String {
-    format!(
-        r#"---
-document_id: {document_id}
-uuid: "{uuid}"
-title: "[KAIZEN] CI crónica — {job_name}"
-format: markdown
-version: "1.0.0"
-status: pending
-priority: media
-process: feature
-type: kaizen
----
-
-# [KAIZEN] CI crónica — {job_name}
-
-Materializado por Cúmulo ante `CI_Chronic_Failure_Detected`. No es Kintsugi. No es DIA.
-
-| Campo | Valor |
-|-------|-------|
-| `job_name` | `{job_name}` |
-| `workflow_name` | `{workflow_name}` |
-| `failure_count` | `{failure_count}` |
-| `quota_limit` | `{quota_limit}` |
-| `head_sha` | `{head_sha}` |
-| `html_url` | `{html_url}` |
-| `sample_check_run_id` | `{sample_check_run_id}` |
-| `repository` | `{repository}` |
-"#
-    )
-}
-
-/// Ejecuta `materialize-ci-chronic-failure-pbi`.
+/// Ejecuta `materialize-ci-chronic-failure-pbi` como observación `pending_triage` (sin Linear).
 pub fn run(repo: &Path, inputs: &Value) -> Result<Value, String> {
     let job_name = required_display(inputs, "job_name")?;
     let workflow_name = required_display(inputs, "workflow_name")?;
     let failure_count = required_display(inputs, "failure_count")?;
-    let quota_limit = required_display(inputs, "quota_limit")?;
-    let sample_check_run_id = required_display(inputs, "sample_check_run_id")?;
-    let sample_html_url = required_display(inputs, "sample_html_url")?;
+    let _quota_limit = required_display(inputs, "quota_limit")?;
+    let _sample_check_run_id = required_display(inputs, "sample_check_run_id")?;
+    let _sample_html_url = required_display(inputs, "sample_html_url")?;
     let repository = required_display(inputs, "repository")?;
-    let head_sha = required_display(inputs, "head_sha")?;
+    let _head_sha = required_display(inputs, "head_sha")?;
 
     let slug = slugify_job_name(&job_name);
     let document_id = chronic_document_id(&slug);
-
-    if let Some(tc) = super::project_binding::tracker_config_for_inputs(repo, inputs)? {
-        let tool = super::handlers::tracker_stamp::lifecycle_tool_name(repo)?;
-        let listed = super::capsules::invoke_tool_for_process(
-            repo,
-            &tool,
-            &json!({ "request": { "operation": "list_issues", "team_key": tc.team_key, "project_id": tc.project_id } }),
-            Some("materialize-ci-chronic-failure-pbi"),
-        )?;
-        if let Some(items) = listed.get("items").and_then(|v| v.as_array()) {
-            for item in items {
-                if item.get("title").and_then(|v| v.as_str()).unwrap_or("").contains(&document_id) {
-                    let id = item.get("identifier").and_then(|v| v.as_str()).unwrap_or("");
-                    return Ok(json!({
-                        "success": true,
-                        "status": "already_open_or_done",
-                        "target_path": id,
-                        "issue_ref": id,
-                        "document_id": document_id,
-                    }));
-                }
-            }
-        }
-        let created = super::capsules::invoke_tool_for_process(
-            repo,
-            &tool,
-            &json!({
-                "request": {
-                    "operation": "create_issue",
-                    "team_key": tc.team_key,
-                    "project_id": tc.project_id,
-                    "title": format!("CI crónica {document_id}"),
-                    "description": format!("{workflow_name} {job_name} fallos={failure_count}"),
-                    "labels": ["pbi"],
-                }
-            }),
-            Some("materialize-ci-chronic-failure-pbi"),
-        )?;
-        let id = created.get("issue_ref").and_then(|v| v.as_str()).unwrap_or("");
-        return Ok(json!({
-            "success": true,
-            "status": "materialized",
-            "target_path": id,
-            "issue_ref": id,
-            "document_id": document_id,
-        }));
-    }
-    if let Some(existing) = find_pbi_by_document_id(repo, &document_id) {
-        let rel = existing
-            .strip_prefix(repo)
-            .unwrap_or(&existing)
-            .to_string_lossy()
-            .replace('\\', "/");
-        return Ok(json!({
-            "success": true,
-            "status": "already_open_or_done",
-            "target_path": rel,
-            "document_id": document_id,
-        }));
-    }
-
-    let filename = format!("[KAIZEN] CI crónica — {slug}.md");
-    let uuid = Uuid::new_v4().to_string();
-    let body = build_pbi_body(
-        &document_id,
-        &uuid,
-        &job_name,
-        &workflow_name,
-        &failure_count,
-        &quota_limit,
-        &head_sha,
-        &sample_html_url,
-        &sample_check_run_id,
-        &repository,
-    );
-    let created = super::tracker_lifecycle_port::invoke(
-        repo,
-        inputs,
-        json!({
-            "operation": "create_issue",
-            "title": filename,
-            "description": body,
-        }),
-        "materialize-ci-chronic-failure-pbi",
-    )?;
-    let rel = created
-        .get("artifact_path")
-        .and_then(|v| v.as_str())
-        .unwrap_or(filename.as_str())
-        .to_string();
-
+    let raw_code = format!("CI_CHRONIC_FAILURE:{slug}");
+    let occurrences = failure_count.parse::<u64>().unwrap_or(1).max(1);
+    let observed_at_utc = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let promote = sddia_telemetry_rollup::PromoteAnomalyInput {
+        observation: sddia_telemetry_rollup::RecordAnomalyObservation {
+            code: sddia_io::FrictionCodeDto::Unclassified,
+            raw_code: Some(raw_code),
+            severity: sddia_io::FrictionSeverity::Fracture,
+            origin: sddia_io::FrictionOrigin::Gate,
+            context: format!(
+                "ci_chronic:{}:{}:{}",
+                sanitize_ctx(&repository),
+                sanitize_ctx(&workflow_name),
+                slug
+            ),
+            duration_ms_impacted: 0,
+            execution_id: None,
+            tracker_ref: None,
+            observed_at_utc,
+        },
+        occurrences,
+        extra_execution_ids: Vec::new(),
+        extra_tracker_refs: Vec::new(),
+    };
+    let store = sddia_telemetry_rollup::FsAnomalyStore::from_repo_cumulo(repo)
+        .map_err(|e| e.to_string())?;
+    let saved = sddia_telemetry_rollup::AnomalyStorePort::record_pending_triage(&store, &promote)
+        .map_err(|e| e.to_string())?;
     Ok(json!({
         "success": true,
-        "status": "materialized",
-        "target_path": rel,
+        "status": "pending_triage",
+        "reason": "pending_triage_recorded",
+        "anomaly_path": store.record_rel(&saved.file_name),
+        "fingerprint": saved.record.fingerprint,
         "document_id": document_id,
+        "created": saved.created,
+        "occurrences": saved.record.occurrences,
+        "linear_create_issue_called": false,
     }))
 }
 
@@ -216,7 +113,7 @@ mod tests {
         fs::create_dir_all(repo.join("SddIA/core")).unwrap();
         fs::write(
             repo.join("SddIA/core/cumulo.paths.json"),
-            r#"{"instance":{"projects":".SddIA/projects"}}"#,
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry/","telemetryAnomaliesRel":"anomalies/"},"instance":{"projects":".SddIA/projects"}}"#,
         )
         .unwrap();
         fs::create_dir_all(repo.join(".SddIA/projects")).unwrap();
@@ -262,19 +159,34 @@ mod tests {
         seed_lab_file_tracker(repo);
         let first = run(repo, &inputs()).expect("create");
         assert_eq!(first["success"], true);
-        assert_eq!(first["status"], "materialized");
-        let path = repo.join(first["target_path"].as_str().unwrap());
-        assert!(path.is_file());
-        let raw = fs::read_to_string(&path).unwrap();
-        assert!(raw.contains("PBI-KAIZEN-CI-CHRONIC-SDDIA-INDEX-INTEGRITY"));
-        assert!(!raw.contains("PENDING_AUDIT_DOC_"));
-        assert!(!raw.contains("fractura sistémica"));
+        assert_eq!(first["status"], "pending_triage");
+        assert_eq!(first["linear_create_issue_called"], false);
+        assert_eq!(first["document_id"], "PBI-KAIZEN-CI-CHRONIC-SDDIA-INDEX-INTEGRITY");
+        assert_eq!(first["created"], true);
+        assert_eq!(first["occurrences"], 3);
+        let rel = first["anomaly_path"].as_str().unwrap();
+        assert!(rel.starts_with(".SddIA/telemetry/anomalies/"));
+        let file_name = std::path::Path::new(rel)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap();
+        assert!(file_name.len() <= 128);
+        assert!(format!("{file_name}.tmp").len() <= 128);
+        let raw = fs::read_to_string(repo.join(rel)).unwrap();
+        assert!(raw.contains("pending_triage"));
+        assert!(raw.contains("\"severity\": \"fracture\""));
+        assert!(raw.contains("\"origin\": \"gate\""));
+        assert!(!raw.contains("create_issue"));
 
         let second = run(repo, &inputs()).expect("idem");
-        assert_eq!(second["status"], "already_open_or_done");
+        assert_eq!(second["status"], "pending_triage");
+        assert_eq!(second["created"], false);
+        assert_eq!(second["occurrences"], 6);
+        assert_eq!(second["linear_create_issue_called"], false);
+        assert_eq!(second["anomaly_path"], first["anomaly_path"]);
         let pending = repo.join("docs/todos/pending");
         let count = fs::read_dir(&pending).unwrap().count();
-        assert_eq!(count, 1);
+        assert_eq!(count, 0);
     }
 
     #[test]
@@ -282,18 +194,26 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         seed_lab_file_tracker(repo);
+        fs::write(
+            repo.join(".SddIA/project.md"),
+            "---\nid: lab\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ntracker:\n  provider: linear\n  team_key: LAB\n  project_id: proj-lab\ndocs_layout:\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n",
+        )
+        .unwrap();
         fs::create_dir_all(repo.join("docs/todos/done")).unwrap();
         fs::write(
             repo.join("docs/todos/done/archived.md"),
             "---\ndocument_id: PBI-KAIZEN-CI-CHRONIC-SDDIA-INDEX-INTEGRITY\n---\n",
         )
         .unwrap();
-        let out = run(repo, &inputs()).expect("done");
-        assert_eq!(out["status"], "already_open_or_done");
-        assert!(!repo.join("docs/todos/pending").exists() || {
-            fs::read_dir(repo.join("docs/todos/pending"))
-                .map(|rd| rd.count() == 0)
-                .unwrap_or(true)
-        });
+        let out = run(repo, &inputs()).expect("linear firewall");
+        assert_eq!(out["status"], "pending_triage");
+        assert_eq!(out["linear_create_issue_called"], false);
+        assert_eq!(out["created"], true);
+        let pending_count = fs::read_dir(repo.join("docs/todos/pending"))
+            .map(|rd| rd.count())
+            .unwrap_or(0);
+        assert_eq!(pending_count, 0);
+        let done = fs::read_to_string(repo.join("docs/todos/done/archived.md")).unwrap();
+        assert!(done.contains("PBI-KAIZEN-CI-CHRONIC-SDDIA-INDEX-INTEGRITY"));
     }
 }
