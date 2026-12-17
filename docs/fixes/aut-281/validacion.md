@@ -50,9 +50,9 @@ git_changes:
 - docs/audits/AUT-281.md
 - docs/fixes/aut-281/
 validated_base_sha: c578044cb33509a44f5edb89a4beba44a3217adc
-validated_head_sha: c578044cb33509a44f5edb89a4beba44a3217adc
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: bd85433167aa654bf47ce857f74aa16281b377ea
+validated_tree_sha: f10cdaa2b4effa8d2e0048d7fe52b7d9086f2c80
+diff_digest: sha256:93114b6109c429385ffc81cb57fd1454ea2f317b9af88ebaf9065d7bcce2026f
 ---
 
 # Validación — AUT-281 (Argos / Verificación)
