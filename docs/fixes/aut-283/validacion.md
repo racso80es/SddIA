@@ -48,9 +48,9 @@ git_changes:
 - docs/audits/AUT-283.md
 - docs/fixes/aut-283/
 validated_base_sha: 47dee57e76cf8c6a9b5d04701309a46b53d2d06e
-validated_head_sha: 47dee57e76cf8c6a9b5d04701309a46b53d2d06e
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 585745d82b4522f5fc3adb273fbc4e01faf69789
+validated_tree_sha: 0ddcc25416be36a21465adbeba863333b9087019
+diff_digest: sha256:ff8ee445da6974360baa5738af5b9d13384889143de7f1fe0a551e4e82b8c499
 ---
 
 # Validación — AUT-283 (Argos / Verificación)
