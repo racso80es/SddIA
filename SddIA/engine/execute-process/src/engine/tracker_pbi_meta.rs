@@ -194,7 +194,7 @@ pub fn looks_like_issue_identifier(s: &str) -> bool {
 
 /// Resolución de `tracker_ref` para peaje lifecycle (inputs + objectives, AUT-47).
 pub fn resolve_tracker_ref_for_lifecycle(repo: &Path, process_inputs: &Value) -> Option<String> {
-    for key in ["tracker_ref", "pbi_ref", "issue_ref"] {
+    for key in ["tracker_ref", "item_ref", "pbi_ref", "issue_ref"] {
         if let Some(s) = process_inputs.get(key).and_then(|v| v.as_str()) {
             let t = s.trim();
             if !t.is_empty() {

@@ -122,7 +122,7 @@ pub fn lifecycle_peaje_audit_blocked(description: &str) -> Result<bool, String> 
 }
 
 pub fn resolve_tracker_ref(inputs: &Value) -> Option<String> {
-    for key in ["tracker_ref", "pbi_ref", "issue_ref"] {
+    for key in ["tracker_ref", "item_ref", "pbi_ref", "issue_ref"] {
         if let Some(s) = inputs.get(key).and_then(|v| v.as_str()) {
             let t = s.trim();
             if !t.is_empty() {
