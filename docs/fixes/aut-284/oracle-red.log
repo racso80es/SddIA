@@ -1,0 +1,1 @@
+{"ok":false,"scanned_files":352,"violation_count":1,"violations":[{"path":"SddIA/engine/execute-process/src/engine/accept_pr_remote_ci.rs","line":18,"snippet":"std::env::var(\"SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE\")"}]}

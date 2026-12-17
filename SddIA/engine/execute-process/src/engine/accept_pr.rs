@@ -52,6 +52,23 @@ fn env_truthy(key: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn truthy_flag(v: &Value, key: &str) -> bool {
+    match v.get(key) {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => matches!(s.to_lowercase().as_str(), "true" | "1" | "yes" | "on"),
+        _ => false,
+    }
+}
+
+fn resolve_lab_skip_remote_pr_ci(inputs: &Value, state: &Value) -> bool {
+    if truthy_flag(inputs, "lab_skip_remote_pr_ci_gate")
+        || truthy_flag(state, "lab_skip_remote_pr_ci_gate")
+    {
+        return true;
+    }
+    env_truthy("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE")
+}
+
 fn with_hooks_suppressed<R>(run: impl FnOnce() -> R) -> R {
     let prev_skip = std::env::var("SDDIA_SKIP_HOOKS").ok();
     std::env::set_var("SDDIA_SKIP_HOOKS", "1");
@@ -357,7 +374,14 @@ pub fn execute_accept_pr_phase(
                 }
                 return Some(Err(format!("diff_seal_mismatch: {e}")));
             }
-            match accept_pr_remote_ci::assess_for_accept_merge(repo, inputs, state, &source) {
+            let skip_lab = resolve_lab_skip_remote_pr_ci(inputs, state);
+            match accept_pr_remote_ci::assess_for_accept_merge(
+                repo,
+                inputs,
+                state,
+                &source,
+                skip_lab,
+            ) {
                 Ok(assessment) if assessment.blocked => {
                     return Some(Ok(json!({
                         "status": "blocked",
@@ -1273,12 +1297,12 @@ inputs:
     fn aut146_fusion_blocks_without_resolvable_pr() {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
-        std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE");
         let assessment = accept_pr_remote_ci::assess_for_accept_merge(
             repo,
             &json!({}),
             &json!({}),
             "fix/aut-146-no-pr",
+            false,
         )
         .expect("assess");
         assert!(assessment.blocked);
