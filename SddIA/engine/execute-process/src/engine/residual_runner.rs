@@ -15,7 +15,9 @@ use super::route_fractal_core::{
 use super::telemetry_batch_stub::run_telemetry_batch_stub;
 use super::execution_workspace_report;
 use super::thermodynamic;
-use super::execution_registry::resume_exempt_required_keys;
+use super::execution_registry::{
+    hydrate_persist_ref_from_active_execution, resume_exempt_required_keys,
+};
 use super::workspace::bootstrap_workspace;
 use super::workspace_init::{
     is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
@@ -1135,6 +1137,7 @@ fn run_generic(
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
+    hydrate_persist_ref_from_active_execution(repo, &mut inputs)?;
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
     let template = workspace_template(process_def)?;
     let optional = resume_exempt_required_keys(repo, process_name, &template, &inputs);
