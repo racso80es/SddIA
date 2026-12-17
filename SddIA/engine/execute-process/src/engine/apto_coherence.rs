@@ -915,23 +915,79 @@ fn split_md_table_cells(line: &str) -> Vec<String> {
     cells
 }
 
+/// Cabecera de columna de estado/veredicto (AUT-280).
+/// Primer token tras strip ∈ {RESULTADO, ESTADO, VEREDICTO, STATUS} (cubre «Estado Tekton»).
+fn is_ac_status_header_cell(cell: &str) -> bool {
+    let clean = strip_md_token(cell);
+    if clean.is_empty() {
+        return false;
+    }
+    let Some(first) = clean
+        .split_whitespace()
+        .map(strip_md_token)
+        .find(|t| !t.is_empty())
+    else {
+        return false;
+    };
+    matches!(
+        first.to_ascii_uppercase().as_str(),
+        "RESULTADO" | "ESTADO" | "VEREDICTO" | "STATUS"
+    )
+}
+
+fn is_md_table_separator_row(cells: &[String]) -> bool {
+    !cells.is_empty()
+        && cells.iter().all(|c| {
+            let t = c.trim();
+            !t.is_empty() && t.chars().all(|ch| matches!(ch, '-' | ':' | ' '))
+        })
+}
+
 fn scan_ac_matrix_body(body: &str, source: &str, reasons: &mut Vec<String>) {
+    let mut status_col: Option<usize> = None;
+    let mut in_table = false;
     for line in body.lines() {
         let t = line.trim();
         if t.starts_with('|') {
+            in_table = true;
             let cells = split_md_table_cells(t);
             if cells.len() < 2 {
                 continue;
             }
+            if is_md_table_separator_row(&cells) {
+                continue;
+            }
+            // Cabecera / fila no-dato: resolver columna de estado (D2).
+            if is_ac_or_ca_id(&cells[0]).is_none() {
+                if let Some(idx) = cells.iter().position(|c| is_ac_status_header_cell(c)) {
+                    status_col = Some(idx);
+                }
+                continue;
+            }
             if let Some(ac_id) = is_ac_or_ca_id(&cells[0]) {
-                for cell in &cells[1..] {
-                    if let Some(bad) = forbidden_ac_status_token(cell) {
-                        reasons.push(format!("{source}_{ac_id}={bad}"));
-                        break;
+                match status_col {
+                    Some(idx) if idx < cells.len() => {
+                        if let Some(bad) = forbidden_ac_status_token(&cells[idx]) {
+                            reasons.push(format!("{source}_{ac_id}={bad}"));
+                        }
+                    }
+                    // Fail-closed: sin cabecera reconocible → escanear cells[1..] (D3).
+                    _ => {
+                        for cell in &cells[1..] {
+                            if let Some(bad) = forbidden_ac_status_token(cell) {
+                                reasons.push(format!("{source}_{ac_id}={bad}"));
+                                break;
+                            }
+                        }
                     }
                 }
             }
             continue;
+        }
+        // Salir de tabla: no contaminar tablas posteriores (D4).
+        if in_table {
+            status_col = None;
+            in_table = false;
         }
         // Ítems de lista: `- **AC-5:** PARCIAL ...` o `* CA-1: NO_APTO`
         if let Some(rest) = t.strip_prefix("- ").or_else(|| t.strip_prefix("* ")) {
@@ -1521,4 +1577,88 @@ mod tests {
         let rel = &fixture_ref();
         validate_apto_coherence(repo, rel).expect("escaped pipe in description must not trigger NO_APTO");
     }
+    #[test]
+    fn aut280_descriptive_cell_fail_token_with_resultado_apto_passes() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H1]\n---\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: forge-complete\nphases_closed: [H1]\n---\n\n# ok\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nverdict: ok\n---\n\n| ID | Criterio | Resultado | Evidencia |\n|---|---|---|---|\n| AC-7 | FAIL closed si falta evidencia | **APTO** | gate verde |\n| AC-8 | NO_APTO cuando trunk gate rojo | **APTO** | ok |\n| AC-9 | PARCIAL hasta smoke e2e | **APTO** | smoke ok |\n| AC-10 | ABIERTO hasta firma | **APTO** | firmado |\n| AC-11 | PENDIENTE de smoke | **PASS** | ok |\n",
+        );
+        let rel = &fixture_ref();
+        validate_apto_coherence(repo, rel)
+            .expect("descriptive FAIL/NO_APTO/PARCIAL/ABIERTO/PENDIENTE must not friction when Resultado APTO");
+    }
+
+    #[test]
+    fn aut280_resultado_parcial_still_blocks() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H1]\n---\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: forge-complete\nphases_closed: [H1]\n---\n\n# ok\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nverdict: ok\n---\n\n| ID | Criterio | Resultado | Evidencia |\n|---|---|---|---|\n| AC-5 | suite workspace | **PARCIAL** | pendiente |\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_apto_coherence(repo, rel).expect_err("Resultado PARCIAL must block");
+        assert_eq!(err.friction_id, FRICTION_AC_PARTIAL);
+        assert!(err.reasons.iter().any(|r| r.contains("AC-5")));
+    }
+
+    #[test]
+    fn aut280_estado_header_two_col_still_blocks() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H0]\n---\n\n# H0\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: complete\nphases_closed: [H0]\n---\n\n| AC | Estado |\n|---|---|\n| AC-1 | **PASS** — sin pendientes |\n| AC-5 | **FAIL** — pendiente |\n",
+        );
+        write_md(&persist, "validacion.md", "---\nglobal: APTO\n---\n\n# ok\n");
+        let rel = &fixture_ref();
+        let err = validate_apto_coherence(repo, rel).expect_err("Estado FAIL must block");
+        assert_eq!(err.friction_id, FRICTION_AC_PARTIAL);
+        assert!(err.reasons.iter().any(|r| r.contains("AC-5")));
+    }
+
+    #[test]
+    fn aut280_no_status_header_fail_closed_scans_all() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let persist = persist_dir(repo);
+        write_md(&persist, "plan.md", "---\nphases: [H1]\n---\n");
+        write_md(
+            &persist,
+            "execution.md",
+            "---\nverdict: ok\nstatus: forge-complete\nphases_closed: [H1]\n---\n\n# ok\n",
+        );
+        write_md(
+            &persist,
+            "validacion.md",
+            "---\nglobal: APTO\nverdict: ok\n---\n\n| AC | Nota |\n|---|---|\n| AC-3 | NO_APTO en descripción de nota |\n",
+        );
+        let rel = &fixture_ref();
+        let err = validate_apto_coherence(repo, rel)
+            .expect_err("fail-closed must still scan cells[1..] without status header");
+        assert_eq!(err.friction_id, FRICTION_AC_PARTIAL);
+        assert!(err.reasons.iter().any(|r| r.contains("AC-3")));
+    }
+
 }
