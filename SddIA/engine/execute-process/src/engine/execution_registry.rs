@@ -202,6 +202,53 @@ pub fn lookup_active_execution(repo: &Path, execution_id: &str) -> Result<Option
         .cloned())
 }
 
+fn persist_ref_input_blank(inputs: &Value) -> bool {
+    match inputs.get("persist_ref") {
+        None => true,
+        Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// AUT-279: con `resume` y `persist_ref` en blanco, copia `persist_ref` usable del índice activo.
+/// Ausencia de id o de entrada = no-op. Fallo de lectura o JSON del índice = `Err`.
+pub fn hydrate_persist_ref_from_active_execution(
+    repo: &Path,
+    inputs: &mut Value,
+) -> Result<(), String> {
+    if !resume_requested(inputs) {
+        return Ok(());
+    }
+    let Some(eid) = inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(());
+    };
+    if !persist_ref_input_blank(inputs) {
+        return Ok(());
+    }
+    let Some(entry) = lookup_active_execution(repo, eid)? else {
+        return Ok(());
+    };
+    let Some(pref) = entry
+        .get("persist_ref")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(());
+    };
+    let obj = inputs
+        .as_object_mut()
+        .ok_or_else(|| "process_inputs debe ser objeto JSON".to_string())?;
+    obj.insert("persist_ref".to_string(), json!(pref));
+    Ok(())
+}
+
 pub fn active_execution_entry(
     process_name: &str,
     workspace_path: &str,
@@ -266,6 +313,7 @@ pub fn is_valid_phase_id(id: &str) -> bool {
 mod tests {
     use super::*;
     use crate::engine::cycle_persist::{PersistKind, PersistRef};
+    use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
     use uuid::Uuid;
 
@@ -372,5 +420,171 @@ mod tests {
         assert!(!is_valid_phase_id("Diseño"));
         assert!(!is_valid_phase_id(""));
         assert!(!is_valid_phase_id("1design"));
+    }
+
+    fn write_index(repo: &Path, body: &str) {
+        let path = repo.join(ACTIVE_EXECUTIONS_REL);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap();
+        assert!(name.len() <= 128);
+        fs::write(&path, body).unwrap();
+    }
+
+    fn bugfix_def() -> crate::core::resolver::ProcessDef {
+        crate::core::resolver::ProcessDef::new()
+    }
+
+    fn run_generic_fn_body(src: &str) -> String {
+        let marker = "fn run_generic(";
+        let start = src.find(marker).expect("fn run_generic");
+        let rest = &src[start..];
+        let brace = rest.find('{').expect("brace");
+        let mut depth = 0i32;
+        for (i, ch) in rest[brace..].char_indices() {
+            if ch == '{' {
+                depth += 1;
+            } else if ch == '}' {
+                depth -= 1;
+                if depth == 0 {
+                    return rest[brace..=brace + i].to_string();
+                }
+            }
+        }
+        panic!("unclosed run_generic");
+    }
+
+    #[test]
+    fn aut279_ac1_resume_hydrates_persist_ref_and_defaults_derive_branch() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut279-ac1";
+        let pref = "docs/fixes/aut279-slug";
+        write_index(
+            repo,
+            &format!(
+                r#"{{"version":1,"executions":{{"{eid}":{{"process_name":"bug-fix","workspace_path":"ws","persist_ref":"{pref}","status":"running","stop_after":[]}}}}}}"#
+            ),
+        );
+        let mut inputs = json!({
+            "resume": true,
+            "execution_id": eid,
+            "persist_ref": "   "
+        });
+        hydrate_persist_ref_from_active_execution(repo, &mut inputs).unwrap();
+        assert_eq!(inputs["persist_ref"], pref);
+        crate::core::defaults::apply_deterministic_process_defaults(
+            repo,
+            "bug-fix",
+            &bugfix_def(),
+            &mut inputs,
+        )
+        .unwrap();
+        assert_eq!(inputs["persist_ref"], pref);
+        assert_eq!(inputs["branch_name"], "fix/aut279-slug");
+        assert_eq!(inputs["base_branch"], "main");
+    }
+
+    #[test]
+    fn aut279_ac2_explicit_overrides_stay_intact() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut279-ac2";
+        write_index(
+            repo,
+            &format!(
+                r#"{{"version":1,"executions":{{"{eid}":{{"persist_ref":"docs/fixes/from-index"}}}}}}"#
+            ),
+        );
+        let mut inputs = json!({
+            "resume": true,
+            "execution_id": eid,
+            "persist_ref": "docs/fixes/explicit-ref",
+            "branch_name": "fix/explicit-branch",
+            "base_branch": "release"
+        });
+        hydrate_persist_ref_from_active_execution(repo, &mut inputs).unwrap();
+        crate::core::defaults::apply_deterministic_process_defaults(
+            repo,
+            "bug-fix",
+            &bugfix_def(),
+            &mut inputs,
+        )
+        .unwrap();
+        assert_eq!(inputs["persist_ref"], "docs/fixes/explicit-ref");
+        assert_eq!(inputs["branch_name"], "fix/explicit-branch");
+        assert_eq!(inputs["base_branch"], "release");
+    }
+
+    #[test]
+    fn aut279_ac3_missing_blank_or_unknown_execution_is_noop_and_io_fails_closed() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        write_index(
+            repo,
+            r#"{"version":1,"executions":{"known":{"persist_ref":"docs/fixes/known"}}}"#,
+        );
+
+        let mut missing = json!({"resume": true, "persist_ref": ""});
+        hydrate_persist_ref_from_active_execution(repo, &mut missing).unwrap();
+        assert_eq!(missing["persist_ref"], "");
+
+        let mut blank_eid = json!({"resume": true, "execution_id": "  ", "persist_ref": null});
+        hydrate_persist_ref_from_active_execution(repo, &mut blank_eid).unwrap();
+        assert!(blank_eid.get("persist_ref").unwrap().is_null());
+
+        let mut unknown = json!({"resume": true, "execution_id": "missing-eid"});
+        hydrate_persist_ref_from_active_execution(repo, &mut unknown).unwrap();
+        assert!(unknown.get("persist_ref").is_none());
+
+        let mut unusable = json!({"resume": true, "execution_id": "known"});
+        write_index(repo, r#"{"version":1,"executions":{"known":{"persist_ref":"  "}}}"#);
+        hydrate_persist_ref_from_active_execution(repo, &mut unusable).unwrap();
+        assert!(unusable.get("persist_ref").is_none());
+
+        let mut resume_off = json!({"resume": false, "execution_id": "known"});
+        write_index(
+            repo,
+            r#"{"version":1,"executions":{"known":{"persist_ref":"docs/fixes/known"}}}"#,
+        );
+        hydrate_persist_ref_from_active_execution(repo, &mut resume_off).unwrap();
+        assert!(resume_off.get("persist_ref").is_none());
+
+        let io_root = TempDir::new().unwrap();
+        let path = io_root.path().join(ACTIVE_EXECUTIONS_REL);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, b"{}").unwrap();
+        let mut perms = fs::metadata(&path).unwrap().permissions();
+        perms.set_mode(0o000);
+        fs::set_permissions(&path, perms).unwrap();
+        let mut corrupt_inputs = json!({"resume": true, "execution_id": "known"});
+        let io_err =
+            hydrate_persist_ref_from_active_execution(io_root.path(), &mut corrupt_inputs);
+        let mut restore = fs::metadata(&path).unwrap().permissions();
+        restore.set_mode(0o644);
+        fs::set_permissions(&path, restore).unwrap();
+        assert!(io_err.is_err());
+        assert!(corrupt_inputs.get("persist_ref").is_none());
+
+        let bad = TempDir::new().unwrap();
+        write_index(bad.path(), "{not-json");
+        let mut bad_inputs = json!({"resume": true, "execution_id": "known"});
+        assert!(hydrate_persist_ref_from_active_execution(bad.path(), &mut bad_inputs).is_err());
+        assert!(bad_inputs.get("persist_ref").is_none());
+    }
+
+    #[test]
+    fn aut279_ac4_both_run_generic_call_hydrate_before_defaults() {
+        let executor = include_str!("executor.rs");
+        let residual = include_str!("residual_runner.rs");
+        for src in [executor, residual] {
+            let body = run_generic_fn_body(src);
+            let hydrate = body
+                .find("hydrate_persist_ref_from_active_execution")
+                .expect("hydrate call");
+            let defaults = body
+                .find("apply_deterministic_process_defaults")
+                .expect("defaults call");
+            assert!(hydrate < defaults);
+        }
     }
 }

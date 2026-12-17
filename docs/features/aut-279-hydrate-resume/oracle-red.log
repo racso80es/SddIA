@@ -1,0 +1,60 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   $HOME/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: $HOME/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 ($HOME/Proyectos/SddIA/SddIA/engine/execute-process)
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:425:9
+    |
+425 |         hydrate_persist_ref_from_active_execution(repo, &mut inputs).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:457:9
+    |
+457 |         hydrate_persist_ref_from_active_execution(repo, &mut inputs).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:480:9
+    |
+480 |         hydrate_persist_ref_from_active_execution(repo, &mut missing).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:484:9
+    |
+484 |         hydrate_persist_ref_from_active_execution(repo, &mut blank_eid).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:488:9
+    |
+488 |         hydrate_persist_ref_from_active_execution(repo, &mut unknown).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:493:9
+    |
+493 |         hydrate_persist_ref_from_active_execution(repo, &mut unusable).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:501:9
+    |
+501 |         hydrate_persist_ref_from_active_execution(repo, &mut resume_off).unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:508:22
+    |
+508 |         let io_err = hydrate_persist_ref_from_active_execution(corrupt_dir.path(), &mut corrupt_inputs);
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `hydrate_persist_ref_from_active_execution` in this scope
+   --> engine/execute-process/src/engine/execution_registry.rs:515:17
+    |
+515 |         assert!(hydrate_persist_ref_from_active_execution(bad.path(), &mut bad_inputs).is_err());
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `execute-process` (lib test) due to 9 previous errors

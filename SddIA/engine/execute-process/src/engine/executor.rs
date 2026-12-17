@@ -4,9 +4,9 @@ use super::execution_workspace_report;
 use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use super::execution_registry::{
-    active_execution_entry, design_artifacts_ready, load_phase_reports, phase_id_of,
-    persist_phase_reports_atomic, resume_exempt_required_keys, resume_requested,
-    stop_after_from_inputs, upsert_active_execution,
+    active_execution_entry, design_artifacts_ready, hydrate_persist_ref_from_active_execution,
+    load_phase_reports, phase_id_of, persist_phase_reports_atomic, resume_exempt_required_keys,
+    resume_requested, stop_after_from_inputs, upsert_active_execution,
 };
 use super::workspace_init::{
     is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
@@ -1130,6 +1130,7 @@ pub fn run_generic(
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
+    hydrate_persist_ref_from_active_execution(repo, &mut inputs)?;
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
     let template = workspace_template(process_def)?;
     let optional = resume_exempt_required_keys(repo, process_name, &template, &inputs);
