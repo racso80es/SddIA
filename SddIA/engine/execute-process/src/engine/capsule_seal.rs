@@ -1,16 +1,16 @@
 //! Sellado operativo de anclas de cápsula (genoma `source_sha256` + testigo ELF).
 
-use super::capsules::invoke_git_manager;
-use super::git_porcelain;
 use super::capsule_digest;
 use super::capsule_paths::{
-    compute_capsule_source_digest, load_compiled_capsule_roots, locate_capsule_crate_dir,
-    resolve_capsule_genome, write_capsule_witness,
+    compute_capsule_source_digest, discover_binary_crates, load_compiled_capsule_roots,
+    locate_capsule_crate_dir, resolve_capsule_genome, write_capsule_witness,
 };
+use super::capsules::invoke_git_manager;
+use super::git_porcelain;
 use crate::envelope::OrchestratorEnvelope;
 use crate::forges::common::patch_genome_source_sha256;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ pub struct CapsuleInventoryEntry {
     pub crate_dir: Option<PathBuf>,
 }
 
-pub fn inventory_indexed_capsules(repo: &Path) -> Vec<CapsuleInventoryEntry> {
+fn indexed_genome_names(repo: &Path) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for class in ["tools", "skills", "daemons"] {
         let dir = repo.join("SddIA").join(class);
@@ -52,14 +52,52 @@ pub fn inventory_indexed_capsules(repo: &Path) -> Vec<CapsuleInventoryEntry> {
     names.sort();
     names.dedup();
     names
-        .into_iter()
-        .map(|name| CapsuleInventoryEntry {
-            genome_path: resolve_capsule_genome(repo, &name),
-            crate_dir: locate_capsule_crate_dir(repo, &name),
-            name,
-        })
-        .filter(|e| e.crate_dir.is_some())
+}
+
+/// Inventario sellable: `.md` indexados ∪ `LIVE_ORGANS` ∪ bins descubiertos por `[package] name`.
+/// Ante colisión, conserva el `crate_dir` real del scan.
+pub fn inventory_sealable_capsules(repo: &Path) -> Vec<CapsuleInventoryEntry> {
+    let mut by_name: BTreeMap<String, CapsuleInventoryEntry> = BTreeMap::new();
+    for (name, crate_dir) in discover_binary_crates(repo) {
+        by_name.insert(
+            name.clone(),
+            CapsuleInventoryEntry {
+                genome_path: resolve_capsule_genome(repo, &name),
+                crate_dir: Some(crate_dir),
+                name,
+            },
+        );
+    }
+    for name in indexed_genome_names(repo) {
+        match by_name.get_mut(&name) {
+            Some(entry) => {
+                if entry.genome_path.is_none() {
+                    entry.genome_path = resolve_capsule_genome(repo, &name);
+                }
+                if entry.crate_dir.is_none() {
+                    entry.crate_dir = locate_capsule_crate_dir(repo, &name);
+                }
+            }
+            None => {
+                by_name.insert(
+                    name.clone(),
+                    CapsuleInventoryEntry {
+                        genome_path: resolve_capsule_genome(repo, &name),
+                        crate_dir: locate_capsule_crate_dir(repo, &name),
+                        name,
+                    },
+                );
+            }
+        }
+    }
+    by_name
+        .into_values()
+        .filter(|entry| entry.crate_dir.is_some())
         .collect()
+}
+
+pub fn inventory_indexed_capsules(repo: &Path) -> Vec<CapsuleInventoryEntry> {
+    inventory_sealable_capsules(repo)
 }
 
 fn resolve_elf(repo: &Path, name: &str, profile: &str) -> Option<PathBuf> {
@@ -73,9 +111,7 @@ fn resolve_elf(repo: &Path, name: &str, profile: &str) -> Option<PathBuf> {
 }
 
 fn bool_input(v: &Value, key: &str, default: bool) -> bool {
-    v.get(key)
-        .and_then(|x| x.as_bool())
-        .unwrap_or(default)
+    v.get(key).and_then(|x| x.as_bool()).unwrap_or(default)
 }
 
 /// Default fail-closed: omitir `write_genome` no muta genoma (opt-in explícito).
@@ -111,7 +147,11 @@ pub fn seal_one(
         "dry_run": dry_run,
     });
     if let Some(g) = &genome {
-        out["genome_path"] = json!(g.strip_prefix(repo).unwrap_or(g).to_string_lossy().replace('\\', "/"));
+        out["genome_path"] = json!(g
+            .strip_prefix(repo)
+            .unwrap_or(g)
+            .to_string_lossy()
+            .replace('\\', "/"));
     }
 
     if dry_run {
@@ -168,7 +208,7 @@ fn crate_dir_repo_rel(repo: &Path, crate_dir: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn path_intersects_crate_dir(repo: &Path, path: &str, crate_dir: &Path) -> bool {
+pub(crate) fn path_intersects_crate_dir(repo: &Path, path: &str, crate_dir: &Path) -> bool {
     let rel = crate_dir_repo_rel(repo, crate_dir);
     if rel.is_empty() {
         return false;
@@ -197,9 +237,11 @@ pub(crate) fn expand_seal_targets_with_inverse_path_deps(
         let Ok(dep_dirs) = capsule_digest::collect_path_dep_dirs(crate_dir) else {
             continue;
         };
-        let intersects = dep_dirs
-            .iter()
-            .any(|dep| paths.iter().any(|p| path_intersects_crate_dir(repo, p, dep)));
+        let intersects = dep_dirs.iter().any(|dep| {
+            paths
+                .iter()
+                .any(|p| path_intersects_crate_dir(repo, p, dep))
+        });
         if intersects {
             derived.insert(entry.name.clone());
         }
@@ -281,10 +323,7 @@ pub fn run_batch(repo: &Path, inputs: &Value) -> Result<Value, String> {
                 .collect()
         })
     });
-    let only_nonempty = only
-        .as_ref()
-        .filter(|names| !names.is_empty())
-        .cloned();
+    let only_nonempty = only.as_ref().filter(|names| !names.is_empty()).cloned();
 
     let inventory = inventory_indexed_capsules(repo);
     let targets = resolve_seal_targets(repo, inputs, &only_nonempty, &inventory)?;
@@ -335,7 +374,10 @@ pub fn run_entity_anchor(repo: &Path, inputs: &Value) -> Result<OrchestratorEnve
         .get("profile")
         .and_then(|v| v.as_str())
         .unwrap_or("release");
-    let dry_run = seed.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+    let dry_run = seed
+        .get("dry_run")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     let write_genome = seed
         .get("write_genome")
         .and_then(|v| v.as_bool())
@@ -345,14 +387,7 @@ pub fn run_entity_anchor(repo: &Path, inputs: &Value) -> Result<OrchestratorEnve
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
 
-    let row = seal_one(
-        repo,
-        name,
-        profile,
-        dry_run,
-        write_genome,
-        write_witness,
-    )?;
+    let row = seal_one(repo, name, profile, dry_run, write_genome, write_witness)?;
 
     Ok(OrchestratorEnvelope {
         success: true,
@@ -374,6 +409,33 @@ pub fn run_entity_anchor(repo: &Path, inputs: &Value) -> Result<OrchestratorEnve
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::fs;
+    use std::path::Path;
+
+    fn write_lib(dir: &Path, pkg: &str) {
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(
+            dir.join("Cargo.toml"),
+            format!("[package]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+        )
+        .unwrap();
+        fs::write(dir.join("src/lib.rs"), "pub fn f() {}\n").unwrap();
+    }
+
+    fn write_bin(dir: &Path, pkg: &str, dep_body: &str) {
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let mut manifest =
+            format!("[package]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+        if !dep_body.is_empty() {
+            manifest.push_str("\n[dependencies]\n");
+            manifest.push_str(dep_body);
+            if !dep_body.ends_with('\n') {
+                manifest.push('\n');
+            }
+        }
+        fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+        fs::write(dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+    }
 
     #[test]
     fn ac4_paths_to_capsule_names_maps_crate_dirs() {
@@ -393,8 +455,7 @@ mod tests {
         let repo = crate::core::repo::find_repo_root().unwrap();
         let inventory = inventory_indexed_capsules(&repo);
         let only = Some(vec!["linear-tracker-adapter".into()]);
-        let targets =
-            resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
+        let targets = resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
         assert_eq!(targets, vec!["linear-tracker-adapter"]);
     }
 
@@ -424,8 +485,7 @@ mod tests {
         let repo = crate::core::repo::find_repo_root().unwrap();
         let inventory = inventory_indexed_capsules(&repo);
         let only = Some(vec!["execute-process".into()]);
-        let targets =
-            resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
+        let targets = resolve_seal_targets(&repo, &json!({}), &only, &inventory).expect("targets");
         assert_eq!(targets, vec!["execute-process"]);
         assert!(!targets.iter().any(|t| t == "sddia-qa"));
     }
@@ -457,6 +517,86 @@ mod tests {
             RUN_BATCH_WRITE_GENOME_DEFAULT
         ));
     }
+
+    /// T1 — binario sin `.md` y `dir != [package] name`.
+    #[test]
+    fn aut281_t1_inventory_discovers_orphan_and_renamed_package() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_bin(&repo.join("SddIA/tools/orphan-bin"), "orphan-bin", "");
+        write_bin(
+            &repo.join("SddIA/tools/sw-cycle-persist"),
+            "sw-cycle-persist-capsule",
+            "",
+        );
+        let inv = inventory_sealable_capsules(repo);
+        let orphan = inv.iter().find(|e| e.name == "orphan-bin").expect("orphan");
+        assert!(orphan.genome_path.is_none());
+        assert!(orphan.crate_dir.as_ref().unwrap().ends_with("orphan-bin"));
+        let renamed = inv
+            .iter()
+            .find(|e| e.name == "sw-cycle-persist-capsule")
+            .expect("renamed");
+        let dir = renamed.crate_dir.as_ref().unwrap();
+        assert!(dir.ends_with("sw-cycle-persist"));
+        assert!(!dir.ends_with("sw-cycle-persist-capsule"));
+        let digest = crate::engine::capsule_paths::compute_capsule_source_digest(
+            repo,
+            "sw-cycle-persist-capsule",
+        )
+        .expect("digest");
+        assert!(digest.starts_with("sha256:"));
+        let orphan_digest =
+            crate::engine::capsule_paths::compute_capsule_source_digest(repo, "orphan-bin")
+                .expect("orphan digest");
+        assert!(orphan_digest.starts_with("sha256:"));
+    }
+
+    /// T2 — expansión inversa añade consumidores no-LIVE de sddia-io y telemetry-rollup.
+    #[test]
+    fn aut281_t2_inverse_deps_add_non_live_consumers() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_lib(&repo.join("SddIA/sddia-io"), "sddia-io");
+        write_lib(
+            &repo.join("SddIA/engine/sddia-telemetry-rollup"),
+            "sddia-telemetry-rollup",
+        );
+        let io_consumer = repo.join("SddIA/tools/io-leaf-consumer");
+        write_bin(
+            &io_consumer,
+            "io-leaf-consumer",
+            "sddia-io = { path = \"../../sddia-io\" }\n",
+        );
+        let roll_consumer = repo.join("SddIA/tools/rollup-leaf-consumer");
+        write_bin(
+            &roll_consumer,
+            "rollup-leaf-consumer",
+            "sddia-telemetry-rollup = { path = \"../../engine/sddia-telemetry-rollup\" }\n",
+        );
+        let inv = vec![
+            CapsuleInventoryEntry {
+                name: "io-leaf-consumer".into(),
+                genome_path: None,
+                crate_dir: Some(io_consumer),
+            },
+            CapsuleInventoryEntry {
+                name: "rollup-leaf-consumer".into(),
+                genome_path: None,
+                crate_dir: Some(roll_consumer),
+            },
+        ];
+        let paths = vec![
+            "SddIA/sddia-io/src/lib.rs".into(),
+            "SddIA/engine/sddia-telemetry-rollup/src/lib.rs".into(),
+        ];
+        let mut derived = BTreeSet::new();
+        expand_seal_targets_with_inverse_path_deps(repo, &paths, &mut derived, &inv);
+        assert!(derived.contains("io-leaf-consumer"));
+        assert!(derived.contains("rollup-leaf-consumer"));
+        assert!(!sddia_runtime_parity::LIVE_ORGANS.contains(&"io-leaf-consumer"));
+        assert!(!sddia_runtime_parity::LIVE_ORGANS.contains(&"rollup-leaf-consumer"));
+    }
 }
 
 pub fn run_cli(repo: &Path, inputs: &Value) -> i32 {
@@ -467,7 +607,11 @@ pub fn run_cli(repo: &Path, inputs: &Value) -> i32 {
                 serde_json::to_string(&data).unwrap_or_else(|_| "{}".into())
             );
             let errs = data.get("count_err").and_then(|v| v.as_u64()).unwrap_or(0);
-            if errs > 0 { 1 } else { 0 }
+            if errs > 0 {
+                1
+            } else {
+                0
+            }
         }
         Err(e) => {
             let _ = writeln!(std::io::stderr(), "{e}");

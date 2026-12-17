@@ -1,0 +1,65 @@
+oracle: red
+item: AUT-281
+phase: pre-fix
+branch: fix/aut-281
+note: probe reproduces the gap from source + filesystem; no .rs mutation
+
+## gate exclusivo (runtime_recycle.rs)
+uses_merge_touches_live_organs: True
+build_loops_LIVE_ORGANS: True
+seal_names_LIVE_ORGANS: True
+helper_compute_recycle_targets_present: False
+
+## locate legado (clase/nombre, sin [package] name)
+name=file-tracker-adapter legacy_crate_toml=SddIA/tools/file-tracker-adapter/Cargo.toml genome_md=False
+name=manage-event-receipt legacy_crate_toml=SddIA/tools/manage-event-receipt/Cargo.toml genome_md=False
+name=read-event-subscriptions legacy_crate_toml=SddIA/tools/read-event-subscriptions/Cargo.toml genome_md=False
+name=sw-cycle-persist-capsule legacy_crate_toml=NONE genome_md=False
+name=transit-event-payload legacy_crate_toml=SddIA/tools/transit-event-payload/Cargo.toml genome_md=False
+
+## hueco dir != package
+name=file-tracker-adapter scan_crate_dir=SddIA/tools/file-tracker-adapter legacy_miss=False
+name=manage-event-receipt scan_crate_dir=SddIA/tools/manage-event-receipt legacy_miss=False
+name=read-event-subscriptions scan_crate_dir=SddIA/tools/read-event-subscriptions legacy_miss=False
+name=sw-cycle-persist-capsule scan_crate_dir=SddIA/tools/sw-cycle-persist legacy_miss=True
+name=transit-event-payload scan_crate_dir=SddIA/tools/transit-event-payload legacy_miss=False
+
+LIVE_ORGANS_count: 9
+discovered_binary_count: 41
+discovered_outside_LIVE_ORGANS: 32
+outside_sample: antigravity-cli-executor, bus-operator, cryptography-manager, ephemeral-cache-purger, event-bus-audit, file-tracker-adapter, filesystem-manager, gemini-http-infer, git-manager, github-raw-fetcher, io-choke, iota-immutable-publisher
+
+## consumidores no-LIVE con path a sddia-io o sddia-telemetry-rollup
+consumer=antigravity-cli-executor crate_dir=SddIA/skills/antigravity-cli-executor path_deps=['../../sddia-io']
+consumer=bus-operator crate_dir=SddIA/skills/bus-operator path_deps=['../../sddia-io']
+consumer=cryptography-manager crate_dir=SddIA/skills/cryptography-manager path_deps=['../../sddia-io']
+consumer=ephemeral-cache-purger crate_dir=SddIA/tools/ephemeral-cache-purger path_deps=['../../sddia-io']
+consumer=event-bus-audit crate_dir=SddIA/tools/event-bus-audit path_deps=['../../sddia-io']
+consumer=file-tracker-adapter crate_dir=SddIA/tools/file-tracker-adapter path_deps=['../../sddia-io']
+consumer=filesystem-manager crate_dir=SddIA/skills/filesystem-manager path_deps=['../../sddia-io']
+consumer=gemini-http-infer crate_dir=SddIA/tools/gemini-http-infer path_deps=['../../sddia-io']
+consumer=git-manager crate_dir=SddIA/skills/git-manager path_deps=['../../sddia-io']
+consumer=github-raw-fetcher crate_dir=SddIA/tools/github-raw-fetcher path_deps=['../../sddia-io']
+consumer=io-choke crate_dir=SddIA/tools/io-choke path_deps=['../../sddia-io']
+consumer=iota-immutable-publisher crate_dir=SddIA/tools/iota-immutable-publisher path_deps=['../../sddia-io']
+consumer=lancedb-memory-adapter crate_dir=SddIA/tools/lancedb-memory-adapter path_deps=['../../sddia-io']
+consumer=linear-tracker-adapter crate_dir=SddIA/tools/linear-tracker-adapter path_deps=['../../sddia-io']
+consumer=llm-router crate_dir=SddIA/tools/llm-router path_deps=['../../sddia-io']
+consumer=manage-event-receipt crate_dir=SddIA/tools/manage-event-receipt path_deps=['../../sddia-io']
+consumer=markdown-table-editor crate_dir=SddIA/tools/markdown-table-editor path_deps=['../../sddia-io']
+consumer=read-event-subscriptions crate_dir=SddIA/tools/read-event-subscriptions path_deps=['../../sddia-io']
+consumer=repo-retention-purger crate_dir=SddIA/tools/repo-retention-purger path_deps=['../../sddia-io']
+consumer=sandbox-breacher crate_dir=SddIA/tools/sandbox-breacher path_deps=['../../sddia-io']
+consumer=schema-corruptor crate_dir=SddIA/tools/schema-corruptor path_deps=['../../sddia-io']
+consumer=sddia-artifacts crate_dir=SddIA/tools/sddia-artifacts path_deps=['../../sddia-io']
+consumer=sddia-evolution-register crate_dir=SddIA/skills/sddia-evolution-register path_deps=['../../sddia-io']
+consumer=send-telegram-notification crate_dir=SddIA/tools/send-telegram-notification path_deps=['../../sddia-io']
+consumer=shell-executor crate_dir=SddIA/skills/shell-executor path_deps=['../../sddia-io']
+consumer=sw-cycle-persist-capsule crate_dir=SddIA/tools/sw-cycle-persist path_deps=['../../sddia-io']
+consumer=telegram-gateway crate_dir=SddIA/tools/telegram-gateway path_deps=['../../sddia-io']
+consumer=transit-event-payload crate_dir=SddIA/tools/transit-event-payload path_deps=['../../sddia-io']
+non_live_path_consumers: 28
+
+red: true
+unresolved_legacy: sw-cycle-persist-capsule
+reason: recycle sella solo LIVE_ORGANS; locate legado no resuelve package_name != dir_name; consumidores path no-LIVE quedan fuera del sellado post-merge

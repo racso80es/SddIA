@@ -3,8 +3,18 @@
 use super::capsule_digest::sha256_file_hex;
 use super::workspace::load_paths_config;
 use crate::core::parser::parse_frontmatter;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Raíces de scan de cápsulas binarias (paridad con KA-TOR-01).
+pub const SCAN_ROOTS: &[&str] = &[
+    "SddIA/engine",
+    "SddIA/skills",
+    "SddIA/tools",
+    "SddIA/daemons",
+    "SddIA/interfaces",
+];
 
 pub struct CompiledCapsuleRoots {
     pub native_root: PathBuf,
@@ -33,7 +43,12 @@ fn default_roots(repo: &Path) -> CompiledCapsuleRoots {
 
 pub fn anchor_enabled() -> bool {
     std::env::var("SDDIA_CAPSULE_ANCHOR")
-        .map(|v| matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -141,7 +156,12 @@ fn resolve_capsule_native_legacy(repo: &Path, name: &str) -> Option<PathBuf> {
     // Lab mock: preferir debug sobre release para no enganchar ELF release fosilizado
     // (p. ej. linear-tracker-adapter sin description / store) en `cargo test`.
     let lab = std::env::var("SDDIA_LAB_MOCK_OUTBOUND")
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false);
     if !lab {
         return resolve_native_bin_by_profiles(repo, name);
@@ -166,7 +186,69 @@ fn resolve_capsule_native_legacy(repo: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+fn read_package_name(cargo_toml: &Path) -> Option<String> {
+    let text = fs::read_to_string(cargo_toml).ok()?;
+    let mut in_package = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            if line != "[package]" {
+                if in_package {
+                    break;
+                }
+                continue;
+            }
+            in_package = true;
+            continue;
+        }
+        if !in_package {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("name = ") {
+            let raw = rest.trim().trim_matches('"');
+            if !raw.is_empty() {
+                return Some(raw.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Crates binarios bajo `SCAN_ROOTS`: clave `[package] name`, valor `crate_dir` real.
+pub fn discover_binary_crates(repo: &Path) -> BTreeMap<String, PathBuf> {
+    let mut out = BTreeMap::new();
+    for root_rel in SCAN_ROOTS {
+        let root = repo.join(root_rel);
+        let Ok(rd) = fs::read_dir(&root) else {
+            continue;
+        };
+        let mut entries: Vec<_> = rd.flatten().collect();
+        entries.sort_by_key(|ent| ent.file_name());
+        for entry in entries {
+            let crate_dir = entry.path();
+            if !crate_dir.is_dir() {
+                continue;
+            }
+            if !crate_dir.join("src/main.rs").is_file() {
+                continue;
+            }
+            let cargo = crate_dir.join("Cargo.toml");
+            if !cargo.is_file() {
+                continue;
+            }
+            let Some(name) = read_package_name(&cargo) else {
+                continue;
+            };
+            out.entry(name).or_insert(crate_dir);
+        }
+    }
+    out
+}
+
 fn resolve_capsule_crate_dir(repo: &Path, name: &str) -> Option<PathBuf> {
+    if let Some(dir) = discover_binary_crates(repo).get(name) {
+        return Some(dir.clone());
+    }
     for class in ["tools", "skills", "daemons"] {
         let p = repo.join("SddIA").join(class).join(name);
         if p.join("Cargo.toml").is_file() {
@@ -180,7 +262,10 @@ fn resolve_capsule_crate_dir(repo: &Path, name: &str) -> Option<PathBuf> {
         }
     }
     if name == "kalma2-bridge" {
-        for rel in ["SddIA/interfaces/kalma2-bridge", "SddIA/engine/kalma2-bridge"] {
+        for rel in [
+            "SddIA/interfaces/kalma2-bridge",
+            "SddIA/engine/kalma2-bridge",
+        ] {
             let p = repo.join(rel);
             if p.join("Cargo.toml").is_file() {
                 return Some(p);
@@ -200,7 +285,10 @@ pub fn resolve_capsule_genome(repo: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
-fn fm_string(fm: &std::collections::HashMap<String, serde_yaml::Value>, key: &str) -> Option<String> {
+fn fm_string(
+    fm: &std::collections::HashMap<String, serde_yaml::Value>,
+    key: &str,
+) -> Option<String> {
     fm.get(key).and_then(|v| match v {
         serde_yaml::Value::String(s) => Some(s.clone()),
         serde_yaml::Value::Number(n) => Some(n.to_string()),
@@ -279,7 +367,9 @@ pub fn resolve_capsule_native_anchored(repo: &Path, name: &str) -> Result<PathBu
             }
         }
     }
-    Err(format!("capsule-stale-hash: {name} — artefacto ausente o sin testigo conforme"))
+    Err(format!(
+        "capsule-stale-hash: {name} — artefacto ausente o sin testigo conforme"
+    ))
 }
 
 pub fn resolve_capsule_native(repo: &Path, name: &str) -> Option<PathBuf> {
@@ -290,11 +380,13 @@ pub fn resolve_capsule_native(repo: &Path, name: &str) -> Option<PathBuf> {
     }
 }
 
-pub fn resolve_capsule_native_checked(repo: &Path, name: &str) -> Result<PathBuf, CapsuleResolveError> {
+pub fn resolve_capsule_native_checked(
+    repo: &Path,
+    name: &str,
+) -> Result<PathBuf, CapsuleResolveError> {
     if anchor_enabled() {
-        resolve_capsule_native_anchored(repo, name).map_err(|msg| CapsuleResolveError::StaleHash {
-            message: msg,
-        })
+        resolve_capsule_native_anchored(repo, name)
+            .map_err(|msg| CapsuleResolveError::StaleHash { message: msg })
     } else if let Some(p) = resolve_capsule_native_legacy(repo, name) {
         Ok(p)
     } else {
@@ -343,9 +435,7 @@ mod tests {
         fs::create_dir_all(genome.parent().unwrap()).unwrap();
         fs::write(
             &genome,
-            format!(
-                "---\nname: {name}\nsource_sha256: sha256:placeholder\n---\n\n# {name}\n"
-            ),
+            format!("---\nname: {name}\nsource_sha256: sha256:placeholder\n---\n\n# {name}\n"),
         )
         .unwrap();
     }
