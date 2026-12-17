@@ -560,6 +560,37 @@ fn require_plan_for_process(process_name: &str) -> bool {
     matches!(process_name, "feature" | "refactorization")
 }
 
+fn phase_is_design(phase: &Value) -> bool {
+    let pid = phase_id_of(phase).unwrap_or("");
+    let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    pid == "design"
+        || matches!(
+            pname,
+            "Diseño de Blueprint" | "Diseño del fix" | "Diseño de refactor"
+        )
+}
+
+fn project_resume_design_artifacts(repo: &Path, inputs: &Value) {
+    let execution_id = inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let persist_ref = inputs
+        .get("persist_ref")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let (Some(execution_id), Some(persist_ref)) = (execution_id, persist_ref) {
+        let _ = super::agent_runtime::project_mcp_design_artifacts_to_persist(
+            repo,
+            execution_id,
+            persist_ref,
+            false,
+        );
+    }
+}
+
 fn resume_skip_or_block(
     repo: &Path,
     process_name: &str,
@@ -569,14 +600,8 @@ fn resume_skip_or_block(
 ) -> Result<Option<Value>, Value> {
     let status = prior.get("status").and_then(|v| v.as_str()).unwrap_or("");
     if status == "executed" {
-        let pid = phase_id_of(phase).unwrap_or("");
-        if pid == "design"
-            || prior
-                .get("phase_id")
-                .and_then(|v| v.as_str())
-                == Some("design")
-        {
-            // artifact gate applies when later resuming into execution; checked at execution entry
+        if phase_is_design(phase) {
+            project_resume_design_artifacts(repo, inputs);
         }
         let mut skipped = prior.clone();
         skipped["status"] = json!("executed");
@@ -609,12 +634,9 @@ fn resume_skip_or_block(
     if matches!(status, "in_progress" | "failed" | "blocked" | "awaiting_agents" | "simulated") {
         let pid = phase_id_of(phase).unwrap_or("");
         let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
-        let is_design_phase = pid == "design"
-            || matches!(
-                pname,
-                "Diseño de Blueprint" | "Diseño del fix" | "Diseño de refactor"
-            );
-        if matches!(status, "awaiting_agents" | "simulated") && is_design_phase {
+        let is_design_phase = phase_is_design(phase);
+        if matches!(status, "awaiting_agents" | "simulated" | "blocked") && is_design_phase {
+            project_resume_design_artifacts(repo, inputs);
             if design_artifacts_ready(repo, inputs, require_plan_for_process(process_name)) {
                 if let (Some(live_id), Some(persist)) = (
                     inputs
@@ -642,6 +664,7 @@ fn resume_skip_or_block(
             }
         }
         if pid == "execution" || pname == "Ejecución" {
+            project_resume_design_artifacts(repo, inputs);
             if !design_artifacts_ready(repo, inputs, require_plan_for_process(process_name)) {
                 return Err(json!({
                     "status": "blocked",
@@ -2399,5 +2422,78 @@ mod tests {
         let mut escaped = json!({"attestation_path": outside});
         relativize_cycle_paths_in_data(&repo, &mut escaped);
         assert!(escaped.get("attestation_path").is_none());
+    }
+
+    #[test]
+    fn aut278_blocked_ready() {
+        let repo_td = tempfile::tempdir().unwrap();
+        let cache_td = tempfile::tempdir().unwrap();
+        let repo = repo_td.path();
+        let persist = fix("aut278-blk");
+        let eid = "eid-aut278-blk";
+        let origin = cache_td.path().join(eid).join(&persist);
+        fs::create_dir_all(&origin).unwrap();
+        fs::write(origin.join("spec.md"), "# spec blocked\n").unwrap();
+        let _guard = agent_runtime::McpCacheRootGuard::set(cache_td.path());
+        let phase = json!({"id": "design", "name": "Diseño del fix"});
+        let prior = json!({"phase_id": "design", "status": "blocked"});
+        let inputs = json!({
+            "persist_ref": persist,
+            "execution_id": eid,
+            "resume": true
+        });
+        let completed = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("blocked+ready")
+            .expect("promoted");
+        assert_eq!(completed["status"], "executed");
+        assert_eq!(completed["reason"], "interactive_relay_artifacts_ready");
+        assert!(design_artifacts_ready(repo, &inputs, false));
+    }
+
+    #[test]
+    fn aut278_blocked_not_ready() {
+        let repo_td = tempfile::tempdir().unwrap();
+        let repo = repo_td.path();
+        let persist = fix("aut278-miss");
+        let phase = json!({"id": "design", "name": "Diseño del fix"});
+        let prior = json!({"phase_id": "design", "status": "blocked"});
+        let inputs = json!({
+            "persist_ref": persist,
+            "execution_id": "eid-aut278-miss",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("fail-closed");
+        assert!(res.is_none());
+        assert!(!design_artifacts_ready(repo, &inputs, false));
+    }
+
+    #[test]
+    fn aut278_executed_design_projects() {
+        let repo_td = tempfile::tempdir().unwrap();
+        let cache_td = tempfile::tempdir().unwrap();
+        let repo = repo_td.path();
+        let persist = fix("aut278-ex");
+        let eid = "eid-aut278-ex";
+        let origin = cache_td.path().join(eid).join(&persist);
+        fs::create_dir_all(&origin).unwrap();
+        fs::write(origin.join("spec.md"), "# spec executed\n").unwrap();
+        let _guard = agent_runtime::McpCacheRootGuard::set(cache_td.path());
+        let design = json!({"id": "design", "name": "Diseño del fix"});
+        let prior = json!({"phase_id": "design", "status": "executed"});
+        let inputs = json!({
+            "persist_ref": persist,
+            "execution_id": eid,
+            "resume": true
+        });
+        let skipped = resume_skip_or_block(repo, "bug-fix", &design, &prior, &inputs)
+            .expect("executed design")
+            .expect("skip");
+        assert_eq!(skipped["reason"], "resume_already_executed");
+        assert!(design_artifacts_ready(repo, &inputs, false));
+        let execution = json!({"id": "execution", "name": "Ejecución"});
+        let exec_prior = json!({"phase_id": "execution", "status": "blocked"});
+        let gate = resume_skip_or_block(repo, "bug-fix", &execution, &exec_prior, &inputs);
+        assert!(gate.is_ok());
     }
 }
