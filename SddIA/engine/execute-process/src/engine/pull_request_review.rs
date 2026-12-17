@@ -54,6 +54,15 @@ fn truthy_flag(v: &Value, key: &str) -> bool {
     }
 }
 
+fn resolve_lab_skip_remote_pr_ci(inputs: &Value, state: &Value) -> bool {
+    if truthy_flag(inputs, "lab_skip_remote_pr_ci_gate")
+        || truthy_flag(state, "lab_skip_remote_pr_ci_gate")
+    {
+        return true;
+    }
+    env_truthy("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE")
+}
+
 /// Cascada al emitir `qa-attestation/1.0` (AUT-267). El sello `PullRequest_Merged`
 /// usa `hydrate_merged_event_author` (inputs → atestación → `integration-operator`).
 pub(crate) fn resolve_accept_pr_author(inputs: &Value, state: &Value) -> String {
@@ -746,7 +755,14 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
     if let Some(url) = str_field(inputs, "pr_url").or_else(|| str_field(state, "pr_url")) {
         child["pr_url"] = json!(url);
     }
-    match super::accept_pr_remote_ci::assess_for_accept_merge(repo, &child, state, &branch) {
+    let skip_lab = resolve_lab_skip_remote_pr_ci(&child, state);
+    match super::accept_pr_remote_ci::assess_for_accept_merge(
+        repo,
+        &child,
+        state,
+        &branch,
+        skip_lab,
+    ) {
         Ok(assessment) if assessment.blocked => {
             if let Some(obj) = state.as_object_mut() {
                 obj.insert("accept_pr_handoff".into(), json!(false));

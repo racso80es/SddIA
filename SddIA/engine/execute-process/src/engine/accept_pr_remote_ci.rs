@@ -14,12 +14,6 @@ pub struct RemoteCiAssessment {
     pub blocked: bool,
 }
 
-pub fn lab_skip_remote_pr_ci_gate() -> bool {
-    std::env::var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE")
-        .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
-        .unwrap_or(false)
-}
-
 pub fn resolve_pr_url_for_accept(
     repo: &Path,
     inputs: &Value,
@@ -71,8 +65,9 @@ pub fn resolve_pr_url_for_accept(
 pub fn assess_remote_pr_ci(
     repo: &Path,
     pr_url: Option<&str>,
+    skip_lab: bool,
 ) -> Result<RemoteCiAssessment, String> {
-    if lab_skip_remote_pr_ci_gate() {
+    if skip_lab {
         return Ok(RemoteCiAssessment {
             ci_green: true,
             pr_url: pr_url.map(str::to_string),
@@ -212,14 +207,50 @@ pub fn assess_for_accept_merge(
     inputs: &Value,
     state: &Value,
     source_branch: &str,
+    skip_lab: bool,
 ) -> Result<RemoteCiAssessment, String> {
     let pr_url = resolve_pr_url_for_accept(repo, inputs, state, source_branch);
-    assess_remote_pr_ci(repo, pr_url.as_deref())
+    assess_remote_pr_ci(repo, pr_url.as_deref(), skip_lab)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aut284_skip_lab_injected_bypasses_unresolvable_pr() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({}),
+            "fix/no-pr",
+            true,
+        )
+        .expect("assess");
+        assert!(!assessment.blocked);
+        assert!(assessment.ci_green);
+    }
+
+    #[test]
+    fn aut284_skip_lab_false_blocks_without_pr() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({}),
+            "fix/no-pr",
+            false,
+        )
+        .expect("assess");
+        assert!(assessment.blocked);
+        assert_eq!(
+            assessment.friction_id.as_deref(),
+            Some("remote_pr_unresolvable")
+        );
+    }
 
     #[test]
     fn rollup_pending_blocks() {
