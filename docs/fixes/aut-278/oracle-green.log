@@ -1,0 +1,36 @@
+AUT-278 oracle-green (post-fix, Tekton execution)
+baseline_code: agent_runtime.rs + executor.rs (proyección MCP + blocked promotion)
+branch: fix/aut-278
+execution_id: 8d0f1c8e-195e-4796-89ec-bd360aca576a
+persist_ref: docs/fixes/aut-278
+oracle: MCP run_check executable=/home/racso/Proyectos/SddIA/SddIA/target/release/sddia-qa
+
+[1] run-cargo-test -p execute-process --lib aut278_
+running 5 tests
+test engine::agent_runtime::tests::aut278_resume_no_clobber_manual_edit ... ok
+test engine::executor::tests::aut278_blocked_not_ready ... ok
+test engine::executor::tests::aut278_executed_design_projects ... ok
+test engine::executor::tests::aut278_blocked_ready ... ok
+test engine::agent_runtime::tests::aut278_proj_spec_and_plan ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 0.00s
+exit: 0
+
+[2] run-cargo-test -p execute-process --lib agent_runtime_cwd_is_outside_repo_when_project_bound
+test engine::agent_runtime::tests::agent_runtime_cwd_is_outside_repo_when_project_bound ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1273 filtered out; finished in 0.00s
+exit: 0
+
+[3] run-cargo-test -p execute-process --lib resume_after_provider_switch_from_awaiting_agents_advances_when_design_ready
+test engine::executor::tests::resume_after_provider_switch_from_awaiting_agents_advances_when_design_ready ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1273 filtered out; finished in 0.00s
+exit: 0
+
+[4] verify-compiled-capsules (KA-TOR-01)
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+exit: 0
+
+verdict: GREEN
+- AC-1 proyección MCP: ok
+- AC-2 blocked promotion: ok
+- AC-3 tests aut278_: ok
+- AC-4 KA-TOR-01: ok

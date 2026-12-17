@@ -1,0 +1,87 @@
+AUT-278 oracle-red (pre-fix, pre-proyeccion)
+baseline: main @ 9258f99a
+branch: fix/aut-278
+execution_id: 8d0f1c8e-195e-4796-89ec-bd360aca576a
+persist_ref: docs/fixes/aut-278
+
+[A] spec.md en persist_ref ANTES de proyeccion: AUSENTE (docs/fixes/aut-278/spec.md exists=False)
+[A] spec.md en cache MCP: PRESENTE name=spec.md size=11033
+    ref logica: mcp-cache/8d0f1c8e-195e-4796-89ec-bd360aca576a/docs/fixes/aut-278/spec.md
+
+[B] executor.rs salida temprana status==executed L571-L588 sin proyeccion:
+571|    if status == "executed" {
+572|        let pid = phase_id_of(phase).unwrap_or("");
+573|        if pid == "design"
+574|            || prior
+575|                .get("phase_id")
+576|                .and_then(|v| v.as_str())
+577|                == Some("design")
+578|        {
+579|            // artifact gate applies when later resuming into execution; checked at execution entry
+580|        }
+581|        let mut skipped = prior.clone();
+582|        skipped["status"] = json!("executed");
+583|        skipped["skipped"] = json!(true);
+584|        skipped["reason"] = json!("resume_already_executed");
+585|        skipped["handler"] = json!("execution-resume");
+586|        attach_phase_id(&mut skipped, phase);
+587|        return Ok(Some(skipped));
+588|    }
+
+[C] executor.rs:617 excluye blocked (match solo awaiting_agents | simulated):
+617|        if matches!(status, "awaiting_agents" | "simulated") && is_design_phase {
+
+[D] bloque resume L609-L656 (blocked cae a Ok(None); gate execution sin proyectar):
+609|    if matches!(status, "in_progress" | "failed" | "blocked" | "awaiting_agents" | "simulated") {
+610|        let pid = phase_id_of(phase).unwrap_or("");
+611|        let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+612|        let is_design_phase = pid == "design"
+613|            || matches!(
+614|                pname,
+615|                "Diseño de Blueprint" | "Diseño del fix" | "Diseño de refactor"
+616|            );
+617|        if matches!(status, "awaiting_agents" | "simulated") && is_design_phase {
+618|            if design_artifacts_ready(repo, inputs, require_plan_for_process(process_name)) {
+619|                if let (Some(live_id), Some(persist)) = (
+620|                    inputs
+621|                        .get("execution_id")
+622|                        .and_then(|v| v.as_str())
+623|                        .map(str::trim)
+624|                        .filter(|s| !s.is_empty()),
+625|                    inputs
+626|                        .get("persist_ref")
+627|                        .and_then(|v| v.as_str())
+628|                        .map(str::trim)
+629|                        .filter(|s| !s.is_empty()),
+630|                ) {
+631|                    super::agent_runtime::reconcile_persist_execution_id_for_reentry(
+632|                        repo, persist, live_id,
+633|                    );
+634|                }
+635|                let mut completed = prior.clone();
+636|                completed["status"] = json!("executed");
+637|                completed["skipped"] = json!(true);
+638|                completed["reason"] = json!("interactive_relay_artifacts_ready");
+639|                completed["handler"] = json!("execution-resume");
+640|                attach_phase_id(&mut completed, phase);
+641|                return Ok(Some(completed));
+642|            }
+643|        }
+644|        if pid == "execution" || pname == "Ejecución" {
+645|            if !design_artifacts_ready(repo, inputs, require_plan_for_process(process_name)) {
+646|                return Err(json!({
+647|                    "status": "blocked",
+648|                    "friction_id": "resume_design_artifacts_missing",
+649|                    "message": "resume tras design sin spec.md (y plan.md si aplica)",
+650|                    "operator_hint": "Materializar artefactos de diseño bajo persist_ref o no usar resume",
+651|                }));
+652|            }
+653|        }
+654|        return Ok(None); // relaunch
+655|    }
+656|    Ok(None)
+
+verdict: RED
+- design_artifacts_ready lee solo repo/persist_ref
+- cache MCP no se proyecta en post-diseno ni en --resume
+- status blocked en diseno no promociona a interactive_relay_artifacts_ready

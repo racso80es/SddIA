@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -1090,7 +1090,41 @@ fn smoke_mcp_stdio_server(command: &str, args: &[String]) -> Result<(), String> 
     Ok(())
 }
 
+#[cfg(test)]
+thread_local! {
+    static MCP_CACHE_ROOT_OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) struct McpCacheRootGuard {
+    prev: Option<PathBuf>,
+}
+
+#[cfg(test)]
+impl McpCacheRootGuard {
+    pub(crate) fn set(path: &Path) -> Self {
+        let prev = MCP_CACHE_ROOT_OVERRIDE.with(|slot| slot.replace(Some(path.to_path_buf())));
+        Self { prev }
+    }
+}
+
+#[cfg(test)]
+impl Drop for McpCacheRootGuard {
+    fn drop(&mut self) {
+        let prev = self.prev.take();
+        MCP_CACHE_ROOT_OVERRIDE.with(|slot| {
+            *slot.borrow_mut() = prev;
+        });
+    }
+}
+
 fn mcp_workspace_cache_root() -> PathBuf {
+    #[cfg(test)]
+    {
+        if let Some(root) = MCP_CACHE_ROOT_OVERRIDE.with(|slot| slot.borrow().clone()) {
+            return root;
+        }
+    }
     if let Ok(v) = std::env::var("SDDIA_AGENT_MCP_WS_ROOT") {
         let t = v.trim();
         if !t.is_empty() {
@@ -1100,6 +1134,168 @@ fn mcp_workspace_cache_root() -> PathBuf {
     std::env::var("HOME")
         .map(|h| PathBuf::from(h).join(".cache/sddia-agent-mcp"))
         .unwrap_or_else(|_| std::env::temp_dir().join("sddia-agent-mcp"))
+}
+
+const DESIGN_PROJECTION_FILES: &[&str] = &["spec.md", "plan.md"];
+
+fn validate_projection_token(label: &str, raw: &str) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(format!("{label} vacío"));
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') || trimmed.starts_with('~') {
+        return Err(format!("{label} absoluto"));
+    }
+    let path = Path::new(trimmed);
+    if path.is_absolute() {
+        return Err(format!("{label} absoluto"));
+    }
+    for component in path.components() {
+        match component {
+            Component::Normal(seg) => {
+                let seg = seg.to_string_lossy();
+                if seg == ".." || seg.contains('\0') {
+                    return Err(format!("{label} componente ilegal"));
+                }
+            }
+            Component::CurDir => {}
+            _ => return Err(format!("{label} absoluto o ..")),
+        }
+    }
+    Ok(())
+}
+
+fn normalize_logical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(seg) => out.push(seg),
+            Component::RootDir => out.push("/"),
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+        }
+    }
+    out
+}
+
+fn projection_paths_collide(src: &Path, dst: &Path) -> bool {
+    if src.exists() && dst.exists() {
+        if let (Ok(left), Ok(right)) = (fs::canonicalize(src), fs::canonicalize(dst)) {
+            return left == right;
+        }
+    }
+    normalize_logical(src) == normalize_logical(dst)
+}
+
+fn projection_should_copy(src: &Path, dst: &Path, allow_overwrite_if_newer: bool) -> Result<bool, String> {
+    if !dst.exists() {
+        return Ok(true);
+    }
+    if !dst.is_file() {
+        return Err("destino de proyección no es fichero".into());
+    }
+    let len = dst.metadata().map_err(|err| err.to_string())?.len();
+    if len == 0 {
+        return Ok(true);
+    }
+    if !allow_overwrite_if_newer {
+        return Ok(false);
+    }
+    let src_mtime = src
+        .metadata()
+        .map_err(|err| err.to_string())?
+        .modified()
+        .map_err(|err| err.to_string())?;
+    let dst_mtime = dst
+        .metadata()
+        .map_err(|err| err.to_string())?
+        .modified()
+        .map_err(|err| err.to_string())?;
+    Ok(src_mtime > dst_mtime)
+}
+
+/// Proyecta `spec.md` y, si existe, `plan.md` desde una raíz MCP explícita.
+pub(crate) fn project_mcp_design_artifacts_from_root(
+    cache_root: &Path,
+    repo: &Path,
+    execution_id: &str,
+    persist_ref: &str,
+    allow_overwrite_if_newer: bool,
+) -> Result<usize, String> {
+    validate_projection_token("execution_id", execution_id)?;
+    validate_projection_token("persist_ref", persist_ref)?;
+    let origin = cache_root
+        .join(execution_id.trim())
+        .join(persist_ref.trim());
+    let dest_dir = repo.join(persist_ref.trim());
+    let mut copied = 0usize;
+    for name in DESIGN_PROJECTION_FILES {
+        let src = origin.join(name);
+        if !src.is_file() {
+            continue;
+        }
+        let dst = dest_dir.join(name);
+        if projection_paths_collide(&src, &dst) {
+            return Err("src == dst".into());
+        }
+        if !projection_should_copy(&src, &dst, allow_overwrite_if_newer)? {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        fs::copy(&src, &dst).map_err(|err| err.to_string())?;
+        copied += 1;
+    }
+    Ok(copied)
+}
+
+pub(crate) fn project_mcp_design_artifacts_to_persist(
+    repo: &Path,
+    execution_id: &str,
+    persist_ref: &str,
+    allow_overwrite_if_newer: bool,
+) -> Result<usize, String> {
+    project_mcp_design_artifacts_from_root(
+        &mcp_workspace_cache_root(),
+        repo,
+        execution_id,
+        persist_ref,
+        allow_overwrite_if_newer,
+    )
+}
+
+fn project_design_phase_artifacts(
+    repo: &Path,
+    phase_name: &str,
+    execution_id: Option<&str>,
+    persist_ref: &Value,
+) {
+    if !matches!(
+        phase_name.trim(),
+        "Diseño de Blueprint" | "Diseño del fix" | "Diseño de refactor"
+    ) {
+        return;
+    }
+    let Some(eid) = execution_id.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(pref) = persist_ref
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return;
+    };
+    let cache = mcp_workspace_cache_root();
+    let origin = cache.join(eid).join(pref);
+    if !origin.join("spec.md").is_file() && !origin.join("plan.md").is_file() {
+        return;
+    }
+    let _ = project_mcp_design_artifacts_from_root(&cache, repo, eid, pref, true);
 }
 
 fn workspace_server_binary(repo: &Path) -> PathBuf {
@@ -2240,6 +2436,12 @@ pub fn invoke_agent_phase(
     if let Some(resp) = result.runtime_response {
         entry["runtime_response"] = resp;
     }
+    project_design_phase_artifacts(
+        repo,
+        phase_name,
+        execution_id.as_deref(),
+        &persist_ref_val,
+    );
     finish_agent_entry(entry, process_name, phase_name)
 }
 
@@ -3543,5 +3745,118 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"soft-ok"
             "unexpected: {err}"
         );
         super::super::process_signals::test_reset_interrupt();
+    }
+
+    #[test]
+    fn aut278_proj_spec_and_plan() {
+        let repo_td = tempfile::tempdir().unwrap();
+        let cache_td = tempfile::tempdir().unwrap();
+        let repo = repo_td.path();
+        let persist = fix("aut278-proj");
+        let eid = "eid-aut278-proj";
+        let origin = cache_td.path().join(eid).join(&persist);
+        fs::create_dir_all(&origin).unwrap();
+        fs::write(origin.join("spec.md"), "# spec\n").unwrap();
+        fs::write(origin.join("_agent_handoff.md"), "handoff\n").unwrap();
+        fs::create_dir_all(origin.join(".cursor")).unwrap();
+        fs::write(origin.join(".cursor/mcp.json"), "{}\n").unwrap();
+        fs::write(origin.join("agent_stream.ndjson"), "{}\n").unwrap();
+        let n = project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            eid,
+            &persist,
+            true,
+        )
+        .unwrap();
+        assert_eq!(n, 1);
+        let inputs = json!({"persist_ref": persist, "execution_id": eid});
+        assert!(crate::engine::execution_registry::design_artifacts_ready(
+            repo, &inputs, false
+        ));
+        assert!(!crate::engine::execution_registry::design_artifacts_ready(
+            repo, &inputs, true
+        ));
+        let dest = repo.join(&persist);
+        assert!(!dest.join("_agent_handoff.md").exists());
+        assert!(!dest.join(".cursor/mcp.json").exists());
+        assert!(!dest.join("agent_stream.ndjson").exists());
+        fs::write(origin.join("plan.md"), "# plan\n").unwrap();
+        let n_plan = project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            eid,
+            &persist,
+            true,
+        )
+        .unwrap();
+        assert_eq!(n_plan, 1);
+        assert!(crate::engine::execution_registry::design_artifacts_ready(
+            repo, &inputs, true
+        ));
+        assert!(project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            "../eid",
+            &persist,
+            true,
+        )
+        .is_err());
+        assert!(project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            "/abs-aut278",
+            &persist,
+            true,
+        )
+        .is_err());
+        assert!(project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            eid,
+            "/abs-persist",
+            true,
+        )
+        .is_err());
+        let repo_name = repo.file_name().unwrap();
+        let parent = repo.parent().unwrap();
+        let same = parent.join(repo_name).join(&persist).join("spec.md");
+        fs::create_dir_all(same.parent().unwrap()).unwrap();
+        fs::write(&same, "# same\n").unwrap();
+        let err = project_mcp_design_artifacts_from_root(
+            parent,
+            repo,
+            repo_name.to_str().unwrap(),
+            &persist,
+            true,
+        )
+        .unwrap_err();
+        assert!(err.contains("src == dst"), "{err}");
+    }
+
+    #[test]
+    fn aut278_resume_no_clobber_manual_edit() {
+        let repo_td = tempfile::tempdir().unwrap();
+        let cache_td = tempfile::tempdir().unwrap();
+        let repo = repo_td.path();
+        let persist = fix("aut278-keep");
+        let eid = "eid-aut278-keep";
+        let origin = cache_td.path().join(eid).join(&persist);
+        fs::create_dir_all(&origin).unwrap();
+        fs::write(origin.join("spec.md"), "cache-body\n").unwrap();
+        let dest = repo.join(&persist);
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("spec.md"), "manual-body\n").unwrap();
+        let n = project_mcp_design_artifacts_from_root(
+            cache_td.path(),
+            repo,
+            eid,
+            &persist,
+            false,
+        )
+        .unwrap();
+        assert_eq!(n, 0);
+        let body = fs::read_to_string(dest.join("spec.md")).unwrap();
+        assert_eq!(body, "manual-body\n");
     }
 }
