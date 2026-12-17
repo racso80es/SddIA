@@ -1,0 +1,61 @@
+oracle: sddia-qa run-cargo-test --json -- -p execute-process --lib aut283
+argv: test -p execute-process --lib aut283
+exit_code: 101
+ok: False
+phase: pre-patch
+
+
+running 6 tests
+test engine::workspace_init::tests::aut283_resolve_tracker_ref_includes_item_ref ... FAILED
+test engine::workspace_init::tests::aut283_hydrate_from_item_ref ... FAILED
+test engine::workspace_init::tests::aut283_missing_markdown_fail_soft ... FAILED
+test engine::workspace_init::tests::aut283_hydrate_from_tracker_ref ... FAILED
+test engine::workspace_init::tests::aut283_explicit_refined_wins ... FAILED
+test engine::workspace_init::tests::aut283_pbi_path_body ... FAILED
+
+failures:
+
+---- engine::workspace_init::tests::aut283_resolve_tracker_ref_includes_item_ref stdout ----
+
+thread 'engine::workspace_init::tests::aut283_resolve_tracker_ref_includes_item_ref' (139891) panicked at engine/execute-process/src/engine/workspace_init.rs:2333:9:
+assertion `left == right` failed
+  left: None
+ right: Some("AUT-283-FIXTURE")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- engine::workspace_init::tests::aut283_hydrate_from_item_ref stdout ----
+
+thread 'engine::workspace_init::tests::aut283_hydrate_from_item_ref' (139887) panicked at engine/execute-process/src/engine/workspace_init.rs:2248:9:
+assertion failed: text.contains("pbi_ref: AUT-283-FIXTURE\n")
+
+---- engine::workspace_init::tests::aut283_missing_markdown_fail_soft stdout ----
+
+thread 'engine::workspace_init::tests::aut283_missing_markdown_fail_soft' (139889) panicked at engine/execute-process/src/engine/workspace_init.rs:2301:9:
+assertion failed: text.contains("pbi_ref: AUT-999\n")
+
+---- engine::workspace_init::tests::aut283_hydrate_from_tracker_ref stdout ----
+
+thread 'engine::workspace_init::tests::aut283_hydrate_from_tracker_ref' (139888) panicked at engine/execute-process/src/engine/workspace_init.rs:2266:9:
+assertion failed: text.contains("pbi_ref: AUT-283-FIXTURE\n")
+
+---- engine::workspace_init::tests::aut283_explicit_refined_wins stdout ----
+
+thread 'engine::workspace_init::tests::aut283_explicit_refined_wins' (139886) panicked at engine/execute-process/src/engine/workspace_init.rs:2288:9:
+assertion failed: text.contains("pbi_ref: AUT-283-FIXTURE\n")
+
+---- engine::workspace_init::tests::aut283_pbi_path_body stdout ----
+
+thread 'engine::workspace_init::tests::aut283_pbi_path_body' (139890) panicked at engine/execute-process/src/engine/workspace_init.rs:2326:9:
+assertion failed: mission.contains("Cuerpo por ruta")
+
+
+failures:
+    engine::workspace_init::tests::aut283_explicit_refined_wins
+    engine::workspace_init::tests::aut283_hydrate_from_item_ref
+    engine::workspace_init::tests::aut283_hydrate_from_tracker_ref
+    engine::workspace_init::tests::aut283_missing_markdown_fail_soft
+    engine::workspace_init::tests::aut283_pbi_path_body
+    engine::workspace_init::tests::aut283_resolve_tracker_ref_includes_item_ref
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 1274 filtered out; finished in 0.01s
+

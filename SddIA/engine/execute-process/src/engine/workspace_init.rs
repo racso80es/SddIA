@@ -517,6 +517,86 @@ fn upsert_execution_id_file(path: &Path, eid: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn nonempty_input<'a>(inputs: &'a Value, key: &str) -> Option<&'a str> {
+    inputs
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+/// D3: `pbi_ref` explícito gana; si no, `item_ref` → `tracker_ref` → `issue_ref`.
+fn hydrate_pbi_ref(inputs: &Value) -> Option<String> {
+    if let Some(p) = nonempty_input(inputs, "pbi_ref") {
+        return Some(p.to_string());
+    }
+    for key in ["item_ref", "tracker_ref", "issue_ref"] {
+        if let Some(s) = nonempty_input(inputs, key) {
+            return Some(s.to_string());
+        }
+    }
+    None
+}
+
+fn explicit_refined_body(inputs: &Value) -> Option<String> {
+    for key in [
+        "pbi_body",
+        "refined_requirements",
+        "refactor_goal",
+        "bug_summary",
+        "description",
+    ] {
+        if let Some(s) = nonempty_input(inputs, key) {
+            return Some(s.to_string());
+        }
+    }
+    None
+}
+
+fn anchor_is_file_path(anchor: &str) -> bool {
+    anchor.contains('/') || anchor.contains('\\') || anchor.ends_with(".md")
+}
+
+/// D2/D4: cuerpo explícito gana. Si no, FS local (ruta o issue opaco). Fail-soft.
+fn hydrate_refined_body(repo: &Path, inputs: &Value, pbi_ref: Option<&str>) -> String {
+    if let Some(body) = explicit_refined_body(inputs) {
+        return body;
+    }
+    let Some(anchor) = pbi_ref.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    if anchor_is_file_path(anchor) {
+        return super::handlers::task_queue_manager::load_pbi_body(repo, anchor).unwrap_or_default();
+    }
+    let Some(path) =
+        super::handlers::tracker_markdown_apply::resolve_markdown_by_tracker_ref(repo, anchor)
+    else {
+        return String::new();
+    };
+    fs::read_to_string(path)
+        .ok()
+        .map(|text| text.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_default()
+}
+
+/// D5: vista local para dirty-gate y lifecycle. No muta el `inputs` del llamador.
+fn inputs_with_hydrated_anchors(inputs: &Value, pbi_ref: Option<&str>) -> Value {
+    let mut cloned = inputs.clone();
+    let Some(anchor) = pbi_ref.map(str::trim).filter(|s| !s.is_empty()) else {
+        return cloned;
+    };
+    let Some(obj) = cloned.as_object_mut() else {
+        return cloned;
+    };
+    if nonempty_input(inputs, "pbi_ref").is_none() {
+        obj.insert("pbi_ref".to_string(), json!(anchor));
+    }
+    if nonempty_input(inputs, "tracker_ref").is_none() && !anchor_is_file_path(anchor) {
+        obj.insert("tracker_ref".to_string(), json!(anchor));
+    }
+    cloned
+}
 
 pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, String> {
     let cfg = load_paths_config(repo)?;
@@ -617,20 +697,12 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
 
     let persist_scope = persist_ref.clone();
 
-    let refined = inputs
-        .get("pbi_body")
-        .or_else(|| inputs.get("refined_requirements"))
-        .or_else(|| inputs.get("refactor_goal"))
-        .or_else(|| inputs.get("bug_summary"))
-        .or_else(|| inputs.get("description"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
-
-    let pbi_ref_meta = inputs
-        .get("pbi_ref")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    // AUT-283: hidratar ancla y cuerpo antes de objectives / peaje.
+    let pbi_ref_owned = hydrate_pbi_ref(inputs);
+    let refined_owned = hydrate_refined_body(repo, inputs, pbi_ref_owned.as_deref());
+    let refined = refined_owned.as_str();
+    let pbi_ref_meta = pbi_ref_owned.as_deref();
+    let peaje_inputs = inputs_with_hydrated_anchors(inputs, pbi_ref_meta);
 
     let mut git_steps: Vec<Value> = Vec::new();
     let skip_lab = env_truthy("SDDIA_LAB_SKIP_GIT");
@@ -664,8 +736,8 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             .get("paths")
             .and_then(|p| p.get("auditsPath"))
             .and_then(|v| v.as_str());
-        let tracker_ref = super::llm_interaction_audit::resolve_tracker_ref(inputs).or_else(|| {
-            super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(repo, inputs)
+        let tracker_ref = super::llm_interaction_audit::resolve_tracker_ref(&peaje_inputs).or_else(|| {
+            super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(repo, &peaje_inputs)
         });
         let dirty = dirty_paths_outside_scope(
             repo,
@@ -835,7 +907,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
     let work_initiated = json!(null);
 
     let lifecycle_forge_started = if delivery_process {
-        super::lifecycle_phase_action::apply_forge_started_fail_soft(repo, inputs, process_name)
+        super::lifecycle_phase_action::apply_forge_started_fail_soft(repo, &peaje_inputs, process_name)
     } else {
         json!(null)
     };
@@ -2187,5 +2259,160 @@ mod tests {
             .args(["worktree", "remove", wt.to_str().unwrap(), "--force"])
             .current_dir(root)
             .status();
+    }
+
+    fn aut283_mission(text: &str) -> String {
+        let rest = text
+            .split_once("## Misión")
+            .map(|(_, r)| r)
+            .unwrap_or("");
+        let rest = rest.trim_start_matches(['\n', '\r']);
+        let end = rest.find("## Alcance").unwrap_or(rest.len());
+        rest[..end].trim().to_string()
+    }
+
+    fn aut283_write_opaque(root: &Path, tracker: &str) {
+        let rel = "docs/todos/pending/aut283-item.md";
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap();
+        assert!(name.len() <= 128, "ecryptfs file_name");
+        fs::write(
+            path,
+            format!(
+                "---\ntracker_ref: {tracker}\ndocument_id: aut283-fixture\n---\n\n# Mision fixture aut283\n\nParrafo destilable unico.\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn aut283_feature(slug: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut inputs = json!({
+            "feature_name": slug,
+            "branch_name": format!("feat/{slug}"),
+            "persist_ref": feat(slug),
+            "base_branch": "main",
+            "execution_profile": { "git_required": false }
+        });
+        if let (Some(obj), Some(add)) = (inputs.as_object_mut(), extra.as_object()) {
+            for (k, v) in add {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        inputs
+    }
+
+    fn aut283_objectives(root: &Path, slug: &str) -> String {
+        fs::read_to_string(root.join(feat(slug)).join("objectives.md")).unwrap()
+    }
+
+    #[test]
+    fn aut283_hydrate_from_item_ref() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let tracker = "AUT-283-FIXTURE";
+        aut283_write_opaque(root, tracker);
+        let inputs = aut283_feature("aut283-hydrate", json!({"item_ref": tracker}));
+        run(root, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(root, "aut283-hydrate");
+        assert!(text.contains("pbi_ref: AUT-283-FIXTURE\n"));
+        let mission = aut283_mission(&text);
+        assert!(mission.contains("Mision fixture aut283"));
+        assert!(mission.contains("Parrafo destilable unico."));
+        assert_ne!(mission, "feature aut283-hydrate");
+    }
+
+    #[test]
+    fn aut283_hydrate_from_tracker_ref() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let tracker = "AUT-283-FIXTURE";
+        aut283_write_opaque(root, tracker);
+        let inputs = aut283_feature("aut283-tracker", json!({"tracker_ref": tracker}));
+        run(root, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(root, "aut283-tracker");
+        assert!(text.contains("pbi_ref: AUT-283-FIXTURE\n"));
+        let mission = aut283_mission(&text);
+        assert!(mission.contains("Mision fixture aut283"));
+        assert_ne!(mission, "feature aut283-tracker");
+    }
+
+    #[test]
+    fn aut283_explicit_refined_wins() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        aut283_write_opaque(root, "AUT-283-FIXTURE");
+        let inputs = aut283_feature(
+            "aut283-explicit",
+            json!({
+                "item_ref": "AUT-283-FIXTURE",
+                "refined_requirements": "Cuerpo explicito gana"
+            }),
+        );
+        run(root, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(root, "aut283-explicit");
+        assert!(text.contains("pbi_ref: AUT-283-FIXTURE\n"));
+        assert_eq!(aut283_mission(&text), "Cuerpo explicito gana");
+    }
+
+    #[test]
+    fn aut283_missing_markdown_fail_soft() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let inputs = aut283_feature("aut283-missing", json!({"item_ref": "AUT-999"}));
+        run(root, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(root, "aut283-missing");
+        assert!(text.contains("pbi_ref: AUT-999\n"));
+        assert_eq!(aut283_mission(&text), "feature aut283-missing");
+    }
+
+    #[test]
+    fn aut283_pbi_path_body() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let rel = "docs/todos/pending/aut283-path.md";
+        let path = root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap();
+        assert!(name.len() <= 128, "ecryptfs file_name");
+        fs::write(
+            path,
+            "---\ndocument_id: aut283-path\n---\n\n# Cuerpo por ruta\n\nTexto de ruta pbi.\n",
+        )
+        .unwrap();
+        let inputs = aut283_feature("aut283-path", json!({"pbi_ref": rel}));
+        run(root, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(root, "aut283-path");
+        assert!(text.contains(&format!("pbi_ref: {rel}\n")));
+        let mission = aut283_mission(&text);
+        assert!(mission.contains("Cuerpo por ruta"));
+        assert!(mission.contains("Texto de ruta pbi."));
+    }
+
+    #[test]
+    fn aut283_resolve_tracker_ref_includes_item_ref() {
+        let inputs = json!({"item_ref": "AUT-283-FIXTURE"});
+        assert_eq!(
+            super::super::llm_interaction_audit::resolve_tracker_ref(&inputs).as_deref(),
+            Some("AUT-283-FIXTURE")
+        );
+        assert_eq!(
+            super::super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(
+                Path::new("."),
+                &inputs
+            )
+            .as_deref(),
+            Some("AUT-283-FIXTURE")
+        );
     }
 }
