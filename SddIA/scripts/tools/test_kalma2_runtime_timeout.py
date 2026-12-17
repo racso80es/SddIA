@@ -350,5 +350,105 @@ class Aut234PopenStreamTests(unittest.TestCase):
 
 
 
+class Aut282Da2SanitizeTests(unittest.TestCase):
+    """AUT-282: DA-2 — rutas abs host no fugen a _agent_handoff.md."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.rt = load_runtime()
+        # Marcadores ensamblados en test — sin literales contiguos en fuente.
+        cls.hm = "/" + "home/"
+        cls.um = "/" + "Users/"
+        cls.tm = "/" + "tmp/"
+
+    def _assert_no_host_markers(self, text: str) -> None:
+        for m in (self.hm, self.um, self.tm):
+            self.assertNotIn(m, text)
+
+    def test_t1_sanitize_da2_text_basenames(self) -> None:
+        poisoned = (
+            f"ok {self.hm}me/Proyectos/SddIA/docs/fixes/x/spec.md "
+            f"{self.um}me/Desktop/a.py "
+            f"{self.tm}cache/file.bin"
+        )
+        out = self.rt.sanitize_da2_text(poisoned)
+        self._assert_no_host_markers(out)
+        self.assertIn("spec.md", out)
+        self.assertIn("a.py", out)
+        self.assertIn("file.bin", out)
+        # wrappers + embedded
+        wrapped = self.rt.sanitize_da2_text(f"`{self.hm}me/x/spec.md`")
+        self._assert_no_host_markers(wrapped)
+        self.assertIn("spec.md", wrapped)
+        emb = self.rt.sanitize_da2_text(f"path={self.hm}me/Proyectos/SddIA/a.py err")
+        self._assert_no_host_markers(emb)
+        self.assertIn("a.py", emb)
+
+    def test_t2_format_evidence_block_sanitized(self) -> None:
+        ev = {
+            "materialized_at": "2026-12-17T00:00:00Z",
+            "source": "test",
+            "git_manager_invoked": False,
+            "formal_execute_process": False,
+            "TECH_FORMAL_EXECUTE_PROCESS": "NO_APTO",
+            "GIT_EVIDENCE_VIA_GIT_MANAGER": "NO_APTO",
+            "notes": f"FileNotFoundError: {self.hm}me/Proyectos/SddIA/SddIA/target/release/git-manager",
+            "formal_evidence_detail": f"spawn: {self.hm}me/x/bin",
+            "git_evidence_digest": f"{self.tm}foo/bar.digest",
+        }
+        block = self.rt.format_evidence_block(ev)
+        self._assert_no_host_markers(block)
+        self.assertIn("git-manager", block)
+        self.assertIn("bar.digest", block)
+
+    def test_t3_append_handoff_sanitized(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            persist = _canonical_persist(_KIND_FIX, "aut-282-t3")
+            self.rt.append_handoff(
+                repo,
+                persist,
+                phase="Ejecución",
+                process="bug-fix",
+                agents=["tekton"],
+                corr="",
+                pbi_ref="",
+                execution_id="t3",
+                backend="cursor",
+                status="ok",
+                message=f"ok {self.hm}me/Proyectos/SddIA/docs/fixes/x/spec.md",
+                transcript=f"Wrote to {self.hm}me/.cache/sddia-agent-mcp/eid/docs/fixes/x/spec.md",
+            )
+            text = (repo / persist / "_agent_handoff.md").read_text(encoding="utf-8")
+            self._assert_no_host_markers(text)
+            self.assertIn("spec.md", text)
+
+    def test_t4_append_runtime_evidence_sanitized(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            persist = _canonical_persist(_KIND_FIX, "aut-282-t4")
+            ev = {
+                "materialized_at": "2026-12-17T00:00:00Z",
+                "source": "test",
+                "git_manager_invoked": False,
+                "formal_execute_process": False,
+                "TECH_FORMAL_EXECUTE_PROCESS": "NO_APTO",
+                "GIT_EVIDENCE_VIA_GIT_MANAGER": "NO_APTO",
+                "notes": f"err {self.um}me/Library/Caches/x",
+            }
+            path = self.rt.append_runtime_evidence(repo, persist, ev)
+            self.assertIsNotNone(path)
+            text = (repo / persist / "_agent_handoff.md").read_text(encoding="utf-8")
+            self._assert_no_host_markers(text)
+
+    def test_t5_relative_paths_identity(self) -> None:
+        rel = "docs/fixes/aut-282/spec.md"
+        self.assertEqual(self.rt.sanitize_da2_text(rel), rel)
+        self.assertEqual(self.rt.sanitize_da2_text(""), "")
+        self.assertEqual(self.rt.sanitize_da2_text(None), "")
+
+
+
+
 if __name__ == "__main__":
     sys.exit(0 if unittest.main(verbosity=2) else 1)

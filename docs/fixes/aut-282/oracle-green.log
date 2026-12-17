@@ -1,0 +1,35 @@
+command: python3 SddIA/scripts/tools/test_kalma2_runtime_timeout.py
+exit: 0
+
+test_py_d1_stderr_flood_no_deadlock (Aut234PopenStreamTests) ... ok
+test_py_m1_margin_defaults (Aut234PopenStreamTests) ... ok
+test_py_n1_agent_stream_ndjson (Aut234PopenStreamTests) ... ok
+test_py_w1_hanging_stdout_times_out (Aut234PopenStreamTests) ... ok
+test_t1_sanitize_da2_text_basenames (Aut282Da2SanitizeTests) ... ok
+test_t2_format_evidence_block_sanitized (Aut282Da2SanitizeTests) ... ok
+test_t3_append_handoff_sanitized (Aut282Da2SanitizeTests) ... ok
+test_t4_append_runtime_evidence_sanitized (Aut282Da2SanitizeTests) ... ok
+test_t5_relative_paths_identity (Aut282Da2SanitizeTests) ... ok
+test_aut147_prompt_and_native_skill_evidence (GitEvidenceWorkspace1xNTests) ... ok
+test_handoff_best_git_prefers_tekton_block (GitEvidenceWorkspace1xNTests) ... ok
+test_materialize_runtime_evidence_merges_handoff_blocks (GitEvidenceWorkspace1xNTests) ... ok
+test_parse_git_manager_stdout_envelope (GitEvidenceWorkspace1xNTests) ... ok
+test_refine_blocked_verdict_transcript_in_workspace (GitEvidenceWorkspace1xNTests) ... ok
+test_resolve_git_repository_path_prefers_pilot (GitEvidenceWorkspace1xNTests) ... ok
+test_transcript_git_manager_positive (GitEvidenceWorkspace1xNTests) ... ok
+test_write_workspace_transcript_skips_when_persist_set (GitEvidenceWorkspace1xNTests) ... ok
+test_write_workspace_transcript_without_persist (GitEvidenceWorkspace1xNTests) ... ok
+test_config_absence_remains_soft (TimeoutPolicyTests) ... ok
+test_persist_ref_fallback_from_inputs (TimeoutPolicyTests) ... ok
+test_run_cli_preserves_stdout_stderr_on_timeout (TimeoutPolicyTests) ... ok
+test_timeout_is_not_soft (TimeoutPolicyTests) ... ok
+test_timeout_secs_default_and_execution_override (TimeoutPolicyTests) ... ok
+test_build_prompt_single_pbi_channel (VerdictAndNetworkTests) ... ok
+test_enotfound_is_transient_not_failed_soft_config (VerdictAndNetworkTests) ... ok
+test_parse_verdict_blocked_last_wins (VerdictAndNetworkTests) ... ok
+test_require_cli_does_not_reclassify_dns (VerdictAndNetworkTests) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 1.307s
+
+OK
