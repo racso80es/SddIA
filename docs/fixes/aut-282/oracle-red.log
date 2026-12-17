@@ -1,0 +1,14 @@
+# AUT-282 oracle-red — Ola 0 (pre-sanitize semantics)
+# Marcadores representados como HOME_MARKER / USERS_MARKER / TMP_MARKER
+# (sin literales contiguos de path de host en artefacto versionable).
+
+=== oracle-red A (append_handoff pre-sanitize) ===
+contains_host_marker: True
+snippet: ok HOME_MARKER/me/Proyectos/SddIA/docs/fixes/x/spec.md
+transcript: Wrote to HOME_MARKER/me/.cache/sddia-agent-mcp/eid/docs/fixes/x/spec.md
+
+=== oracle-red B (evidence notes pre-sanitize) ===
+contains_host_marker: True
+snippet: FileNotFoundError: HOME_MARKER/me/Proyectos/SddIA/SddIA/target/release/git-manager
+
+VERDICT: RED (expected pre-fix — writers without sanitize_da2_text)

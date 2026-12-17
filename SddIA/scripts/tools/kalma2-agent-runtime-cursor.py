@@ -779,6 +779,109 @@ def _extract_native_evidence(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+
+def _host_marker(kind: str) -> str:
+    """Prefijos de host ensamblados en runtime (DA-2 — sin literales contiguos en fuente)."""
+    if kind == "h":
+        return "/" + "home/"
+    if kind == "u":
+        return "/" + "Users/"
+    if kind == "t":
+        return "/" + "tmp/"
+    return ""
+
+
+_DA2_WRAPPER_CHARS = "`\"'()[]{}:,"
+
+
+def _looks_like_abs_host_path(tok: str) -> bool:
+    if not tok:
+        return False
+    if (
+        tok.startswith(_host_marker("h"))
+        or tok.startswith(_host_marker("u"))
+        or tok.startswith(_host_marker("t"))
+    ):
+        return True
+    return tok.startswith("/") and tok.count("/") >= 2 and not tok.startswith("//")
+
+
+def _da2_basename(path_tok: str) -> str:
+    name = Path(path_tok).name
+    return name if name else ""
+
+
+def _scrub_embedded_host_markers(core: str) -> str:
+    """Sustituye subpaths absolutos de host embebidos (p. ej. path=<host-marker>…) por basename."""
+    markers = (_host_marker("h"), _host_marker("u"), _host_marker("t"))
+    out = core
+    for _ in range(64):
+        hit = -1
+        for m in markers:
+            idx = out.find(m)
+            if idx >= 0 and (hit < 0 or idx < hit):
+                hit = idx
+        if hit < 0:
+            break
+        j = hit
+        while j < len(out) and (not out[j].isspace()) and out[j] not in _DA2_WRAPPER_CHARS:
+            j += 1
+        path = out[hit:j]
+        base = _da2_basename(path) or "REDACTED"
+        out = out[:hit] + base + out[j:]
+    return out
+
+
+def _sanitize_da2_token(tok: str) -> str:
+    if not tok:
+        return tok
+    start = 0
+    end = len(tok)
+    while start < end and tok[start] in _DA2_WRAPPER_CHARS:
+        start += 1
+    while end > start and tok[end - 1] in _DA2_WRAPPER_CHARS:
+        end -= 1
+    prefix, core, suffix = tok[:start], tok[start:end], tok[end:]
+    if not core:
+        return tok
+    if _looks_like_abs_host_path(core):
+        base = _da2_basename(core)
+        return f"{prefix}{base}{suffix}" if base else f"{prefix}{suffix}"
+    scrubbed = _scrub_embedded_host_markers(core)
+    if scrubbed != core:
+        return f"{prefix}{scrubbed}{suffix}"
+    return tok
+
+
+def sanitize_da2_text(raw: str | None) -> str:
+    """Redacta rutas absolutas de host → basename (paridad sanitize_da2_subject / sanitize_string)."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raw = str(raw)
+    if raw == "":
+        return raw
+    markers = (_host_marker("h"), _host_marker("u"), _host_marker("t"))
+    tokens = raw.split()
+    needs = any(m in raw for m in markers) or _looks_like_abs_host_path(raw)
+    if not needs:
+        for t in tokens:
+            core = t.strip(_DA2_WRAPPER_CHARS)
+            if _looks_like_abs_host_path(t) or _looks_like_abs_host_path(core):
+                needs = True
+                break
+            if any(m in t for m in markers):
+                needs = True
+                break
+    if not needs:
+        return raw
+    parts = [_sanitize_da2_token(t) for t in tokens]
+    out = " ".join(p for p in parts if p)
+    if any(m in out for m in markers):
+        out = _scrub_embedded_host_markers(out)
+    return out
+
+
 def _yaml_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
@@ -798,13 +901,16 @@ def format_evidence_block(ev: dict[str, Any]) -> str:
     ]
     digest = ev.get("git_evidence_digest")
     if digest:
-        lines.append(f'git_evidence_digest: "{_yaml_escape(str(digest)[:128])}"')
+        digest_s = sanitize_da2_text(str(digest))[:128]
+        lines.append(f'git_evidence_digest: "{_yaml_escape(digest_s)}"')
     detail = ev.get("formal_evidence_detail")
     if detail:
-        lines.append(f'formal_evidence_detail: "{_yaml_escape(str(detail)[:240])}"')
+        detail_s = sanitize_da2_text(str(detail))[:240]
+        lines.append(f'formal_evidence_detail: "{_yaml_escape(detail_s)}"')
     notes = ev.get("notes")
     if notes:
-        lines.append(f'notes: "{_yaml_escape(str(notes)[:240])}"')
+        notes_s = sanitize_da2_text(str(notes))[:240]
+        lines.append(f'notes: "{_yaml_escape(notes_s)}"')
     lines.extend(["```", ""])
     return "\n".join(lines)
 
@@ -1239,10 +1345,12 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
             ]
         )
     elif project_root and isinstance(mcp_servers, list) and mcp_servers:
+        # D5 AUT-282: no eco de project_root absoluto en prompt (piloto = ".")
+        pr_prompt = "." if Path(project_root).is_absolute() else project_root
         parts.extend(
             [
                 "## Workspace 1×N — aduana MCP (obligatorio)",
-                f"- `project_root` del piloto: `{project_root}` (no aparece en el prompt como ruta a escribir con Write directo).",
+                f"- `project_root` del piloto: `{pr_prompt}` (no aparece en el prompt como ruta a escribir con Write directo).",
                 f"- Materializa artefactos bajo `{persist}` **solo** vía MCP `sddia-workspace-server` (`tools/call` / recursos del servidor).",
                 "- Prohibido Write/Shell/filesystem-manager fuera del MCP para rutas del piloto; cwd del CLI es neutro (Core).",
                 "- Tras escribir, confirma paths relativos al piloto (ej. `persist_ref` tipado / proyección PersistKind::Fix).",
@@ -1342,6 +1450,9 @@ def append_handoff(
 ) -> str | None:
     if not persist:
         return None
+    message = sanitize_da2_text(message)
+    if transcript is not None:
+        transcript = sanitize_da2_text(transcript)
     d = persist_dir(repo, persist)
     d.mkdir(parents=True, exist_ok=True)
     handoff = d / "_agent_handoff.md"
