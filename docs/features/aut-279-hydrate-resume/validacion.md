@@ -1,7 +1,7 @@
 ---
 feature_name: aut-279-hydrate-resume
-created: "2026-12-17"
-updated: "2026-12-17T19:35:00Z"
+created: 2026-12-17
+updated: 2026-12-17T19:35:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -12,7 +12,7 @@ persist_ref: docs/features/aut-279-hydrate-resume
 tracker_provider: linear
 tracker_ref: AUT-279
 document_id: AUT-279
-execution_id: "9ce57ea3-7715-485f-b41a-13a54ceabf20"
+execution_id: 9ce57ea3-7715-485f-b41a-13a54ceabf20
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,15 +22,15 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-prosthesis_subprocess+handoff-machine+execution.md
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "handoff-git-apto; git_evidence_digest=22bf816c6fd13d1c531bf151e0470166; session TECH=APTO GIT=APTO notes=(none)"
-git_evidence_digest: "22bf816c6fd13d1c531bf151e0470166"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: handoff-git-apto; git_evidence_digest=22bf816c6fd13d1c531bf151e0470166; session TECH=APTO GIT=APTO notes=(none)
+git_evidence_digest: 22bf816c6fd13d1c531bf151e0470166
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -50,10 +50,14 @@ git_changes:
   base: main
   source: evidence-bridge+implementation.md+execution.md
   paths:
-    - SddIA/engine/execute-process/src/engine/execution_registry.rs
-    - SddIA/engine/execute-process/src/engine/executor.rs
-    - SddIA/engine/execute-process/src/engine/residual_runner.rs
-    - docs/features/aut-279-hydrate-resume/
+  - SddIA/engine/execute-process/src/engine/execution_registry.rs
+  - SddIA/engine/execute-process/src/engine/executor.rs
+  - SddIA/engine/execute-process/src/engine/residual_runner.rs
+  - docs/features/aut-279-hydrate-resume/
+validated_base_sha: 245a81c4ac31e0534518f842de25003f70a8131c
+validated_head_sha: 447270d2d9b6978d7bd1e13394f36b7c246279f7
+validated_tree_sha: bc64edbe6937955ec3b3da8283000045d87d693f
+diff_digest: sha256:468fb06aef14d182192821a9dbcd3aba94b12121dcff5bb1e6d19971e57f884d
 ---
 
 # Validación — aut-279-hydrate-resume (`AUT-279`)
