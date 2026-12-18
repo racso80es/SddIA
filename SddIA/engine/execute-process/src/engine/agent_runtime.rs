@@ -1313,17 +1313,49 @@ fn workspace_server_binary(repo: &Path) -> PathBuf {
     }
 }
 
-fn agent_runtime_cwd(repo: &Path, project_root: Option<&str>, execution_id: Option<&str>) -> PathBuf {
-    if project_root.map(str::trim).is_some_and(|s| !s.is_empty()) {
-        let eid = execution_id
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("default");
-        let ws = mcp_workspace_cache_root().join(eid);
-        let _ = std::fs::create_dir_all(&ws);
-        return ws;
+/// Ruta absoluta que el servidor MCP debe recibir en `--root`.
+/// `"."` y cualquier token relativo se resuelven contra `repo`. Un absoluto se conserva.
+fn resolve_project_root_abs(repo: &Path, raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == "./" {
+        return repo.to_path_buf();
     }
-    repo.to_path_buf()
+    let path = Path::new(trimmed);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        repo.join(path)
+    }
+}
+
+fn same_directory(left: &Path, right: &Path) -> bool {
+    match (fs::canonicalize(left), fs::canonicalize(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// `true` cuando el token es el propio repo core (vacío, `"."` o el mismo directorio).
+fn project_root_is_this_repo(repo: &Path, raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == "./" {
+        return true;
+    }
+    same_directory(&resolve_project_root_abs(repo, trimmed), repo)
+}
+
+fn agent_runtime_cwd(repo: &Path, project_root: Option<&str>, execution_id: Option<&str>) -> PathBuf {
+    let raw = project_root.map(str::trim).unwrap_or("");
+    if project_root_is_this_repo(repo, raw) {
+        return repo.to_path_buf();
+    }
+    let eid = execution_id
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("default");
+    let ws = mcp_workspace_cache_root().join(eid);
+    let _ = std::fs::create_dir_all(&ws);
+    ws
 }
 
 fn resolve_runtime_executable(repo: &Path, bin: &str) -> PathBuf {
@@ -2243,9 +2275,12 @@ pub fn invoke_agent_phase(
         if let Some(ref root) = project_root {
             let command = workspace_server_binary(repo).display().to_string();
             let repo_s = repo.display().to_string();
+            let root_arg = resolve_project_root_abs(repo, root)
+                .to_string_lossy()
+                .replace('\\', "/");
             let mut args = vec![
                 "--root".to_string(),
-                root.clone(),
+                root_arg,
                 "--sddia-repo".to_string(),
                 repo_s.clone(),
                 "--instance-root".to_string(),
@@ -3320,10 +3355,52 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"tier-ok"
     fn agent_runtime_cwd_is_outside_repo_when_project_bound() {
         let repo = std::env::temp_dir().join(format!("sddia-cwd-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&repo).unwrap();
-        let cwd = agent_runtime_cwd(&repo, Some("/tmp/client-project"), Some("exec-test-id"));
+        let external = std::env::temp_dir().join(format!("sddia-ext-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&external).unwrap();
+        let external_s = external.to_string_lossy().replace('\\', "/");
+        let cwd = agent_runtime_cwd(&repo, Some(external_s.as_str()), Some("exec-test-id"));
         assert_ne!(cwd, repo);
         assert!(cwd.ends_with("exec-test-id"));
         assert!(!cwd.starts_with(&repo));
+        let _ = fs::remove_dir_all(&repo);
+        let _ = fs::remove_dir_all(&external);
+    }
+
+    #[test]
+    fn agent_runtime_cwd_dot_and_repo_abs_stay_on_repo() {
+        let _guard = env_lock();
+        let repo = std::env::temp_dir().join(format!("sddia-core-cwd-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&repo).unwrap();
+        let cache = std::env::temp_dir().join(format!("sddia-mcp-cache-{}", uuid::Uuid::new_v4()));
+        let prev = std::env::var("SDDIA_AGENT_MCP_WS_ROOT").ok();
+        std::env::set_var("SDDIA_AGENT_MCP_WS_ROOT", &cache);
+        let dot = agent_runtime_cwd(&repo, Some("."), Some("eid-dot"));
+        let empty = agent_runtime_cwd(&repo, None, Some("eid-empty"));
+        let abs = repo.to_string_lossy().replace('\\', "/");
+        let same = agent_runtime_cwd(&repo, Some(abs.as_str()), Some("eid-abs"));
+        assert_eq!(dot, repo);
+        assert_eq!(empty, repo);
+        assert_eq!(same, repo);
+        assert!(!cache.join("eid-dot").exists());
+        match prev {
+            Some(v) => std::env::set_var("SDDIA_AGENT_MCP_WS_ROOT", v),
+            None => std::env::remove_var("SDDIA_AGENT_MCP_WS_ROOT"),
+        }
+        let _ = fs::remove_dir_all(&repo);
+        let _ = fs::remove_dir_all(&cache);
+    }
+
+    #[test]
+    fn resolve_project_root_abs_dot_and_relative() {
+        let repo = std::env::temp_dir().join(format!("sddia-root-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&repo).unwrap();
+        let dot = resolve_project_root_abs(&repo, ".");
+        assert_eq!(dot, repo);
+        let rel = resolve_project_root_abs(&repo, "nested/app");
+        assert!(rel.is_absolute());
+        assert_eq!(rel, repo.join("nested/app"));
+        let abs_in = repo.to_string_lossy().replace('\\', "/");
+        assert_eq!(resolve_project_root_abs(&repo, &abs_in), repo);
         let _ = fs::remove_dir_all(&repo);
     }
 

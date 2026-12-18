@@ -1325,13 +1325,30 @@ fn run_generic(
             .filter(|s| !s.is_empty())
         {
             if let Err(fault) = super::apto_coherence::validate_apto_coherence(repo, persist) {
-                verdict.success = false;
-                verdict.error = Some(fault.to_error_string());
-                status_code = 1;
-                if let Some(obj) = data.as_object_mut() {
-                    obj.insert("verdict".into(), json!("rechazado"));
-                    obj.insert("friction_id".into(), json!(fault.friction_id));
-                    obj.insert("reasons".into(), json!(fault.reasons));
+                if ppr_local_qa_bootstrap_apto_coherence_exempt(
+                    repo, &inputs_mut, &state, &fault,
+                ) {
+                    if let Some(obj) = data.as_object_mut() {
+                        obj.insert("local_qa_bootstrap_coherence_exempt".into(), json!(true));
+                        obj.insert("friction_id".into(), json!(fault.friction_id));
+                        obj.insert("reasons".into(), json!(fault.reasons));
+                        obj.insert(
+                            "apto_coherence_note".into(),
+                            json!("execution_missing ignorado en local_qa bootstrap sin ciclo"),
+                        );
+                    }
+                    if let Some(obj) = state.as_object_mut() {
+                        obj.insert("local_qa_bootstrap_coherence_exempt".into(), json!(true));
+                    }
+                } else {
+                    verdict.success = false;
+                    verdict.error = Some(fault.to_error_string());
+                    status_code = 1;
+                    if let Some(obj) = data.as_object_mut() {
+                        obj.insert("verdict".into(), json!("rechazado"));
+                        obj.insert("friction_id".into(), json!(fault.friction_id));
+                        obj.insert("reasons".into(), json!(fault.reasons));
+                    }
                 }
             }
         }
@@ -1371,28 +1388,43 @@ fn run_generic(
     }
 
     if process_name == "pull-request-review" && verdict.success {
-        if let Some(obj) = state.as_object_mut() {
-            if obj.get("verdict").and_then(|v| v.as_str()) != Some("aprobado") {
-                obj.insert("verdict".into(), json!("aprobado"));
-            }
-        }
-        let attestation_written = state
-            .get("qa_attestation_written")
+        let bootstrap_exempt = state
+            .get("local_qa_bootstrap_coherence_exempt")
             .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        if !attestation_written {
-            if let Ok(path) = super::qa_attestation::try_write_from_ppr(repo, &state, &inputs_mut) {
-                if let Some(obj) = data.as_object_mut() {
-                    if let Some(rel) = crate::engine::diff_seal::path_for_json(repo, &path)
-                        .filter(|s| !s.starts_with('/'))
-                    {
-                        obj.insert("attestation_path".into(), json!(rel));
-                    }
+            == Some(true);
+        if bootstrap_exempt {
+            if let Some(obj) = data.as_object_mut() {
+                obj.insert(
+                    "qa_attestation_skipped".into(),
+                    json!("local_qa_bootstrap_coherence_exempt"),
+                );
+            }
+        } else {
+            if let Some(obj) = state.as_object_mut() {
+                if obj.get("verdict").and_then(|v| v.as_str()) != Some("aprobado") {
+                    obj.insert("verdict".into(), json!("aprobado"));
                 }
             }
-        } else if let Some(obj) = data.as_object_mut() {
-            if let Some(p) = state.get("attestation_path") {
-                obj.insert("attestation_path".into(), p.clone());
+            let attestation_written = state
+                .get("qa_attestation_written")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if !attestation_written {
+                if let Ok(path) =
+                    super::qa_attestation::try_write_from_ppr(repo, &state, &inputs_mut)
+                {
+                    if let Some(obj) = data.as_object_mut() {
+                        if let Some(rel) = crate::engine::diff_seal::path_for_json(repo, &path)
+                            .filter(|s| !s.starts_with('/'))
+                        {
+                            obj.insert("attestation_path".into(), json!(rel));
+                        }
+                    }
+                }
+            } else if let Some(obj) = data.as_object_mut() {
+                if let Some(p) = state.get("attestation_path") {
+                    obj.insert("attestation_path".into(), p.clone());
+                }
             }
         }
     }
@@ -1436,6 +1468,72 @@ pub(crate) fn resolve_ppr_persist_ref(inputs: &Value, state: &Value) -> Option<S
     pick(inputs.get("persist_ref"))
         .or_else(|| pick(state.get("persist_ref")))
         .or_else(|| pick(state.get("workspace").and_then(|w| w.get("persist_ref"))))
+}
+
+fn json_truthy_flag(v: Option<&Value>) -> bool {
+    match v {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => {
+            matches!(
+                s.trim().to_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        }
+        Some(Value::Number(n)) => n.as_i64().map(|i| i != 0).unwrap_or(false),
+        _ => false,
+    }
+}
+
+fn local_qa_active(inputs: &Value, state: &Value) -> bool {
+    json_truthy_flag(inputs.get("local_qa")) || json_truthy_flag(state.get("local_qa"))
+}
+
+fn pr_url_absent(inputs: &Value, state: &Value) -> bool {
+    let nonempty = |v: Option<&Value>| {
+        v.and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_some()
+    };
+    !nonempty(inputs.get("pr_url")) && !nonempty(state.get("pr_url"))
+}
+
+fn persist_rel_join(repo: &Path, persist_ref: &str, file: &str) -> std::path::PathBuf {
+    let base = persist_ref
+        .trim()
+        .trim_start_matches("./")
+        .trim_end_matches('/');
+    repo.join(base).join(file)
+}
+
+fn persist_cycle_bootstrap_absent(repo: &Path, persist_ref: &str) -> bool {
+    !persist_rel_join(repo, persist_ref, "plan.md").is_file()
+        && !persist_rel_join(repo, persist_ref, "execution.md").is_file()
+}
+
+fn is_execution_missing_coherence_fault(fault: &super::apto_coherence::CoherenceFault) -> bool {
+    fault.friction_id == super::apto_coherence::FRICTION_EXECUTION_BLOCKED
+        && fault.reasons.len() == 1
+        && fault.reasons[0] == "execution_missing"
+}
+
+/// AUT-295: no convertir `execution_missing` en fallo de PPR en pre-push `local_qa` sin ciclo.
+pub(crate) fn ppr_local_qa_bootstrap_apto_coherence_exempt(
+    repo: &Path,
+    inputs: &Value,
+    state: &Value,
+    fault: &super::apto_coherence::CoherenceFault,
+) -> bool {
+    if !local_qa_active(inputs, state)
+        || !pr_url_absent(inputs, state)
+        || !is_execution_missing_coherence_fault(fault)
+    {
+        return false;
+    }
+    let Some(persist) = resolve_ppr_persist_ref(inputs, state) else {
+        return false;
+    };
+    persist_cycle_bootstrap_absent(repo, &persist)
 }
 
 #[cfg(test)]
@@ -1729,5 +1827,95 @@ mod tests {
         assert!(!rel_abs.starts_with('/'));
         assert!(rel_abs.ends_with("node-1-noop"));
         assert!(child_abs.starts_with(repo));
+    }
+
+    fn aut295_execution_missing_fault() -> crate::engine::apto_coherence::CoherenceFault {
+        crate::engine::apto_coherence::CoherenceFault {
+            friction_id: crate::engine::apto_coherence::FRICTION_EXECUTION_BLOCKED.into(),
+            message: "global APTO sin execution.md (no hay evidencia de cierre)".into(),
+            reasons: vec!["execution_missing".into()],
+        }
+    }
+
+    #[test]
+    fn aut295_local_qa_bootstrap_exempt_when_no_cycle() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist = "docs/fixtures/aut295-bootstrap";
+        std::fs::create_dir_all(repo.join(persist)).unwrap();
+        let fault = aut295_execution_missing_fault();
+        let inputs = json!({"local_qa": true, "persist_ref": persist});
+        let state = json!({});
+        assert!(ppr_local_qa_bootstrap_apto_coherence_exempt(
+            repo, &inputs, &state, &fault
+        ));
+    }
+
+    #[test]
+    fn aut295_local_qa_bootstrap_no_exempt_without_local_qa() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist = "docs/fixtures/aut295-no-lq";
+        std::fs::create_dir_all(repo.join(persist)).unwrap();
+        let inputs = json!({"persist_ref": persist});
+        assert!(!ppr_local_qa_bootstrap_apto_coherence_exempt(
+            repo,
+            &inputs,
+            &json!({}),
+            &aut295_execution_missing_fault(),
+        ));
+    }
+
+    #[test]
+    fn aut295_local_qa_bootstrap_no_exempt_with_pr_url() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist = "docs/fixtures/aut295-prurl";
+        std::fs::create_dir_all(repo.join(persist)).unwrap();
+        let inputs = json!({
+            "local_qa": true,
+            "persist_ref": persist,
+            "pr_url": "https://github.com/org/repo/pull/1",
+        });
+        assert!(!ppr_local_qa_bootstrap_apto_coherence_exempt(
+            repo,
+            &inputs,
+            &json!({}),
+            &aut295_execution_missing_fault(),
+        ));
+    }
+
+    #[test]
+    fn aut295_local_qa_bootstrap_no_exempt_plan_without_execution() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist = "docs/fixtures/aut295-plan";
+        let dir = repo.join(persist);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("plan.md"), "# plan\n").unwrap();
+        let inputs = json!({"local_qa": true, "persist_ref": persist});
+        assert!(!ppr_local_qa_bootstrap_apto_coherence_exempt(
+            repo,
+            &inputs,
+            &json!({}),
+            &aut295_execution_missing_fault(),
+        ));
+    }
+
+    #[test]
+    fn aut295_local_qa_bootstrap_no_exempt_other_coherence_fault() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist = "docs/fixtures/aut295-open";
+        std::fs::create_dir_all(repo.join(persist)).unwrap();
+        let fault = crate::engine::apto_coherence::CoherenceFault {
+            friction_id: crate::engine::apto_coherence::FRICTION_OPEN_PHASES.into(),
+            message: "fases abiertas".into(),
+            reasons: vec!["open_phases".into()],
+        };
+        let inputs = json!({"local_qa": true, "persist_ref": persist});
+        assert!(!ppr_local_qa_bootstrap_apto_coherence_exempt(
+            repo, &inputs, &json!({}), &fault,
+        ));
     }
 }
