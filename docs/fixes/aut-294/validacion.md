@@ -51,9 +51,9 @@ git_changes:
 - docs/audits/AUT-294.md
 - docs/fixes/aut-294/
 validated_base_sha: 94187200eb669a7ebb2f54dcdf9606c26c3bf11e
-validated_head_sha: fd4897fb56a67be699a21cc5005792ea5f5cbfd9
-validated_tree_sha: 3f2a59bc59339ed3bb874ccccae1919ebeceedce
-diff_digest: sha256:75e9e419b4230fceb02ad168d529e3f739c41a5c64cee6cdc6de7ac4a86928ba
+validated_head_sha: 038d430307cdc3a4db5e75854a3f17f136b83b68
+validated_tree_sha: 1464617b4dd13065a4fb0cedbdf1164c5b71b5c0
+diff_digest: sha256:fe5852105d511b6b821e329f0dbd8cb6caaecd53bfd258b57c3f88c39966a5a3
 ---
 
 # Validación — AUT-294 (Argos / Verificación)
