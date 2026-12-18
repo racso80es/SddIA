@@ -1,0 +1,34 @@
+AUT-295 prep pre-resume — 2026-12-18
+branch: fix/aut-295-agent-runtime-root-cwd @ f67d86fb
+execution_id: ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298
+
+cargo check --manifest-path SddIA/Cargo.toml -p execute-process
+  exit: 0
+
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aut295_
+  exit: 0
+  result: 5 passed; 0 failed
+
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib agent_runtime_cwd_dot
+  exit: 0
+  result: 1 passed; 0 failed
+
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib resolve_project_root_abs_dot
+  exit: 0
+  result: 1 passed; 0 failed
+
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa
+  exit: 0
+  wall_s: ~69
+
+SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/execute-process --seal-capsules
+  inputs: names=[execute-process,sddia-qa] write_genome=false write_witness=true
+  count_ok: 2
+  count_err: 0
+
+SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa verify-compiled-capsules --json
+  binary_count: 41
+  crate_count: 41
+  stale_count: 0
+  missing_count: 0
+  success: true
