@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::engine::eda_port;
 use sddia_core::ports::event_manager::{
-    ListDlqRequest, ListEventsRequest, ListPendingRequest, ReplayDlqRequest, SubscribeEventsRequest,
+    ListDlqRequest, ListEventsRequest, ReplayDlqRequest, SubscribeEventsRequest,
 };
 use serde_json::{json, Value};
 
