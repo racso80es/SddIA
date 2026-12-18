@@ -1,0 +1,50 @@
+# Oráculo AUT-294
+
+## execute-process (tracker_lifecycle_port::tests)
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/execute_process-0cdc74ddd9fb2545)
+
+running 6 tests
+test engine::tracker_lifecycle_port::tests::layout_follows_cumulo_and_backlog_ignores_other_dirs ... ok
+test engine::tracker_lifecycle_port::tests::inject_project_id_from_manifest_without_overwriting_explicit ... ok
+test engine::tracker_lifecycle_port::tests::substrate_file_reads_buckets_remote_does_not ... ok
+test engine::tracker_lifecycle_port::tests::list_issues_passthrough_keeps_additive_meta ... ok
+test engine::tracker_lifecycle_port::tests::resolver_file_does_not_open_remote_and_linear_does_not_open_backlog ... ok
+test engine::tracker_lifecycle_port::tests::same_verb_input_on_file_and_linear ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1285 filtered out; finished in 0.30s
+
+exit_ep=0
+
+## linear-tracker-adapter (aut294)
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/main.rs (SddIA/target/debug/deps/linear_tracker_adapter-2ce76d569bd0354c)
+
+running 3 tests
+test tests::aut294_issue_reduced_exposes_project_id ... ok
+test tests::aut294_create_issue_echoes_project_id ... ok
+test tests::aut294_create_issue_rejects_slug_without_project_id ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.00s
+
+exit_aut294=0
+
+## linear-tracker-adapter (aut70_update_mutations_declare_id)
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/main.rs (SddIA/target/debug/deps/linear_tracker_adapter-2ce76d569bd0354c)
+
+running 1 test
+test tests::aut70_update_mutations_declare_id ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.00s
+
+exit_aut70=0

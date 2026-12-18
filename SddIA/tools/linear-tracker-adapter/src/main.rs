@@ -203,6 +203,7 @@ fn issue_reduced(node: &Value) -> Value {
         }),
         "url": node.get("url"),
         "updated_at": node.get("updatedAt"),
+        "project_id": node.pointer("/project/id"),
     })
 }
 
@@ -396,6 +397,17 @@ fn project_mismatch(issue_ref: &str) -> LinearFail {
     }
 }
 
+fn reject_project_slug_without_id(inner: &Value) -> Result<(), LinearFail> {
+    if optional_str(inner, "project_slug").is_some() && optional_str(inner, "project_id").is_none() {
+        return Err(LinearFail {
+            code: "LINEAR_PROJECT_ID_REQUIRED",
+            message: "project_slug sin project_id".into(),
+            exit: 1,
+        });
+    }
+    Ok(())
+}
+
 fn lab_enforce_project(inner: &Value, issue_ref: &str) -> Result<(), LinearFail> {
     let Some(pid) = optional_str(inner, "project_id") else {
         return Ok(());
@@ -581,6 +593,7 @@ fn lab_inline_mock(req: &Value) -> Result<Value, LinearFail> {
             }))
         }
         "create_issue" => {
+            reject_project_slug_without_id(inner)?;
             let team_key = required_str(inner, "team_key")?;
             let effective_team = lab_effective_team_key(inner, &team_key);
             let title = required_str(inner, "title")?;
@@ -612,21 +625,26 @@ fn lab_inline_mock(req: &Value) -> Result<Value, LinearFail> {
             }
             let state_name = optional_str(inner, "state_name").unwrap_or_else(|| "Backlog".into());
             let parent = optional_str(inner, "parent_ref");
+            let project_id = optional_str(inner, "project_id");
             let ident = lab_state::lab_create_issue(
                 &effective_team,
                 &title,
                 &labels,
                 parent.as_deref(),
                 &state_name,
-                optional_str(inner, "project_id").as_deref(),
+                project_id.as_deref(),
                 optional_str(inner, "description").as_deref().unwrap_or(""),
             );
-            Ok(json!({
+            let mut out = json!({
                 "issue_ref": ident,
                 "id": format!("issue-uuid-{ident}"),
                 "url": format!("https://linear.app/issue/{ident}"),
                 "title": title,
-            }))
+            });
+            if let Some(pid) = project_id {
+                out["project_id"] = json!(pid);
+            }
+            Ok(out)
         }
         other => Err(LinearFail {
             code: "LINEAR_GRAPHQL_ERROR",
@@ -1022,6 +1040,7 @@ fn resolve_parent_id(url: &str, token: &str, parent_ref: &str) -> Result<String,
 
 fn run_create_issue(req: &Value, url: &str, token: &str) -> Result<Value, LinearFail> {
     let inner = request_inner(req);
+    reject_project_slug_without_id(inner)?;
     let fallback_team = required_str(inner, "team_key")?;
     let effective_team = if let Some(parent_ref) = optional_str(inner, "parent_ref") {
         resolve_issue_team_key(url, token, &parent_ref)?
@@ -1067,7 +1086,7 @@ fn run_create_issue(req: &Value, url: &str, token: &str) -> Result<Value, Linear
     if let Some(s) = state_id {
         input.insert("stateId".into(), json!(s));
     }
-    if let Some(p) = project_id {
+    if let Some(ref p) = project_id {
         input.insert("projectId".into(), json!(p));
     }
     if let Some(p) = priority {
@@ -1077,7 +1096,7 @@ fn run_create_issue(req: &Value, url: &str, token: &str) -> Result<Value, Linear
     let mutation = r#"mutation IssueCreate($input: IssueCreateInput!) {
   issueCreate(input: $input) {
     success
-    issue { id identifier url }
+    issue { id identifier url project { id } }
   }
 }"#;
     let body = graphql_post(url, token, mutation, json!({ "input": Value::Object(input) }))?;
@@ -1097,11 +1116,29 @@ fn run_create_issue(req: &Value, url: &str, token: &str) -> Result<Value, Linear
         message: "issueCreate issue missing".into(),
         exit: 1,
     })?;
-    Ok(json!({
+    if let Some(expected) = project_id.as_deref() {
+        let actual = issue
+            .pointer("/project/id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        if !actual.is_empty() && actual != expected {
+            return Err(project_mismatch(
+                issue
+                    .get("identifier")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("issue"),
+            ));
+        }
+    }
+    let mut out = json!({
         "issue_ref": issue.get("identifier"),
         "id": issue.get("id"),
         "url": issue.get("url"),
-    }))
+    });
+    if let Some(pid) = issue.pointer("/project/id").cloned().or_else(|| project_id.as_ref().map(|p| json!(p))) {
+        out["project_id"] = pid;
+    }
+    Ok(out)
 }
 
 fn run_update_issue_state(req: &Value, url: &str, token: &str) -> Result<Value, LinearFail> {
@@ -1121,10 +1158,10 @@ fn run_update_issue_project(req: &Value, url: &str, token: &str) -> Result<Value
     let inner = request_inner(req);
     let issue_ref = required_str(inner, "issue_ref")?;
     let project_id = required_str(inner, "project_id")?;
-    let mutation = r#"mutation UpdateProject($id: String!, $projectId: ID!) {
+    let mutation = r#"mutation UpdateProject($id: String!, $projectId: String!) {
   issueUpdate(id: $id, input: { projectId: $projectId }) {
     success
-    issue { identifier }
+    issue { identifier project { id } }
   }
 }"#;
     let body = graphql_post(
@@ -1144,9 +1181,16 @@ fn run_update_issue_project(req: &Value, url: &str, token: &str) -> Result<Value
             exit: 1,
         });
     }
+    ensure_issue_in_project(url, token, &issue_ref, Some(project_id.as_str()))?;
+    let effective = body
+        .pointer("/data/issueUpdate/issue/project/id")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or(project_id);
     Ok(json!({
         "issue_ref": issue_ref,
-        "project_id": project_id,
+        "project_id": effective,
     }))
 }
 
@@ -1629,8 +1673,49 @@ mod tests {
     fn aut70_update_mutations_declare_id() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs");
         let text = std::fs::read_to_string(path).expect("main.rs");
-        assert!(text.contains("mutation UpdateProject($id: String!, $projectId: ID!)"));
+        assert!(text.contains("mutation UpdateProject($id: String!, $projectId: String!)"));
         assert!(text.contains("mutation UpdateState($id: String!, $stateId: String)"));
+    }
+
+    #[test]
+    fn aut294_issue_reduced_exposes_project_id() {
+        let mut node = issue_node("AUT-294", "t", "backlog");
+        node["project"] = json!({ "id": "proj-uuid" });
+        let reduced = issue_reduced(&node);
+        assert_eq!(reduced["project_id"], "proj-uuid");
+    }
+
+    #[test]
+    fn aut294_create_issue_rejects_slug_without_project_id() {
+        with_lab(|| {
+            let err = dispatch(&json!({
+                "request": {
+                    "operation": "create_issue",
+                    "team_key": "OSC",
+                    "title": "huérfano",
+                    "project_slug": "core"
+                }
+            }))
+            .unwrap_err();
+            assert_eq!(err.code, "LINEAR_PROJECT_ID_REQUIRED");
+        });
+    }
+
+    #[test]
+    fn aut294_create_issue_echoes_project_id() {
+        with_lab(|| {
+            env::set_var("SDDIA_LAB_RESET_STORE", "1");
+            let r = dispatch(&json!({
+                "request": {
+                    "operation": "create_issue",
+                    "team_key": "OSC",
+                    "title": "con proyecto",
+                    "project_id": "P-OSC-1"
+                }
+            }))
+            .unwrap();
+            assert_eq!(r.get("project_id"), Some(&json!("P-OSC-1")));
+        });
     }
 
     fn issue_node(id: &str, title: &str, state_type: &str) -> Value {
