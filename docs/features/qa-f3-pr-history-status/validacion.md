@@ -1,6 +1,6 @@
 ---
 feature_name: qa-f3-pr-history-status
-created: "2026-12-18"
+created: 2026-12-18
 process: feature
 phase: Verificación
 agent: argos
@@ -8,7 +8,7 @@ branch: feat/qa-f3-pr-history-status
 branch_name: feat/qa-f3-pr-history-status
 persist_ref: docs/features/qa-f3-pr-history-status
 tracker_ref: AUT-292
-execution_id: "71836087-ff54-41c6-a048-618fcd0a443e"
+execution_id: 71836087-ff54-41c6-a048-618fcd0a443e
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
@@ -16,13 +16,13 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-prosthesis_subprocess+mcp-git_status
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "git_evidence_digest=521a5ccd64c2c6e835b39ad637acfe37"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: git_evidence_digest=521a5ccd64c2c6e835b39ad637acfe37
 phases_closed:
-  - F1_pr_ci_status
-  - F2_merge_window
-  - F3_f5_oracle
-  - verification
+- F1_pr_ci_status
+- F2_merge_window
+- F3_f5_oracle
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -36,20 +36,24 @@ checks:
   KA_TOR_01: APTO
 blocking_findings: []
 non_blocking_findings:
-  - "Mayeuta estabilización previa blocked (MCP --root); Tekton cerró vía delegación IDE — documentado en execution.md"
+- Mayeuta estabilización previa blocked (MCP --root); Tekton cerró vía delegación IDE — documentado en execution.md
 git_changes:
   branch: feat/qa-f3-pr-history-status
   base: main
   source: evidence-bridge+mcp-git_status+implementation.md
   paths:
-    - SddIA/tools/sddia-qa/src/pr_ci_status.rs
-    - SddIA/tools/sddia-qa/src/merge_window_status.rs
-    - SddIA/tools/sddia-qa/src/repo_baseline_status.rs
-    - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
-    - SddIA/tools/sddia-qa/src/lib.rs
-    - SddIA/tools/sddia-qa/src/main.rs
-    - docs/features/qa-f3-pr-history-status/
-    - docs/audits/AUT-292.md
+  - SddIA/tools/sddia-qa/src/pr_ci_status.rs
+  - SddIA/tools/sddia-qa/src/merge_window_status.rs
+  - SddIA/tools/sddia-qa/src/repo_baseline_status.rs
+  - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
+  - SddIA/tools/sddia-qa/src/lib.rs
+  - SddIA/tools/sddia-qa/src/main.rs
+  - docs/features/qa-f3-pr-history-status/
+  - docs/audits/AUT-292.md
+validated_base_sha: c50f3093cfde5bfd721ddd3f01aca4c6a947e7f5
+validated_head_sha: e64cd86e5e1aa651cfcab184af637ae418e0d93c
+validated_tree_sha: 319aaf719a261d98e3f39aa9afad84fb630e8d9a
+diff_digest: sha256:af2463e3ec733d739614e127bd7f6cd784180714c860a5111e4d409db3da8055
 ---
 
 # Validación — AUT-292 / qa-f3-pr-history-status
