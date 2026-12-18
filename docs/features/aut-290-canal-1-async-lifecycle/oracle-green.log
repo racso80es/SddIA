@@ -1,0 +1,15 @@
+AUT-290 oracle-green (saneo pre-resume Turno 1/2)
+F1: safe_to_mutate=true mutating_active=0 git_index_lock=false success=true
+F2: branch=feat/aut-290-canal-1-async-lifecycle head=432a194e stash@{0}=ecc8dcdf
+build: CARGO_TARGET_DIR=SddIA/target cargo build --release -p execute-process -p sddia-qa OK
+seal: execute-process+sddia-qa write_witness=true write_genome=false rc=0
+KA-TOR-01: success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+aut290 execute-process --lib: 7 passed 0 failed
+aut290 sddia-qa --lib: 4 passed 0 failed
+execute-process --lib full: 1295 passed 6 failed (forge_pbi/forge_hu LINEAR_PROJECT_ID_REQUIRED; fuera AUT-290)
+sddia-qa --lib full: 66 passed 0 failed ok=true
+gate-eda-unit-no-real-backend: ok=true violation_count=0
+capabilities-manifest: qa_commands=45 execution-status io_contracts=sddia.qa.execution-status.output/1.0.0 cli_flags=2 items[0] sin cli_flags
+execution-status --execution-id 180e9db9-e714-43ff-a02a-556c63f7f58a: rc=0 success=true
+clippy --no-deps -D warnings: 0 en lineas nuevas AUT-290; deuda previa sin tocar
+gitignore: active-executions.lock y active-executions.*.tmp; porcelain sin lock untracked

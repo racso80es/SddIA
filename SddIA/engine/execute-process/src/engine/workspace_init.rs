@@ -220,8 +220,14 @@ fn path_in_scope(
     }
     if matches!(
         norm,
-        ".SddIA/state/active-executions.json" | ".SddIA/state/active-executions.json.tmp"
+        ".SddIA/state/active-executions.json"
+            | ".SddIA/state/active-executions.json.tmp"
+            | ".SddIA/state/active-executions.lock"
     ) {
+        return true;
+    }
+    // AUT-290: tmp único `active-executions.<uuid>.tmp` junto al índice.
+    if norm.starts_with(".SddIA/state/active-executions.") && norm.ends_with(".tmp") {
         return true;
     }
     // AUT-246: configuración local de IDE (solo untracked habitual); no abre bypass a tracked fuera de alcance.
@@ -1780,6 +1786,20 @@ mod tests {
         ));
         assert!(path_in_scope(
             ".SddIA/state/active-executions.json.tmp",
+            &feat("x"),
+            None,
+            None,
+            None,
+        ));
+        assert!(path_in_scope(
+            ".SddIA/state/active-executions.lock",
+            &feat("x"),
+            None,
+            None,
+            None,
+        ));
+        assert!(path_in_scope(
+            ".SddIA/state/active-executions.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.tmp",
             &feat("x"),
             None,
             None,

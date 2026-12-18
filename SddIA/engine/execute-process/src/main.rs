@@ -312,6 +312,25 @@ fn main() {
         }
     }
 
+    if args.iter().any(|a| {
+        a == "--cancel-execution" || a == "--resume-execution" || a == "--async"
+    }) {
+        match find_repo_root() {
+            Ok(repo) => {
+                let _ = load_hierarchical_env(&repo);
+                if let Some(env) =
+                    execute_process::engine::cli_async::try_run_lifecycle_cli(&repo, &args)
+                {
+                    emit(env);
+                }
+            }
+            Err(e) => {
+                let _ = writeln!(io::stderr(), "{e}");
+                process::exit(1);
+            }
+        }
+    }
+
     if args.iter().any(|a| a == "--seal-capsules") {
         let inputs_idx = args.iter().position(|a| a == "--inputs");
         let inputs_raw = inputs_idx.and_then(|i| args.get(i + 1)).map(|s| s.as_str());

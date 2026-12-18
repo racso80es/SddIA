@@ -88,6 +88,7 @@ Comandos:\n\
   resolve-anomaly --json --fingerprint <FP> --action <promote_to_pbi|link_existing_pbi|dismiss> [--tracker-ref <REF>] [--reason <TEXT>] [--priority <1..4>]\n\
   repo-baseline-status [--json]\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
+  execution-status --json --execution-id <ID>\n\
   runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n\
   pr-ci-status [--json] [--branch <BRANCH>] [--tracker-ref <ITEM>] [--commit <SHA>]\n\
   merge-window-status --json --from <SHA> --to <SHA>\n"
@@ -267,6 +268,7 @@ fn main() {
         "validate-evolution-contract" => validate_evolution_contract::run(&repo, rest),
         "migrate-evolution-history" => migrate_evolution_history::run(&repo, rest),
         "evolution-write" => evolution_write::run(&repo, rest),
+        "execution-status" => sddia_qa::execution_status::run(&repo, rest),
         "gate-evolution" => gate_evolution::run_gate(&repo, rest),
         "gate-event-manager-port" => {
             gate_event_manager_port::run(&repo, has_flag(rest, "--json"))
