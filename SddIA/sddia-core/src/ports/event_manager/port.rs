@@ -8,7 +8,8 @@ use crate::ports::event_manager::{
     ListProgressRequest, ListProgressResult, ListTerminalEventsRequest, ListTerminalEventsResult,
     ListTracesRequest, ListTracesResult, MaintainResult, MoveToDlqRequest, PublishEcstRequest,
     PublishEcstResult, PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
-    SweepExpiredResult, SweepPolicy, VerifyInlineEcstRequest,
+    SubscribeEventsRequest, SubscribeEventsResult, SweepExpiredResult, SweepPolicy,
+    VerifyInlineEcstRequest,
 };
 use crate::ports::event_manager::error::EventManagerError;
 
@@ -114,4 +115,14 @@ pub trait EventManagerPort: Send + Sync {
 
     /// Op 21 — higiene física del almacén (L-MAINTAIN).
     fn maintain(&self) -> Result<MaintainResult, EventManagerError>;
+
+    /// Canal 2 — suscripción DOMAIN_BLIND con cursor `u64` monotónico (DI Rust, sin bump schema 2.1).
+    fn subscribe_events(
+        &self,
+        _req: SubscribeEventsRequest,
+    ) -> Result<SubscribeEventsResult, EventManagerError> {
+        Err(EventManagerError::InvalidRequest(
+            "subscribe_events not implemented for this adapter".into(),
+        ))
+    }
 }

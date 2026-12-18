@@ -14,11 +14,12 @@ use crate::ports::event_manager::{
     ListEventsRequest, ListEventsResult, ListPendingRequest, ListPendingResult, ListedPendingEvent,
     ListTerminalEventsRequest, ListTracesRequest, ListTracesResult, MaintainResult,
     MoveToDlqRequest, PublishEcstRequest, PublishEcstResult, PurgeEventRequest,
-    RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepExpiredResult, SweepPolicy,
-    SystemClock,
+    RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SubscribeEventsRequest,
+    SubscribeEventsResult, SweepExpiredResult, SweepPolicy, SystemClock,
 };
 use crate::ports::event_manager::event_query::{
-    filter_and_page_events, filter_terminal_events, indexed_from_parts, page_deliveries,
+    filter_and_page_events, filter_terminal_events, indexed_from_parts, level_for_subscription_uri,
+    paginate_subscribe_request, page_deliveries, SubscriptionEntry,
 };
 use crate::ports::event_manager::error::EventManagerError;
 use crate::ports::event_manager::port::EventManagerPort;
@@ -104,6 +105,8 @@ struct Inner {
     traces: HashMap<String, Vec<Value>>,
     dlt_seals: HashMap<String, SealRec>,
     faults: FaultInjection,
+    subscription_head: u64,
+    subscriptions: BTreeMap<u64, SubscriptionEntry>,
 }
 
 pub struct InMemoryEventManagerMock {
@@ -200,6 +203,22 @@ impl EventManagerPort for InMemoryEventManagerMock {
             return Err(EventManagerError::already_exists("event", req.event_id.clone()));
         }
         let now = self.clock.now_unix_s();
+        let seq = g.subscription_head.saturating_add(1);
+        g.subscription_head = seq;
+        let level = level_for_subscription_uri(&Some(req.event_uri.clone())).unwrap_or(0);
+        if level != 0 {
+            g.subscriptions.insert(
+                seq,
+                SubscriptionEntry {
+                    seq,
+                    event_id: req.event_id.clone(),
+                    level,
+                    ecst: req.ecst.clone(),
+                    trace_id: req.trace_id.clone(),
+                    event_uri: Some(req.event_uri.clone()),
+                },
+            );
+        }
         g.pending.insert(
             req.event_id.clone(),
             StoredEvent {
@@ -731,6 +750,16 @@ impl EventManagerPort for InMemoryEventManagerMock {
             parts_removed: None,
             shrink_to_fit: Some(true),
         })
+    }
+
+    fn subscribe_events(
+        &self,
+        req: SubscribeEventsRequest,
+    ) -> Result<SubscribeEventsResult, EventManagerError> {
+        let g = self.inner.lock().expect("mock lock");
+        let rows: Vec<SubscriptionEntry> = g.subscriptions.values().cloned().collect();
+        let head = g.subscription_head;
+        paginate_subscribe_request(rows, head, &req)
     }
 }
 

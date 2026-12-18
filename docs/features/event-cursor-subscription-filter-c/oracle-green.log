@@ -1,0 +1,13 @@
+AUT-291 oracle-green (Tiempo 2 IDE) @ feat/event-cursor-subscription-filter-c base 18349be9
+date: 2026-12-18
+agent: tekton
+
+cargo check -p sddia-core -p sddia-infrastructure-redb-event -p execute-process: OK
+cargo test -p sddia-core aut291_subscribe_suite_memory_mock: OK
+cargo test -p sddia-infrastructure-redb-event aut291_subscribe_suite_redb_ephemeral: OK
+cargo test -p execute-process eda_contract_parity: OK (6)
+cargo build --release -p execute-process -p sddia-qa -p sddia-workspace-server (+9 daemons/tools stale): OK
+seal-capsules names=12 write_witness=true: count_ok=12 count_err=0
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+
+clippy -D warnings (paquetes tocados): deuda previa en sddia-core/cycle_artifact_store (2 hallazgos ajenos); ficheros Canal 2 sin warnings nuevos reportados.
