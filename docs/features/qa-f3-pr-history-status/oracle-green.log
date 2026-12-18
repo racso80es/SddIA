@@ -1,0 +1,28 @@
+# oracle-green AUT-292 qa-f3-pr-history-status
+
+## cargo test --lib -p sddia-qa
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib
+62 passed; 0 failed (incl. aut292_* x6)
+
+## cargo build --release -p sddia-qa
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p sddia-qa
+Finished release. exit 0.
+
+## --seal-capsules sddia-qa
+execute-process --seal-capsules --inputs '{"names":["sddia-qa"],"profile":"release","write_genome":false,"write_witness":true}'
+count_ok: 1 count_err: 0 witness_written: true
+
+## verify-compiled-capsules --json (KA-TOR-01)
+SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa verify-compiled-capsules --json
+binary_count: 41
+crate_count: 41
+stale_count: 0
+missing_count: 0
+success: true
+
+## F5 capabilities-manifest
+pr-ci-status y merge-window-status en qa_commands con cli_flags.
+
+## Sondas release
+merge-window-status --json --from c50f3093 --to c50f3093 → success true count 0
+pr-ci-status --json (SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE=1) → success true secciones pr_ci + proofs

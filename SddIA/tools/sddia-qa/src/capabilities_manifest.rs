@@ -40,8 +40,10 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "gate-no-env-bypass",
         "list-anomalies",
         "merge-thermo-timings-report",
+        "merge-window-status",
         "migrate-evolution-history",
         "recalc-process-hash-signatures",
+        "pr-ci-status",
         "record-friction",
         "repo-baseline-status",
         "reseal-diff-validacion",
@@ -466,6 +468,17 @@ const F_PROOFS: &[CliFlag] = &[
     fl("--commit", true, false, Some("SHA")),
     fl("--branch", true, false, Some("BRANCH")),
 ];
+const F_PR_CI: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--branch", true, false, Some("BRANCH")),
+    fl("--tracker-ref", true, false, Some("ITEM")),
+    fl("--commit", true, false, Some("SHA")),
+];
+const F_MERGE_WINDOW: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--from", true, true, Some("SHA")),
+    fl("--to", true, true, Some("SHA")),
+];
 const F_ROLLUP: &[CliFlag] = &[
     fl("--json", false, true, None),
     fl("--date", true, false, Some("YYYY-MM-DD")),
@@ -517,8 +530,10 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("gate-no-env-bypass", F_JSON),
     ("list-anomalies", F_LIST_ANOMALIES),
     ("merge-thermo-timings-report", F_JSON),
+    ("merge-window-status", F_MERGE_WINDOW),
     ("migrate-evolution-history", F_MIGRATE),
     ("recalc-process-hash-signatures", F_RECALC),
+    ("pr-ci-status", F_PR_CI),
     ("record-friction", F_RECORD_FRICTION),
     ("repo-baseline-status", F_BASELINE),
     ("reseal-diff-validacion", F_RESEAL),

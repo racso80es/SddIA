@@ -120,7 +120,7 @@ pub fn collect_baseline(repo: &Path) -> Result<Value, String> {
     }))
 }
 
-fn git_stdout(repo: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git_stdout(repo: &Path, args: &[&str]) -> Result<String, String> {
     let out = Command::new("git")
         .args(args)
         .current_dir(repo)
@@ -147,7 +147,7 @@ fn git_status_success(repo: &Path, args: &[&str]) -> bool {
 }
 
 /// DA-2: evita rutas absolutas de host en `subject` (y tokens path-like).
-fn sanitize_da2_subject(s: &str) -> String {
+pub(crate) fn sanitize_da2_subject(s: &str) -> String {
     s.split_whitespace()
         .map(|tok| {
             if looks_like_abs_host_path(tok) {

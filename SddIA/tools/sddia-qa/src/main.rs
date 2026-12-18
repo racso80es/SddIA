@@ -88,7 +88,9 @@ Comandos:\n\
   resolve-anomaly --json --fingerprint <FP> --action <promote_to_pbi|link_existing_pbi|dismiss> [--tracker-ref <REF>] [--reason <TEXT>] [--priority <1..4>]\n\
   repo-baseline-status [--json]\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
-  runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n"
+  runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n\
+  pr-ci-status [--json] [--branch <BRANCH>] [--tracker-ref <ITEM>] [--commit <SHA>]\n\
+  merge-window-status --json --from <SHA> --to <SHA>\n"
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -333,6 +335,8 @@ fn main() {
         "repo-baseline-status" => repo_baseline_status::run(&repo, rest),
         "runtime-concurrency-status" => runtime_concurrency_status::run(&repo, rest),
         "runtime-proofs-status" => runtime_proofs_status::run(&repo, rest),
+        "pr-ci-status" => sddia_qa::pr_ci_status::run(&repo, rest),
+        "merge-window-status" => sddia_qa::merge_window_status::run(&repo, rest),
         other => {
             eprintln!("comando desconocido: {other}\n{}", usage());
             1
