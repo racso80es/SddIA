@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `179f0a78-b4f3-4334-808a-c811d95a4988` | 2026-12-18 | fix/aut-285 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/179f0a78-b4f3-4334-808a-c811d95a4988.md` |
 | `f51e5682-2fd0-48c0-81a0-42596148fe3f` | 2026-12-18 | AUT-294 fix-ci: fixture linear_direct_cycle_e2e project_id — Desbloquear pre-push EVOL_MATERIAL_UNREGISTERED tras alinear mock E2E con contrato project_id (AUT-294) | CANONICO | `SddIA/evolution/f51e5682-2fd0-48c0-81a0-42596148fe3f.md` |
 | `7acfcfd0-290f-44d7-8dbc-620688269517` | 2026-12-18 | fix/aut-294 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7acfcfd0-290f-44d7-8dbc-620688269517.md` |
 | `7d311bc4-4ebc-4f1a-a6d9-f7930b7a5434` | 2026-12-17 | fix/aut-284 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7d311bc4-4ebc-4f1a-a6d9-f7930b7a5434.md` |
