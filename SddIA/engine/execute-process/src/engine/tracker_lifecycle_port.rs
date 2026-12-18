@@ -170,22 +170,49 @@ pub fn resolve_target(repo: &Path, inputs: &Value) -> Result<LifecycleTarget, St
 /// Pide un verbo. `file` no instancia la cápsula remota.
 /// `linear` no abre el árbol de backlog.
 /// `Unconfigured` no es alias de fichero.
+fn project_id_missing_in_request(obj: &serde_json::Map<String, Value>) -> bool {
+    match obj.get("project_id") {
+        None => true,
+        Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Inyecta `project_slug` y `project_id` del manifiesto cuando faltan en el verbo (AUT-294).
+pub(crate) fn inject_tracker_scope(
+    repo: &Path,
+    inputs: &Value,
+    request: &mut Value,
+) -> Result<(), String> {
+    let inputs = super::project_binding::inputs_with_self_hosted_slug(repo, inputs)?;
+    let Some(obj) = request.as_object_mut() else {
+        return Ok(());
+    };
+    if !obj.contains_key("project_slug") {
+        if let Some(slug) = inputs.get("project_slug").filter(|v| !v.is_null()) {
+            obj.insert("project_slug".into(), slug.clone());
+        }
+    }
+    if project_id_missing_in_request(obj) {
+        if let Some(tc) = super::project_binding::tracker_config_for_inputs(repo, &inputs)? {
+            if let Some(pid) = tc.project_id.filter(|s| !s.trim().is_empty()) {
+                obj.insert("project_id".into(), json!(pid));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn invoke(
     repo: &Path,
     inputs: &Value,
     mut request: Value,
     process: &str,
 ) -> Result<Value, String> {
-    let inputs = super::project_binding::inputs_with_self_hosted_slug(repo, inputs)?;
-    if let Some(obj) = request.as_object_mut() {
-        if !obj.contains_key("project_slug") {
-            if let Some(slug) = inputs.get("project_slug").filter(|v| !v.is_null()) {
-                obj.insert("project_slug".into(), slug.clone());
-            }
-        }
-    }
+    inject_tracker_scope(repo, inputs, &mut request)?;
     passthrough_list_issues(&mut request);
-    let result = match resolve_target(repo, &inputs)? {
+    let result = match resolve_target(repo, inputs)? {
         LifecycleTarget::Remote { tool } => super::capsules::invoke_tool_for_process(
             repo,
             &tool,
@@ -335,6 +362,38 @@ mod tests {
         format!(
             "docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: {pending}\n  todos_done: {done}"
         )
+    }
+
+    #[test]
+    fn inject_project_id_from_manifest_without_overwriting_explicit() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"todos":{"pending":"cola/abiertos","done":"cola/cerrados"}}}"#,
+        )
+        .unwrap();
+        let pid = "359ebe2e-311b-46f9-8623-fa665179bac3";
+        project_pair(
+            repo,
+            "core-like",
+            &format!(
+                "tracker:\n  provider: linear\n  team_key: MAN\n  project_id: {pid}\n  state_map:\n    done: Done\n"
+            ),
+        );
+        let inputs = json!({"project_slug": "core-like"});
+        let mut req = json!({"operation": "fetch_issue", "issue_ref": "AUT-1"});
+        inject_tracker_scope(repo, &inputs, &mut req).unwrap();
+        assert_eq!(req["project_id"], pid);
+        assert_eq!(req["project_slug"], "core-like");
+        let mut explicit = json!({
+            "operation": "fetch_issue",
+            "issue_ref": "AUT-2",
+            "project_id": "other-project"
+        });
+        inject_tracker_scope(repo, &inputs, &mut explicit).unwrap();
+        assert_eq!(explicit["project_id"], "other-project");
     }
 
     #[test]
@@ -553,7 +612,7 @@ mod tests {
         fs::write(
             core.join(".SddIA").join(format!("{slug}.md")),
             format!(
-                "---\nid: verb-linear\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: MAN\n  state_map:\n    done: Done\n{layout}\n---\n"
+                "---\nid: verb-linear\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.4.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: MAN\n  project_id: lab-project-uuid\n  state_map:\n    done: Done\n{layout}\n---\n"
             ),
         )
         .unwrap();
