@@ -1,6 +1,7 @@
 //! Biblioteca de helpers QA reutilizables (vacunas `--lib`).
 
 pub mod capabilities_manifest;
+pub mod execution_status;
 pub mod linear_anomaly_tracker;
 pub mod list_anomalies;
 pub mod merge_window_status;

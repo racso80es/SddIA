@@ -1,8 +1,11 @@
 //! Registro incremental write-ahead + índice active-executions (MAN-34 / KA-STOP-4).
 
-use serde_json::{json, Value};
-use std::fs;
+use serde_json::{json, Map, Value};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use uuid::Uuid;
 
 pub const ACTIVE_EXECUTIONS_REL: &str = ".SddIA/state/active-executions.json";
 
@@ -115,7 +118,66 @@ pub fn resume_exempt_required_keys(
     }
 }
 
-fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
+/// AUT-290: `1..=64` B, ASCII `[A-Za-z0-9_-]`.
+pub fn validate_execution_id(eid: &str) -> Result<(), String> {
+    let t = eid.trim();
+    if t.is_empty() {
+        return Err("execution_id vacío".into());
+    }
+    if t.len() > 64 {
+        return Err("execution_id demasiado largo".into());
+    }
+    if !t
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err("execution_id contiene caracteres inválidos".into());
+    }
+    Ok(())
+}
+
+struct FlockGuard {
+    _file: File,
+}
+
+fn exclusive_file_lock(lock_path: &Path) -> Result<FlockGuard, String> {
+    if let Some(parent) = lock_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    if let Some(name) = lock_path.file_name().and_then(|s| s.to_str()) {
+        if name.len() > 128 {
+            return Err("nombre de lock excede presupuesto ecryptfs".into());
+        }
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(lock_path)
+        .map_err(|e| e.to_string())?;
+    let fd = file.as_raw_fd();
+    let rc = unsafe { libc::flock(fd, libc::LOCK_EX) };
+    if rc != 0 {
+        return Err(format!("flock LOCK_EX: {}", std::io::Error::last_os_error()));
+    }
+    Ok(FlockGuard { _file: file })
+}
+
+fn unique_tmp_beside(path: &Path) -> Result<PathBuf, String> {
+    let parent = path.parent().ok_or_else(|| "ruta índice sin directorio".to_string())?;
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("active-executions");
+    let tmp_name = format!("{stem}.{}.tmp", Uuid::new_v4());
+    if tmp_name.len() > 128 {
+        return Err("nombre tmp excede presupuesto ecryptfs".into());
+    }
+    Ok(parent.join(tmp_name))
+}
+
+fn atomic_write_json_simple(path: &Path, value: &Value) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -126,6 +188,38 @@ fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn atomic_write_json_index(path: &Path, value: &Value) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = unique_tmp_beside(path)?;
+    let mut file = File::create(&tmp).map_err(|e| e.to_string())?;
+    let body = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+    file.write_all(&body).map_err(|e| e.to_string())?;
+    let _ = file.sync_all();
+    fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn active_executions_lock_path(repo: &Path) -> PathBuf {
+    active_executions_path(repo)
+        .parent()
+        .map(|p| p.join("active-executions.lock"))
+        .unwrap_or_else(|| repo.join(".SddIA/state/active-executions.lock"))
+}
+
+fn with_active_executions_index_mut<R>(
+    repo: &Path,
+    f: impl FnOnce(&mut Value) -> Result<R, String>,
+) -> Result<R, String> {
+    let path = active_executions_path(repo);
+    let _guard = exclusive_file_lock(&active_executions_lock_path(repo))?;
+    let mut index = load_active_index(repo)?;
+    let out = f(&mut index)?;
+    atomic_write_json_index(&path, &index)?;
+    Ok(out)
+}
+
 /// Persistencia atómica de `{workspace}/phase_reports.json`.
 pub fn persist_phase_reports_atomic(workspace_path: &str, reports: &[Value]) -> Result<(), String> {
     let ws = workspace_path.trim();
@@ -133,7 +227,7 @@ pub fn persist_phase_reports_atomic(workspace_path: &str, reports: &[Value]) -> 
         return Ok(());
     }
     let path = Path::new(ws).join("phase_reports.json");
-    atomic_write_json(&path, &Value::Array(reports.to_vec()))
+    atomic_write_json_simple(&path, &Value::Array(reports.to_vec()))
 }
 
 pub fn load_phase_reports(workspace_path: &str) -> Result<Option<Vec<Value>>, String> {
@@ -182,13 +276,48 @@ pub fn upsert_active_execution(
     if eid.is_empty() {
         return Ok(());
     }
-    let mut index = load_active_index(repo)?;
-    let executions = index
-        .get_mut("executions")
-        .and_then(|v| v.as_object_mut())
-        .ok_or_else(|| "active-executions.json inválido".to_string())?;
-    executions.insert(eid.to_string(), entry);
-    atomic_write_json(&active_executions_path(repo), &index)
+    validate_execution_id(eid)?;
+    with_active_executions_index_mut(repo, |index| {
+        let executions = index
+            .get_mut("executions")
+            .and_then(|v| v.as_object_mut())
+            .ok_or_else(|| "active-executions.json inválido".to_string())?;
+        executions.insert(eid.to_string(), entry);
+        Ok(())
+    })
+}
+
+/// Fusiona campos en una entrada existente preservando metadatos no incluidos en `patch`.
+pub fn update_active_execution_fields(
+    repo: &Path,
+    execution_id: &str,
+    patch: &Value,
+) -> Result<Value, String> {
+    let eid = execution_id.trim();
+    validate_execution_id(eid)?;
+    let patch_obj = patch
+        .as_object()
+        .ok_or_else(|| "patch debe ser objeto JSON".to_string())?;
+    with_active_executions_index_mut(repo, |index| {
+        let executions = index
+            .get_mut("executions")
+            .and_then(|v| v.as_object_mut())
+            .ok_or_else(|| "active-executions.json inválido".to_string())?;
+        let entry = executions
+            .get_mut(eid)
+            .ok_or_else(|| "execution_id no encontrado".to_string())?;
+        if let Some(obj) = entry.as_object_mut() {
+            for (k, v) in patch_obj {
+                obj.insert(k.clone(), v.clone());
+            }
+            obj.insert(
+                "updated_at".to_string(),
+                json!(chrono_like_now()),
+            );
+            return Ok(entry.clone());
+        }
+        Err("entrada índice inválida".into())
+    })
 }
 
 pub fn lookup_active_execution(repo: &Path, execution_id: &str) -> Result<Option<Value>, String> {
@@ -198,7 +327,9 @@ pub fn lookup_active_execution(repo: &Path, execution_id: &str) -> Result<Option
     }
     let index = load_active_index(repo)?;
     Ok(index
-        .pointer(&format!("/executions/{eid}"))
+        .get("executions")
+        .and_then(Value::as_object)
+        .and_then(|m| m.get(eid))
         .cloned())
 }
 
@@ -256,15 +387,41 @@ pub fn active_execution_entry(
     status: &str,
     stop_after: &[String],
 ) -> Value {
+    active_execution_entry_extended(process_name, workspace_path, persist_ref, status, stop_after, None, None, false, None)
+}
+
+pub fn active_execution_entry_extended(
+    process_name: &str,
+    workspace_path: &str,
+    persist_ref: Option<&str>,
+    status: &str,
+    stop_after: &[String],
+    pid: Option<u32>,
+    pgid: Option<u32>,
+    async_boot: bool,
+    cancelled_at: Option<&str>,
+) -> Value {
     let updated_at = chrono_like_now();
-    json!({
-        "process_name": process_name,
-        "workspace_path": workspace_path,
-        "persist_ref": persist_ref,
-        "status": status,
-        "stop_after": stop_after,
-        "updated_at": updated_at,
-    })
+    let mut map = Map::new();
+    map.insert("process_name".into(), json!(process_name));
+    map.insert("workspace_path".into(), json!(workspace_path));
+    map.insert("persist_ref".into(), json!(persist_ref));
+    map.insert("status".into(), json!(status));
+    map.insert("stop_after".into(), json!(stop_after));
+    map.insert("updated_at".into(), json!(updated_at));
+    if let Some(p) = pid {
+        map.insert("pid".into(), json!(p));
+    }
+    if let Some(g) = pgid {
+        map.insert("pgid".into(), json!(g));
+    }
+    if async_boot {
+        map.insert("async".into(), json!(true));
+    }
+    if let Some(c) = cancelled_at {
+        map.insert("cancelled_at".into(), json!(c));
+    }
+    Value::Object(map)
 }
 
 fn chrono_like_now() -> String {
@@ -570,6 +727,22 @@ mod tests {
         let mut bad_inputs = json!({"resume": true, "execution_id": "known"});
         assert!(hydrate_persist_ref_from_active_execution(bad.path(), &mut bad_inputs).is_err());
         assert!(bad_inputs.get("persist_ref").is_none());
+    }
+
+    #[test]
+    fn aut290_registry_lookup_direct_get() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut290-lookup-eid";
+        upsert_active_execution(
+            repo,
+            eid,
+            active_execution_entry("feature", "ws-rel", None, "running", &[]),
+        )
+        .unwrap();
+        let got = lookup_active_execution(repo, eid).unwrap().unwrap();
+        assert_eq!(got["process_name"], "feature");
+        assert!(lookup_active_execution(repo, "missing").unwrap().is_none());
     }
 
     #[test]

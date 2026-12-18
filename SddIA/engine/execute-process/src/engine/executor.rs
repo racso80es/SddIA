@@ -5,6 +5,7 @@ use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use super::execution_registry::{
     active_execution_entry, design_artifacts_ready, hydrate_persist_ref_from_active_execution,
+    lookup_active_execution,
     load_phase_reports, phase_id_of, persist_phase_reports_atomic, resume_exempt_required_keys,
     resume_requested, stop_after_from_inputs, upsert_active_execution,
 };
@@ -412,8 +413,20 @@ fn flush_active(
     };
     let ws_ledger = crate::engine::diff_seal::path_str_for_json(repo, ws)
         .unwrap_or_else(|| ws.to_string());
+    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
+        if existing.get("status").and_then(|v| v.as_str()) == Some("cancelled") {
+            return;
+        }
+    }
     let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
-    let entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
+    let mut entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
+    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
+        for key in ["pid", "pgid", "async", "cancelled_at"] {
+            if let Some(v) = existing.get(key) {
+                entry[key] = v.clone();
+            }
+        }
+    }
     if let Err(e) = upsert_active_execution(repo, eid, entry) {
         eprintln!("active-executions.json: {e}");
     }

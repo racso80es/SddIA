@@ -1375,14 +1375,7 @@ fn build_agent_command(
 
 #[cfg(unix)]
 fn kill_process_group(pid: u32) {
-    let pgid = pid as i32;
-    unsafe {
-        libc::kill(-pgid, libc::SIGTERM);
-    }
-    thread::sleep(Duration::from_millis(KILL_GRACE_MS));
-    unsafe {
-        libc::kill(-pgid, libc::SIGKILL);
-    }
+    let _ = super::process_signals::terminate_process_group(pid, KILL_GRACE_MS);
 }
 
 #[cfg(not(unix))]

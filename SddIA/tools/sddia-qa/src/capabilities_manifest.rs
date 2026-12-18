@@ -30,6 +30,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "evolution-rehash",
         "evolution-register",
         "evolution-write",
+        "execution-status",
         "gate-allowlist-ratchet",
         "gate-capsule-kind",
         "gate-eda-unit-no-real-backend",
@@ -512,6 +513,18 @@ const F_PRUNE: &[CliFlag] = &[
     fl("--empty", false, true, None),
     fl("--json", false, false, None),
 ];
+const F_EXECUTION_STATUS: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--execution-id", true, true, Some("ID")),
+];
+
+fn qa_io_contracts_ssot(slug: &str) -> Vec<String> {
+    if slug == "execution-status" {
+        vec!["sddia.qa.execution-status.output/1.0.0".into()]
+    } else {
+        Vec::new()
+    }
+}
 
 /// Cobertura 1:1 de `qa_command_slugs()`. Slug ausente → slice vacío.
 const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
@@ -520,6 +533,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("evolution-rehash", F_EVOL_REHASH),
     ("evolution-register", F_EVOL_IO),
     ("evolution-write", F_EVOL_IO),
+    ("execution-status", F_EXECUTION_STATUS),
     ("gate-allowlist-ratchet", F_ALLOWLIST),
     ("gate-capsule-kind", F_JSON),
     ("gate-eda-unit-no-real-backend", F_JSON),
@@ -788,7 +802,7 @@ pub fn collect_manifest(repo: &Path) -> Result<Value, String> {
             "sync",
             None,
             None,
-            Vec::new(),
+            qa_io_contracts_ssot(slug),
         );
         entry["cli_flags"] = Value::Array(cli_flags_json(slug));
         commands.push(entry);

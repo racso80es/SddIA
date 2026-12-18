@@ -103,6 +103,7 @@ pub mod tracker_lifecycle_port;
 pub mod tracker_operations_gate;
 pub mod tracker_outbound;
 pub mod cli_detach;
+pub mod cli_async;
 pub mod verify_process_integrity;
 
 #[cfg(test)]

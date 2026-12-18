@@ -42,6 +42,8 @@ docs/events/
 .SddIA/state/tracker-outbound/
 .SddIA/state/active-executions.json
 .SddIA/state/active-executions.json.tmp
+.SddIA/state/active-executions.lock
+.SddIA/state/active-executions.*.tmp
 # Anti-duplicado DLQ Kaizen (AUT-117/AUT-188; DA-2 — estado de instancia, no versionar)
 .SddIA/state/dlq-kaizen-alerts.json
 

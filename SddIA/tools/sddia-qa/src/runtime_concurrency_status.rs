@@ -380,7 +380,7 @@ fn parent_pid() -> Option<u32> {
     parts.next()?.parse().ok()
 }
 
-fn sanitize_value(repo: &Path, value: Value) -> Value {
+pub(crate) fn sanitize_value(repo: &Path, value: Value) -> Value {
     match value {
         Value::String(s) => Value::String(sanitize_string(repo, &s)),
         Value::Array(items) => Value::Array(items.into_iter().map(|v| sanitize_value(repo, v)).collect()),
