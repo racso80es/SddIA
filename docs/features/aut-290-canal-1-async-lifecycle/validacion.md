@@ -1,7 +1,7 @@
 ---
 feature_name: aut-290-canal-1-async-lifecycle
-created: "2026-12-18"
-updated: "2026-12-18T11:20:00Z"
+created: 2026-12-18
+updated: 2026-12-18T11:20:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -12,7 +12,7 @@ persist_ref: docs/features/aut-290-canal-1-async-lifecycle
 tracker_provider: linear
 tracker_ref: AUT-290
 document_id: AUT-290
-execution_id: "180e9db9-e714-43ff-a02a-556c63f7f58a"
+execution_id: 180e9db9-e714-43ff-a02a-556c63f7f58a
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,15 +22,15 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-prosthesis_subprocess+handoff-machine+mcp-git_status
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "handoff-git-apto; git_evidence_digest=d8dd443b0ba7c7cedfa453bd7079f532; session TECH=APTO GIT=APTO notes=(none)"
-git_evidence_digest: "d8dd443b0ba7c7cedfa453bd7079f532"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: handoff-git-apto; git_evidence_digest=d8dd443b0ba7c7cedfa453bd7079f532; session TECH=APTO GIT=APTO notes=(none)
+git_evidence_digest: d8dd443b0ba7c7cedfa453bd7079f532
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -47,26 +47,30 @@ checks:
   AC-7: APTO
 blocking_findings: []
 non_blocking_findings:
-  - "clarify.md ausente en proyección MCP; objectives.md declara absorción de laudos en spec.md (fase design)"
-  - "suite execute-process --lib: 6 fallos forge_pbi/forge_hu Linear (fuera AUT-290) documentados en oracle-green.log"
+- clarify.md ausente en proyección MCP; objectives.md declara absorción de laudos en spec.md (fase design)
+- 'suite execute-process --lib: 6 fallos forge_pbi/forge_hu Linear (fuera AUT-290) documentados en oracle-green.log'
 git_changes:
   branch: feat/aut-290-canal-1-async-lifecycle
   base: main
   source: evidence-bridge+implementation.md+execution.md+mcp-git_status
   paths:
-    - .gitignore
-    - SddIA/engine/execute-process/src/engine/execution_registry.rs
-    - SddIA/engine/execute-process/src/engine/cli_async.rs
-    - SddIA/engine/execute-process/src/engine/process_signals.rs
-    - SddIA/engine/execute-process/src/engine/agent_runtime.rs
-    - SddIA/engine/execute-process/src/engine/executor.rs
-    - SddIA/engine/execute-process/src/main.rs
-    - SddIA/tools/sddia-qa/src/execution_status.rs
-    - SddIA/tools/sddia-qa/src/runtime_concurrency_status.rs
-    - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
-    - SddIA/tools/sddia-qa/src/main.rs
-    - SddIA/tools/sddia-qa/src/lib.rs
-    - docs/features/aut-290-canal-1-async-lifecycle/
+  - .gitignore
+  - SddIA/engine/execute-process/src/engine/execution_registry.rs
+  - SddIA/engine/execute-process/src/engine/cli_async.rs
+  - SddIA/engine/execute-process/src/engine/process_signals.rs
+  - SddIA/engine/execute-process/src/engine/agent_runtime.rs
+  - SddIA/engine/execute-process/src/engine/executor.rs
+  - SddIA/engine/execute-process/src/main.rs
+  - SddIA/tools/sddia-qa/src/execution_status.rs
+  - SddIA/tools/sddia-qa/src/runtime_concurrency_status.rs
+  - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
+  - SddIA/tools/sddia-qa/src/main.rs
+  - SddIA/tools/sddia-qa/src/lib.rs
+  - docs/features/aut-290-canal-1-async-lifecycle/
+validated_base_sha: 432a194ea0731e00ef6a6744c1a8fa0dfc4b6cff
+validated_head_sha: ab7b1c7eca0a64daacb306f77452d3312452b96f
+validated_tree_sha: 11623a3711d685d408b894aec4287503f97c7829
+diff_digest: sha256:f564eabe047a0c572c68057b187cd851abead20d5e46173200f5799456da30d3
 ---
 
 # Validación — aut-290-canal-1-async-lifecycle (`AUT-290`)
