@@ -733,6 +733,14 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         snap.native_title.as_deref(),
         dialect,
     )?;
+    let sealed_workspace = crate::engine::tracker_item_document::seal_with_refined_body(
+        &canonical,
+        &patch,
+        &body_clean,
+        snap.native_title.as_deref(),
+        TrackerDescriptionDialect::FileMarkdown,
+    )?;
+    fs::write(&refined_md_path, &sealed_workspace).map_err(|e| e.to_string())?;
     let (fm_text, _) = split_frontmatter(&sealed)?;
 
     if remote {

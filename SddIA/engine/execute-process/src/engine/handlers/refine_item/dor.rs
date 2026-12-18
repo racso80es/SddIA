@@ -23,14 +23,22 @@ pub struct EvidenceErosion {
 }
 
 impl LockedEvidence {
-    /// Concatena todas las familias en orden estable.
+    /// Concatena todas las familias en orden estable, sin repetir el mismo string entre familias.
     pub fn all_tokens(&self) -> Vec<String> {
+        let mut seen = HashSet::new();
         let mut out = Vec::new();
-        out.extend(self.paths.iter().cloned());
-        out.extend(self.line_refs.iter().cloned());
-        out.extend(self.shas.iter().cloned());
-        out.extend(self.symbols.iter().cloned());
-        out.extend(self.tracker_refs.iter().cloned());
+        for token in self
+            .paths
+            .iter()
+            .chain(self.line_refs.iter())
+            .chain(self.shas.iter())
+            .chain(self.symbols.iter())
+            .chain(self.tracker_refs.iter())
+        {
+            if seen.insert(token.clone()) {
+                out.push(token.clone());
+            }
+        }
         out
     }
 }
@@ -107,12 +115,13 @@ pub fn assert_evidence_preserved(
     }
 }
 
-/// Sección markdown con cada token locked en su propia línea.
+/// Sección markdown con cada token locked fenceado en su propia línea (round-trip con `symbol_re`).
 pub fn format_locked_evidence_section(locked: &LockedEvidence) -> String {
     let mut out = String::from("## Evidencia técnica (locked)\n\n");
     for token in locked.all_tokens() {
+        out.push('`');
         out.push_str(&token);
-        out.push('\n');
+        out.push_str("`\n");
     }
     out
 }
@@ -517,6 +526,108 @@ También `run_suite` y `expect_status`.\n";
         );
         assert!(locked.tracker_refs.iter().any(|r| r == "AUT-140"));
         assert!(locked.tracker_refs.iter().any(|r| r == "MAN-12"));
+    }
+
+    #[test]
+    fn aut285_o1_all_tokens_global_dedup() {
+        let locked = LockedEvidence {
+            paths: vec!["AUT-285".into(), "SddIA/foo.rs".into()],
+            line_refs: vec!["AUT-285".into()],
+            shas: vec![],
+            symbols: vec!["AUT-285".into()],
+            tracker_refs: vec!["AUT-285".into()],
+        };
+        let tokens = locked.all_tokens();
+        assert_eq!(tokens.iter().filter(|t| t.as_str() == "AUT-285").count(), 1);
+        assert!(tokens.contains(&"SddIA/foo.rs".into()));
+    }
+
+    #[test]
+    fn aut285_o2_format_locked_fenced() {
+        let locked = LockedEvidence {
+            paths: vec![],
+            line_refs: vec!["L102-106".into()],
+            shas: vec![],
+            symbols: vec!["action_context".into()],
+            tracker_refs: vec![],
+        };
+        let section = format_locked_evidence_section(&locked);
+        assert!(section.contains("`L102-106`\n"));
+        assert!(section.contains("`action_context`\n"));
+        for line in section
+            .lines()
+            .skip_while(|l| !l.starts_with("## Evidencia"))
+            .skip(2)
+            .filter(|l| !l.is_empty())
+        {
+            assert!(
+                line.starts_with('`') && line.ends_with('`'),
+                "línea locked sin fence: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn aut285_o3_round_trip_extract_preserves_symbols_and_ranges() {
+        let original = "\
+## Reproducción\n\
+`action_context` cerca de L102-106 en SddIA/engine/execute-process/src/lib.rs y AUT-285.\n";
+        let locked = extract_locked_evidence(original);
+        let mut sections = BTreeMap::new();
+        sections.insert("Síntoma".into(), "s".into());
+        sections.insert("Reproducción".into(), "detalle".into());
+        sections.insert("Impacto".into(), "i".into());
+        sections.insert("Criterio de cierre".into(), "c".into());
+        let body = materialize_refined_body("fix", &sections, &locked);
+        let again = extract_locked_evidence(&body);
+        for sym in &locked.symbols {
+            assert!(
+                again.symbols.iter().any(|s| s == sym),
+                "symbol perdido: {sym}, again={:?}",
+                again.symbols
+            );
+        }
+        for lr in &locked.line_refs {
+            assert!(
+                again.line_refs.iter().any(|r| r == lr),
+                "line_ref perdido: {lr}, again={:?}",
+                again.line_refs
+            );
+        }
+        assert_evidence_preserved(&locked, &body).expect("fenced locked");
+        assert!(
+            !again
+                .symbols
+                .iter()
+                .any(|s| s == "generic" || s == "token"),
+            "symbols genéricos: {:?}",
+            again.symbols
+        );
+    }
+
+    #[test]
+    fn aut285_o4_file_markdown_refined_parses_frontmatter() {
+        use crate::engine::item_lifecycle_frontmatter::yaml_patch_refinement_refined;
+        use crate::engine::tracker_item_document::{
+            parse_item_description, seal_with_refined_body, TrackerDescriptionDialect,
+        };
+
+        let canonical = "---\ndocument_id: AUT-285\ntracker_column: backlog\nrefinement: pending\n---\n\n# Bug\n\norigen\n";
+        let locked = extract_locked_evidence(
+            "Ver `parse_frontmatter` L12-13 SddIA/engine/execute-process/src/lib.rs AUT-285",
+        );
+        let body = materialize_refined_body("fix", &BTreeMap::new(), &locked);
+        let patch = yaml_patch_refinement_refined("2026-12-18");
+        let sealed = seal_with_refined_body(
+            canonical,
+            &patch,
+            &body,
+            None,
+            TrackerDescriptionDialect::FileMarkdown,
+        )
+        .expect("seal");
+        assert!(sealed.starts_with("---"));
+        parse_item_description(&sealed).expect("FM+cuerpo FileMarkdown");
     }
 
     #[test]
