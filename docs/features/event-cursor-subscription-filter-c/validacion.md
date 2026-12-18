@@ -66,9 +66,9 @@ git_changes:
   - docs/audits/AUT-291.md
   - docs/features/event-cursor-subscription-filter-c/
 validated_base_sha: 18349be9237b21f1213d525b4e10fd27aae342b1
-validated_head_sha: bcbe9cfb74861e076ddd6969f6a61a16c5ef1777
-validated_tree_sha: a6286554c0437e60e6e2e77e14d65b03f4e6af0e
-diff_digest: sha256:238dab76970ba521fad4e4ac435ec805aa61ab1aaa98a6bd9b44fc1c8c641567
+validated_head_sha: eef2f8409b6c54df2cc10cb2a100a66fdff0efa0
+validated_tree_sha: 5cd0bed40c6751b7dd12c67be7dbbfe2d696c92e
+diff_digest: sha256:e974c8698953a8ec48f16604058b21659cee7c7f70a288ec7bf300d968378ddc
 ---
 
 # Validación — event-cursor-subscription-filter-c (`AUT-291`)
