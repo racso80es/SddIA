@@ -25,12 +25,12 @@ checks:
 branch: fix/aut-295-agent-runtime-root-cwd
 branch_name: fix/aut-295-agent-runtime-root-cwd
 feature_name: aut-295-agent-runtime-root-cwd
-created: "2026-12-18"
+created: 2026-12-18
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-295-agent-runtime-root-cwd
 tracker_ref: AUT-295
-execution_id: "ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298"
+execution_id: ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: d40672739ec94cf27e565ceb29b606c6
@@ -50,9 +50,9 @@ git_changes:
 - docs/fixes/aut-295-agent-runtime-root-cwd/
 - docs/audits/AUT-295.md
 validated_base_sha: 4d7f902dca89908c73262b2761c7b7ec06b0436c
-validated_head_sha: f67d86fb945d82fa84f2dd2f998ccda31554227d
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: c825969ec1d19be18a7138d73769512d3c0fa339
+validated_tree_sha: 0b1f5403e362e5aa391ae7df7fbf761a75fc8a13
+diff_digest: sha256:c7b38c6eb36252615851117c0fc2ec49619beb1124a1f31e02e94e54b1c56818
 ---
 
 # Validación — AUT-295 (Argos / Verificación)
