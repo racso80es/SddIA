@@ -17,8 +17,12 @@ use sddia_core::ports::event_manager::{
     ListEventsRequest, ListEventsResult, ListPendingRequest, ListPendingResult, ListedDelivery,
     ListedDlqEvent, ListedPendingEvent, ListTerminalEventsRequest, ListTracesRequest,
     ListTracesResult, MaintainResult, MoveToDlqRequest, PublishEcstRequest, PublishEcstResult,
-    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepExpiredResult,
-    SweepPolicy, SystemClock, CONTRACT_ID, CONTRACT_VERSION,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest,
+    SubscribeEventsRequest, SubscribeEventsResult, SweepExpiredResult, SweepPolicy, SystemClock,
+    CONTRACT_ID, CONTRACT_VERSION,
+};
+use sddia_core::ports::event_manager::{
+    level_for_subscription_uri, paginate_subscribe_request, SubscriptionEntry,
 };
 use sddia_core::ports::event_manager::version_gate;
 
@@ -53,6 +57,8 @@ const DLQ: TableDefinition<&str, &[u8]> = TableDefinition::new("em_dlq");
 const PROCESSED: TableDefinition<&str, &[u8]> = TableDefinition::new("em_processed");
 const TRACES: TableDefinition<&str, &[u8]> = TableDefinition::new("em_traces");
 const META: TableDefinition<&str, &[u8]> = TableDefinition::new("em_meta");
+const SUB_BY_SEQ: TableDefinition<u64, &[u8]> = TableDefinition::new("em_sub_seq");
+const META_SUBSCRIPTION_HEAD: &str = "subscription_head";
 
 const LEGACY_REDB_TABLES: &[&str] = &[
     "events",
@@ -453,6 +459,52 @@ impl RedbEventAdapter {
         Ok(rows)
     }
 
+    fn read_subscription_head(txn: &redb::ReadTransaction) -> Result<u64, EventManagerError> {
+        let meta = txn.open_table(META).map_err(storage)?;
+        let Some(v) = meta.get(META_SUBSCRIPTION_HEAD).map_err(storage)? else {
+            return Ok(0);
+        };
+        if v.value().len() == 8 {
+            let mut buf = [0u8; 8];
+            buf.copy_from_slice(v.value());
+            return Ok(u64::from_be_bytes(buf));
+        }
+        Ok(0)
+    }
+
+    fn next_subscription_seq(txn: &redb::WriteTransaction) -> Result<u64, EventManagerError> {
+        let mut meta = txn.open_table(META).map_err(storage)?;
+        let head = match meta.get(META_SUBSCRIPTION_HEAD).map_err(storage)? {
+            Some(v) if v.value().len() == 8 => {
+                let mut buf = [0u8; 8];
+                buf.copy_from_slice(v.value());
+                u64::from_be_bytes(buf)
+            }
+            _ => 0,
+        };
+        let seq = head.saturating_add(1);
+        meta.insert(META_SUBSCRIPTION_HEAD, seq.to_be_bytes().as_slice())
+            .map_err(storage)?;
+        Ok(seq)
+    }
+
+    fn collect_subscription_rows(&self) -> Result<Vec<SubscriptionEntry>, EventManagerError> {
+        let txn = self.db.begin_read().map_err(storage)?;
+        let sub = txn.open_table(SUB_BY_SEQ).map_err(storage)?;
+        let mut rows = Vec::new();
+        for item in sub.iter().map_err(storage)? {
+            let (_, v) = item.map_err(storage)?;
+            let entry: SubscriptionEntry = serde_json::from_slice(v.value()).map_err(json_err)?;
+            rows.push(entry);
+        }
+        Ok(rows)
+    }
+
+    fn subscription_head(&self) -> Result<u64, EventManagerError> {
+        let txn = self.db.begin_read().map_err(storage)?;
+        Self::read_subscription_head(&txn)
+    }
+
     pub fn load_traces(&self, trace_id: &str) -> Result<Vec<Value>, EventManagerError> {
         let txn = self.db.begin_read().map_err(storage)?;
         let table = txn.open_table(TRACES).map_err(storage)?;
@@ -600,6 +652,21 @@ impl EventManagerPort for RedbEventAdapter {
             events
                 .insert(req.event_id.as_str(), bytes.as_slice())
                 .map_err(storage)?;
+            if let Some(level) = level_for_subscription_uri(&Some(req.event_uri.clone())) {
+                let seq = Self::next_subscription_seq(&txn)?;
+                let entry = SubscriptionEntry {
+                    seq,
+                    event_id: req.event_id.clone(),
+                    level,
+                    ecst: stored.ecst.clone(),
+                    trace_id: stored.trace_id.clone(),
+                    event_uri: Some(req.event_uri.clone()),
+                };
+                let sub_bytes = serde_json::to_vec(&entry).map_err(json_err)?;
+                let mut sub = txn.open_table(SUB_BY_SEQ).map_err(storage)?;
+                sub.insert(seq, sub_bytes.as_slice())
+                    .map_err(storage)?;
+            }
         }
         txn.commit().map_err(storage)?;
         Ok(PublishEcstResult {
@@ -1201,6 +1268,15 @@ impl EventManagerPort for RedbEventAdapter {
         Ok(result)
     }
 
+    fn subscribe_events(
+        &self,
+        req: SubscribeEventsRequest,
+    ) -> Result<SubscribeEventsResult, EventManagerError> {
+        let rows = self.collect_subscription_rows()?;
+        let head = self.subscription_head()?;
+        paginate_subscribe_request(rows, head, &req)
+    }
+
     fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
         // `Database::compact` requires `&mut self`; under shared `&self` port we report supported
         // without exclusive compaction (no-op safe).
@@ -1217,9 +1293,18 @@ impl EventManagerPort for RedbEventAdapter {
 mod tests {
     use super::*;
     use sddia_core::ports::event_manager::{
-        run_event_manager_contract_suite_ephemeral, DeliveryStatus, ManualClock,
+        aut291_subscribe_contract_suite, run_event_manager_contract_suite_ephemeral,
+        DeliveryStatus, ManualClock,
     };
     use tempfile::tempdir;
+
+    #[test]
+    fn aut291_subscribe_suite_redb_ephemeral() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("aut291-subscribe.redb");
+        let adapter = RedbEventAdapter::open(&path).expect("open");
+        aut291_subscribe_contract_suite(&adapter);
+    }
 
     #[test]
     fn aut220_open_idempotent_reopen_and_read_no_extra_writes() {

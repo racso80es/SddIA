@@ -392,6 +392,7 @@ fn main() {
 
     if let Some(flag) = [
         "--query-events",
+        "--subscribe-events",
         "--inspect-dead-letter",
         "--replay-dead-letter",
         "--reset-subscriber-delivery",

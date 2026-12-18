@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use crate::engine::eda_port;
-use sddia_core::ports::event_manager::{ListDlqRequest, ListPendingRequest, ReplayDlqRequest};
+use sddia_core::ports::event_manager::{
+    ListDlqRequest, ListEventsRequest, ListPendingRequest, ReplayDlqRequest, SubscribeEventsRequest,
+};
 use serde_json::{json, Value};
 
 pub const EVENT_STORE_DISABLED: &str = "EVENT_STORE_DISABLED";
@@ -41,6 +43,7 @@ pub fn publish_cli(repo: &Path, inputs: &Value) -> (i32, Value) {
 pub fn run(repo: &Path, flag: &str, inputs: &Value) -> (i32, Value) {
     match flag {
         "--query-events" => query_events(repo, inputs),
+        "--subscribe-events" => subscribe_events(repo, inputs),
         "--inspect-dead-letter" => inspect_dead_letter(repo),
         "--replay-dead-letter" => replay_dead_letter(repo, inputs),
         "--reset-subscriber-delivery" => reset_subscriber_delivery(repo, inputs),
@@ -80,40 +83,101 @@ fn query_events(repo: &Path, inputs: &Value) -> (i32, Value) {
         .get("event_type")
         .and_then(|v| v.as_str())
         .map(str::trim)
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let limit = inputs
         .get("limit")
         .and_then(|v| v.as_u64())
-        .unwrap_or(50)
-        .min(5000) as u32;
-    let _family = inputs.get("family").and_then(|v| v.as_str());
+        .map(|n| n.min(5000) as u32);
+    let family = inputs
+        .get("family")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let cursor = inputs
+        .get("cursor")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let listed = match eda_port::with_event_port(repo, "query_events", |port| {
-        port.list_pending(ListPendingRequest {
-            limit: Some(limit),
+        port.list_events(ListEventsRequest {
+            family,
+            event_type,
+            state: None,
+            limit,
+            cursor,
         })
         .map_err(|e| e.to_string())
     }) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    let mut rows: Vec<Value> = listed
+    let rows: Vec<Value> = listed
         .events
         .into_iter()
-        .filter_map(|e| {
-            if let Some(want) = event_type {
-                if e.ecst.get("event_type").and_then(|v| v.as_str()) != Some(want) {
-                    return None;
-                }
-            }
-            Some(json!({
+        .map(|e| {
+            json!({
                 "event_id": e.event_id,
                 "event_type": e.ecst.get("event_type"),
                 "ecst": e.ecst,
-            }))
+            })
         })
         .collect();
-    rows.truncate(limit as usize);
-    ok(json!({ "events": rows }))
+    ok(json!({
+        "events": rows,
+        "next_cursor": listed.next_cursor,
+    }))
+}
+
+fn subscribe_events(repo: &Path, inputs: &Value) -> (i32, Value) {
+    let cursor = inputs
+        .get("cursor")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    let limit = inputs
+        .get("limit")
+        .and_then(|v| v.as_u64())
+        .map(|n| n.min(5000) as u32);
+    let levels = inputs.get("levels").and_then(|v| {
+        if let Some(arr) = v.as_array() {
+            let lv: Vec<u8> = arr.iter().filter_map(|x| x.as_u64().map(|n| n as u8)).collect();
+            Some(lv)
+        } else if let Some(s) = v.as_str() {
+            let lv: Vec<u8> = s
+                .split(',')
+                .filter_map(|p| p.trim().parse().ok())
+                .collect();
+            Some(lv)
+        } else {
+            None
+        }
+    });
+    let family = inputs
+        .get("family")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let result = match eda_port::with_event_port(repo, "subscribe_events", |port| {
+        port.subscribe_events(SubscribeEventsRequest {
+            cursor,
+            levels,
+            limit,
+            family,
+        })
+        .map_err(|e| e.to_string())
+    }) {
+        Ok(r) => r,
+        Err(e) => return fail(e),
+    };
+    ok(json!({
+        "schema_version": "sddia.execute-process.subscribe-events.output/1.0.0",
+        "events": result.events,
+        "next_cursor": result.next_cursor,
+        "has_more": result.has_more,
+    }))
 }
 
 fn inspect_dead_letter(repo: &Path) -> (i32, Value) {

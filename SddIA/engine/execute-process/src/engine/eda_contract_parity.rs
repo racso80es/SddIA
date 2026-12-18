@@ -314,7 +314,11 @@ fn invalid_cases() -> Vec<(&'static str, &'static str, Break)> {
 
 fn trait_ops() -> BTreeSet<String> {
     let re = Regex::new(r"(?m)^    fn ([a-z_]+)\(").expect("regex");
-    re.captures_iter(PORT_SRC).map(|c| c[1].to_string()).collect()
+    re.captures_iter(PORT_SRC)
+        .map(|c| c[1].to_string())
+        // AUT-291 Canal 2: `subscribe_events` es extensión DI Rust (2.1.0), fuera del enum schema.
+        .filter(|name| name != "subscribe_events")
+        .collect()
 }
 
 fn schema_ops() -> BTreeSet<String> {

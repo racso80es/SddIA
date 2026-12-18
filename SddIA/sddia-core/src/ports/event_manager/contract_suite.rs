@@ -7,8 +7,8 @@ use crate::ports::event_manager::{
     DeliveryStatus, EventFamily, EventQueueState, GetDltSealRequest, GetEventRequest,
     ListDeliveriesRequest, ListDlqRequest, ListEventsRequest, ListPendingRequest,
     ListTerminalEventsRequest, ListTracesRequest, ManualClock, MoveToDlqRequest,
-    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SweepPolicy,
-    VerifyInlineEcstRequest,
+    PurgeEventRequest, RecordDeliveryRequest, ReplayDlqRequest, SealDltRequest, SubscribeEventsRequest,
+    SweepPolicy, VerifyInlineEcstRequest,
 };
 use crate::ports::event_manager::error::EventManagerError;
 use crate::ports::event_manager::port::EventManagerPort;
@@ -22,6 +22,16 @@ pub fn run_event_manager_contract_suite(port: &dyn EventManagerPort) {
     verify_inline_and_dlt_seal(port);
     o0_containment_integrity(port);
     o1_listing_integrity(port);
+}
+
+/// Canal 2 — suscripción cursor u64 + Filtro C (AUT-291).
+pub fn aut291_subscribe_contract_suite(port: &dyn EventManagerPort) {
+    aut291_subscribe_monotonic_order(port);
+    aut291_subscribe_default_filtro_c_excludes_level_1(port);
+    aut291_subscribe_explicit_level_1(port);
+    aut291_subscribe_caught_up_empty(port);
+    aut291_subscribe_limit_has_more(port);
+    aut291_subscribe_cursor_future_invalid(port);
 }
 
 /// Suite efímera 2.1 (ManualClock, cero sleep) — ops 20–21 + purge Legacy.
@@ -777,6 +787,122 @@ fn unique(prefix: &str) -> String {
 }
 
 /// Reclama hasta encontrar `want_id` (ignora pending residual de bloques previos).
+fn aut291_subscribe_monotonic_order(port: &dyn EventManagerPort) {
+    let ids = ["aut291-z", "aut291-a", "aut291-m"];
+    for id in ids {
+        port.publish_ecst(publish_request_domain(
+            id.to_string(),
+            json!({"n": id}),
+            None,
+        ))
+        .expect("publish aut291 order");
+    }
+    let page = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: 0,
+            levels: None,
+            limit: Some(10),
+            family: None,
+        })
+        .expect("subscribe order");
+    assert_eq!(page.events.len(), 3);
+    assert!(page.events[0].seq < page.events[1].seq);
+    assert!(page.events[1].seq < page.events[2].seq);
+}
+
+fn aut291_subscribe_default_filtro_c_excludes_level_1(port: &dyn EventManagerPort) {
+    port.publish_ecst(publish_request_family(
+        EventFamily::Telemetry,
+        "aut291-tel",
+        json!({}),
+        None,
+    ))
+    .expect("tel");
+    port.publish_ecst(publish_request_family(
+        EventFamily::Domain,
+        "aut291-dom",
+        json!({}),
+        None,
+    ))
+    .expect("dom");
+    let page = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: 0,
+            levels: None,
+            limit: Some(50),
+            family: None,
+        })
+        .expect("default filtro");
+    assert!(
+        page.events.iter().all(|e| e.level != 1),
+        "default levels exclude telemetry"
+    );
+    assert!(page.events.iter().any(|e| e.event_id == "aut291-dom"));
+}
+
+fn aut291_subscribe_explicit_level_1(port: &dyn EventManagerPort) {
+    let page = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: 0,
+            levels: Some(vec![1]),
+            limit: Some(50),
+            family: None,
+        })
+        .expect("level 1 only");
+    assert!(page.events.iter().all(|e| e.level == 1));
+}
+
+fn aut291_subscribe_caught_up_empty(port: &dyn EventManagerPort) {
+    let head = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: 0,
+            levels: None,
+            limit: Some(5000),
+            family: None,
+        })
+        .expect("head page")
+        .next_cursor;
+    let caught = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: head,
+            levels: None,
+            limit: Some(10),
+            family: None,
+        })
+        .expect("caught up");
+    assert!(caught.events.is_empty());
+    assert_eq!(caught.next_cursor, head);
+    assert!(!caught.has_more);
+}
+
+fn aut291_subscribe_limit_has_more(port: &dyn EventManagerPort) {
+    let page = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: 0,
+            levels: Some(vec![1, 2, 3]),
+            limit: Some(2),
+            family: None,
+        })
+        .expect("limited page");
+    assert_eq!(page.events.len(), 2);
+    assert!(page.has_more);
+}
+
+fn aut291_subscribe_cursor_future_invalid(port: &dyn EventManagerPort) {
+    let err = port
+        .subscribe_events(SubscribeEventsRequest {
+            cursor: u64::MAX,
+            levels: None,
+            limit: Some(1),
+            family: None,
+        })
+        .expect_err("future cursor");
+    match err {
+        EventManagerError::InvalidRequest(msg) => assert!(msg.contains("cursor_out_of_range")),
+        other => panic!("unexpected err: {other:?}"),
+    }
+}
+
 fn claim_specific(port: &dyn EventManagerPort, want_id: &str, owner: &str) {
     for i in 0..64 {
         let claimed = port
@@ -807,6 +933,12 @@ mod tests {
         let mock = InMemoryEventManagerMock::new();
         run_event_manager_contract_suite(&mock);
         assert_eq!(mock.traces_for("unused").len(), 0);
+    }
+
+    #[test]
+    fn aut291_subscribe_suite_memory_mock() {
+        let mock = InMemoryEventManagerMock::new();
+        aut291_subscribe_contract_suite(&mock);
     }
 
     #[test]

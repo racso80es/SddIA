@@ -227,6 +227,15 @@ impl EventFamily {
         }
     }
 
+    /// Nivel Filtro C (Canal 2): telemetría = 1, orquestación = 2, dominio = 3.
+    pub fn filtro_c_level(self) -> u8 {
+        match self {
+            Self::Telemetry => 1,
+            Self::Orchestration => 2,
+            Self::Domain => 3,
+        }
+    }
+
     /// Mapea token histórico de publicación FS (`.events/{token}/…`) a familia URI.
     /// `pending`/`claimed`/… → `Domain` (estado queda detrás del puerto).
     pub fn from_publish_token(token: &str) -> Result<Self, String> {
@@ -593,6 +602,41 @@ pub struct ListEventsResult {
     pub events: Vec<ListedEvent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
+}
+
+/// Defecto contractual Filtro C (excluye telemetría HF).
+pub fn default_filtro_c_levels() -> Vec<u8> {
+    vec![2, 3]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SubscribeEventsRequest {
+    pub cursor: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<Vec<u8>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SubscribedEvent {
+    pub seq: u64,
+    pub event_id: String,
+    pub level: u8,
+    pub ecst: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_uri: Option<EventUri>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SubscribeEventsResult {
+    pub events: Vec<SubscribedEvent>,
+    pub next_cursor: u64,
+    pub has_more: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

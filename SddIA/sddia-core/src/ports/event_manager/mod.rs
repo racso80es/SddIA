@@ -12,11 +12,15 @@ mod version_gate;
 
 pub use contract::*;
 pub use contract_suite::{
-    run_event_manager_contract_suite, run_event_manager_contract_suite_ephemeral,
+    aut291_subscribe_contract_suite, run_event_manager_contract_suite,
+    run_event_manager_contract_suite_ephemeral,
 };
 pub use error::*;
 pub use event_query::{
-    filter_and_page_events, filter_terminal_events, indexed_from_parts, page_deliveries,
+    clamp_subscribe_limit, filter_and_page_events, filter_subscription_rows,
+    filter_terminal_events, indexed_from_parts, level_for_subscription_uri,
+    normalize_subscribe_levels, page_deliveries, page_subscribe_rows, paginate_subscribe_request,
+    SubscriptionEntry,
 };
 pub use event_manager_factory::*;
 pub use memory_mock::*;
