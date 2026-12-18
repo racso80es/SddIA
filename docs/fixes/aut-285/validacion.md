@@ -50,9 +50,9 @@ git_changes:
 - docs/audits/AUT-285.md
 - docs/fixes/aut-285/
 validated_base_sha: b1e35d117eab4bf09cc821e685c92c31e5ac7a0e
-validated_head_sha: b1e35d117eab4bf09cc821e685c92c31e5ac7a0e
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 05b22528e00e69eaed489bb3ab7596d8b10e5ac1
+validated_tree_sha: e43256120d0c3a74c44d5b9898d14398c5acdca7
+diff_digest: sha256:c950114454e39cba87aca88480142b454fafec7dfdee67b209fb6cec419c4678
 ---
 
 # Validación — AUT-285 (Argos / Verificación)
