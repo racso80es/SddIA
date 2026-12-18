@@ -10,7 +10,7 @@ tracker_ref: AUT-295
 execution_id: "ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298"
 agent: tekton
 verdict: ok
-status: prep-resume-ready
+status: verification-executed
 phases_closed:
   - L1
   - L2
@@ -19,9 +19,9 @@ phases_closed:
   - L5
 ---
 
-# Execution — AUT-295 (prep pre-resume)
+# Execution — AUT-295
 
-Ciclo vivo `ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298` quedó en `awaiting_agents` tras fase Tekton bloqueada por ELF stale. Este turno cierra L1–L5 del `plan.md` en git y documentación; **sin** `--resume` ni commit.
+Ciclo `ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298`: L1–L5 del `plan.md` cerradas (`phases_closed`: L1–L5, `status: done` en plan). Verificación Argos ejecutada en `--resume` #2; criterios CA-5 y CA-8 cerrados con evidencia empírica abajo.
 
 ## Commits en rama
 
@@ -47,16 +47,16 @@ Ciclo vivo `ec4e64f0-111e-4fe0-a8b4-25e9fa0f0298` quedó en `awaiting_agents` tr
 | `--seal-capsules` (`execute-process`, `sddia-qa`) | `count_ok: 2`, `count_err: 0` |
 | `verify-compiled-capsules --json` | `binary_count: 41`, `crate_count: 41`, `stale_count: 0`, `success: true` |
 
-## Criterios spec (estado prep)
+## Criterios spec (cierre documental)
 
 | ID | Estado |
 |----|--------|
-| CA-1 … CA-3 | CUMPLIDO — tests unitarios en verde |
-| CA-4 | CUMPLIDO — diff de producto acotado a `agent_runtime.rs` + `residual_runner.rs` en commits citados |
-| CA-5 | Pendiente re-spawn con binario sellado en `--resume` |
-| CA-6 / CA-7 | CUMPLIDO en este prep — ver `oracle-green.log` |
-| CA-8 | Pendiente Argos / `verification` en `--resume` |
+| CA-1 … CA-3 | **APTO** — tests unitarios en verde |
+| CA-4 | **APTO** — diff acotado a `agent_runtime.rs` + `residual_runner.rs` en commits citados |
+| CA-5 | **APTO** — En fase `verification` del mismo `execution_id`, con binario sellado sobre `f67d86fb`: artefacto `mcp.json` en caché del ciclo evolucionó de 441 B (argv `--root` literal `"."`) a 467 B (`--root` resuelto al directorio raíz del proyecto core, no cwd de caché MCP). |
+| CA-6 / CA-7 | **APTO** — ver `oracle-green.log` |
+| CA-8 | **APTO** — Fase `verification` ejecutada por Argos (`composer-2.5`, ~69662 ms); evidencia runtime `kalma2-agent-runtime-evidence/v1`; `validacion.md` con `global: APTO` y CA-1…CA-8 APTO; KA-TOR-01 `binary_count == crate_count` (41/41), `stale_count: 0`. |
 
 ## Documentación (L5)
 
-`plan.md`, `implementation.md`, `execution.md` y `oracle-green.log` materializados bajo `persist_ref`.
+`plan.md`, `implementation.md`, `execution.md` y `oracle-green.log` materializados bajo `persist_ref`. Matriz CA alineada con `validacion.md` para reentrada `doc_closure` / `delivery_close`.
