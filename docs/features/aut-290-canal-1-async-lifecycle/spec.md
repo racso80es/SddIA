@@ -1,6 +1,7 @@
 ---
 
 
+
 feature_name: aut-290-canal-1-async-lifecycle
 created: "2026-12-18"
 updated: "2026-12-18"
