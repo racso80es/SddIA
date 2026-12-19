@@ -66,13 +66,17 @@ git_changes:
   porcelain_observed:
   - ' M SddIA/sddia-core/src/ports/cycle_artifact_store/memory_mock.rs'
   - ' M SddIA/sddia-core/src/ports/mod.rs'
-  - '?? SddIA/sddia-core/src/ports/cognitive_memory/'
-  - '?? docs/audits/AUT-298.md'
-  - '?? docs/features/cognitive-memory-port/'
+  - ?? SddIA/sddia-core/src/ports/cognitive_memory/
+  - ?? docs/audits/AUT-298.md
+  - ?? docs/features/cognitive-memory-port/
 blocking_findings: []
 non_blocking_findings:
 - 'T4: ports/mod.rs declara pub mod cognitive_memory sin pub use glob (evita colisión event_manager); documentado en implementation.md — no bloquea AC.'
 - Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-2…AC-4 oráculos tomados de oracle-green.log + execution.md (custody Tekton) + auditoría estática MCP.
+validated_base_sha: 5083cb60442c427f1684e3f6f63467ad80ca937f
+validated_head_sha: 3424f20fa9907dc6b2b3cf10983cb01628d34dd6
+validated_tree_sha: c36210b5e346aea44f45c53ea91ee38080bf92d8
+diff_digest: sha256:7d557e343714dc0432bdbf810e48c688ed7cd6eb80cd9f4d9d463182acac7785
 ---
 
 # Validación — cognitive-memory-port (`AUT-298`)
