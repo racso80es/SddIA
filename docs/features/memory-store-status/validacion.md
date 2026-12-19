@@ -29,12 +29,12 @@ checks:
   TECH_PRE_PR_SUITE: APTO
   KA_TOR_01: APTO
 validated_base_sha: 9a39398f97c4c31c182e3f794ca67882328f1de5
-validated_head_sha: 6fdd0bda1f83cb2e2a898d207fb44baf8b4eff0a
+validated_head_sha: 24e9304cefc7c97e7baeee44f2a2349e08984320
 blocking_findings: []
 non_blocking_findings:
 - 'clippy -D warnings en sddia-qa: hallazgos preexistentes fuera del diff'
 - DOC_EVOLUTION sin entrada dedicada AUT-302 bajo SddIA/evolution/ (no bloqueante F2)
-validated_tree_sha: 9a5b57bc36a3e6fd473ed58f0316191763682b3c
+validated_tree_sha: 44862eecef9e78e18152e802eaa17cbc3dee2880
 diff_digest: sha256:34f1c0dd3480c1d62686bf12eaed290f0baf31671f3c675985622e7e1fffeda6
 ---
 
