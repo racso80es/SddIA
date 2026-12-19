@@ -1,0 +1,20 @@
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+{"checked_schemas":14,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+{"ok":true,"scanned_files":420,"violation_count":0,"violations":[]}
+{"ok":true,"scanned_files":394,"violation_count":0,"violations":[]}
+{"ok":true,"dotenv_files_scanned":2,"shell_files_scanned":212,"violation_count":0,"violations":[]}
+OK: test-vault-literal-dotenv-load
+
+running 56 tests
+.......................................................[HEAD desacoplado cc46ada3] test: ca12 dcc
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_ca12_smoke_probe.txt
+.
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1257 filtered out; finished in 2.02s
+
+=== AUT-297 supplemental oracles 2026-12-19T09:11:24Z ===
+{"ok":true,"scanned_files":357,"violation_count":0,"violations":[]}
+{"branch":"fix/aut-297","pr_ci":{"blocked":false,"checks":[],"ci_green":true,"friction_id":null,"pr_url":"https://github.com/org/repo/pull/0"},"proofs":{"dlt_anchor":{"event_id":null,"found":false,"lookup":null,"merge_commit_hash":null,"merkle_anchored":false,"merkle_root":null,"rel":null,"transaction_digest":null},"pr_merged":{"event_id":null,"exists":false,"merge_commit_hash":null,"merged_at":null,"rel":null,"size_bytes":0,"tracker_ref":null},"qa_attestations":{"count":0,"items":[],"names":[]},"runtime_store":{"bak_count":0,"events_redb":{"exists":true,"rel":".SddIA/runtime/events.redb","size_bytes":5779456},"reanchor_queue":{"matching_refs":2,"rel":".SddIA/dlt/reanchor-queue","total_entries":2}},"success":true,"telemetry_cards":{"exists":false,"rel":null,"size_bytes":0,"tracker_ref":null},"telemetry_clusters":{"count":31,"max_name_bytes":124,"offenders":[],"within_128_bytes":true}},"success":true}
+{"binary_count": 41, "crate_count": 41, "stale_count": 0, "missing_count": 0, "success": true}
