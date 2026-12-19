@@ -35,13 +35,13 @@ checks:
   KA_TOR_01:
     result: APTO
 validated_base_sha: 9a39398f97c4c31c182e3f794ca67882328f1de5
-validated_head_sha: 396c21e052eae3a6703b5595d8b7f24d1db0ab31
+validated_head_sha: dd1e0d025d82d6b77d33acba45f69d35422ab44f
 blocking_findings: []
 non_blocking_findings:
 - 'clippy -D warnings en sddia-qa: hallazgos preexistentes fuera del diff'
 - DOC_EVOLUTION sin entrada dedicada AUT-302 bajo SddIA/evolution/ (no bloqueante F2)
-validated_tree_sha: d017b68beed34fe38691b97ef547afddd8058024
-diff_digest: sha256:2ef972650146aeffce0af373d50c9beebb996ce4327a3f5554bc3ec2dcc48524
+validated_tree_sha: d3856e4ba00416ac68258eccd988ff7323f6c881
+diff_digest: sha256:34f1c0dd3480c1d62686bf12eaed290f0baf31671f3c675985622e7e1fffeda6
 ---
 
 # Validación — memory-store-status (`AUT-302`)
