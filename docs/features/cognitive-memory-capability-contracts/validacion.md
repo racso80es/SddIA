@@ -77,9 +77,9 @@ non_blocking_findings:
 - Argos no re-ejecuta verify-capability-contracts/seal/DCC en esta sesión (run_check sddia-qa no en PATH whitelist); AC-1…AC-4/KA-TOR-01 tomados de oracle-green.log + execution.md + auditoría estática MCP.
 - Porcelain residual observabilidad (map-snapshot / eda-coverage) no es superficie AUT-299; entrega principal ya materializada en disco (schemas ×3 + index + sddia-qa).
 validated_base_sha: f02d841a4057e476cf768b7ccdc19a271de5a03d
-validated_head_sha: 29767e7aecf62416c2dadab6f12e76cea5023c5e
-validated_tree_sha: 96252abd6d864859655376f3ed76559136065632
-diff_digest: sha256:678b2db05c71f6a1403ef45bc039335078ad1d0e6c8d442d4fcb84b53580c384
+validated_head_sha: 112692410f90ffd9782288369e39e79b859d0cd1
+validated_tree_sha: 1dc0bdf73a72210eb440c8906fcbe0ecbd19f928
+diff_digest: sha256:cbb52501fcf00f575c55949c0010f9befb4a54ff3e08282b0ad54f32844b2a94
 ---
 
 # Validación — cognitive-memory-capability-contracts (`AUT-299`)
