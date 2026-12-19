@@ -34,6 +34,8 @@ checks:
     result: APTO
   KA_TOR_01:
     result: APTO
+validated_base_sha: "9a39398f97c4c31c182e3f794ca67882328f1de5"
+validated_head_sha: "7f180791"
 blocking_findings: []
 non_blocking_findings:
   - "clippy -D warnings en sddia-qa: hallazgos preexistentes fuera del diff; diagnóstico documentado en oracle-green.log"
