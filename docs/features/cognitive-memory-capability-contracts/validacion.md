@@ -50,9 +50,9 @@ oracle_evidence:
   custody_execution_md: docs/features/cognitive-memory-capability-contracts/execution.md
   verify_capability_contracts: 'custody Tekton: exit=0 ok=true checked_contracts=21 indexed_rows=21 errors=[]'
   sddia_qa_lib_failclosed: 'custody Tekton: 2 passed (taxonomy_gap_absent_disk_and_index_fails_closed, repo_capability_contracts_pass_qa_gate)'
-  f5_io_contracts: 'lancedb-memory-adapter → [memory.evolution_store, memory.pref_vector, memory.thought_graph]'
-  ka_tor_01_custody: 'binary_count==crate_count==41; missing_count=0; stale_count=0; success=true'
-  dcc_pre_pr_suite: 'exit=0; PRE_PR_SUITE_FAIL=no'
+  f5_io_contracts: lancedb-memory-adapter → [memory.evolution_store, memory.pref_vector, memory.thought_graph]
+  ka_tor_01_custody: binary_count==crate_count==41; missing_count=0; stale_count=0; success=true
+  dcc_pre_pr_suite: exit=0; PRE_PR_SUITE_FAIL=no
   verify_process_integrity: OK
 git_changes:
   branch: feat/cognitive-memory-capability-contracts
@@ -70,12 +70,16 @@ git_changes:
   porcelain_observed:
   - ' M .SddIA/observability/map-snapshot.json'
   - ' M SddIA/core/eda-coverage.json'
-  - '?? docs/features/cognitive-memory-capability-contracts/_agent_handoff.md'
+  - ?? docs/features/cognitive-memory-capability-contracts/_agent_handoff.md
 blocking_findings: []
 non_blocking_findings:
 - 'clippy -p sddia-qa --lib --no-deps: exit=101 needless_as_bytes en runtime_proofs_status.rs — fuera de touchpoints AUT-299 (custody oracle-green.log).'
-- 'Argos no re-ejecuta verify-capability-contracts/seal/DCC en esta sesión (run_check sddia-qa no en PATH whitelist); AC-1…AC-4/KA-TOR-01 tomados de oracle-green.log + execution.md + auditoría estática MCP.'
-- 'Porcelain residual observabilidad (map-snapshot / eda-coverage) no es superficie AUT-299; entrega principal ya materializada en disco (schemas ×3 + index + sddia-qa).'
+- Argos no re-ejecuta verify-capability-contracts/seal/DCC en esta sesión (run_check sddia-qa no en PATH whitelist); AC-1…AC-4/KA-TOR-01 tomados de oracle-green.log + execution.md + auditoría estática MCP.
+- Porcelain residual observabilidad (map-snapshot / eda-coverage) no es superficie AUT-299; entrega principal ya materializada en disco (schemas ×3 + index + sddia-qa).
+validated_base_sha: f02d841a4057e476cf768b7ccdc19a271de5a03d
+validated_head_sha: 29767e7aecf62416c2dadab6f12e76cea5023c5e
+validated_tree_sha: 96252abd6d864859655376f3ed76559136065632
+diff_digest: sha256:678b2db05c71f6a1403ef45bc039335078ad1d0e6c8d442d4fcb84b53580c384
 ---
 
 # Validación — cognitive-memory-capability-contracts (`AUT-299`)
