@@ -12,20 +12,6 @@ struct Parsed {
     branch: Option<String>,
 }
 
-fn env_truthy(name: &str) -> bool {
-    match std::env::var(name) {
-        Ok(v) => matches!(
-            v.trim().to_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        Err(_) => false,
-    }
-}
-
-fn skip_lab_gate() -> bool {
-    env_truthy("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE")
-}
-
 fn parse_args(args: &[String]) -> Result<Parsed, ()> {
     let mut json = false;
     let mut tracker_ref = None;
@@ -89,6 +75,7 @@ pub fn collect_pr_ci_status(
     tracker_raw: Option<&str>,
     commit_raw: Option<&str>,
     branch_raw: Option<&str>,
+    skip_lab: bool,
 ) -> Result<Value, String> {
     let tracker = sanitize_tracker_opt(tracker_raw);
     let commit = sanitize_commit_opt(commit_raw);
@@ -133,7 +120,7 @@ pub fn collect_pr_ci_status(
         &inputs,
         &state,
         &branch_name,
-        skip_lab_gate(),
+        skip_lab,
     )
     .map_err(|e| e)?;
 
@@ -234,6 +221,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         parsed.tracker_ref.as_deref(),
         parsed.commit.as_deref(),
         parsed.branch.as_deref(),
+        false,
     ) {
         Ok(v) => v,
         Err(e) => json!({
@@ -304,7 +292,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let repo = init_repo(&tmp);
         cumulo_min(&repo);
-        let v = collect_pr_ci_status(&repo, Some("bad/item"), None, Some("feat/demo")).unwrap();
+        let v = collect_pr_ci_status(&repo, Some("bad/item"), None, Some("feat/demo"), false).unwrap();
         assert_eq!(v["success"], false);
         assert_eq!(v["error"], "invalid_parameters");
     }
@@ -314,16 +302,8 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let repo = init_repo(&tmp);
         cumulo_min(&repo);
-        // assess_for_accept_merge resolves PR via gh; inject via branch that won't work —
-        // use skip lab env instead for structural test, then assert proofs section present.
-        let prev = std::env::var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE").ok();
-        std::env::set_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE", "1");
-        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo")).unwrap();
-        if let Some(p) = prev {
-            std::env::set_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE", p);
-        } else {
-            std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE");
-        }
+        // AUT-296: DI skip_lab=true (sin puente env); assert proofs section present.
+        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), true).unwrap();
         assert_eq!(v["success"], true);
         assert_eq!(v["branch"], "feat/demo");
         assert_eq!(v["pr_ci"]["blocked"], false);
@@ -337,5 +317,17 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let repo = init_repo(&tmp);
         assert_eq!(run(&repo, &[]), 1);
+    }
+
+    #[test]
+    fn aut296_cli_skip_lab_false_without_pr_is_blocked() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        cumulo_min(&repo);
+        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), false).unwrap();
+        assert_eq!(v["success"], true);
+        assert_eq!(v["branch"], "feat/demo");
+        assert_eq!(v["pr_ci"]["blocked"], true);
+        assert!(v.get("proofs").is_some());
     }
 }
