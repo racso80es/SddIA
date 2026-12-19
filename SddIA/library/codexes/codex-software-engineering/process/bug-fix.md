@@ -16,6 +16,9 @@ inputs:
 - persist_ref: Ruta lógica resuelta vía cumulo_topology
 - base_branch: Rama de origen (habitualmente master o main)
 - branch_name: Nombre de la nueva rama git a crear para la entrega
+- tracker_ref: Referencia opaca del ítem tracker (Linear/file); opcional
+- project_slug: Slug de proyecto registrado (Workspace 1×N / transporte); opcional
+- resume: Reanudar ejecución desde registro activo (true/false); opcional
 outputs:
 - fix_artifacts: Artefactos de código y el subconjunto documental requerido
 - verification_report: Resultado agregado de Argos (contenido o path de validacion.md)
