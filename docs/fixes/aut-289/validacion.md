@@ -49,9 +49,9 @@ git_changes:
 - docs/audits/AUT-289.md
 - docs/fixes/aut-289/
 validated_base_sha: 7687fb82e79f912b43577d0a90db0be14273e8eb
-validated_head_sha: 30db80745658d40015bdaa29081ef3fb6a478aba
-validated_tree_sha: 207ae9171cb5eb108c9b8e7490690a182d9b5107
-diff_digest: sha256:e78b2f0cc56f849c182c96b04b54c7c57d526f6852924e83cc1e9d0888bbeee0
+validated_head_sha: 5f74ad51d8aa158098feb619e557bc904204df73
+validated_tree_sha: fa3d7305e0ab4fbbcf4d5dfc66a5807d991e7d66
+diff_digest: sha256:11b9ca90a956bd1dc3ef6a9701ba15e2e22236caf69f332bca44bd6e797ce084
 execution_id: 41cbc2df-141d-4bc9-92d5-c7d9707bf632
 ---
 
