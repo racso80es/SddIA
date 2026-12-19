@@ -1,16 +1,54 @@
+# AUT-301 — oráculo verde (cierre Tekton, base merge 80a27f6b)
+
+TS: 2026-12-19T18:00:00Z
+
+## tests lib
+
+```
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-core-memory --lib → 3 passed
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aiua_stimulus → 11 passed
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --test memory_evolution_ingest → 4 passed (incl. publishes_vector_memory_indexed_once)
+```
+
+## release build selective (-p)
+
+```
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p sddia-core-memory -p execute-process -p lancedb-memory-adapter
+exit=0
+```
+
+## seal-capsules
+
+```
+execute-process --seal-capsules names=[execute-process,sddia-qa,lancedb-memory-adapter,sw-cycle-persist-capsule] write_genome=false write_witness=true profile=release
+count_ok=4 count_err=0
+```
+
+## KA-TOR-01
+
+```
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+```
+
+## run-dcc-pre-pr-validation-suite.sh
+
+```
 verify-tools-index: OK
 verify-process-integrity: OK
-verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
-{"checked_schemas":14,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
-{"ok":true,"scanned_files":428,"violation_count":0,"violations":[]}
-{"ok":true,"scanned_files":401,"violation_count":0,"violations":[]}
-{"ok":true,"dotenv_files_scanned":2,"shell_files_scanned":212,"violation_count":0,"violations":[]}
-OK: test-vault-literal-dotenv-load
+verify-compiled-capsules: OK — 41/41
+exit=0
+PRE_PR_SUITE_FAIL: no
+```
 
-running 56 tests
-.......................................................[HEAD desacoplado 198d2dfa] test: ca12 dcc
- 1 file changed, 1 insertion(+)
- create mode 100644 SddIA/tools/_ca12_smoke_probe.txt
-.
-test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 1.98s
+## símbolos podados (git grep *.rs)
 
+```
+VectorStore|KnowledgeChunk|ThoughtTriageService → 0 matches
+```
+
+## invariantes
+
+```
+Vector_Memory_Indexed event_type present (vector-memory-indexed.md)
+sddia-io: 0 files in diff vs main
+```
