@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-288
 created: "2026-12-19"
 process: bug-fix
@@ -6,7 +7,6 @@ phase: execution
 branch_name: fix/aut-288
 persist_ref: docs/fixes/aut-288
 tracker_ref: AUT-288
-execution_id: "07b64e95-43b2-44d9-ac6b-9c284e5795d2"
 agent: tekton
 verdict: ok
 status: forge-complete
@@ -15,8 +15,8 @@ phases_closed:
   - L2
   - L3
   - L4
+execution_id: "000154f2-5ba3-4878-adec-25bbcafba8f4"
 ---
-
 # Ejecución — AUT-288
 
 `plan.md` no emitido (spec design-ready sin blueprint). `phases_closed` = L1–L4.

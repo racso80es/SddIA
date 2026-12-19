@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-288
 created: "2026-12-19"
 process: bug-fix
@@ -7,7 +8,6 @@ branch_name: fix/aut-288
 persist_ref: docs/fixes/aut-288
 pbi_ref: AUT-288
 tracker_ref: AUT-288
-execution_id: "07b64e95-43b2-44d9-ac6b-9c284e5795d2"
 priority: high
 effort_est: S
 value_class: BLINDAJE
@@ -22,8 +22,8 @@ related:
   - AUT-279
 friction:
   - PEGAMENTO_COGNITIVO
+execution_id: "000154f2-5ba3-4878-adec-25bbcafba8f4"
 ---
-
 # Spec — AUT-288: proyectar `provides[].contract` → `io_contracts` + meta-inputs `bug-fix`
 
 Entrada: `objectives.md` + semilla Kaizen F5 + código vivo (`capabilities_manifest.rs`, `bug-fix.md`, `resolver.rs`).

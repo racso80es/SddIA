@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-288
 created: "2026-12-19"
 process: bug-fix
@@ -6,9 +7,8 @@ branch_name: fix/aut-288
 persist_ref: docs/fixes/aut-288
 pbi_ref: AUT-288
 tracker_ref: AUT-288
-execution_id: "07b64e95-43b2-44d9-ac6b-9c284e5795d2"
+execution_id: "000154f2-5ba3-4878-adec-25bbcafba8f4"
 ---
-
 # Implementación — AUT-288
 
 ## L1 — `fm_io_contracts` proyecta `provides[].contract`
