@@ -52,9 +52,9 @@ git_changes:
 - docs/audits/AUT-288.md
 - docs/fixes/aut-288/
 validated_base_sha: 7cee2fa44f4d01f27f54d541dee8751ef4ba1730
-validated_head_sha: 7cee2fa44f4d01f27f54d541dee8751ef4ba1730
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 022aeeda94b904cffb72f4b56d608ffb9296cf03
+validated_tree_sha: e88e30d3b7e4698f4348642d97527188e8e7d368
+diff_digest: sha256:5e39d9e54465d061f6ce023cdc923a4d49069a906a090ba2c8c1c21c1814fabd
 ---
 
 # Validación — AUT-288 (Argos / Verificación)
