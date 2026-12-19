@@ -18,7 +18,7 @@ document_id: PBI-MEM-04
 related_refs: ["AUT-298", "AUT-299", "AUT-300", "AUT-119"]
 agent: dedalo
 phase: diseno-refactor
-status: blueprint-ready
+status: implemented
 norm_ref: features-documentation-pattern
 project_slug: core
 execution_id: "d445671c-23ca-40c3-b37e-510788def643"

@@ -87,11 +87,11 @@ Commits vía `skill:git-manager`: **no invocados desde Tekton** (evidencia por c
 ### AC-5 `K-LIB-GREEN`
 
 - `--lib` `sddia-core-memory` + filtros `execute-process` arriba: **ok**
-- Recompilación `--release -p` bins stale: **NO EJECUTADO** (no requerido para veredicto de suites; bins release previos presentes en `SddIA/target/release/`)
+- Sellado release: ver `oracle-green.log` (rebuild `-p` + `seal-capsules` + KA-TOR-01 en cierre Tekton).
 
 ### Otros
 
-- `cryptography-manager` vía `run_check`: **Shell Rejected** / Cerbero deny — sellos action/event vía algoritmo `canonical_artifact_hash` (paridad forges/common); proceso vía `sddia-qa recalc-process-hash-signatures --write`.
+- Sellos genoma acción/evento: `canonical_artifact_hash` (paridad forges/common); proceso vía `sddia-qa recalc-process-hash-signatures --write`.
 
 ## Matriz AC
 

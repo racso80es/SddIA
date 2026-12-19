@@ -1,7 +1,7 @@
 ---
 context: ecosystem-evolution
 contract: process-contract v1.4.0
-hash_signature: "sha256:e4739748de948411a7c1064ac9bd5deb08af5daa686d944d664bd6594b60355e"
+hash_signature: "sha256:ddcf2b82dec55c9e0982d43b248d3c7795f68712d02a68edc8a30680eb5fd92d"
 inputs:
 - 'event_uri: Token lógico EventUri resuelto por EventManagerPort (eda://{family}/{event_id})'
 minteo_maximo: null
@@ -11,7 +11,7 @@ outputs:
 phases:
 - delegates_to:
   - agent:cumulo
-  intent: Leer evento domain Telemetry_Captured; capturar EvolutionEvent; persistir vía puerto EvolutionStore en {paths.vectorStore}/lancedb/; publicar Vector_Memory_Indexed tras indexación exitosa; sellar delivery_state.
+  intent: Leer evento domain Telemetry_Captured; capturar EvolutionEvent; persistir vía puerto EvolutionIngestPort → tool:lancedb-memory-adapter ({paths.lancedbStore}); publicar Vector_Memory_Indexed tras indexación exitosa; sellar delivery_state.
   name: Ingesta evolution
   requires_capability:
   - contract: fs.persist
