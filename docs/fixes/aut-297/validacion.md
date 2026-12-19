@@ -54,9 +54,9 @@ git_changes:
 - docs/audits/AUT-297.md
 - docs/fixes/aut-297/
 validated_base_sha: e4eb9fbe8942ae0527009ad4efcbaa2f29bca73d
-validated_head_sha: e4eb9fbe8942ae0527009ad4efcbaa2f29bca73d
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: eb18ba1631e9e832890d344dddef284f612f5b2d
+validated_tree_sha: fec77b077725afc416636188de5de08ed5307074
+diff_digest: sha256:74afcd403d86dd044dc774013bc7791fd9279ddb53873471af2df0f7b6ab1e40
 ---
 
 # Validación — AUT-297 (Argos / Verificación)
