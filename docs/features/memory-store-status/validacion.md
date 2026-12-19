@@ -35,10 +35,11 @@ checks:
   KA_TOR_01:
     result: APTO
 validated_base_sha: "9a39398f97c4c31c182e3f794ca67882328f1de5"
-validated_head_sha: "7f180791"
+validated_head_sha: "2bcd93a7"
 blocking_findings: []
 non_blocking_findings:
-  - "clippy -D warnings en sddia-qa: hallazgos preexistentes fuera del diff; diagnóstico documentado en oracle-green.log"
+  - "clippy -D warnings en sddia-qa: hallazgos preexistentes fuera del diff"
+  - "DOC_EVOLUTION sin entrada dedicada AUT-302 bajo SddIA/evolution/ (no bloqueante F2)"
 ---
 
 # Validación — memory-store-status (`AUT-302`)

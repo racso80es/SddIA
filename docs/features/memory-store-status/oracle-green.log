@@ -1,28 +1,15 @@
-# oracle — memory-store-status (AUT-302) — Tekton execution_id 4dc13535-…
-# generated: 2026-12-19T19:40Z (UTC+1 session)
+# oracle-green.log — memory-store-status (AUT-302)
+# custodia post-seal @ 2026-12-19T18:42Z head=2bcd93a7
 
-## Verde parcial
+cargo test -p sddia-qa --lib memory_store_status: 5 passed
+cargo build --release -p sddia-qa (CARGO_TARGET_DIR=SddIA/target): ok
+execute-process --seal-capsules names=[sddia-qa]: count_ok=1 witness_written=true
 
-git_status (MCP): dirty memory_store_status.rs + docs feature + AUT-302 audit untracked
+verify-compiled-capsules --json: success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+capabilities-manifest --json: qa_commands=47; memory-store-status io_contracts=[sddia.qa.memory-store-status.output/1.0.0]
+memory-store-status --json (release): success=true; probe=filesystem_metadata; 0 abs host en JSON
 
-SddIA/target/release/sddia-qa run-cargo-test -- -p sddia-qa --lib memory_store_status:
-  5 passed; 0 failed; 85 filtered out
+run-dcc-pre-pr-validation-suite.sh: exit 0 (delivery_close:: 56 passed)
 
-SddIA/target/release/sddia-qa memory-store-status --json:
-  exit=0 success=true active_provider=lancedb-memory-adapter
-  store.present=true probe=filesystem_metadata table_count>=0 (DA-2: no abs host)
-
-SddIA/target/release/sddia-qa capabilities-manifest --json:
-  qa_commands=47 memory-store-status io_contracts=[sddia.qa.memory-store-status.output/1.0.0] flags=[--json]
-
-## Rojo / bloqueado
-
-verify-compiled-capsules --json:
-  success=false binary_count=40 crate_count=41 stale_count=1 missing_count=0
-  stale=[sddia-qa:source_drift]
-
-cargo build --release -p sddia-qa: Shell Rejected (Cerbero whitelist)
-execute-process --seal-capsules: Shell Rejected (Cerbero whitelist)
-run-dcc-pre-pr-validation-suite.sh: NO EJECUTADO
-
-verdict: blocked (AC-4 cápsulas)
+clippy -D warnings sddia-qa: hallazgos preexistentes fuera del diff (non_blocking)
+0 touches: sddia-io/, sddia-core/, lancedb-memory-adapter/
