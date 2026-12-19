@@ -564,7 +564,13 @@ fn anchor_is_file_path(anchor: &str) -> bool {
 }
 
 /// D2/D4: cuerpo explícito gana. Si no, FS local (ruta o issue opaco). Fail-soft.
-fn hydrate_refined_body(repo: &Path, inputs: &Value, pbi_ref: Option<&str>) -> String {
+/// AUT-286: tras miss FS + `LifecycleTarget::Remote` → `fetch_issue.description`.
+fn hydrate_refined_body(
+    repo: &Path,
+    inputs: &Value,
+    pbi_ref: Option<&str>,
+    process_name: &str,
+) -> String {
     if let Some(body) = explicit_refined_body(inputs) {
         return body;
     }
@@ -574,16 +580,41 @@ fn hydrate_refined_body(repo: &Path, inputs: &Value, pbi_ref: Option<&str>) -> S
     if anchor_is_file_path(anchor) {
         return super::handlers::task_queue_manager::load_pbi_body(repo, anchor).unwrap_or_default();
     }
-    let Some(path) =
+    if let Some(path) =
         super::handlers::tracker_markdown_apply::resolve_markdown_by_tracker_ref(repo, anchor)
-    else {
-        return String::new();
-    };
-    fs::read_to_string(path)
-        .ok()
-        .map(|text| text.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_default()
+    {
+        if let Some(body) = fs::read_to_string(path)
+            .ok()
+            .map(|text| text.trim().to_string())
+            .filter(|s| !s.is_empty())
+        {
+            return body;
+        }
+    }
+    match super::tracker_lifecycle_port::resolve_target(repo, inputs) {
+        Ok(super::tracker_lifecycle_port::LifecycleTarget::Remote { .. }) => {
+            let mut request = json!({
+                "operation": "fetch_issue",
+                "issue_ref": anchor,
+            });
+            if let Some(slug) = nonempty_input(inputs, "project_slug") {
+                if let Some(obj) = request.as_object_mut() {
+                    obj.insert("project_slug".into(), json!(slug));
+                }
+            }
+            match super::tracker_lifecycle_port::invoke(repo, inputs, request, process_name) {
+                Ok(fetched) => fetched
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+                Err(_) => String::new(),
+            }
+        }
+        _ => String::new(),
+    }
 }
 
 /// D5: vista local para dirty-gate y lifecycle. No muta el `inputs` del llamador.
@@ -705,7 +736,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
 
     // AUT-283: hidratar ancla y cuerpo antes de objectives / peaje.
     let pbi_ref_owned = hydrate_pbi_ref(inputs);
-    let refined_owned = hydrate_refined_body(repo, inputs, pbi_ref_owned.as_deref());
+    let refined_owned = hydrate_refined_body(repo, inputs, pbi_ref_owned.as_deref(), process_name);
     let refined = refined_owned.as_str();
     let pbi_ref_meta = pbi_ref_owned.as_deref();
     let peaje_inputs = inputs_with_hydrated_anchors(inputs, pbi_ref_meta);
@@ -2435,4 +2466,250 @@ mod tests {
             Some("AUT-283-FIXTURE")
         );
     }
+
+    fn aut286_mission(text: &str) -> String {
+        aut283_mission(text)
+    }
+
+    fn aut286_docs_layout() -> String {
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        format!(
+            "docs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done"
+        )
+    }
+
+    fn aut286_write_linear_project(core: &Path, slug: &str) {
+        fs::create_dir_all(core.join(".SddIA/projects")).unwrap();
+        let root_abs = core
+            .canonicalize()
+            .unwrap_or_else(|_| core.to_path_buf())
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        fs::write(
+            core.join(".SddIA/projects").join(format!("{slug}.md")),
+            format!(
+                "---\nid: {slug}\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\nproject_root: \"{root_abs}\"\nmanifest_ref: .SddIA/{slug}.md\ncodex_slug: codex-software-engineering\nstatus: active\n---\n"
+            ),
+        )
+        .unwrap();
+        let layout = aut286_docs_layout();
+        fs::write(
+            core.join(".SddIA").join(format!("{slug}.md")),
+            format!(
+                "---\nid: {slug}\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ngit_remote: https://example.invalid/lab.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: linear\n  team_key: MAN\n  project_id: lab-project-uuid\n  state_map:\n    done: Done\n{layout}\n---\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn aut286_cleanup_linear(core: &Path, slug: &str) {
+        let _ = fs::remove_file(core.join(".SddIA/projects").join(format!("{slug}.md")));
+        let _ = fs::remove_file(core.join(".SddIA").join(format!("{slug}.md")));
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
+        let real = crate::core::repo::find_repo_root().expect("repo");
+        assert!(
+            !real.join(".SddIA/lab-linear-store.json").exists(),
+            "store lab no debe quedar en worktree real"
+        );
+    }
+
+    fn aut286_prep_linear_core(core: &Path) -> String {
+        use std::os::unix::fs::PermissionsExt;
+        std::env::remove_var("SDDIA_LAB_MOCK_LINEAR_URL");
+        std::env::remove_var("SDDIA_LINEAR_API_URL");
+        // No dejar RESET_STORE=1 en el padre: cada hijo lo heredaría y vaciaría el store.
+        std::env::remove_var("SDDIA_LAB_RESET_STORE");
+        let _ = fs::remove_file(core.join(".SddIA/lab-linear-store.json"));
+        fs::create_dir_all(core.join(".git")).unwrap();
+        let _ = fs::set_permissions(core.join(".git"), fs::Permissions::from_mode(0o755));
+        let slug = format!("aut286-{}", uuid::Uuid::new_v4().simple());
+        aut286_write_linear_project(core, &slug);
+        slug
+    }
+
+    #[test]
+    fn aut286_hydrate_from_linear_fetch() {
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core.as_path()));
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let slug = aut286_prep_linear_core(&core);
+        let inputs_base = json!({"project_slug": slug});
+        let created = super::super::tracker_lifecycle_port::invoke(
+            &core,
+            &inputs_base,
+            json!({
+                "operation": "create_issue",
+                "title": "AUT-286-FIXTURE",
+                "description": "---\ndocument_id: AUT-286-FIXTURE\nstatus: pending\n---\n\n# Mision fixture aut286\n\nParrafo remoto destilable unico.\n",
+                "team_key": "MAN",
+                "labels": ["pbi"],
+            }),
+            "tracker-stamp",
+        )
+        .expect("create_issue");
+        let issue_ref = created["issue_ref"].as_str().expect("issue_ref").to_string();
+        assert!(issue_ref.starts_with("MAN-"), "{issue_ref}");
+
+        let inputs = aut283_feature(
+            "aut286-solo-linear",
+            json!({
+                "item_ref": issue_ref,
+                "project_slug": slug,
+            }),
+        );
+        run(&core, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(&core, "aut286-solo-linear");
+        assert!(text.contains(&format!("pbi_ref: {issue_ref}\n")));
+        let mission = aut286_mission(&text);
+        assert!(
+            mission.contains("Mision fixture aut286"),
+            "mission={mission:?}"
+        );
+        assert!(
+            mission.contains("Parrafo remoto destilable unico."),
+            "mission={mission:?}"
+        );
+        assert_ne!(mission, "feature aut286-solo-linear");
+        aut286_cleanup_linear(&core, &slug);
+    }
+
+    #[test]
+    fn aut286_explicit_refined_wins_over_remote() {
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core.as_path()));
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let slug = aut286_prep_linear_core(&core);
+        let inputs_base = json!({"project_slug": slug});
+        let created = super::super::tracker_lifecycle_port::invoke(
+            &core,
+            &inputs_base,
+            json!({
+                "operation": "create_issue",
+                "title": "AUT-286-EXPLICIT",
+                "description": "---\ndocument_id: AUT-286-EXPLICIT\n---\n\n# Remoto no debe ganar\n\nTexto remoto.\n",
+                "team_key": "MAN",
+                "labels": ["pbi"],
+            }),
+            "tracker-stamp",
+        )
+        .expect("create_issue");
+        let issue_ref = created["issue_ref"].as_str().expect("issue_ref").to_string();
+        let inputs = aut283_feature(
+            "aut286-explicit",
+            json!({
+                "item_ref": issue_ref,
+                "project_slug": slug,
+                "refined_requirements": "Cuerpo explicito gana sobre remoto"
+            }),
+        );
+        run(&core, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(&core, "aut286-explicit");
+        assert_eq!(
+            aut286_mission(&text),
+            "Cuerpo explicito gana sobre remoto"
+        );
+        aut286_cleanup_linear(&core, &slug);
+    }
+
+    #[test]
+    fn aut286_local_markdown_wins_over_remote() {
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core.as_path()));
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let slug = aut286_prep_linear_core(&core);
+        let inputs_base = json!({"project_slug": slug});
+        let created = super::super::tracker_lifecycle_port::invoke(
+            &core,
+            &inputs_base,
+            json!({
+                "operation": "create_issue",
+                "title": "AUT-286-FS",
+                "description": "---\ndocument_id: AUT-286-FS\n---\n\n# Remoto no debe ganar\n\nTexto remoto.\n",
+                "team_key": "MAN",
+                "labels": ["pbi"],
+            }),
+            "tracker-stamp",
+        )
+        .expect("create_issue");
+        let issue_ref = created["issue_ref"].as_str().expect("issue_ref").to_string();
+        let rel = "docs/todos/pending/aut286-local.md";
+        let path = core.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            format!(
+                "---\ntracker_ref: {issue_ref}\ndocument_id: aut286-local\n---\n\n# Mision local aut286\n\nParrafo local gana sobre remoto.\n"
+            ),
+        )
+        .unwrap();
+        let inputs = aut283_feature(
+            "aut286-fs-wins",
+            json!({
+                "item_ref": issue_ref,
+                "project_slug": slug,
+            }),
+        );
+        run(&core, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(&core, "aut286-fs-wins");
+        let mission = aut286_mission(&text);
+        assert!(mission.contains("Mision local aut286"), "mission={mission:?}");
+        assert!(
+            mission.contains("Parrafo local gana sobre remoto."),
+            "mission={mission:?}"
+        );
+        assert!(!mission.contains("Remoto no debe ganar"));
+        let _ = fs::remove_file(&path);
+        aut286_cleanup_linear(&core, &slug);
+    }
+
+    #[test]
+    fn aut286_remote_miss_fail_soft() {
+        // O-4: sin tracker remoto / Unconfigured → misión genérica.
+        // Soltar LabSkipGit antes de ParallelLabGuard (evitar inversión de locks).
+        {
+            let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+            let td = tempfile::tempdir().unwrap();
+            let root = td.path();
+            write_cumulo(root);
+            let inputs = aut283_feature("aut286-unconfigured", json!({"item_ref": "AUT-286-MISS"}));
+            run(root, &inputs, "feature").expect("run ok");
+            let text = aut283_objectives(root, "aut286-unconfigured");
+            assert!(text.contains("pbi_ref: AUT-286-MISS\n"));
+            assert_eq!(aut286_mission(&text), "feature aut286-unconfigured");
+        }
+
+        // O-5: remoto configurado pero fetch falla → fail-soft.
+        // Orden de locks: ParallelLabGuard → LabSkipGitEnvGuard (igual que el resto).
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core.as_path()));
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let slug = aut286_prep_linear_core(&core);
+        let inputs = aut283_feature(
+            "aut286-fetch-miss",
+            json!({
+                "item_ref": "MISSING-1",
+                "project_slug": slug,
+            }),
+        );
+        run(&core, &inputs, "feature").expect("run ok");
+        let text = aut283_objectives(&core, "aut286-fetch-miss");
+        assert!(text.contains("pbi_ref: MISSING-1\n"));
+        assert_eq!(aut286_mission(&text), "feature aut286-fetch-miss");
+        aut286_cleanup_linear(&core, &slug);
+    }
+
 }

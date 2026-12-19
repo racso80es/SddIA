@@ -1,0 +1,9 @@
+# Ola 0 — oracle-red AUT-286
+# command: SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut286
+# captured: 2026-12-19 (pre-parche)
+# exitCode: 0
+# note: 0 tests matching filter (vacunas aún no materializadas) — baseline rojo de ausencia
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1314 filtered out; finished in 0.00s
