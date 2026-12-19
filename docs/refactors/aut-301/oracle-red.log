@@ -1,0 +1,46 @@
+# oracle-red.log — AUT-301 Ola 0 baseline (pre-mutación)
+# execution_id: d445671c-23ca-40c3-b37e-510788def643
+# captured: 2026-12-19 (Tekton Ejecución)
+# Expectativa: AC-1..AC-4 en ROJO antes de cambios productivos (KZ-PRM-01)
+
+## AC-1 K-PODA-SYMBOLS — ROJO (símbolos presentes)
+
+### VectorStore / KnowledgeChunk
+- Path: SddIA/core/memory/src/lib.rs
+- Hits: `pub struct KnowledgeChunk` + `pub trait VectorStore` (store_chunk / search_similar)
+- EmbeddingGenerator / EMBEDDING_DIM: PRESENTES (no podar)
+
+### ThoughtTriageService
+- Path: SddIA/core/memory/src/services/thought_triage.rs — `pub struct ThoughtTriageService`
+- Path: SddIA/core/memory/src/services/mod.rs — `pub mod thought_triage;`
+
+## AC-2 K-THOUGHT-ALIGN — ROJO (genoma niega emisión)
+
+- SddIA/actions/persist-thought-record.md v1.1.0:
+  - «No emite Thought_Persisted: el adaptador lancedb-thought-repo es el emisor autorizado»
+  - Límites: «Sin emisión ECST desde esta acción»
+  - Paso 1 cita tool:thought-graph-access / operation: store (ruta obsoleta)
+- SddIA/events/domain/thought-persisted.md emisores:
+  - thought-triage-service
+  - lancedb-thought-repo
+- Runtime vivo (aiua_stimulus::persist_thought_record): SÍ publica Thought_Persisted con emitter_agent=aiua-stimulus-processing
+
+## AC-3 / AC-4 K-INGEST-ALIGN / K-VMI-PRESERVE-EMIT — ROJO (sin publish VMI)
+
+- SddIA/engine/execute-process/src/engine/memory_evolution_ingest_core.rs:
+  - ingest_ecst_body_with_port indexa vía EvolutionIngestPort; NO hay publish_ecst / Vector_Memory_Indexed
+- SddIA/events/domain/vector-memory-indexed.md emisores documentados:
+  - evolution-proxy-service / lancedb-evolution-adapter (no memory-evolution-ingest)
+- SddIA/process/memory-evolution-ingest.md: sin mención de publicación Vector_Memory_Indexed
+- Tests memory_evolution_ingest.rs: idempotencia DI OK; sin assert VMI
+
+## Baseline git (MCP git_status)
+
+```
+?? docs/audits/AUT-301.md
+?? docs/refactors/aut-301/
+```
+
+## Veredicto Ola 0
+
+ROJO documentado. Listo para T1–T4.

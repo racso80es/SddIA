@@ -1,7 +1,7 @@
 ---
 uuid: "a37f9f1d-8f2a-441f-9357-776d65553362"
 name: "persist-thought-record"
-version: "1.1.0"
+version: "1.2.0"
 contract: "actions-contract v1.3.0"
 context: "ecosystem-evolution"
 capabilities:
@@ -14,7 +14,7 @@ outputs:
   - "success": "boolean"
   - "thought_id": "string; node_id SHA-256"
   - "persisted": "boolean"
-hash_signature: "sha256:5f78928f2cbee19a3d0e0c68e2801254504d5c5692306b218c3ab68f351f1320"
+hash_signature: "sha256:4532327632c2f7e44115149bb745a0f827dc9aa61e196ec91f9f45ac259f0595"
 minteo_maximo: null
 porcentaje_de_exito: null
 ---
@@ -23,19 +23,19 @@ porcentaje_de_exito: null
 
 ## 1. Propósito
 
-Persistir el par estímulo/respuesta en el grafo de pensamiento. **No** emite `Thought_Persisted`: el adaptador `lancedb-thought-repo` es el emisor autorizado.
+Persistir el par estímulo/respuesta en el grafo de pensamiento vía cápsula DI. Tras `thought.store` exitoso, el handler nativo **sí** publica ECST `Thought_Persisted` con emisor autorizado `aiua-stimulus-processing` (paridad AUT-119: emisión post-cápsula en orquestador).
 
 ## 2. Orquestación
 
 Handler nativo `handlers::aiua_stimulus::persist_thought_record`.
 
-### Paso 1 — Store (`tool:thought-graph-access`)
+### Paso 1 — Store (`tool:lancedb-memory-adapter` / selector MEM-02)
 
 `content` = `stimulus:\n{prompt}\n\nresponse:\n{response_text}`.
 
 ```json
 {
-  "operation": "store",
+  "operation": "thought.store",
   "content": "<content>",
   "metadata": "<metadata|{status: ACTIVE}>",
   "repository_path": "<repository_path resuelta por Cúmulo>"
@@ -45,7 +45,11 @@ Handler nativo `handlers::aiua_stimulus::persist_thought_record`.
 - Abortar si `success` es `false` o `exitCode != 0`.
 - `thought_id` ← `result.node_id`.
 
-### Paso 2 — Cierre
+### Paso 2 — Emitir `Thought_Persisted` (handler nativo)
+
+Tras store exitoso el orquestador publica ECST domain `Thought_Persisted` (`emitter_agent: aiua-stimulus-processing`) con payload REQUIRED (`node_id`, `parent_id`, `status`, `store_path`). Fail-soft: fallo de publish no revierte el store.
+
+### Paso 3 — Cierre
 
 ```json
 {
@@ -57,4 +61,4 @@ Handler nativo `handlers::aiua_stimulus::persist_thought_record`.
 
 ## 3. Límites
 
-* Sin emisión ECST desde esta acción. Sin Kalma2 UI. Sin HTTP Gemini.
+* Emisión ECST solo desde el handler orquestador (no desde la cápsula LanceDB). Sin Kalma2 UI. Sin HTTP Gemini.

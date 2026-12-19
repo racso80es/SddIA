@@ -3,6 +3,7 @@
 mod common;
 
 use common::{install_backend, lab_repo, LabBackend};
+use execute_process::engine::eda_port;
 use execute_process::engine::memory_evolution_ingest_core::{
     ingest_domain_event_file_with_port, lancedb_uri, vector_store_root, EvolutionIngestPort,
 };
@@ -92,6 +93,21 @@ fn with_redb_lab<F: FnOnce(&Path, &str)>(f: F) {
     let _ = fs::remove_dir_all(&repo);
 }
 
+fn count_vmi(repo: &Path) -> usize {
+    eda_port::list_pending_ecsts_live(repo, 10_000)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| e.get("event_type").and_then(|v| v.as_str()) == Some("Vector_Memory_Indexed"))
+        .count()
+}
+
+fn find_vmi(repo: &Path) -> Option<Value> {
+    eda_port::list_pending_ecsts_live(repo, 10_000)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|e| e.get("event_type").and_then(|v| v.as_str()) == Some("Vector_Memory_Indexed"))
+}
+
 #[test]
 fn memory_evolution_ingest_persists_via_di_port_and_is_idempotent() {
     with_redb_lab(|repo, rel| {
@@ -107,6 +123,53 @@ fn memory_evolution_ingest_persists_via_di_port_and_is_idempotent() {
         let second = ingest_domain_event_file_with_port(repo, rel, &port);
         assert_eq!(second["ok"].as_bool(), Some(true), "{second}");
         assert_eq!(second["skipped"].as_str(), Some("already_indexed"));
+    });
+}
+
+#[test]
+fn memory_evolution_ingest_publishes_vector_memory_indexed_once() {
+    with_redb_lab(|repo, rel| {
+        let port = MockEvolutionIngestPort::default();
+        let before = count_vmi(repo);
+
+        let result = ingest_domain_event_file_with_port(repo, rel, &port);
+        assert_eq!(result["ok"].as_bool(), Some(true), "{result}");
+        let record_id = result["record_id"].as_str().unwrap();
+
+        let vmi = find_vmi(repo).expect("Vector_Memory_Indexed published after first ingest");
+        assert_eq!(
+            vmi.get("emitter_agent").and_then(|v| v.as_str()),
+            Some("memory-evolution-ingest")
+        );
+        let payload = vmi.get("payload").expect("payload");
+        assert_eq!(payload.get("record_id").and_then(|v| v.as_str()), Some(record_id));
+        assert_eq!(
+            payload.get("record_class").and_then(|v| v.as_str()),
+            Some("evolution")
+        );
+        let store_path = payload
+            .get("store_path")
+            .and_then(|v| v.as_str())
+            .expect("store_path");
+        assert_eq!(store_path, lancedb_uri(repo).to_string_lossy().as_ref());
+        assert_eq!(count_vmi(repo), before + 1);
+
+        let second = ingest_domain_event_file_with_port(repo, rel, &port);
+        assert_eq!(second["skipped"].as_str(), Some("already_indexed"));
+        assert_eq!(
+            count_vmi(repo),
+            before + 1,
+            "already_indexed must not publish a second VMI"
+        );
+
+        let json_path = vector_store_root(repo)
+            .join("evolution")
+            .join(format!("{record_id}.json"));
+        assert!(
+            !json_path.is_file(),
+            "JSON fallback written at {}",
+            json_path.display()
+        );
     });
 }
 

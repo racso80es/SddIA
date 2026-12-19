@@ -1,0 +1,54 @@
+# AUT-301 — oráculo verde (cierre Tekton, base merge 80a27f6b)
+
+TS: 2026-12-19T18:00:00Z
+
+## tests lib
+
+```
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-core-memory --lib → 3 passed
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aiua_stimulus → 11 passed
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --test memory_evolution_ingest → 4 passed (incl. publishes_vector_memory_indexed_once)
+```
+
+## release build selective (-p)
+
+```
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p sddia-core-memory -p execute-process -p lancedb-memory-adapter
+exit=0
+```
+
+## seal-capsules
+
+```
+execute-process --seal-capsules names=[execute-process,sddia-qa,lancedb-memory-adapter,sw-cycle-persist-capsule] write_genome=false write_witness=true profile=release
+count_ok=4 count_err=0
+```
+
+## KA-TOR-01
+
+```
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+```
+
+## run-dcc-pre-pr-validation-suite.sh
+
+```
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41
+exit=0
+PRE_PR_SUITE_FAIL: no
+```
+
+## símbolos podados (git grep *.rs)
+
+```
+VectorStore|KnowledgeChunk|ThoughtTriageService → 0 matches
+```
+
+## invariantes
+
+```
+Vector_Memory_Indexed event_type present (vector-memory-indexed.md)
+sddia-io: 0 files in diff vs main
+```
