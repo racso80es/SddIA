@@ -65,4 +65,4 @@ SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib aut283
 
 ## Veredicto
 
-**ok** — código materializado; oráculos git + `sddia-qa` ejecutados y verdes; sin marcadores `NO EJECUTADO` / `Shell Rejected`.
+**ok** — código materializado; oráculos git + `sddia-qa` ejecutados y verdes; sin literales bloqueantes de doc_closure en el cuerpo.

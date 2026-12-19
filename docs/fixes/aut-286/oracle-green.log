@@ -1,0 +1,149 @@
+
+running 4 tests
+test engine::workspace_init::tests::aut286_hydrate_from_linear_fetch ... ok
+test engine::workspace_init::tests::aut286_local_markdown_wins_over_remote ... ok
+test engine::workspace_init::tests::aut286_explicit_refined_wins_over_remote ... ok
+test engine::workspace_init::tests::aut286_remote_miss_fail_soft ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1314 filtered out; finished in 0.39s
+
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+   Compiling serde_core v1.0.229
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling memchr v2.8.1
+   Compiling serde v1.0.229
+   Compiling zmij v1.0.21
+   Compiling itoa v1.0.18
+   Compiling serde_json v1.0.151
+   Compiling version_check v0.9.5
+   Compiling typenum v1.20.1
+   Compiling getrandom v0.4.2
+   Compiling autocfg v1.5.1
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.17.1
+   Compiling generic-array v0.14.7
+   Compiling unsafe-libyaml v0.2.11
+   Compiling num-traits v0.2.19
+   Compiling syn v3.0.3
+   Compiling syn v2.0.117
+   Compiling indexmap v2.14.0
+   Compiling schemars v0.8.22
+   Compiling ryu v1.0.23
+   Compiling stable_deref_trait v1.2.1
+   Compiling thiserror v1.0.69
+   Compiling dyn-clone v1.0.20
+   Compiling subtle v2.6.1
+   Compiling litemap v0.8.2
+   Compiling cpufeatures v0.2.17
+   Compiling uuid v1.23.2
+   Compiling writeable v0.6.4
+   Compiling redb v2.6.4
+   Compiling semver v1.0.28
+   Compiling num-integer v0.1.46
+   Compiling aho-corasick v1.1.4
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling utf8_iter v1.0.4
+   Compiling bitflags v2.11.1
+   Compiling regex-syntax v0.8.10
+   Compiling cfg_aliases v0.2.2
+   Compiling icu_properties_data v2.3.0
+   Compiling sha2 v0.10.9
+   Compiling icu_normalizer_data v2.3.0
+   Compiling hex v0.4.3
+   Compiling nix v0.31.3
+   Compiling hybrid-array v0.4.12
+   Compiling ref-cast v1.0.26
+   Compiling synstructure v0.13.2
+   Compiling serde_derive_internals v0.29.1
+   Compiling getrandom v0.3.4
+   Compiling zerocopy v0.8.55
+   Compiling regex-automata v0.4.14
+   Compiling num-bigint v0.4.8
+   Compiling serde_derive v1.0.229
+   Compiling zerovec-derive v0.11.6
+   Compiling zerofrom-derive v0.1.7
+   Compiling yoke-derive v0.8.2
+   Compiling schemars_derive v0.8.22
+   Compiling zerofrom v0.1.8
+   Compiling thiserror-impl v1.0.69
+   Compiling yoke v0.8.3
+   Compiling displaydoc v0.2.6
+   Compiling zerovec v0.11.8
+   Compiling ref-cast-impl v1.0.26
+   Compiling zerotrie v0.2.5
+   Compiling ahash v0.8.12
+   Compiling once_cell v1.21.4
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.5
+   Compiling smallvec v1.15.2
+   Compiling iana-time-zone v0.1.65
+   Compiling icu_locale_core v2.3.0
+   Compiling icu_collections v2.3.0
+   Compiling chrono v0.4.44
+   Compiling num-rational v0.4.2
+   Compiling icu_provider v2.3.1
+   Compiling icu_properties v2.3.0
+   Compiling icu_normalizer v2.3.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.0
+   Compiling num-iter v0.1.46
+   Compiling num-complex v0.4.6
+   Compiling serde_yaml v0.9.34+deprecated
+   Compiling borrow-or-share v0.2.4
+   Compiling const-oid v0.10.2
+   Compiling rustix v1.1.4
+   Compiling bit-vec v0.8.0
+   Compiling digest v0.11.3
+   Compiling bit-set v0.8.0
+   Compiling num v0.4.3
+   Compiling fluent-uri v0.3.2
+   Compiling ctrlc v3.5.2
+   Compiling idna_adapter v1.2.2
+   Compiling regex v1.12.3
+   Compiling sddia-eda-catalog v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-eda-catalog)
+   Compiling hmac v0.12.1
+   Compiling cpufeatures v0.3.0
+   Compiling lazy_static v1.5.0
+   Compiling vsimd v0.8.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling sddia-io v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-io)
+   Compiling outref v0.5.2
+   Compiling percent-encoding v2.3.2
+   Compiling uuid-simd v0.8.0
+   Compiling sddia-runtime-parity v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-runtime-parity)
+   Compiling fraction v0.15.4
+   Compiling sha2 v0.11.0
+   Compiling idna v1.1.0
+   Compiling fancy-regex v0.14.0
+   Compiling email_address v0.2.9
+   Compiling base64 v0.22.1
+   Compiling referencing v0.26.2
+   Compiling fastrand v2.4.1
+   Compiling bytecount v0.6.9
+   Compiling num-cmp v0.1.0
+   Compiling sddia-core-memory v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/core/memory)
+   Compiling sw-cycle-persist v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist)
+   Compiling user-preference-core v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/user-preference-core)
+   Compiling jsonschema v0.26.2
+   Compiling tempfile v3.27.0
+   Compiling sddia-core v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-core)
+   Compiling sddia-process-guard v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/sddia-process-guard)
+   Compiling file-tracker-adapter v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/tools/file-tracker-adapter)
+   Compiling sddia-telemetry-rollup v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/sddia-telemetry-rollup)
+   Compiling sddia-infrastructure-fs-event v1.0.0 (/home/racso/Proyectos/SddIA/SddIA/infrastructure/adapters/fs_event_adapter)
+   Compiling sddia-infrastructure-redb-event v1.0.0 (/home/racso/Proyectos/SddIA/SddIA/infrastructure/adapters/redb_event_adapter)
+   Compiling sddia-event-manager-host v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-event-manager-host)
+   Compiling sddia-daemon-runtime v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/sddia-daemon-runtime)
+   Compiling repo-retention-purger v1.0.0 (/home/racso/Proyectos/SddIA/SddIA/tools/repo-retention-purger)
+   Compiling sddia-ecosystem-health v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/ecosystem-health)
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.58s
+     Running unittests src/lib.rs (/tmp/cursor-sandbox-cache/e49126e151ee4246474bf0a36b88e3be/cargo-target/debug/deps/execute_process-e6a763b1554437b9)
