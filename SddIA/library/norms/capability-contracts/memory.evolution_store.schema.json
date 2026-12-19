@@ -1,0 +1,31 @@
+{
+  "x-sddia": {
+    "uuid": "63471885-edbf-46f1-bd4a-8383a0e36a0b",
+    "version": "1.0.0",
+    "hash_signature": "sha256:e7b4eb77744bb7af43524f908ae6f6ffd3362acb578aaf252dadb1d30192e671"
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sddia.local/capability-contracts/memory.evolution_store.schema.json",
+  "title": "memory.evolution_store",
+  "type": "object",
+  "required": ["exitCode", "namespace", "trust_tier"],
+  "properties": {
+    "exitCode": { "type": "integer" },
+    "namespace": { "type": "string", "minLength": 1 },
+    "trust_tier": {
+      "type": "string",
+      "enum": ["core_sovereign", "user_verified", "external_capsule"]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "atom_id": { "type": "string" },
+        "revision_id": { "type": "string" },
+        "operation": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "error_log": { "type": "string" }
+  },
+  "additionalProperties": true
+}
