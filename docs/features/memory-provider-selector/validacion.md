@@ -13,7 +13,7 @@ tracker_provider: linear
 tracker_ref: AUT-300
 pbi_ref: AUT-300
 document_id: PBI-MEM-02
-execution_id: "17eedbda-914f-4e89-9975-098d7a3d4ae9"
+execution_id: 17eedbda-914f-4e89-9975-098d7a3d4ae9
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -74,6 +74,10 @@ non_blocking_findings:
 - 'clippy -p execute-process --lib -D warnings exit=101: deuda preexistente en crate; fuera de touchpoints AUT-300 (oracle-green.log).'
 - 'cargo test -p execute-process --lib completo: 6 fallos forge_hu/forge_pbi (lab Linear project_id); módulo memory_provider_resolve 7/7 verde — no bloquean AC.'
 - Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-1…AC-4 oráculos tomados de oracle-green.log + execution.md (custody Tekton) + aduana Evidence Bridge.
+validated_base_sha: 7553650bdd8a7be653c4a6c9624155557f1f7125
+validated_head_sha: 4bd962abd25c903010fa412fd466d18f6918fb32
+validated_tree_sha: 0f5b989941ef18ba45b7d76f2977ae5605c3e179
+diff_digest: sha256:d0b4fabccce5b2520daf961f29bae4f330333e8d554ad0a357eaf502a51acf5d
 ---
 
 # Validación — memory-provider-selector (`AUT-300`)
