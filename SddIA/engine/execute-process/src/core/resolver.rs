@@ -37,6 +37,10 @@ const DEFAULTABLE: &[&str] = &[
     // process-creator v1.2: ambos son opcionales; la jurisdicción se infiere y el root usa [0].
     "process_jurisdiction",
     "process_domain_root",
+    // bug-fix meta-inputs orquestación (AUT-288 / process-contract v1.5.0 universales).
+    "tracker_ref",
+    "project_slug",
+    "resume",
 ];
 
 pub type ProcessDef = HashMap<String, YamlValue>;
@@ -529,5 +533,27 @@ inputs:
 
         validate_process_inputs(&def, &json!({"process_name": "audit"}), "process-creator")
             .expect("optional creator inputs");
+    }
+
+    #[test]
+    fn aut288_bug_fix_meta_inputs_are_defaultable() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - bug_summary: Semilla del defecto
+  - cumulo_topology: inyectada
+  - tracker_ref: Referencia opaca tracker; opcional
+  - project_slug: Slug proyecto; opcional
+  - resume: Reanudar; opcional
+"#,
+        )
+        .expect("process def");
+
+        validate_process_inputs(
+            &def,
+            &json!({"bug_summary": "semilla fresca sin meta-keys"}),
+            "bug-fix",
+        )
+        .expect("tracker_ref/project_slug/resume DEFAULTABLE (AUT-288)");
     }
 }

@@ -149,25 +149,46 @@ fn fm_io_contracts(text: &str) -> Vec<String> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    let mut on = false;
+    // "io" = lista legacy io_contracts:; "provides" = Metadatos Activos provides[].contract
+    let mut mode: Option<&'static str> = None;
     for line in block.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("io_contracts:") {
-            on = true;
-            continue;
-        }
-        if !on {
-            continue;
-        }
-        if let Some(item) = trimmed.strip_prefix("- ") {
-            let item = item.trim().trim_matches('"').trim_matches('\'');
-            if is_relative_token(item) {
-                out.push(item.to_string());
+        let is_top = !trimmed.is_empty()
+            && !line.starts_with(' ')
+            && !line.starts_with('\t')
+            && !trimmed.starts_with('-')
+            && !trimmed.starts_with('#');
+        if is_top {
+            if trimmed.starts_with("io_contracts:") {
+                mode = Some("io");
+                continue;
             }
+            if trimmed.starts_with("provides:") {
+                mode = Some("provides");
+                continue;
+            }
+            mode = None;
             continue;
         }
-        if !trimmed.is_empty() && !line.starts_with(' ') && !line.starts_with('\t') {
-            break;
+        match mode {
+            Some("io") => {
+                if let Some(item) = trimmed.strip_prefix("- ") {
+                    let item = item.trim().trim_matches('"').trim_matches('\'');
+                    if is_relative_token(item) {
+                        out.push(item.to_string());
+                    }
+                }
+            }
+            Some("provides") => {
+                let contract_line = trimmed.strip_prefix("- ").unwrap_or(trimmed);
+                if let Some(rest) = contract_line.strip_prefix("contract:") {
+                    let item = rest.trim().trim_matches('"').trim_matches('\'');
+                    if is_relative_token(item) {
+                        out.push(item.to_string());
+                    }
+                }
+            }
+            Some(_) | None => {}
         }
     }
     out.sort();
@@ -1162,5 +1183,74 @@ mod tests {
         assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(&raw));
         assert_eq!(first["schema_version"], "1.0.0");
         assert_eq!(first["dynamic_asset"]["domain_blind"], true);
+    }
+
+    #[test]
+    fn aut288_fm_io_contracts_from_provides_only() {
+        let text = "---\nversion: 1.0.0\nprovides:\n  - id: cap:demo\n    contract: demo.contract\n    version: 1.0.0\n---\n\n# genome\n";
+        assert_eq!(fm_io_contracts(text), vec!["demo.contract".to_string()]);
+    }
+
+    #[test]
+    fn aut288_fm_io_contracts_union_sorted_dedup() {
+        let text = "---\nio_contracts:\n  - b.contract\nprovides:\n  - id: cap:a\n    contract: a.contract\n  - id: cap:dup\n    contract: b.contract\n---\n\n# genome\n";
+        assert_eq!(
+            fm_io_contracts(text),
+            vec!["a.contract".to_string(), "b.contract".to_string()]
+        );
+    }
+
+    #[test]
+    fn aut288_fm_io_contracts_empty_without_either() {
+        let text = "---\nversion: 1.0.0\nmode: sync\ntype: tool\n---\n\n# genome\n";
+        assert!(fm_io_contracts(text).is_empty());
+    }
+
+    #[test]
+    fn aut288_collect_manifest_projects_provides_contract() {
+        let tmp = tempfile::tempdir().unwrap();
+        seed_repo(tmp.path());
+        write_named(
+            &tmp.path().join("SddIA/tools"),
+            "demo-cap.md",
+            "---\nuuid: 11111111-1111-4111-8111-111111111111\nversion: 9.9.9\nmode: sync\ntype: tool\nprovides:\n  - id: cap:demo\n    contract: demo.contract\n    version: 1.0.0\n---\n\n# demo-cap\n",
+        );
+        let value = collect_manifest(tmp.path()).unwrap();
+        assert_eq!(value["schema_version"], "1.0.0");
+        let items = value["compiled_capsules"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        let contracts = items[0]["io_contracts"].as_array().unwrap();
+        let tokens: Vec<&str> = contracts.iter().filter_map(|v| v.as_str()).collect();
+        assert!(tokens.contains(&"demo.contract"));
+        let raw = serde_json::to_string(&value).unwrap();
+        assert!(!crate::repo_baseline_status::json_has_absolute_host_paths(&raw));
+    }
+
+    #[test]
+    fn aut288_processes_bug_fix_meta_inputs() {
+        let tmp = tempfile::tempdir().unwrap();
+        seed_aut272(tmp.path());
+        let domain = "SddIA/library/codexes/codex-se/process";
+        seed_proc(
+            tmp.path(),
+            domain,
+            "bug-fix",
+            "---\nname: bug-fix\ncontract: process-contract v1.4.0\ninputs:\n- bug_summary: Semilla del defecto\n- tracker_ref: Referencia opaca tracker\n- project_slug: Slug de proyecto\n- resume: Reanudar ejecucion\noutputs:\n- fix_artifacts: Artefactos de codigo\n---\n\n# bug-fix\n",
+        );
+        let value = collect_manifest(tmp.path()).unwrap();
+        let processes = value["processes"].as_array().unwrap();
+        let bug_fix = processes
+            .iter()
+            .find(|row| row["name"].as_str() == Some("bug-fix"))
+            .unwrap();
+        let names: Vec<&str> = bug_fix["inputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row["name"].as_str())
+            .collect();
+        assert!(names.contains(&"tracker_ref"));
+        assert!(names.contains(&"project_slug"));
+        assert!(names.contains(&"resume"));
     }
 }
