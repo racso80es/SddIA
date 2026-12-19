@@ -12,7 +12,7 @@ persist_ref: docs/features/configuracion-saneada
 pbi_ref: AUT-293
 tracker_ref: AUT-293
 document_id: AUT-293
-execution_id: "4351a3a4-6f8c-469d-b141-7554bdad96fc"
+execution_id: 4351a3a4-6f8c-469d-b141-7554bdad96fc
 global: APTO
 verdict: ok
 delivery_state: ready-for-dcc
@@ -20,14 +20,14 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-prosthesis_subprocess+mcp-git_status
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "handoff-git-apto; git_evidence_digest=f02bf79842db2e6030917840cf4ea6de"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: handoff-git-apto; git_evidence_digest=f02bf79842db2e6030917840cf4ea6de
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -49,12 +49,16 @@ git_changes:
   base: main
   source: evidence-bridge+mcp-git_status+implementation.md
   paths:
-    - SddIA/tools/sddia-qa/src/sanitized_config.rs
-    - SddIA/tools/sddia-qa/src/lib.rs
-    - SddIA/tools/sddia-qa/src/main.rs
-    - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
-    - docs/features/configuracion-saneada/
-    - docs/audits/AUT-293.md
+  - SddIA/tools/sddia-qa/src/sanitized_config.rs
+  - SddIA/tools/sddia-qa/src/lib.rs
+  - SddIA/tools/sddia-qa/src/main.rs
+  - SddIA/tools/sddia-qa/src/capabilities_manifest.rs
+  - docs/features/configuracion-saneada/
+  - docs/audits/AUT-293.md
+validated_base_sha: 563d1bdc91b7d6a73a02f3a7ee08ad068d97d1ab
+validated_head_sha: e869ea14f30d8f8b6f6b3db7fc8319591cd35d11
+validated_tree_sha: 17302c55c293561c8223610422b8dffdbb93d282
+diff_digest: sha256:cfaae66b270a98f8dfa048f7274c0eb20ba2032d4c33ae47b4fdb3c770134a34
 ---
 
 # Validación — configuracion-saneada (AUT-293)
