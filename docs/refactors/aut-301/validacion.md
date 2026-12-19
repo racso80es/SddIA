@@ -35,6 +35,10 @@ phases_closed:
 - t3-align-persist-thought
 - t4-align-ingest-emit-vmi
 - t-close-lib-validacion
+validated_base_sha: 80a27f6b85b34c993d8bdba2cab4634cf29e5e37
+validated_head_sha: a684ee78178aff976bf7d9ba63520bfbdf705edf
+validated_tree_sha: 2977f10db13e878b7ca15a2c1a41b31f01e6327a
+diff_digest: sha256:d2d8cae134ca5d19e2a83099b54aa2556cdff4c6a15b47273a1cdd0ebeec74fd
 ---
 
 # Validación — AUT-301 (Argos / Verificación)
