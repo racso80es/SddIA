@@ -66,7 +66,7 @@ impl CycleArtifactStorePort for InMemoryCycleArtifactStore {
         g.criteria
             .get(&req.artifact.id)
             .cloned()
-            .ok_or_else(|| CycleArtifactStoreError::NotFound(req.artifact.id))
+            .ok_or(CycleArtifactStoreError::NotFound(req.artifact.id))
     }
 
     fn get_validation_verdict(
@@ -77,7 +77,7 @@ impl CycleArtifactStorePort for InMemoryCycleArtifactStore {
         g.verdicts
             .get(&req.artifact.id)
             .cloned()
-            .ok_or_else(|| CycleArtifactStoreError::NotFound(req.artifact.id))
+            .ok_or(CycleArtifactStoreError::NotFound(req.artifact.id))
     }
 
     fn record_scope_trim(
