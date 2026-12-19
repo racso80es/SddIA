@@ -172,6 +172,9 @@ pub fn collect_report(repo: &Path) -> Value {
                 if !path.is_dir() {
                     continue;
                 }
+                if !name.ends_with(".lance") {
+                    continue;
+                }
                 if let Some(row) = scan_lance_table(repo, &store_dir, &name) {
                     tables.push(row);
                 }
@@ -301,5 +304,37 @@ bindings:
         assert_eq!(tables[0]["name"], "evolution.lance");
         assert_eq!(tables[0]["uncompacted_versions"], 1);
         assert_eq!(tables[0]["embedding_dim"], 384);
+        assert!(tables[0]["logical_bytes"].as_u64().unwrap() > 0);
+    }
+
+    #[test]
+    fn cargo_toml_has_no_store_deps() {
+        let manifest = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+        for forbidden in ["lancedb", "arrow", "tokio"] {
+            let hit = manifest.lines().any(|line| {
+                let t = line.trim();
+                !t.starts_with('#') && t.contains(forbidden)
+            });
+            assert!(!hit, "Cargo.toml de sddia-qa no debe declarar {forbidden}");
+        }
+    }
+
+    #[test]
+    fn io_contract_ssot_nonempty() {
+        assert!(crate::capabilities_manifest::qa_command_slugs().contains(&"memory-store-status"));
+        // Paridad con brazo `qa_io_contracts_ssot("memory-store-status")` en capabilities_manifest.
+        assert_eq!(SCHEMA_ID, "sddia.qa.memory-store-status.output/1.0.0");
+        assert!(!SCHEMA_ID.is_empty());
+    }
+
+    #[test]
+    fn serialized_report_has_no_absolute_host_paths() {
+        let store_rel = ".SddIA/vector_store/lancedb_missing";
+        let dir = fixture_repo(store_rel);
+        let body = collect_report(dir.path());
+        let sanitized = sanitize_value(dir.path(), body.clone());
+        let raw = serde_json::to_string(&sanitized).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
+        assert_eq!(body["store"]["probe"], "filesystem_metadata");
     }
 }
