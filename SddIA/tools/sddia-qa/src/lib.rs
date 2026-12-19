@@ -4,6 +4,7 @@ pub mod capabilities_manifest;
 pub mod execution_status;
 pub mod linear_anomaly_tracker;
 pub mod list_anomalies;
+pub mod memory_store_status;
 pub mod merge_window_status;
 pub mod pr_ci_status;
 pub mod resolve_anomaly;

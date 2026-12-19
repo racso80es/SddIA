@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `967abb75-aed9-44be-b148-1ae461661a3b` | 2026-12-19 | AUT-302 memory-store-status — primitiva Canal 1 RO M5 en sddia-qa — PBI-MEM-05: auditar salud del memory store sin deps LanceDB en el binario QA | CANONICO | `SddIA/evolution/967abb75-aed9-44be-b148-1ae461661a3b.md` |
 | `b1a78289-f207-4dd4-bd99-62b7f670cb67` | 2026-12-19 | refactor/aut-301 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b1a78289-f207-4dd4-bd99-62b7f670cb67.md` |
 | `380cd4b1-df35-4dae-bab1-28f69246fb8e` | 2026-12-19 | feat/cognitive-memory-capability-contracts — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/380cd4b1-df35-4dae-bab1-28f69246fb8e.md` |
 | `8418d5a2-4067-41cc-8431-120d3ae3b4e9` | 2026-12-19 | feat/memory-provider-selector — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/8418d5a2-4067-41cc-8431-120d3ae3b4e9.md` |

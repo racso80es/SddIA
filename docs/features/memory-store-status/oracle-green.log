@@ -1,0 +1,15 @@
+# oracle-green.log — memory-store-status (AUT-302)
+# custodia post-seal @ 2026-12-19T18:42Z head=2bcd93a7
+
+cargo test -p sddia-qa --lib memory_store_status: 5 passed
+cargo build --release -p sddia-qa (CARGO_TARGET_DIR=SddIA/target): ok
+execute-process --seal-capsules names=[sddia-qa]: count_ok=1 witness_written=true
+
+verify-compiled-capsules --json: success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+capabilities-manifest --json: qa_commands=47; memory-store-status io_contracts=[sddia.qa.memory-store-status.output/1.0.0]
+memory-store-status --json (release): success=true; probe=filesystem_metadata; 0 abs host en JSON
+
+run-dcc-pre-pr-validation-suite.sh: exit 0 (delivery_close:: 56 passed)
+
+clippy -D warnings sddia-qa: hallazgos preexistentes fuera del diff (non_blocking)
+0 touches: sddia-io/, sddia-core/, lancedb-memory-adapter/

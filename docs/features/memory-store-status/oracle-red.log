@@ -1,0 +1,7 @@
+# oracle-red.log — memory-store-status (AUT-302)
+# baseline main @ 9a39398f — pre-forja
+# 2026-12-19
+
+F5 capabilities-manifest: qa_commands=46 (sin slug memory-store-status)
+sddia-qa memory-store-status --json: subcomando ausente (unknown command / help)
+qa_io_contracts_ssot: sin entrada memory-store-status

@@ -90,6 +90,7 @@ Comandos:\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
   execution-status --json --execution-id <ID>\n\
   sanitized-config --json [--get <KEY> | --set <KEY> --value <VAL>]\n\
+  memory-store-status --json\n\
   runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n\
   pr-ci-status [--json] [--branch <BRANCH>] [--pr-url <URL>] [--tracker-ref <ITEM>] [--commit <SHA>]\n\
   merge-window-status --json --from <SHA> --to <SHA>\n"
@@ -271,6 +272,7 @@ fn main() {
         "evolution-write" => evolution_write::run(&repo, rest),
         "execution-status" => sddia_qa::execution_status::run(&repo, rest),
         "sanitized-config" => sddia_qa::sanitized_config::run(&repo, rest),
+        "memory-store-status" => sddia_qa::memory_store_status::run(&repo, rest),
         "gate-evolution" => gate_evolution::run_gate(&repo, rest),
         "gate-event-manager-port" => {
             gate_event_manager_port::run(&repo, has_flag(rest, "--json"))
