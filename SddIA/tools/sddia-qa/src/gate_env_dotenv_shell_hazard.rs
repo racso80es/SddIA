@@ -1,11 +1,12 @@
-//! AUT-120 / KA-ENV-2..3: valores dotenv sin comillas con metacaracteres de shell y `source`/`.`
+//! AUT-120 / AUT-287 / KA-ENV-2..3: valores dotenv sin comillas con metacaracteres de shell
+//! (incl. espacio/tab) y `source`/`.`
 //! directo sobre ficheros `.env` en scripts del ecosistema.
 
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SHELL_META: &[char] = &['|', '&', ';', '<', '>', '$', '`', '\n', '\r'];
+const SHELL_META: &[char] = &['|', '&', ';', '<', '>', '$', '`', ' ', '\t', '\n', '\r'];
 
 /// Scripts que documentan el anti-patrón de forma controlada (solo en comentarios / cadenas de test del gate).
 const SHELL_SOURCE_ALLOW: &[&str] = &["SddIA/tools/sddia-qa/src/gate_env_dotenv_shell_hazard.rs"];
@@ -98,7 +99,7 @@ fn scan_dotenv_file(repo: &Path, path: &Path) -> Vec<Violation> {
                 path: rel.clone(),
                 line: idx as u32 + 1,
                 key: Some(key),
-                hint: "Entrecomillar el valor (\"...\") o escapar metacaracteres; cargar con _sddia_load_vault, no source",
+                hint: "Entrecomillar el valor (\"...\") si hay espacios/tabs o metacaracteres; cargar con _sddia_load_vault, no source",
             });
         }
     }
@@ -285,5 +286,45 @@ mod tests {
         writeln!(f, "source .dev/.env").unwrap();
         let v = scan_shell_file(repo, &sh);
         assert_eq!(v.len(), 1);
+    }
+
+    /// AUT-287 O-1: espacio sin comillas → violación.
+    #[test]
+    fn detects_unquoted_space() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join(".dev")).unwrap();
+        fs::write(root.join(".dev/.env.example"), "BAD=hello world\n").unwrap();
+        let r = scan_repo(root, false);
+        assert!(r.violation_count >= 1);
+        assert_eq!(r.violations[0].key.as_deref(), Some("BAD"));
+        assert_eq!(r.violations[0].kind, "dotenv-unquoted-metachar");
+    }
+
+    /// AUT-287 O-2: tab literal sin comillas → violación.
+    #[test]
+    fn detects_unquoted_tab() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join(".dev")).unwrap();
+        fs::write(root.join(".dev/.env.example"), "TAB=hello\tworld\n").unwrap();
+        let r = scan_repo(root, false);
+        assert!(r.violation_count >= 1);
+        assert_eq!(r.violations[0].key.as_deref(), Some("TAB"));
+    }
+
+    /// AUT-287 O-3: espacios/tabs entrecomillados → OK.
+    #[test]
+    fn ignores_quoted_whitespace() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join(".dev")).unwrap();
+        fs::write(
+            root.join(".dev/.env.example"),
+            "OK=\"hello world\"\nOK2='a b'\nOK3=\"hello\tworld\"\n",
+        )
+        .unwrap();
+        let r = scan_repo(root, false);
+        assert!(r.ok, "quoted whitespace must not violate: {:?}", r.violations);
     }
 }
