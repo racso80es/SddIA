@@ -49,9 +49,9 @@ git_changes:
 - docs/audits/AUT-287.md
 - docs/fixes/aut-287/
 validated_base_sha: 786bc74a4e837b1e23fc5e48ba53f89c8b97d600
-validated_head_sha: 2350ddb942e5d6c5a0bf49ecf88426a8c8e202c1
-validated_tree_sha: c6fb963268b3af3932b1f049763c561bd834bc49
-diff_digest: sha256:52fa70c6b5eb28d3de9d56121016395cbda542b67e1abf892bf16e671b01ee18
+validated_head_sha: 06a00576782ff3249bb362629c6d96ca303a5c79
+validated_tree_sha: 82c36daa1c76bebbd534cba836bc2adc6ab145e9
+diff_digest: sha256:73964611a732a800026002c7ba8153c3c1f707c665c83ef4bcf474458574112c
 ---
 
 # Validación — AUT-287 (Argos / Verificación)
