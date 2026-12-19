@@ -48,9 +48,9 @@ git_changes:
 - docs/audits/AUT-296.md
 - docs/fixes/aut-296/
 validated_base_sha: f7db6fd8d1d0642308e0da575401e99b0cd4763c
-validated_head_sha: 9281c745ba3de87ac909d55745ebb18cde16a599
-validated_tree_sha: 9d04b14240e82e1cc1b5ef6d3a976ffd1cc17f3b
-diff_digest: sha256:31bcbd74e49ae36f603f60fac492c0a0f37e4f4b8663c2537ded28f941484c3a
+validated_head_sha: e96404d3d0b59cc470d576069c0bab193b4fea01
+validated_tree_sha: adec83f12b753c484475d6bc8831f84535fd18da
+diff_digest: sha256:e101ee0e2998a606b7f51bd72dc04051ca94e0e99692720b18e220973bda76d4
 ---
 
 # Validación — AUT-296 (Argos / Verificación)
