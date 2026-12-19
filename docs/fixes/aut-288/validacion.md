@@ -32,7 +32,7 @@ persist_ref: docs/fixes/aut-288
 tracker_ref: AUT-288
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: '56e47eee493695c975d83f311d51376d'
+git_evidence_digest: 56e47eee493695c975d83f311d51376d
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: tekton_custody_plus_argos_sddia_qa_rerun
@@ -49,11 +49,12 @@ git_changes:
 - docs/audits/AUT-288.md
 - docs/fixes/aut-288/
 validated_base_sha: 7cee2fa44f4d01f27f54d541dee8751ef4ba1730
-validated_head_sha: 67d0005d4a3cde7108c94fddd81fc927d4a932a8
-validated_tree_sha: null
-diff_digest: null
-execution_id: "000154f2-5ba3-4878-adec-25bbcafba8f4"
+validated_head_sha: 24ed132b73f5922aaff22eb68cb037155e855c77
+validated_tree_sha: 18488177caf5318ef8ffaed5955038e5f2cb4869
+diff_digest: sha256:a45e9c214cbdfa2f15cd6766b0dce4a95b3546c4f097a35230e0280b3ce58363
+execution_id: 000154f2-5ba3-4878-adec-25bbcafba8f4
 ---
+
 # Validación — AUT-288 (Argos / Verificación)
 
 ## global
