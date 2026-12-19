@@ -1,0 +1,58 @@
+# AUT-298 — oráculo verde (post-implementación IDE Tekton, base HEAD 5083cb60)
+
+TS: 2026-12-19T15:30:00Z
+
+## clippy
+
+```
+cargo clippy --manifest-path SddIA/Cargo.toml -p sddia-core --all-targets --no-deps -- -D warnings
+exit=0
+```
+
+## tests lib sddia-core
+
+```
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-core --lib
+19 passed; 0 failed (incl. ports::cognitive_memory::contract_suite::tests::suite_passes_on_memory_mock)
+```
+
+## release build selective (-p, sin --workspace)
+
+```
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml \
+  -p email-watcher -p event-bus-audit -p event-watcher -p execute-process \
+  -p github-bridge-watcher -p iota-publish-relay -p kalma2-bridge \
+  -p linear-bridge-watcher -p repo-retention-purger -p sddia-qa \
+  -p sddia-workspace-server -p telegram-watcher
+exit=0
+```
+
+## seal-capsules
+
+```
+execute-process --seal-capsules --inputs
+  names=12 write_genome=false write_witness=true profile=release
+count_ok=12 count_err=0
+```
+
+## KA-TOR-01
+
+```
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+```
+
+## run-dcc-pre-pr-validation-suite.sh
+
+```
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41
+verify-contracts-parity: ok=true
+gate-event-manager-port: violation_count=0
+gate-eda-unit-no-real-backend: violation_count=0
+gate-env-dotenv-shell-hazard: violation_count=0
+test-vault-literal-dotenv-load: OK
+cargo test -p execute-process --lib delivery_close:: → 56 passed
+exit=0
+PRE_PR_SUITE_FAIL: no
+```
