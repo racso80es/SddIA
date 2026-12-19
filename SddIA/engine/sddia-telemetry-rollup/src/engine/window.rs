@@ -202,6 +202,7 @@ pub fn build_window_report(
     generated_at_utc: String,
 ) -> WindowRollupReportDto {
     sort_for_rework(&mut runs);
+    // L-REWORK top-level: compute_rework es tracker-aware → coherente con by_tracker_ref + untracked.
     let (duration_ms_total, rework_duration_ms, rework_ratio) = compute_rework(&runs);
     let blocked_phases = blocked_phases_for_runs(&runs);
     let by_tracker_ref = build_by_tracker_ref(&runs);
@@ -321,10 +322,249 @@ mod tests {
             "2026-01-02T00:00:00Z".into(),
         );
         assert_eq!(report.duration_ms_total, 180);
-        assert_eq!(report.rework_duration_ms, 80);
+        // AUT-289: top-level scoped por tracker_ref (fail=50; AUT-208 no rerun cruzado).
+        assert_eq!(report.rework_duration_ms, 50);
         assert_eq!(report.by_tracker_ref.len(), 2);
         assert_eq!(report.by_tracker_ref["AUT-209"].runs_total, 2);
         assert_eq!(report.by_tracker_ref["AUT-209"].duration_ms_total, 150);
         assert_eq!(report.by_tracker_ref["AUT-209"].rework_duration_ms, 50);
+        assert_eq!(report.by_tracker_ref["AUT-208"].rework_duration_ms, 0);
+    }
+
+    #[test]
+    fn aut289_window_rework_scoped_by_tracker_ref() {
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+            ProcessExecutionTelemetryDto,
+        };
+
+        fn run(
+            id: &str,
+            tr: Option<&str>,
+            started: &str,
+            duration: i64,
+            status: ProcessExecutionStatusDto,
+        ) -> ProcessExecutionTelemetryDto {
+            ProcessExecutionTelemetryDto {
+                event_id: format!("e-{id}"),
+                execution_id: id.into(),
+                correlation_id: None,
+                tracker_ref: tr.map(str::to_string),
+                process_name: "feature".into(),
+                started_at_utc: started.into(),
+                finished_at_utc: started.into(),
+                duration_ms: duration,
+                exit_code: 0,
+                status,
+                phases: vec![],
+                friction_codes: vec![],
+                llm_usage: LlmUsageDto {
+                    source: LlmUsageSourceDto::Unavailable,
+                    input_tokens: None,
+                    output_tokens: None,
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                    model: None,
+                    provider: None,
+                },
+            }
+        }
+
+        // O-1: fail solo en A; Completed B mismo process_name no entra en rework.
+        let runs = vec![
+            run(
+                "a1",
+                Some("AUT-A"),
+                "2026-01-01T00:00:00Z",
+                100,
+                ProcessExecutionStatusDto::Completed,
+            ),
+            run(
+                "a2",
+                Some("AUT-A"),
+                "2026-01-01T01:00:00Z",
+                50,
+                ProcessExecutionStatusDto::Failed,
+            ),
+            run(
+                "b1",
+                Some("AUT-B"),
+                "2026-01-01T02:00:00Z",
+                30,
+                ProcessExecutionStatusDto::Completed,
+            ),
+        ];
+        let report = build_window_report(
+            runs,
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T23:59:59Z",
+            "2026-01-02T00:00:00Z".into(),
+        );
+        assert_eq!(report.rework_duration_ms, 50);
+        assert_eq!(report.by_tracker_ref["AUT-A"].rework_duration_ms, 50);
+        assert_eq!(report.by_tracker_ref["AUT-B"].rework_duration_ms, 0);
+    }
+
+    #[test]
+    fn aut289_top_level_matches_by_tracker_sum() {
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+            ProcessExecutionTelemetryDto,
+        };
+
+        fn run(
+            id: &str,
+            tr: Option<&str>,
+            started: &str,
+            duration: i64,
+            status: ProcessExecutionStatusDto,
+        ) -> ProcessExecutionTelemetryDto {
+            ProcessExecutionTelemetryDto {
+                event_id: format!("e-{id}"),
+                execution_id: id.into(),
+                correlation_id: None,
+                tracker_ref: tr.map(str::to_string),
+                process_name: "feature".into(),
+                started_at_utc: started.into(),
+                finished_at_utc: started.into(),
+                duration_ms: duration,
+                exit_code: 0,
+                status,
+                phases: vec![],
+                friction_codes: vec![],
+                llm_usage: LlmUsageDto {
+                    source: LlmUsageSourceDto::Unavailable,
+                    input_tokens: None,
+                    output_tokens: None,
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                    model: None,
+                    provider: None,
+                },
+            }
+        }
+
+        // O-3 + O-4: tracked + untracked; None/"" en bucket untracked.
+        let runs = vec![
+            run(
+                "t1",
+                Some("AUT-T"),
+                "2026-01-01T00:00:00Z",
+                100,
+                ProcessExecutionStatusDto::Completed,
+            ),
+            run(
+                "t2",
+                Some("AUT-T"),
+                "2026-01-01T01:00:00Z",
+                40,
+                ProcessExecutionStatusDto::Failed,
+            ),
+            run(
+                "u1",
+                None,
+                "2026-01-01T02:00:00Z",
+                20,
+                ProcessExecutionStatusDto::Completed,
+            ),
+            run(
+                "u2",
+                Some(""),
+                "2026-01-01T03:00:00Z",
+                10,
+                ProcessExecutionStatusDto::Completed,
+            ),
+        ];
+        let report = build_window_report(
+            runs.clone(),
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T23:59:59Z",
+            "2026-01-02T00:00:00Z".into(),
+        );
+
+        let tracked_sum: i64 = report
+            .by_tracker_ref
+            .values()
+            .map(|s| s.rework_duration_ms)
+            .sum();
+        let untracked: Vec<_> = runs
+            .iter()
+            .filter(|r| r.tracker_ref.as_deref().filter(|s| !s.is_empty()).is_none())
+            .cloned()
+            .collect();
+        let (_, untracked_rework, _) = compute_rework(&untracked);
+
+        assert_eq!(tracked_sum, 40);
+        assert_eq!(untracked_rework, 10);
+        assert_eq!(report.rework_duration_ms, tracked_sum + untracked_rework);
+        assert!(!report.by_tracker_ref.contains_key(""));
+    }
+
+    #[test]
+    fn aut289_untracked_bucket_rerun() {
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto,
+            ProcessExecutionTelemetryDto,
+        };
+
+        fn run(
+            id: &str,
+            tr: Option<&str>,
+            started: &str,
+            duration: i64,
+            status: ProcessExecutionStatusDto,
+        ) -> ProcessExecutionTelemetryDto {
+            ProcessExecutionTelemetryDto {
+                event_id: format!("e-{id}"),
+                execution_id: id.into(),
+                correlation_id: None,
+                tracker_ref: tr.map(str::to_string),
+                process_name: "feature".into(),
+                started_at_utc: started.into(),
+                finished_at_utc: started.into(),
+                duration_ms: duration,
+                exit_code: 0,
+                status,
+                phases: vec![],
+                friction_codes: vec![],
+                llm_usage: LlmUsageDto {
+                    source: LlmUsageSourceDto::Unavailable,
+                    input_tokens: None,
+                    output_tokens: None,
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                    model: None,
+                    provider: None,
+                },
+            }
+        }
+
+        let runs = vec![
+            run(
+                "u1",
+                None,
+                "2026-01-01T00:00:00Z",
+                40,
+                ProcessExecutionStatusDto::Completed,
+            ),
+            run(
+                "u2",
+                Some(""),
+                "2026-01-01T01:00:00Z",
+                20,
+                ProcessExecutionStatusDto::Completed,
+            ),
+        ];
+        let report = build_window_report(
+            runs,
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T23:59:59Z",
+            "2026-01-02T00:00:00Z".into(),
+        );
+        assert_eq!(report.rework_duration_ms, 20);
+        assert!(report.by_tracker_ref.is_empty());
     }
 }
