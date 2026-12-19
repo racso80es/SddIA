@@ -29,7 +29,7 @@ process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-286
 tracker_ref: AUT-286
-execution_id: "6333bdb3-81e9-4212-a6a1-81fa0a3be811"
+execution_id: 6333bdb3-81e9-4212-a6a1-81fa0a3be811
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: dfb691755233268a4c998ed9d9e0de87
@@ -49,9 +49,9 @@ git_changes:
 - docs/audits/AUT-286.md
 - docs/fixes/aut-286/
 validated_base_sha: 3869fdf1c37cc2bb45dc76347c78b288469c3655
-validated_head_sha: 3869fdf1c37cc2bb45dc76347c78b288469c3655
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 924f8fb45284961f49f4eebbe515b5298673ef7a
+validated_tree_sha: d23a4af5b33fca26ea92af0935f4d2f88b5b9d3a
+diff_digest: sha256:d0bb9aba211f017990869416bc6bc38367c851476ec648b469e83e8cb7e35284
 ---
 
 # Validación — AUT-286 (Argos / Verificación)
