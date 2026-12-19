@@ -1,0 +1,31 @@
+{
+  "x-sddia": {
+    "uuid": "f2c8ea75-0c9d-4168-912e-63c4f9c2e6b4",
+    "version": "1.0.0",
+    "hash_signature": "sha256:1751289b5fd7d4e726fff0a48529ca5cbc4d78790c0248ed47574c06ac968f54"
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sddia.local/capability-contracts/memory.thought_graph.schema.json",
+  "title": "memory.thought_graph",
+  "type": "object",
+  "required": ["exitCode", "namespace", "trust_tier"],
+  "properties": {
+    "exitCode": { "type": "integer" },
+    "namespace": { "type": "string", "minLength": 1 },
+    "trust_tier": {
+      "type": "string",
+      "enum": ["core_sovereign", "user_verified", "external_capsule"]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "node_id": { "type": "string" },
+        "edge_delta": { "type": "integer" },
+        "operation": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "error_log": { "type": "string" }
+  },
+  "additionalProperties": true
+}

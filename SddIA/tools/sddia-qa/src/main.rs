@@ -27,7 +27,6 @@ mod telemetry_rollup;
 mod telemetry_session_close;
 mod linear_direct_cycle_e2e_lab;
 mod linear_done_gate_both_e2e_lab;
-mod verify_capability_contracts;
 
 use execute_process::core::repo::find_repo_root;
 use execute_process::engine::done_gate;
@@ -36,6 +35,7 @@ use execute_process::engine::verify_process_integrity;
 use sddia_qa::capabilities_manifest;
 use sddia_qa::gate_capsule_kind;
 use sddia_qa::repo_baseline_status;
+use sddia_qa::verify_capability_contracts;
 use sddia_qa::runtime_concurrency_status;
 use sddia_qa::runtime_proofs_status;
 use sddia_qa::verify_tools_index;

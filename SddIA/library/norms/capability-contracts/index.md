@@ -29,8 +29,11 @@ Contrato normativo de la familia: `capability-contracts-contract.md` (no constit
 | `llm-registry.schema.json` | `3bef62d7-eda0-497f-9516-31f4ab990373` | llm-registry | 1.0.0 | `sha256:9727313da869bf32ad1f2008da4f2e5d1954bc05efbdc31980dc6f4a84ac6122` |
 | `llm.infer.schema.json` | `e8dc0ac4-c58b-4892-8142-f141d824f152` | llm.infer | 1.0.0 | `sha256:810b10d5137897bd86914f813b798a63c5ee1a9110081ffa6d79c76c30572479` |
 | `llm.interact.schema.json` | `c432036f-8e70-4eb1-b9aa-acf3d620e76d` | llm.interact | 1.0.0 | `sha256:36a6153a275359e1fc23cd738d0c3b2f1c90032a59b9dd8fc357182b732e21d7` |
+| `memory.evolution_store.schema.json` | `63471885-edbf-46f1-bd4a-8383a0e36a0b` | memory.evolution_store | 1.0.0 | `sha256:e7b4eb77744bb7af43524f908ae6f6ffd3362acb578aaf252dadb1d30192e671` |
 | `memory.pref_query.schema.json` | `2e8b8c75-e093-45ea-9708-3cdfd85d5775` | memory.pref_query | 1.0.0 | `sha256:2f4fb7ba3797571336085849237f72f518c0dd2cacc8f464df894ade9c9c9e7c` |
+| `memory.pref_vector.schema.json` | `59d98a76-dccc-4bb2-9424-f908ac3e39db` | memory.pref_vector | 1.0.0 | `sha256:4ed78e0fd87491ca4d20612077699e4c1455b4a7ace26edbae6c31fb44d17b12` |
 | `memory.pref_write.schema.json` | `6134db17-fc64-48f7-a3b9-d4b870bea8b8` | memory.pref_write | 1.0.0 | `sha256:4c03d292229734a0f8e4b1b01160f33281868aed54d59b20162fe462fc577b2d` |
+| `memory.thought_graph.schema.json` | `f2c8ea75-0c9d-4168-912e-63c4f9c2e6b4` | memory.thought_graph | 1.0.0 | `sha256:1751289b5fd7d4e726fff0a48529ca5cbc4d78790c0248ed47574c06ac968f54` |
 | `proc.git_sync.schema.json` | `1071a2ba-9ae8-4258-952e-4f967221fee1` | proc.git_sync | 1.0.0 | `sha256:91ad8499ddac12522398d6ca5ce8c0f4e5928287ca04ca03d636bfa4cfb98f8f` |
 | `qa.probe.schema.json` | `d08d3727-0fd4-416f-9e9b-8ddd3233bd24` | qa.probe | 1.0.0 | `sha256:f516b84b878dfaeb53794be042b8756385fea9fe14473f56d2d2f8f9dc322aee` |
 | `tracker.lifecycle.schema.json` | `e8a7924e-3cfe-419c-9fc6-02315468c09e` | tracker.lifecycle | 1.0.0 | `sha256:19c356e83aab4ee8a4e1c6a761ac0505f2bce2df1221d6aee36643411965515a` |

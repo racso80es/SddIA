@@ -59,17 +59,18 @@ fn parse_index_rows(index_path: &Path) -> Result<BTreeMap<String, IndexRow>, Str
         let name = cols[2].trim_matches('`').to_string();
         let version = cols[3].trim_matches('`').to_string();
         let hash_signature = cols[4].trim_matches('`').to_string();
-        if rows.insert(
-            name.clone(),
-            IndexRow {
-                file,
-                uuid,
-                name,
-                version,
-                hash_signature,
-            },
-        )
-        .is_some()
+        if rows
+            .insert(
+                name.clone(),
+                IndexRow {
+                    file,
+                    uuid,
+                    name,
+                    version,
+                    hash_signature,
+                },
+            )
+            .is_some()
         {
             return Err(format!("fila duplicada en {}", index_path.display()));
         }
@@ -266,7 +267,9 @@ pub fn verify(repo: &Path) -> Value {
                     None if index_rows.contains_key(&stem) => errors.push(format!(
                         "contrato declarado en capability-taxonomy ausente en disco: {stem}.schema.json"
                     )),
-                    None => {}
+                    None => errors.push(format!(
+                        "contrato declarado en capability-taxonomy ausente en disco e índice: {stem}.schema.json"
+                    )),
                 }
             }
             for stem in disk_versions.keys() {
@@ -309,7 +312,11 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
             }
         }
     }
-    if ok { 0 } else { 1 }
+    if ok {
+        0
+    } else {
+        1
+    }
 }
 
 #[cfg(test)]
@@ -336,5 +343,88 @@ mod tests {
             .expect("indexed_rows");
         assert!(checked >= 1, "report={report}");
         assert_eq!(checked, indexed, "paridad disco↔index.md; report={report}");
+    }
+
+    /// Taxonomía declara un stem ausente en disco e índice ⇒ FAIL fail-closed.
+    #[test]
+    fn taxonomy_gap_absent_disk_and_index_fails_closed() {
+        let td = tempfile::tempdir().expect("tempdir");
+        let repo = td.path();
+        let core = repo.join("SddIA/core");
+        let norms = repo.join("SddIA/library/norms");
+        let contracts = norms.join("capability-contracts");
+        fs::create_dir_all(&core).unwrap();
+        fs::create_dir_all(&contracts).unwrap();
+
+        fs::write(
+            core.join("cumulo.paths.json"),
+            r#"{
+  "directories": {
+    "capability_contracts": "SddIA/library/norms/capability-contracts"
+  },
+  "contracts": {
+    "capability_contracts": "SddIA/library/norms/capability-contracts/capability-contracts-contract.md"
+  }
+}
+"#,
+        )
+        .unwrap();
+
+        fs::write(
+            norms.join("capability-contracts/capability-contracts-contract.md"),
+            "# stub\n",
+        )
+        .unwrap();
+
+        fs::write(
+            norms.join("capability-taxonomy.md"),
+            r#"---
+catalog:
+  - id: "memory:ghost"
+    contract: "memory.ghost"
+    version: "1.0.0"
+---
+
+# taxonomy stub
+"#,
+        )
+        .unwrap();
+
+        fs::write(
+            contracts.join("index.md"),
+            r#"---
+entity_family: "capability-contracts"
+---
+
+| Archivo fuente | uuid | name | version | hash_signature |
+|----------------|------|------|---------|----------------|
+"#,
+        )
+        .unwrap();
+
+        let report = verify(repo);
+        assert_eq!(
+            report.get("ok").and_then(|v| v.as_bool()),
+            Some(false),
+            "report={report}"
+        );
+        let errors = report
+            .get("errors")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let joined = errors
+            .iter()
+            .filter_map(|e| e.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("ausente en disco e índice"),
+            "expected fail-closed substring; report={report}"
+        );
+        assert!(
+            joined.contains("memory.ghost.schema.json"),
+            "expected stem in error; report={report}"
+        );
     }
 }

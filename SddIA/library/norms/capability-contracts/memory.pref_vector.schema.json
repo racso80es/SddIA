@@ -1,0 +1,31 @@
+{
+  "x-sddia": {
+    "uuid": "59d98a76-dccc-4bb2-9424-f908ac3e39db",
+    "version": "1.0.0",
+    "hash_signature": "sha256:4ed78e0fd87491ca4d20612077699e4c1455b4a7ace26edbae6c31fb44d17b12"
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sddia.local/capability-contracts/memory.pref_vector.schema.json",
+  "title": "memory.pref_vector",
+  "type": "object",
+  "required": ["exitCode", "namespace", "trust_tier"],
+  "properties": {
+    "exitCode": { "type": "integer" },
+    "namespace": { "type": "string", "minLength": 1 },
+    "trust_tier": {
+      "type": "string",
+      "enum": ["core_sovereign", "user_verified", "external_capsule"]
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "preference_id": { "type": "string" },
+        "vector_ref": { "type": "string" },
+        "operation": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "error_log": { "type": "string" }
+  },
+  "additionalProperties": true
+}

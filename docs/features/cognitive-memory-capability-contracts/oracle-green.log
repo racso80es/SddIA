@@ -1,0 +1,73 @@
+# AUT-299 — oráculo verde (post-implementación IDE Tekton, base HEAD f02d841a)
+
+TS: 2026-12-19T17:45:00Z
+
+## verify-capability-contracts
+
+```
+SddIA/target/release/sddia-qa verify-capability-contracts --json
+exit=0 ok=true checked_contracts=21 indexed_rows=21 errors=[]
+```
+
+## tests lib sddia-qa (fail-closed)
+
+```
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib verify_capability_contracts -- --test-threads=1
+2 passed; 0 failed (taxonomy_gap_absent_disk_and_index_fails_closed, repo_capability_contracts_pass_qa_gate)
+```
+
+## F5 capabilities-manifest (lancedb-memory-adapter)
+
+```
+slug=lancedb-memory-adapter io_contracts=[memory.evolution_store, memory.pref_vector, memory.thought_graph]
+```
+
+## release build selective (-p)
+
+```
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p sddia-qa
+exit=0
+```
+
+## seal-capsules
+
+```
+execute-process --seal-capsules --inputs
+  names=[sddia-qa] write_genome=false write_witness=true profile=release
+count_ok=1 count_err=0
+```
+
+## KA-TOR-01
+
+```
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+```
+
+## run-dcc-pre-pr-validation-suite.sh
+
+```
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41
+verify-contracts-parity: ok=true
+gate-event-manager-port: violation_count=0
+gate-eda-unit-no-real-backend: violation_count=0
+gate-env-dotenv-shell-hazard: violation_count=0
+test-vault-literal-dotenv-load: OK
+cargo test -p execute-process --lib delivery_close:: → 56 passed
+exit=0
+PRE_PR_SUITE_FAIL: no
+```
+
+## clippy sddia-qa (diagnóstico --no-deps)
+
+```
+cargo clippy --manifest-path SddIA/Cargo.toml -p sddia-qa --lib --no-deps -- -D warnings
+exit=101 (needless_as_bytes en runtime_proofs_status.rs — fuera de touchpoints AUT-299)
+```
+
+## sddia-io fan-out
+
+```
+0 archivos tocados en SddIA/sddia-io/
+```
