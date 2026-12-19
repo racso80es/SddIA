@@ -22,18 +22,12 @@ phases_closed:
 - vaccines_build_seal
 - dcc_pre_pr_suite
 checks:
-  AC-1:
-    result: APTO
-  AC-2:
-    result: APTO
-  AC-3:
-    result: APTO
-  AC-4:
-    result: APTO
-  TECH_PRE_PR_SUITE:
-    result: APTO
-  KA_TOR_01:
-    result: APTO
+  AC-1: APTO
+  AC-2: APTO
+  AC-3: APTO
+  AC-4: APTO
+  TECH_PRE_PR_SUITE: APTO
+  KA_TOR_01: APTO
 validated_base_sha: 9a39398f97c4c31c182e3f794ca67882328f1de5
 validated_head_sha: dd1e0d025d82d6b77d33acba45f69d35422ab44f
 blocking_findings: []
