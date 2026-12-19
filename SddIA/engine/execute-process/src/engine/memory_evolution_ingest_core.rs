@@ -108,7 +108,7 @@ pub fn lancedb_uri(repo: &Path) -> PathBuf {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            return repo.join(rel.trim_start_matches("./"));
+            return repo.join(rel.trim_start_matches("./"))
         }
     }
     vector_store_root(repo).join(LANCEDB_SUBDIR)
@@ -193,6 +193,40 @@ fn resolve_event_id(body: &Value, event_ref: &str) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or("unknown")
         .to_string()
+}
+
+/// AUT-301 / L-VMI-EMIT: publish post-index (fail-soft; paridad Thought_Persisted / AUT-119).
+fn publish_vector_memory_indexed(
+    repo: &Path,
+    record_id: &str,
+    polarity_label: &str,
+    op_meta: &Value,
+) {
+    let store_path = lancedb_uri(repo).to_string_lossy().into_owned();
+    let mut stamped = json!({
+        "event_id": uuid::Uuid::new_v4().to_string(),
+        "event_type": "Vector_Memory_Indexed",
+        "event_family": "domain",
+        "timestamp": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        "emitter_agent": "memory-evolution-ingest",
+        "payload": {
+            "record_id": record_id,
+            "store_path": store_path,
+            "record_class": "evolution",
+            "polarity": polarity_label,
+            "embedding_dim": sddia_core_memory::EMBEDDING_DIM,
+            "operational_metadata": {
+                "success": op_meta.get("success"),
+                "entity_id": op_meta.get("entity_id"),
+                "entity_type": op_meta.get("entity_type"),
+                "source_event_id": op_meta.get("source_event_id"),
+            },
+        },
+        "delivery_state": {},
+    });
+    let _ = sddia_eda_catalog::stamp_published_event(repo, &mut stamped);
+    // `eda_port::publish_ecst` respeta mock TLS de lab y puerto productivo (paridad envelope Thought).
+    let _ = super::eda_port::publish_ecst(repo, "pending", &stamped);
 }
 
 fn ingest_ecst_body_with_port(
@@ -283,6 +317,8 @@ fn ingest_ecst_body_with_port(
             "table": TABLE_EVOLUTION,
         }));
     }
+
+    publish_vector_memory_indexed(repo, &record_id, polarity_label, &op_meta);
 
     stamp_fractal_delivery_state_by_id(
         repo,
