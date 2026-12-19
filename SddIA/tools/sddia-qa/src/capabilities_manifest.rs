@@ -42,6 +42,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "list-anomalies",
         "merge-thermo-timings-report",
         "merge-window-status",
+        "memory-store-status",
         "migrate-evolution-history",
         "recalc-process-hash-signatures",
         "pr-ci-status",
@@ -550,6 +551,7 @@ const F_SANITIZED_CONFIG: &[CliFlag] = &[
 fn qa_io_contracts_ssot(slug: &str) -> Vec<String> {
     match slug {
         "execution-status" => vec!["sddia.qa.execution-status.output/1.0.0".into()],
+        "memory-store-status" => vec!["sddia.qa.memory-store-status.output/1.0.0".into()],
         "sanitized-config" => vec!["sddia.qa.sanitized-config.output/1.0.0".into()],
         _ => Vec::new(),
     }
@@ -574,6 +576,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("list-anomalies", F_LIST_ANOMALIES),
     ("merge-thermo-timings-report", F_JSON),
     ("merge-window-status", F_MERGE_WINDOW),
+    ("memory-store-status", F_JSON),
     ("migrate-evolution-history", F_MIGRATE),
     ("recalc-process-hash-signatures", F_RECALC),
     ("pr-ci-status", F_PR_CI),
