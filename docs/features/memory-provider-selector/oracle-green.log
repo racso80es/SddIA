@@ -1,0 +1,53 @@
+# AUT-300 — oráculo verde (implementación IDE Tekton, base HEAD 7553650b pre-commit)
+
+TS: 2026-12-19T16:50:00Z
+
+## tests lib execute-process (memory_provider_resolve + AC-1 oráculo)
+
+```
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib memory_provider_resolve
+7 passed; 0 failed (precedence MAN-36, binding fallback, ac1_oracle_no_hardcoded_adapter_in_productive_surfaces)
+```
+
+## release build selective (-p execute-process + sddia-qa, sin --workspace)
+
+```
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa
+exit=0
+```
+
+## seal-capsules
+
+```
+execute-process --seal-capsules --inputs
+  names=[execute-process, sddia-qa] write_genome=false write_witness=true profile=release
+count_ok=2 count_err=0
+```
+
+## KA-TOR-01 / verify-compiled-capsules
+
+```
+SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa verify-compiled-capsules --json
+binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+```
+
+## DCC pre-PR suite
+
+```
+bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh
+exit=0 (verify-tools-index, verify-process-integrity, verify-compiled-capsules 41/41, gates EDA/dotenv, 56 tests filtered)
+```
+
+## clippy execute-process -D warnings
+
+```
+cargo clippy -p execute-process --lib --no-deps -- -D warnings
+exit=101 (deuda clippy preexistente en crate execute-process; fuera de touchpoints AUT-300)
+```
+
+## diff guard
+
+```
+sddia-io: 0 paths en diff de feature
+ports/mod.rs: pub mod cognitive_memory sin pub use glob (sin cambio en este ciclo)
+```

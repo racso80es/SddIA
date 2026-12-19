@@ -1,6 +1,7 @@
-//! Ingesta `Domain_Entity_Telemetry_Captured` → proveedor DI `lancedb-memory-adapter`.
+//! Ingesta `Domain_Entity_Telemetry_Captured` → proveedor DI resuelto por selector de memoria.
 
 use super::capsules::invoke_tool_capsule_json;
+use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
 use super::fractal_bus::stamp_fractal_delivery_state_by_id;
 use super::workspace::load_paths_config;
 use serde_json::{json, Value};
@@ -11,8 +12,6 @@ pub const MEMORY_EVOLUTION_INGEST_SUBSCRIBER_KEY: &str = "cumulo.memory-evolutio
 const VECTOR_STORE_DEFAULT: &str = ".SddIA/vector_store";
 const LANCEDB_SUBDIR: &str = "lancedb";
 const TABLE_EVOLUTION: &str = "evolution";
-const LANCEDB_ADAPTER_TOOL: &str = "lancedb-memory-adapter";
-
 pub trait EvolutionIngestPort {
     fn ingest_telemetry(
         &self,
@@ -45,14 +44,15 @@ impl EvolutionIngestPort for CapsuleEvolutionIngestPort {
                 "operational_metadata": operational_metadata,
             }
         });
-        let cap = invoke_tool_capsule_json(repo, LANCEDB_ADAPTER_TOOL, &req, false)?;
+        let tool_id = resolve_memory_tool_id(repo, CAP_EVOLUTION_STORE)?;
+        let cap = invoke_tool_capsule_json(repo, &tool_id, &req, false)?;
         if cap.exit_code != 0 || cap.body.get("success") == Some(&json!(false)) {
             let msg = cap
                 .body
                 .get("error")
                 .and_then(|v| v.as_str())
                 .or_else(|| cap.body.get("message").and_then(|v| v.as_str()))
-                .unwrap_or("lancedb-memory-adapter failed");
+                .unwrap_or("memory adapter failed");
             return Err(msg.to_string());
         }
         Ok(cap.body.get("result").cloned().unwrap_or_else(|| json!({})))

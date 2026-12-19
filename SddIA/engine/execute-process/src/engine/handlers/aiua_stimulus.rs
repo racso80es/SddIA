@@ -1,6 +1,7 @@
 //! Handler nativo `aiua-stimulus-processing` — latido CLI de la Aiúa.
 
 use super::super::capsules::invoke_tool_capsule_json;
+use super::super::memory_provider_resolve::{resolve_memory_tool_id, CAP_THOUGHT_GRAPH};
 use super::super::workspace::load_paths_config;
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
@@ -110,14 +111,15 @@ fn extract_infer_text(result: &Value) -> String {
 }
 
 fn invoke_thought_graph(repo: &Path, request: Value) -> Result<Value, String> {
+    let tool_id = resolve_memory_tool_id(repo, CAP_THOUGHT_GRAPH)?;
     let payload = json!({ "request": request });
-    let cap = invoke_tool_capsule_json(repo, "lancedb-memory-adapter", &payload, false)?;
+    let cap = invoke_tool_capsule_json(repo, &tool_id, &payload, false)?;
     if cap.exit_code != 0 || cap.body.get("success") == Some(&json!(false)) {
         return Err(cap
             .body
             .get("error")
             .and_then(|v| v.as_str())
-            .unwrap_or("lancedb-memory-adapter failed")
+            .unwrap_or("memory adapter failed")
             .to_string());
     }
     Ok(unwrap_tool_result(&cap.body))
