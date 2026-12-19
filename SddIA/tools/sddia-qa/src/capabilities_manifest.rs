@@ -57,6 +57,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "run-wasi-ci-smoke",
         "runtime-concurrency-status",
         "runtime-proofs-status",
+        "sanitized-config",
         "telemetry-rollup",
         "telemetry-session-close",
         "validate-evolution-contract",
@@ -517,12 +518,18 @@ const F_EXECUTION_STATUS: &[CliFlag] = &[
     fl("--json", false, true, None),
     fl("--execution-id", true, true, Some("ID")),
 ];
+const F_SANITIZED_CONFIG: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--get", true, false, Some("KEY")),
+    fl("--set", true, false, Some("KEY")),
+    fl("--value", true, false, Some("VAL")),
+];
 
 fn qa_io_contracts_ssot(slug: &str) -> Vec<String> {
-    if slug == "execution-status" {
-        vec!["sddia.qa.execution-status.output/1.0.0".into()]
-    } else {
-        Vec::new()
+    match slug {
+        "execution-status" => vec!["sddia.qa.execution-status.output/1.0.0".into()],
+        "sanitized-config" => vec!["sddia.qa.sanitized-config.output/1.0.0".into()],
+        _ => Vec::new(),
     }
 }
 
@@ -560,6 +567,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("run-wasi-ci-smoke", F_WASI),
     ("runtime-concurrency-status", F_CONCURRENCY),
     ("runtime-proofs-status", F_PROOFS),
+    ("sanitized-config", F_SANITIZED_CONFIG),
     ("telemetry-rollup", F_ROLLUP),
     ("telemetry-session-close", F_SESSION),
     ("validate-evolution-contract", F_VALIDATE_EVOL),

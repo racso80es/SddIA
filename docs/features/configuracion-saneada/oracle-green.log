@@ -1,0 +1,54 @@
+# AUT-293 — oráculo verde (post-implementación IDE Tekton, HEAD 563d1bdc)
+
+TS: 2026-12-19T08:15:00Z
+
+## KA-TOR-01 (post-sello `sddia-qa`)
+
+```
+verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+seal-capsules names=["sddia-qa"] count_ok=1 count_err=0
+```
+
+## Tests `--lib`
+
+```
+cargo test -p sddia-qa --lib aut293_ → 7 passed, 0 failed
+cargo test -p sddia-qa --lib aut272_ → 2 passed, 0 failed
+```
+
+## CLI release (`SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa`)
+
+### sanitized-config --json (snapshot)
+```
+exit=0 success=true (sin campos de valor write_only; sin rutas absolutas en payload)
+```
+
+### sanitized-config --json --get SDDIA_LAB_TEST
+```
+exit=1 error.code=forbidden_key class=forbidden
+```
+
+### sanitized-config --json --get CLAVE_NO_LISTADA_AUT293
+```
+exit=1 error.code=unknown_key class=forbidden
+```
+
+## F5
+
+```
+capabilities-manifest --json → qa_commands.len=46
+sanitized-config: cli_flags=4 io_contracts=["sddia.qa.sanitized-config.output/1.0.0"]
+```
+
+## Gates env (suite DCC; standalone `gate-no-env-bypass` fuera de suite puede fallar por `pr_ci_status.rs` legacy)
+
+```
+run-dcc-pre-pr-validation-suite.sh → exit=0
+gate-env-dotenv-shell-hazard --json → exit=0 (standalone)
+```
+
+## DCC
+
+```
+SDDIA_ALLOW_STALE_RUNTIME=0 bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh → exit=0
+```
