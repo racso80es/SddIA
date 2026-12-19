@@ -24,13 +24,13 @@ checks:
 branch: fix/aut-289
 branch_name: fix/aut-289
 feature_name: aut-289
-created: "2026-12-19"
+created: 2026-12-19
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-289
 tracker_ref: AUT-289
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_digest: ce69f35086b33cffb3d07a87a6d8e907
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
@@ -49,10 +49,10 @@ git_changes:
 - docs/audits/AUT-289.md
 - docs/fixes/aut-289/
 validated_base_sha: 7687fb82e79f912b43577d0a90db0be14273e8eb
-validated_head_sha: 7687fb82e79f912b43577d0a90db0be14273e8eb
-validated_tree_sha: null
-diff_digest: null
-execution_id: "41cbc2df-141d-4bc9-92d5-c7d9707bf632"
+validated_head_sha: 30db80745658d40015bdaa29081ef3fb6a478aba
+validated_tree_sha: 207ae9171cb5eb108c9b8e7490690a182d9b5107
+diff_digest: sha256:e78b2f0cc56f849c182c96b04b54c7c57d526f6852924e83cc1e9d0888bbeee0
+execution_id: 41cbc2df-141d-4bc9-92d5-c7d9707bf632
 ---
 
 # Validación — AUT-289 (Argos / Verificación)
