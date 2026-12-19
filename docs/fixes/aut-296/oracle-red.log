@@ -1,0 +1,1 @@
+{"ok":false,"scanned_files":357,"violation_count":1,"violations":[{"path":"SddIA/tools/sddia-qa/src/pr_ci_status.rs","line":26,"snippet":"env_truthy(\"SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE\")"}]}
