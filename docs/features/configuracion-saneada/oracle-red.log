@@ -1,0 +1,32 @@
+# AUT-293 — Ola 0 oráculo rojo (pre-implementación, HEAD 563d1bdc)
+
+TS: 2026-12-19T07:00:00Z (captura fría Tekton)
+
+## 1. CLI `sanitized-config` desconocido
+
+```
+$ SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa sanitized-config --json
+exit=1
+stderr: comando desconocido: sanitized-config
+```
+
+## 2. Módulo `sanitized_config.rs` ausente
+
+```
+test -f SddIA/tools/sddia-qa/src/sanitized_config.rs → false
+```
+
+## 3. Tests `aut293_` (filtro `--lib`)
+
+```
+$ cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib aut293_ 2>&1
+no tests to run / filter sin coincidencias (0 ejecutados)
+```
+
+## 4. F5 `capabilities-manifest` — 45 slugs, sin `sanitized-config`
+
+```
+$ SDDIA_ALLOW_STALE_RUNTIME=0 SddIA/target/release/sddia-qa capabilities-manifest --json
+qa_commands.len=45
+sanitized-config present=false
+```

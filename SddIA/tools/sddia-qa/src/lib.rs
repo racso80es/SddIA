@@ -14,4 +14,5 @@ pub mod repo_baseline_status;
 pub mod rollup_path;
 pub mod runtime_concurrency_status;
 pub mod runtime_proofs_status;
+pub mod sanitized_config;
 pub mod verify_tools_index;
