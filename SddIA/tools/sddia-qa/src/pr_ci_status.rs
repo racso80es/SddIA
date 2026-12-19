@@ -10,6 +10,7 @@ struct Parsed {
     tracker_ref: Option<String>,
     commit: Option<String>,
     branch: Option<String>,
+    pr_url: Option<String>,
 }
 
 fn parse_args(args: &[String]) -> Result<Parsed, ()> {
@@ -17,11 +18,12 @@ fn parse_args(args: &[String]) -> Result<Parsed, ()> {
     let mut tracker_ref = None;
     let mut commit = None;
     let mut branch = None;
+    let mut pr_url = None;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
             "--json" => json = true,
-            "--tracker-ref" | "--commit" | "--branch" => {
+            "--tracker-ref" | "--commit" | "--branch" | "--pr-url" => {
                 let raw = args.get(i + 1).ok_or(())?;
                 if raw.trim().is_empty() {
                     return Err(());
@@ -29,6 +31,7 @@ fn parse_args(args: &[String]) -> Result<Parsed, ()> {
                 match args[i].as_str() {
                     "--tracker-ref" => tracker_ref = Some(raw.clone()),
                     "--commit" => commit = Some(raw.clone()),
+                    "--pr-url" => pr_url = Some(raw.clone()),
                     _ => branch = Some(raw.clone()),
                 }
                 i += 1;
@@ -44,6 +47,7 @@ fn parse_args(args: &[String]) -> Result<Parsed, ()> {
         tracker_ref,
         commit,
         branch,
+        pr_url,
     })
 }
 
@@ -70,16 +74,31 @@ fn assessment_json(assessment: &RemoteCiAssessment) -> Value {
     })
 }
 
+fn sanitize_pr_url_injected(raw: Option<&str>) -> Option<String> {
+    let t = raw?.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let probe = json!({ "pr_url": t });
+    let serialized = serde_json::to_string(&probe).unwrap_or_default();
+    if json_has_absolute_host_paths(&serialized) {
+        return None;
+    }
+    Some(t.to_string())
+}
+
 pub fn collect_pr_ci_status(
     repo: &Path,
     tracker_raw: Option<&str>,
     commit_raw: Option<&str>,
     branch_raw: Option<&str>,
+    pr_url_raw: Option<&str>,
     skip_lab: bool,
 ) -> Result<Value, String> {
     let tracker = sanitize_tracker_opt(tracker_raw);
     let commit = sanitize_commit_opt(commit_raw);
     let branch = sanitize_branch_opt(branch_raw);
+    let pr_url_injected = sanitize_pr_url_injected(pr_url_raw);
 
     if invalid_if_provided(
         &tracker_raw.map(str::to_string),
@@ -90,6 +109,9 @@ pub fn collect_pr_ci_status(
     ) || invalid_if_provided(
         &branch_raw.map(str::to_string),
         branch_raw.is_none() || branch.is_some(),
+    ) || invalid_if_provided(
+        &pr_url_raw.map(str::to_string),
+        pr_url_raw.is_none() || pr_url_injected.is_some(),
     ) {
         return Ok(json!({
             "success": false,
@@ -113,7 +135,10 @@ pub fn collect_pr_ci_status(
         }
     };
 
-    let inputs = json!({});
+    let inputs = match pr_url_injected.as_ref() {
+        Some(url) => json!({ "pr_url": url }),
+        None => json!({}),
+    };
     let state = json!({});
     let assessment = accept_pr_remote_ci::assess_for_accept_merge(
         repo,
@@ -211,7 +236,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         Err(()) => {
             eprintln!(
                 "pr-ci-status requiere --json\n  \
-                 pr-ci-status [--json] [--branch <BRANCH>] [--tracker-ref <ITEM>] [--commit <SHA>]"
+                 pr-ci-status [--json] [--branch <BRANCH>] [--pr-url <URL>] [--tracker-ref <ITEM>] [--commit <SHA>]"
             );
             return 1;
         }
@@ -221,6 +246,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         parsed.tracker_ref.as_deref(),
         parsed.commit.as_deref(),
         parsed.branch.as_deref(),
+        parsed.pr_url.as_deref(),
         false,
     ) {
         Ok(v) => v,
@@ -292,7 +318,15 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let repo = init_repo(&tmp);
         cumulo_min(&repo);
-        let v = collect_pr_ci_status(&repo, Some("bad/item"), None, Some("feat/demo"), false).unwrap();
+        let v = collect_pr_ci_status(
+            &repo,
+            Some("bad/item"),
+            None,
+            Some("feat/demo"),
+            None,
+            false,
+        )
+        .unwrap();
         assert_eq!(v["success"], false);
         assert_eq!(v["error"], "invalid_parameters");
     }
@@ -303,7 +337,7 @@ mod tests {
         let repo = init_repo(&tmp);
         cumulo_min(&repo);
         // AUT-296: DI skip_lab=true (sin puente env); assert proofs section present.
-        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), true).unwrap();
+        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), None, true).unwrap();
         assert_eq!(v["success"], true);
         assert_eq!(v["branch"], "feat/demo");
         assert_eq!(v["pr_ci"]["blocked"], false);
@@ -324,10 +358,79 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let repo = init_repo(&tmp);
         cumulo_min(&repo);
-        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), false).unwrap();
+        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), None, false).unwrap();
         assert_eq!(v["success"], true);
         assert_eq!(v["branch"], "feat/demo");
         assert_eq!(v["pr_ci"]["blocked"], true);
         assert!(v.get("proofs").is_some());
+    }
+
+    #[test]
+    fn aut297_lab_pr_url_unblocked_without_gh() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        cumulo_min(&repo);
+        let lab_url = "https://github.com/org/repo/pull/0";
+        let v = collect_pr_ci_status(
+            &repo,
+            None,
+            None,
+            Some("feat/demo"),
+            Some(lab_url),
+            false,
+        )
+        .unwrap();
+        assert_eq!(v["success"], true);
+        assert_eq!(v["pr_ci"]["blocked"], false);
+        assert_eq!(v["pr_ci"]["pr_url"], lab_url);
+        let raw = serde_json::to_string(&v).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
+    }
+
+    #[test]
+    fn aut297_invalid_pr_url_absolute_host_path() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        cumulo_min(&repo);
+        let leak = format!("https://x.test/{}", "/home/leak");
+        let v = collect_pr_ci_status(
+            &repo,
+            None,
+            None,
+            Some("feat/demo"),
+            Some(&leak),
+            false,
+        )
+        .unwrap();
+        assert_eq!(v["success"], false);
+        assert_eq!(v["error"], "invalid_parameters");
+    }
+
+    #[test]
+    fn aut297_cli_accepts_pr_url_flag() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        cumulo_min(&repo);
+        let url = "https://github.com/org/repo/pull/0";
+        let args = vec![
+            "--json".into(),
+            "--branch".into(),
+            "feat/demo".into(),
+            "--pr-url".into(),
+            url.into(),
+        ];
+        assert_eq!(run(&repo, &args), 0);
+    }
+
+    #[test]
+    fn aut297_empty_pr_url_rejected_by_cli() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        let args = vec![
+            "--json".into(),
+            "--pr-url".into(),
+            "   ".into(),
+        ];
+        assert_eq!(run(&repo, &args), 1);
     }
 }

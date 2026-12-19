@@ -473,6 +473,7 @@ const F_PROOFS: &[CliFlag] = &[
 const F_PR_CI: &[CliFlag] = &[
     fl("--json", false, true, None),
     fl("--branch", true, false, Some("BRANCH")),
+    fl("--pr-url", true, false, Some("URL")),
     fl("--tracker-ref", true, false, Some("ITEM")),
     fl("--commit", true, false, Some("SHA")),
 ];

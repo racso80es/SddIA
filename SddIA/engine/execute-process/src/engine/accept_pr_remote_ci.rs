@@ -14,52 +14,80 @@ pub struct RemoteCiAssessment {
     pub blocked: bool,
 }
 
-pub fn resolve_pr_url_for_accept(
-    repo: &Path,
-    inputs: &Value,
-    state: &Value,
-    source_branch: &str,
-) -> Option<String> {
-    for key in ["pr_url"] {
-        if let Some(u) = inputs
-            .get(key)
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            return Some(u.to_string());
-        }
-        if let Some(u) = state
-            .get(key)
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            return Some(u.to_string());
-        }
-    }
-    if source_branch.is_empty() {
-        return None;
-    }
-    let view = invoke_shell_executor(
-        repo,
-        "gh",
-        &[
-            "pr".into(),
-            "view".into(),
-            source_branch.to_string(),
-            "--json".into(),
-            "url".into(),
-            "-q".into(),
-            ".url".into(),
-        ],
-    )
-    .ok()?;
-    view.get("stdout")
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PrUrlResolve {
+    Found(String),
+    Unresolvable,
+    GhViewFailed,
+}
+
+fn is_shell_token_safe(token: &str) -> bool {
+    !token.chars().any(|c| "\n\r;|><`".contains(c))
+        && !token.contains("&&")
+        && !token.contains("$(")
+        && !token.contains('&')
+}
+
+fn url_from_inputs_state(inputs: &Value, state: &Value, key: &str) -> Option<String> {
+    inputs
+        .get(key)
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+        .or_else(|| {
+            state
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+}
+
+fn resolve_pr_url_for_accept(
+    repo: &Path,
+    inputs: &Value,
+    state: &Value,
+    source_branch: &str,
+) -> PrUrlResolve {
+    if let Some(u) = url_from_inputs_state(inputs, state, "pr_url") {
+        return PrUrlResolve::Found(u);
+    }
+    if let Some(u) = url_from_inputs_state(inputs, state, "remote_pr_url") {
+        return PrUrlResolve::Found(u);
+    }
+    if source_branch.is_empty() || !is_shell_token_safe(source_branch) {
+        return PrUrlResolve::Unresolvable;
+    }
+    let gh_args = vec![
+        "pr".into(),
+        "view".into(),
+        source_branch.to_string(),
+        "--json".into(),
+        "url".into(),
+        "-q".into(),
+        ".url".into(),
+    ];
+    let view = match invoke_shell_executor(repo, "gh", &gh_args) {
+        Ok(v) => v,
+        Err(_) => {
+            if repo.join(".git").exists() {
+                return PrUrlResolve::GhViewFailed;
+            }
+            return PrUrlResolve::Unresolvable;
+        }
+    };
+    match view
+        .get("stdout")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+    {
+        Some(url) => PrUrlResolve::Found(url),
+        None => PrUrlResolve::Unresolvable,
+    }
 }
 
 pub fn assess_remote_pr_ci(
@@ -209,8 +237,18 @@ pub fn assess_for_accept_merge(
     source_branch: &str,
     skip_lab: bool,
 ) -> Result<RemoteCiAssessment, String> {
-    let pr_url = resolve_pr_url_for_accept(repo, inputs, state, source_branch);
-    assess_remote_pr_ci(repo, pr_url.as_deref(), skip_lab)
+    match resolve_pr_url_for_accept(repo, inputs, state, source_branch) {
+        PrUrlResolve::Found(url) => assess_remote_pr_ci(repo, Some(url.as_str()), skip_lab),
+        PrUrlResolve::Unresolvable => assess_remote_pr_ci(repo, None, skip_lab),
+        PrUrlResolve::GhViewFailed if skip_lab => assess_remote_pr_ci(repo, None, skip_lab),
+        PrUrlResolve::GhViewFailed => Ok(RemoteCiAssessment {
+            ci_green: false,
+            pr_url: None,
+            friction_id: Some("remote_ci_gh_view_failed".into()),
+            checks: vec![],
+            blocked: true,
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -249,6 +287,85 @@ mod tests {
         assert_eq!(
             assessment.friction_id.as_deref(),
             Some("remote_pr_unresolvable")
+        );
+    }
+
+    #[test]
+    fn aut297_remote_pr_url_alias_in_state_resolves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let url = "https://github.com/org/repo/pull/0";
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({ "remote_pr_url": url }),
+            "fix/ignored-branch",
+            false,
+        )
+        .expect("assess");
+        assert!(!assessment.blocked);
+        assert_eq!(assessment.friction_id, None);
+    }
+
+    #[test]
+    fn aut297_pr_url_precedence_over_remote_pr_url() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({ "pr_url": "https://github.com/org/repo/pull/0" }),
+            &json!({ "remote_pr_url": "https://github.com/other/repo/pull/99" }),
+            "fix/branch",
+            false,
+        )
+        .expect("assess");
+        assert_eq!(
+            assessment.pr_url.as_deref(),
+            Some("https://github.com/org/repo/pull/0")
+        );
+    }
+
+    #[test]
+    fn aut297_unsafe_branch_skips_gh_view() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({}),
+            "fix;drop",
+            false,
+        )
+        .expect("assess");
+        assert!(assessment.blocked);
+        assert_eq!(
+            assessment.friction_id.as_deref(),
+            Some("remote_pr_unresolvable")
+        );
+    }
+
+    #[test]
+    fn aut297_git_repo_gh_view_failure_is_fail_closed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        std::process::Command::new("git")
+            .args(["init", "-b", "main"])
+            .current_dir(repo)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .status()
+            .expect("git init");
+        let assessment = assess_for_accept_merge(
+            repo,
+            &json!({}),
+            &json!({}),
+            "fix/demo",
+            false,
+        )
+        .expect("assess");
+        assert!(assessment.blocked);
+        assert_eq!(
+            assessment.friction_id.as_deref(),
+            Some("remote_ci_gh_view_failed")
         );
     }
 

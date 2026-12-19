@@ -91,7 +91,7 @@ Comandos:\n\
   execution-status --json --execution-id <ID>\n\
   sanitized-config --json [--get <KEY> | --set <KEY> --value <VAL>]\n\
   runtime-proofs-status [--json] [--tracker-ref <ITEM>] [--commit <SHA>] [--branch <BRANCH>]\n\
-  pr-ci-status [--json] [--branch <BRANCH>] [--tracker-ref <ITEM>] [--commit <SHA>]\n\
+  pr-ci-status [--json] [--branch <BRANCH>] [--pr-url <URL>] [--tracker-ref <ITEM>] [--commit <SHA>]\n\
   merge-window-status --json --from <SHA> --to <SHA>\n"
 }
 
