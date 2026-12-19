@@ -2,6 +2,7 @@
 
 use crate::engine::capsules::invoke_tool_capsule_json;
 use crate::engine::memory_evolution_ingest_core::lancedb_uri;
+use crate::engine::memory_provider_resolve::{resolve_memory_tool_id, CAP_PREF_VECTOR};
 use crate::envelope::OrchestratorEnvelope;
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -9,21 +10,20 @@ use std::path::Path;
 
 pub use user_preference_core::*;
 
-const LANCEDB_ADAPTER_TOOL: &str = "lancedb-memory-adapter";
-
 fn prefs_table_exists(repo: &Path) -> bool {
     lancedb_uri(repo).join("user_preferences.lance").is_dir()
 }
 
-fn invoke_lancedb_prefs(repo: &Path, request: Value) -> Result<Value, String> {
+fn invoke_memory_prefs(repo: &Path, request: Value) -> Result<Value, String> {
+    let tool_id = resolve_memory_tool_id(repo, CAP_PREF_VECTOR)?;
     let payload = json!({ "request": request });
-    let cap = invoke_tool_capsule_json(repo, LANCEDB_ADAPTER_TOOL, &payload, false)?;
+    let cap = invoke_tool_capsule_json(repo, &tool_id, &payload, false)?;
     if cap.exit_code != 0 || cap.body.get("success") == Some(&json!(false)) {
         return Err(cap
             .body
             .get("error")
             .and_then(|v| v.as_str())
-            .unwrap_or("lancedb-memory-adapter failed")
+            .unwrap_or("memory adapter failed")
             .to_string());
     }
     Ok(cap.body.get("result").cloned().unwrap_or_else(|| json!({})))
@@ -33,7 +33,7 @@ fn replica_put(repo: &Path, pref: &UserPreference) {
     if !prefs_table_exists(repo) {
         return;
     }
-    let _ = invoke_lancedb_prefs(
+    let _ = invoke_memory_prefs(
         repo,
         json!({
             "operation": "preferences.put_revision",
@@ -47,7 +47,7 @@ fn replica_purge(repo: &Path, preference_id: &str) {
     if !prefs_table_exists(repo) {
         return;
     }
-    let _ = invoke_lancedb_prefs(
+    let _ = invoke_memory_prefs(
         repo,
         json!({
             "operation": "preferences.purge",
@@ -94,7 +94,7 @@ pub fn build_pref_context_hint(repo: &Path) -> String {
 
 pub fn query_context_block_with_capsule_fallback(repo: &Path, spec: &QuerySpec) -> Value {
     if prefs_table_exists(repo) {
-        return match invoke_lancedb_prefs(
+        return match invoke_memory_prefs(
             repo,
             json!({
                 "operation": "preferences.query_context",
