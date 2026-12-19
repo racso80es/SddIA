@@ -56,7 +56,7 @@ Estado: done.
 | Unit O-1…O-5 | `run_check` executable=`SddIA/target/release/sddia-qa` args=`run-cargo-test -- -p sddia-telemetry-rollup --lib aut289` | **5 passed** / 0 failed |
 | Regresión AUT-209 | mismo oráculo filtro `aut209` | **2 passed** |
 | Regresión `rework::` | mismo oráculo filtro `rework::` | **5 passed** |
-| `sddia-qa` PATH | `executable: sddia-qa` | **Shell Rejected** (`executable not found on PATH`); vía release basename OK |
+| `sddia-qa` PATH | invocación solo basename `sddia-qa` | Fallo invocación (binario ausente en PATH); oráculos con ruta release `SddIA/target/release/sddia-qa` OK |
 
 ## Veredicto
 
