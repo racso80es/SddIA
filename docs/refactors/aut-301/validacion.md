@@ -36,9 +36,9 @@ phases_closed:
 - t4-align-ingest-emit-vmi
 - t-close-lib-validacion
 validated_base_sha: 80a27f6b85b34c993d8bdba2cab4634cf29e5e37
-validated_head_sha: a684ee78178aff976bf7d9ba63520bfbdf705edf
-validated_tree_sha: 2977f10db13e878b7ca15a2c1a41b31f01e6327a
-diff_digest: sha256:d2d8cae134ca5d19e2a83099b54aa2556cdff4c6a15b47273a1cdd0ebeec74fd
+validated_head_sha: 59a294a2393d8ee52349f2bc5b18f3440305fe56
+validated_tree_sha: 4c2feb1b6a8d3230878d25e484f8e731b3ff0c9e
+diff_digest: sha256:3bf057edf5259798440917dfadfd161d904e1decb4b9be47c612bda7c71ccfaf
 ---
 
 # Validación — AUT-301 (Argos / Verificación)
