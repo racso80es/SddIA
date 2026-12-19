@@ -15,7 +15,7 @@ verdict: ok
 | workspace_init | executed |
 | design | executed (Dedalo / spec.md) |
 | execution | done (Tekton) |
-| verification | pending Argos |
+| verification | executed (Argos / validacion APTO) |
 
 ## Baseline git (`git_status` MCP → git-manager)
 
