@@ -43,9 +43,9 @@ git_changes:
 - docs/features/pbi-mem2-05-session-close-telemetry/validacion.md
 formal_evidence_detail: 'Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=prosthesis_subprocess @ 2026-12-20T17:40:44Z formal_evidence_detail=verify-process-integrity: OK notes=handoff-git-apto; session source=prosthesis_subprocess notes=handoff-git-apto; sin stdout inventado'
 validated_base_sha: 8f6126bd6310b78b59a39a26d31ba2c315d6da96
-validated_head_sha: fc2395cbcce4cb9684e2b4012f226f7980874356
-validated_tree_sha: 62917ca5b4471d1937ad4cb3ff0486a8e55440a3
-diff_digest: sha256:33d8256434cebe0b25946f9a4a9c3c7b0683b9b958d45c2bd44d73b861efc88b
+validated_head_sha: efe305a1dd4f5f0d00530a59b3eba422697f0092
+validated_tree_sha: 88543d5bb96bdc2ac9f92773dbc9a0331263349e
+diff_digest: sha256:c3331e37e9fffa3d6d07fef5d7dd1fa26f330c7509a47f5e001b55f52802a5b2
 ---
 
 # Validación — Verificación (Argos · feature)
