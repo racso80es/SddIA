@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `74427f43-f86a-4c25-a4b7-c581cba3ef41` | 2026-12-20 | AUT-308 PBI-MEM2-05 telemetría memoria en cierre de sesión — Materializar bloque memory_usage en SessionRollupEnvelopeDto y canal memory-queries sin ensanchar ProcessExecutionTelemetryDto 1.1.0. | CANONICO | `SddIA/evolution/74427f43-f86a-4c25-a4b7-c581cba3ef41.md` |
 | `6ff4c853-9c29-42f4-8c20-71b8a39943ed` | 2026-12-20 | feat/bounded-agent-memory-query — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/6ff4c853-9c29-42f4-8c20-71b8a39943ed.md` |
 | `fcc2a4e9-d38d-4483-88ca-2356ea966a8b` | 2026-12-20 | feat/aut-305-memory-projectors — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/fcc2a4e9-d38d-4483-88ca-2356ea966a8b.md` |
 | `a5368544-d619-4690-b961-ce5456b6933d` | 2026-12-20 | feat/qa-memory-query-maintain — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/a5368544-d619-4690-b961-ce5456b6933d.md` |
