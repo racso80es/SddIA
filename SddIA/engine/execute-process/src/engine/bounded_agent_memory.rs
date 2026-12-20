@@ -477,6 +477,7 @@ pub fn enrich_agent_phase_bounded_memory(
 }
 
 /// Misma puerta que `enrich_agent_phase_bounded_memory`, con puerto inyectado (tests MEM2-05).
+#[cfg(test)]
 fn enrich_agent_phase_bounded_memory_with_port(
     payload: &mut Value,
     repo: &Path,
