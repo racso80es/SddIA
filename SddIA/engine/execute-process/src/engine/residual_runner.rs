@@ -1294,6 +1294,13 @@ fn run_generic(
     }
     crate::engine::phase_terminal::apply_failed_phase_fields(&mut data, &verdict);
 
+    data["memory_atom_projection"] = crate::engine::memory_atom_project::run_close_projections_fail_soft(
+        repo,
+        &state,
+        &inputs_mut,
+        &phase_reports,
+    );
+
     if toll_start.is_some() {
         data["thermodynamic_toll"] = thermodynamic::run(
             repo,
