@@ -1,4 +1,5 @@
 ---
+
 feature_name: pbi-mem2-05-session-close-telemetry
 created: "2026-12-20"
 updated: "2026-12-20"
@@ -9,7 +10,6 @@ branch_name: feat/pbi-mem2-05-session-close-telemetry
 persist_ref: docs/features/pbi-mem2-05-session-close-telemetry
 pbi_ref: AUT-308
 document_id: PBI-MEM2-05
-execution_id: "37094da9-4201-4e11-841c-00116c44ba00"
 refinement_execution_id: "d707e3a2-c697-4d38-ab84-7c884e7b885d"
 norm_ref: features-documentation-pattern
 agent: dedalo
@@ -21,8 +21,8 @@ laudo: session-close-memory-telemetry-envelope-not-ledger
 depends_on:
   - AUT-307
 tracker_channel: ".SddIA/state/tracker-outbound/AUT-308.jsonl"
+execution_id: "a9297f9b-fdc7-43a3-a4a7-6f5e10f28694"
 ---
-
 # Especificación técnica — pbi-mem2-05-session-close-telemetry
 
 Entrada: `objectives.md` + `clarify.md` (laudos L-*) + semilla **PBI-MEM2-05** / canal **AUT-308** (refine `d707e3a2-…`, verdict `refined`). Dependencia: **AUT-307** / **PBI-MEM2-04** (`bounded-agent-memory-query`, `validacion.md` global APTO).

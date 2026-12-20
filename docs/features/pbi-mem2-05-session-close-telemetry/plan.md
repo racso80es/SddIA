@@ -1,4 +1,5 @@
 ---
+
 feature_name: pbi-mem2-05-session-close-telemetry
 created: "2026-12-20"
 updated: "2026-12-20"
@@ -7,7 +8,6 @@ branch_name: feat/pbi-mem2-05-session-close-telemetry
 persist_ref: docs/features/pbi-mem2-05-session-close-telemetry
 pbi_ref: AUT-308
 document_id: PBI-MEM2-05
-execution_id: "37094da9-4201-4e11-841c-00116c44ba00"
 refinement_execution_id: "d707e3a2-c697-4d38-ab84-7c884e7b885d"
 norm_ref: features-documentation-pattern
 agent_planificador: dedalo
@@ -33,8 +33,8 @@ phases:
 rbac_ok: true
 scope: "Bloque memory_usage en sobre session-close; canal lateral samples; sin bump ProcessExecutionTelemetryDto 1.1.0"
 tracker_channel: ".SddIA/state/tracker-outbound/AUT-308.jsonl"
+execution_id: "a9297f9b-fdc7-43a3-a4a7-6f5e10f28694"
 ---
-
 # Plan / Blueprint — pbi-mem2-05-session-close-telemetry
 
 Blueprint ejecutable para **Tekton**. Entrada: `objectives.md`, `clarify.md` (L-*), `spec.md` v1.0.0 (**AUT-308** / **PBI-MEM2-05**).

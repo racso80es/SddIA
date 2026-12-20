@@ -1,4 +1,5 @@
 ---
+
 feature_name: pbi-mem2-05-session-close-telemetry
 created: "2026-12-20"
 updated: "2026-12-20"
@@ -8,7 +9,6 @@ persist_ref: docs/features/pbi-mem2-05-session-close-telemetry
 pbi_ref: AUT-308
 document_id: PBI-MEM2-05
 uuid: d926d578-7518-463a-ab50-103eec0b532e
-execution_id: "37094da9-4201-4e11-841c-00116c44ba00"
 refinement_execution_id: "d707e3a2-c697-4d38-ab84-7c884e7b885d"
 norm_ref: features-documentation-pattern
 status: requisitos-estabilizados
@@ -18,8 +18,8 @@ phase: Estabilización de Requisitos
 agents: mayeuta
 depends_on:
   - AUT-307
+execution_id: "a9297f9b-fdc7-43a3-a4a7-6f5e10f28694"
 ---
-
 # Objetivos — pbi-mem2-05-session-close-telemetry
 
 ## Misión
