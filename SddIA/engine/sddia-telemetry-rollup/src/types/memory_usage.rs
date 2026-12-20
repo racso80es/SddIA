@@ -1,0 +1,339 @@
+//! Bloque memory_usage del sobre de cierre de sesión (AUT-308 / PBI-MEM2-05).
+//! DOMAIN_BLIND: sin tipos del dominio software-engineering.
+
+use serde::{Deserialize, Serialize};
+
+/// Contrato esperado del puerto de memoria (literales DOMAIN_BLIND).
+pub const EXPECTED_MEMORY_CONTRACT: &str = "sddia.cognitive.memory";
+pub const EXPECTED_MEMORY_CONTRACT_VERSION: &str = "1.1.0";
+pub const EXPECTED_MEMORY_CONTRACT_RANGE: &str = "^1.0.0";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ContractVersionHealthDto {
+    pub expected_contract: String,
+    pub expected_version: String,
+    pub required_range: String,
+    pub handshake_ok_count: u64,
+    pub handshake_fail_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_observed_version: Option<String>,
+    pub healthy: bool,
+}
+
+impl ContractVersionHealthDto {
+    pub fn empty_healthy() -> Self {
+        Self {
+            expected_contract: EXPECTED_MEMORY_CONTRACT.into(),
+            expected_version: EXPECTED_MEMORY_CONTRACT_VERSION.into(),
+            required_range: EXPECTED_MEMORY_CONTRACT_RANGE.into(),
+            handshake_ok_count: 0,
+            handshake_fail_count: 0,
+            last_observed_version: None,
+            healthy: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SessionMemoryUsageDto {
+    pub useful_hit_rate: f64,
+    pub memory_tokens_injected: u64,
+    pub memory_query_duration_ms: u64,
+    pub query_attempts: u64,
+    pub inject_count: u64,
+    pub clean_abstention_count: u64,
+    pub error_abstention_count: u64,
+    pub contract_version_health: ContractVersionHealthDto,
+}
+
+impl SessionMemoryUsageDto {
+    /// Bloque determinista con ceros (sesión sin muestras elegibles).
+    pub fn zeros() -> Self {
+        Self {
+            useful_hit_rate: 0.0,
+            memory_tokens_injected: 0,
+            memory_query_duration_ms: 0,
+            query_attempts: 0,
+            inject_count: 0,
+            clean_abstention_count: 0,
+            error_abstention_count: 0,
+            contract_version_health: ContractVersionHealthDto::empty_healthy(),
+        }
+    }
+}
+
+/// Muestra lateral emitida por el productor AUT-307 (no ledger de ejecuciones).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MemoryQuerySampleDto {
+    pub observed_at_utc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// `inject` | `abstain`
+    pub outcome: String,
+    #[serde(default)]
+    pub memory_query_error: bool,
+    #[serde(default)]
+    pub fragments_injected: u32,
+    #[serde(default)]
+    pub memory_tokens_injected: u64,
+    #[serde(default)]
+    pub duration_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handshake_compatible: Option<bool>,
+}
+
+/// Proxy de tokens alineado a la familia `token_cost` del contrato (ceil(len/4), vacío→1).
+pub fn proxy_token_cost_bytes(len_bytes: usize) -> u64 {
+    if len_bytes == 0 {
+        1
+    } else {
+        ((len_bytes as f64) / 4.0).ceil() as u64
+    }
+}
+
+pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemoryUsageDto {
+    if samples.is_empty() {
+        return SessionMemoryUsageDto::zeros();
+    }
+
+    let query_attempts = samples.len() as u64;
+    let mut inject_count = 0u64;
+    let mut clean_abstention_count = 0u64;
+    let mut error_abstention_count = 0u64;
+    let mut memory_tokens_injected = 0u64;
+    let mut memory_query_duration_ms = 0u64;
+    let mut handshake_ok_count = 0u64;
+    let mut handshake_fail_count = 0u64;
+    let mut last_observed_version: Option<String> = None;
+    let mut last_compatible: Option<bool> = None;
+
+    for s in samples {
+        memory_query_duration_ms = memory_query_duration_ms.saturating_add(s.duration_ms);
+        match s.outcome.as_str() {
+            "inject" => {
+                inject_count = inject_count.saturating_add(1);
+                memory_tokens_injected =
+                    memory_tokens_injected.saturating_add(s.memory_tokens_injected);
+            }
+            "abstain" => {
+                if s.memory_query_error {
+                    error_abstention_count = error_abstention_count.saturating_add(1);
+                } else {
+                    clean_abstention_count = clean_abstention_count.saturating_add(1);
+                }
+            }
+            _ => {}
+        }
+        if let Some(compat) = s.handshake_compatible {
+            if compat {
+                handshake_ok_count = handshake_ok_count.saturating_add(1);
+            } else {
+                handshake_fail_count = handshake_fail_count.saturating_add(1);
+            }
+            if let Some(ref v) = s.contract_version {
+                last_observed_version = Some(v.clone());
+            }
+            last_compatible = Some(compat);
+        }
+    }
+
+    let useful_hit_rate = if query_attempts > 0 {
+        (inject_count as f64) / (query_attempts as f64)
+    } else {
+        0.0
+    };
+
+    let healthy = handshake_fail_count == 0
+        && (handshake_ok_count == 0 || last_compatible == Some(true));
+
+    SessionMemoryUsageDto {
+        useful_hit_rate,
+        memory_tokens_injected,
+        memory_query_duration_ms,
+        query_attempts,
+        inject_count,
+        clean_abstention_count,
+        error_abstention_count,
+        contract_version_health: ContractVersionHealthDto {
+            expected_contract: EXPECTED_MEMORY_CONTRACT.into(),
+            expected_version: EXPECTED_MEMORY_CONTRACT_VERSION.into(),
+            required_range: EXPECTED_MEMORY_CONTRACT_RANGE.into(),
+            handshake_ok_count,
+            handshake_fail_count,
+            last_observed_version,
+            healthy,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(outcome: &str, err: bool, tokens: u64, dur: u64) -> MemoryQuerySampleDto {
+        MemoryQuerySampleDto {
+            observed_at_utc: "2026-12-20T10:00:00Z".into(),
+            execution_id: None,
+            process_name: Some("feature".into()),
+            phase_name: Some("design".into()),
+            agent: Some("dedalo".into()),
+            outcome: outcome.into(),
+            memory_query_error: err,
+            fragments_injected: if outcome == "inject" { 1 } else { 0 },
+            memory_tokens_injected: tokens,
+            duration_ms: dur,
+            contract_id: None,
+            contract_version: None,
+            handshake_compatible: None,
+        }
+    }
+
+    #[test]
+    fn aggregate_hit_rate_and_zeros() {
+        let empty = aggregate_memory_samples(&[]);
+        assert_eq!(empty.query_attempts, 0);
+        assert_eq!(empty.useful_hit_rate, 0.0);
+        assert!(empty.contract_version_health.healthy);
+
+        let samples = vec![
+            sample("inject", false, 40, 10),
+            sample("abstain", false, 0, 5),
+            sample("abstain", true, 0, 3),
+        ];
+        let agg = aggregate_memory_samples(&samples);
+        assert_eq!(agg.query_attempts, 3);
+        assert_eq!(agg.inject_count, 1);
+        assert_eq!(agg.clean_abstention_count, 1);
+        assert_eq!(agg.error_abstention_count, 1);
+        assert_eq!(agg.memory_tokens_injected, 40);
+        assert_eq!(agg.memory_query_duration_ms, 18);
+        assert!((agg.useful_hit_rate - (1.0 / 3.0)).abs() < 1e-12);
+        assert!(agg.contract_version_health.healthy);
+    }
+
+    #[test]
+    fn aggregate_handshake_fail_unhealthy() {
+        let mut s = sample("inject", false, 4, 1);
+        s.contract_id = Some(EXPECTED_MEMORY_CONTRACT.into());
+        s.contract_version = Some("0.9.0".into());
+        s.handshake_compatible = Some(false);
+        let agg = aggregate_memory_samples(&[s]);
+        assert!(!agg.contract_version_health.healthy);
+        assert_eq!(agg.contract_version_health.handshake_fail_count, 1);
+        assert_eq!(
+            agg.contract_version_health.last_observed_version.as_deref(),
+            Some("0.9.0")
+        );
+    }
+
+    #[test]
+    fn serde_roundtrip_session_memory_usage() {
+        let dto = SessionMemoryUsageDto::zeros();
+        let json = serde_json::to_string(&dto).unwrap();
+        let back: SessionMemoryUsageDto = serde_json::from_str(&json).unwrap();
+        assert_eq!(dto, back);
+        assert!(!json.contains("software-engineering"));
+    }
+
+    #[test]
+    fn proxy_token_cost_family() {
+        assert_eq!(proxy_token_cost_bytes(0), 1);
+        assert_eq!(proxy_token_cost_bytes(4), 1);
+        assert_eq!(proxy_token_cost_bytes(5), 2);
+    }
+
+    #[test]
+    fn mem2_05_ac4_session_memory_usage_lives_in_rollup() {
+        let mem = SessionMemoryUsageDto::zeros();
+        let mem_wire = serde_json::to_value(&mem).expect("memory serialize");
+        let mem_obj = mem_wire.as_object().expect("memory object");
+        assert!(mem_obj.contains_key("useful_hit_rate"));
+        assert!(mem_obj.contains_key("memory_tokens_injected"));
+
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+        };
+        let exec = ProcessExecutionTelemetryDto {
+            event_id: "e-1".into(),
+            execution_id: "x-1".into(),
+            correlation_id: None,
+            tracker_ref: None,
+            process_name: "feature".into(),
+            started_at_utc: "2026-12-20T10:00:00Z".into(),
+            finished_at_utc: "2026-12-20T10:01:00Z".into(),
+            duration_ms: 1,
+            exit_code: 0,
+            status: ProcessExecutionStatusDto::Completed,
+            phases: vec![],
+            friction_codes: vec![],
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cached_tokens: None,
+                cost_usd: None,
+                model: None,
+                provider: None,
+            },
+        };
+        let exec_wire = serde_json::to_value(&exec).expect("exec serialize");
+        let exec_obj = exec_wire.as_object().expect("exec object");
+        assert!(!exec_obj.contains_key("useful_hit_rate"));
+        assert!(!exec_obj.contains_key("memory_usage"));
+        assert!(!exec_obj.contains_key("memory_tokens_injected"));
+    }
+
+    #[test]
+    fn mem2_05_ac4_memory_types_not_in_execution_dto() {
+        let mem = SessionMemoryUsageDto::zeros();
+        let mem_json = serde_json::to_string(&mem).expect("mem");
+        assert!(mem_json.contains("useful_hit_rate"));
+
+        use sddia_io::{
+            LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+        };
+        let exec = ProcessExecutionTelemetryDto {
+            event_id: "e-2".into(),
+            execution_id: "x-2".into(),
+            correlation_id: None,
+            tracker_ref: None,
+            process_name: "feature".into(),
+            started_at_utc: "2026-12-20T10:00:00Z".into(),
+            finished_at_utc: "2026-12-20T10:01:00Z".into(),
+            duration_ms: 1,
+            exit_code: 0,
+            status: ProcessExecutionStatusDto::Completed,
+            phases: vec![],
+            friction_codes: vec![],
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cached_tokens: None,
+                cost_usd: None,
+                model: None,
+                provider: None,
+            },
+        };
+        let exec_json = serde_json::to_string(&exec).expect("exec");
+        assert!(!exec_json.contains("useful_hit_rate"));
+        assert!(!exec_json.contains("SessionMemoryUsage"));
+        // Tipos viven en crates distintas: memoria aquí, ejecución en sddia-io.
+        assert_ne!(
+            std::any::type_name::<SessionMemoryUsageDto>(),
+            std::any::type_name::<ProcessExecutionTelemetryDto>()
+        );
+    }
+}

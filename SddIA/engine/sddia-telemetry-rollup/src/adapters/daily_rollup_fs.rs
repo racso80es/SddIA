@@ -3,6 +3,7 @@
 use crate::adapters::ledger_fs::telemetry_root_from_cumulo;
 use crate::engine::window::utc_date_yyyy_mm_dd;
 use crate::types::report::WindowRollupReportDto;
+use crate::types::memory_usage::SessionMemoryUsageDto;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -20,6 +21,8 @@ pub struct SessionRollupEnvelopeDto {
     pub since_utc: String,
     pub closed_at_utc: String,
     pub report: WindowRollupReportDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_usage: Option<SessionMemoryUsageDto>,
 }
 
 pub struct DailyRollupFsOutput {
@@ -248,6 +251,7 @@ mod aut248_tests {
             since_utc: "2026-12-13T00:00:00Z".into(),
             closed_at_utc: "2026-12-13T23:59:59Z".into(),
             report: sample_window(generated_at_utc, runs_total),
+            memory_usage: None,
         }
     }
 

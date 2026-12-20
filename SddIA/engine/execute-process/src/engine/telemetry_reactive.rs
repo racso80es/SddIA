@@ -3,6 +3,8 @@
 use super::capsules::invoke_capsule_json;
 use chrono::Utc;
 use serde_json::{json, Map, Value};
+use sddia_telemetry_rollup::adapters::memory_queries_fs::load_memory_query_samples_from_repo;
+use sddia_telemetry_rollup::aggregate_memory_samples;
 use sddia_telemetry_rollup::adapters::card_fs::{CardFsRollupOutput, TrackerCardRollupOutput};
 use sddia_telemetry_rollup::adapters::daily_rollup_fs::{
     DailyRollupFsOutput, SessionRollupEnvelopeDto,
@@ -242,11 +244,16 @@ pub fn materialize_telemetry_session_rollup(repo: &Path, inputs: &Value) -> Resu
         return Err("rollup ventana esperado".into());
     };
 
+    let samples = load_memory_query_samples_from_repo(repo, &since_utc, &closed_at_utc)
+        .map_err(|e| e.to_string())?;
+    let memory_usage = aggregate_memory_samples(&samples);
+
     let envelope = SessionRollupEnvelopeDto {
         session_id,
         since_utc,
         closed_at_utc: closed_at_utc.clone(),
         report: window_report,
+        memory_usage: Some(memory_usage),
     };
     let daily = DailyRollupFsOutput::from_repo_cumulo(repo).map_err(|e| e.to_string())?;
     let rollup_path = daily
@@ -323,7 +330,7 @@ fn json_positive_u64(value: &Value) -> Option<u64> {
     value
         .as_str()
         .and_then(|s| s.trim().parse::<u64>().ok())
-        .filter(|&n| n > 0)
+        .filter(|&v| v > 0)
 }
 
 fn positive_u64_from_inputs(inputs: &Value, keys: &[&str]) -> Option<u64> {
@@ -473,7 +480,9 @@ mod tests {
             root.join("SddIA/core/cumulo.paths.json"),
         )
         .unwrap();
-        for sub in ["executions", "cards", "rollups", "clusters", "anomalies"] {
+        for sub in [
+            "executions", "cards", "rollups", "clusters", "anomalies", "memory-queries",
+        ] {
             fs::create_dir_all(root.join(".SddIA/telemetry").join(sub)).unwrap();
         }
         for segments in [
@@ -601,6 +610,118 @@ mod tests {
         assert_eq!(out2.get("success"), Some(&json!(true)));
         let after = fs::read_to_string(&rollup).unwrap();
         assert_eq!(before, after, "rollup estable en re-ejecución misma ventana");
+    }
+
+    #[test]
+    fn ac_session_memory_usage_block_present() {
+        let _g = port_harness();
+        let lab = telemetry_fs_lab();
+        let repo = &lab.root;
+        seed_execution(&repo, "ac308-s0", None, "2026-12-04T11:00:00Z", None);
+
+        let out = materialize_telemetry_session_rollup(
+            &repo,
+            &json!({
+                "payload": {
+                    "session_id": "sess-mem-empty",
+                    "since_utc": "2026-12-04T00:00:00Z",
+                    "closed_at_utc": "2026-12-04T12:00:00Z",
+                },
+            }),
+        )
+        .unwrap();
+        assert_eq!(out.get("success"), Some(&json!(true)));
+        let rollup = repo.join(".SddIA/telemetry/rollups/2026-12-04.json");
+        let empty_v: Value = serde_json::from_str(&fs::read_to_string(&rollup).unwrap()).unwrap();
+        let mu = empty_v
+            .get("memory_usage")
+            .expect("memory_usage debe existir (AC-1)");
+        for key in [
+            "useful_hit_rate",
+            "memory_tokens_injected",
+            "memory_query_duration_ms",
+            "clean_abstention_count",
+            "query_attempts",
+            "contract_version_health",
+        ] {
+            assert!(mu.get(key).is_some(), "falta clave memory_usage.{key}");
+        }
+        assert_eq!(mu.get("query_attempts"), Some(&json!(0)));
+        assert_eq!(mu.get("useful_hit_rate"), Some(&json!(0.0)));
+        assert_eq!(
+            mu.get("contract_version_health")
+                .and_then(|h| h.get("healthy")),
+            Some(&json!(true))
+        );
+
+        let inject = sddia_telemetry_rollup::MemoryQuerySampleDto {
+            observed_at_utc: "2026-12-04T10:00:00Z".into(),
+            execution_id: Some("mq-inject".into()),
+            process_name: Some("feature".into()),
+            phase_name: Some("design".into()),
+            agent: Some("dedalo".into()),
+            outcome: "inject".into(),
+            memory_query_error: false,
+            fragments_injected: 1,
+            memory_tokens_injected: 40,
+            duration_ms: 10,
+            contract_id: Some(sddia_telemetry_rollup::EXPECTED_MEMORY_CONTRACT.into()),
+            contract_version: Some(sddia_telemetry_rollup::EXPECTED_MEMORY_CONTRACT_VERSION.into()),
+            handshake_compatible: Some(true),
+        };
+        let abstain = sddia_telemetry_rollup::MemoryQuerySampleDto {
+            observed_at_utc: "2026-12-04T11:00:00Z".into(),
+            execution_id: Some("mq-abstain".into()),
+            process_name: Some("feature".into()),
+            phase_name: Some("design".into()),
+            agent: Some("dedalo".into()),
+            outcome: "abstain".into(),
+            memory_query_error: false,
+            fragments_injected: 0,
+            memory_tokens_injected: 0,
+            duration_ms: 5,
+            contract_id: None,
+            contract_version: None,
+            handshake_compatible: None,
+        };
+        let mq_dir = repo.join(".SddIA/telemetry/memory-queries/2026-12-04");
+        fs::create_dir_all(&mq_dir).unwrap();
+        fs::write(
+            mq_dir.join("inject.json"),
+            serde_json::to_string_pretty(&inject).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            mq_dir.join("abstain.json"),
+            serde_json::to_string_pretty(&abstain).unwrap(),
+        )
+        .unwrap();
+
+        let out2 = materialize_telemetry_session_rollup(
+            &repo,
+            &json!({
+                "payload": {
+                    "session_id": "sess-mem-samples",
+                    "since_utc": "2026-12-04T00:00:00Z",
+                    "closed_at_utc": "2026-12-04T12:00:00Z",
+                },
+            }),
+        )
+        .unwrap();
+        assert_eq!(out2.get("success"), Some(&json!(true)));
+        let seeded: Value = serde_json::from_str(&fs::read_to_string(&rollup).unwrap()).unwrap();
+        let mu2 = seeded.get("memory_usage").expect("memory_usage con muestras");
+        assert_eq!(mu2.get("query_attempts"), Some(&json!(2)));
+        assert_eq!(mu2.get("inject_count"), Some(&json!(1)));
+        assert_eq!(mu2.get("clean_abstention_count"), Some(&json!(1)));
+        assert_eq!(mu2.get("memory_tokens_injected"), Some(&json!(40)));
+        assert_eq!(mu2.get("memory_query_duration_ms"), Some(&json!(15)));
+        assert_eq!(mu2.get("useful_hit_rate"), Some(&json!(0.5)));
+        assert_eq!(
+            mu2.get("contract_version_health")
+                .and_then(|h| h.get("healthy")),
+            Some(&json!(true))
+        );
     }
 
     #[test]

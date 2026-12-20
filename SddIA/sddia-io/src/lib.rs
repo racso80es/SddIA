@@ -5,6 +5,8 @@ pub mod cycle_emit;
 pub mod execution_telemetry_build;
 pub mod execution_telemetry_contracts;
 pub mod execution_telemetry_emit;
+#[cfg(test)]
+mod mem2_05_guard_tests;
 pub mod process_emit;
 pub mod process_guard_contracts;
 pub mod envelope;
