@@ -83,9 +83,13 @@ git_changes:
   - ?? docs/features/qa-memory-query-maintain/
 blocking_findings: []
 non_blocking_findings:
-- 'Handoff Tekton status=blocked (source_drift inicial) vs custody execution.md + oracle-green.log verdes; Argos privilegia artefactos físicos materializados, no el resumen transcript.'
+- Handoff Tekton status=blocked (source_drift inicial) vs custody execution.md + oracle-green.log verdes; Argos privilegia artefactos físicos materializados, no el resumen transcript.
 - 'Argos no re-ejecuta cargo/seal/DCC: Cerbero deny verify-compiled-capsules; sddia-qa no en PATH. AC-6/KA-TOR-01/F3 por custody oracle-green.log + execution.md + auditoría estática MCP.'
-- 'Porcelain dirty pre-PR esperado; sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-306/MEM2.'
+- Porcelain dirty pre-PR esperado; sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-306/MEM2.
+validated_base_sha: daf17e0cc1aac27192addda94bd59feb2a7f2710
+validated_head_sha: 5a0995f39b3b54a9f4621a98b3c320d04bc17ddd
+validated_tree_sha: 808560bd5c4ecdd530a10e17006560a63d3bbdb1
+diff_digest: sha256:a71ce53b077e5b5fd37be5d4fe636d8981beb6bc24e9881b55e9ef2b6731f0bf
 ---
 
 # Validación — qa-memory-query-maintain (`AUT-306` / PBI-MEM2-02)
