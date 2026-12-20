@@ -33,8 +33,8 @@ git_changes:
 - docs/fixes/aut-309/
 blocking_findings: []
 validated_base_sha: 8e65a459c6d79c069c29cf8484847ad15d36096a
-validated_head_sha: 8d9ee79e8e8dae6ec32cc0955648b7682a003445
-validated_tree_sha: c121b241208256ebe3c5dade2cd69f2e98dba31d
+validated_head_sha: a3a7fd05cdaa0ae05c7ec2af2ade3328dc33d7f5
+validated_tree_sha: 1f14eb8ab6dd919e4a5e593d2f876e4df7d0cb15
 diff_digest: sha256:83e32589fc3220f9c0634e6318f80cb4a05603a9e7ae2ffd242f437fa558314e
 ---
 
