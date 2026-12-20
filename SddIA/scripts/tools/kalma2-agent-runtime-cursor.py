@@ -1272,6 +1272,32 @@ def resolve_execution_id(doc: dict[str, Any]) -> str:
     return ""
 
 
+def render_bounded_cognitive_memory_section(doc: dict[str, Any]) -> str | None:
+    """Solo formatea fragmentos ya resueltos en el payload AGENT_PHASE (lógica en execute-process)."""
+    if is_tekton_execution_phase(doc):
+        return None
+    bcm = doc.get("bounded_cognitive_memory")
+    if not isinstance(bcm, dict):
+        return None
+    if str(bcm.get("outcome") or "").lower() != "inject":
+        return None
+    fragments = bcm.get("fragments")
+    if not isinstance(fragments, list) or not fragments:
+        return None
+    lines = ["## Bounded Cognitive Memory"]
+    for frag in fragments[:4]:
+        if not isinstance(frag, dict):
+            continue
+        lines.append(f"- trust_tier: {frag.get('trust_tier', '')}")
+        lines.append(f"  source_uri: {frag.get('source_uri', '')}")
+        lines.append(f"  source_fingerprint: {frag.get('source_fingerprint', '')}")
+        lines.append(f"  excerpt: {frag.get('excerpt', '')}")
+    if len(lines) <= 1:
+        return None
+    lines.append("")
+    return "\n".join(lines)
+
+
 def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) -> str:
     process = doc.get("process_name") or "?"
     phase = doc.get("phase_name") or "?"
@@ -1413,6 +1439,10 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
                     "",
                 ]
             )
+
+    mem_block = render_bounded_cognitive_memory_section(doc)
+    if mem_block:
+        parts.append(mem_block)
 
     seed_op = operator_seed(str(seed) if seed else "")
     if seed_op:

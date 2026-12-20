@@ -1,0 +1,548 @@
+//! Consulta acotada de memoria cognitiva en fases Mayeuta/Dédalo/Argos (AUT-307).
+
+use super::capsules::invoke_tool_capsule_json;
+use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sddia_core::ports::cognitive_memory::contract::{
+    logical_atom_id, DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest,
+    HandshakeVersionResult, MemoryAtom, QueryAtomsRequest, QueryAtomsResult, QueryBudget,
+    STATUS_ACTIVE, UpsertAtomRequest, UpsertAtomResult,
+};
+use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
+use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
+use std::path::{Path, PathBuf};
+
+pub const NS_NATIVE: &str = "sddia.cognitive.native";
+const SEED_MAX_CHARS: usize = 512;
+const EXCERPT_MAX_CHARS: usize = 400;
+
+/// Presupuesto fijo feature Mayeuta/Dédalo/Argos (L-BUDGET).
+pub fn bounded_agent_memory_budget() -> QueryBudget {
+    QueryBudget {
+        max_results: 4,
+        max_scan: None,
+        namespace: Some(NS_NATIVE.into()),
+        trust_tier: None,
+        top_k: Some(4),
+        max_tokens: Some(800),
+        domain: None,
+        collection: None,
+        status: Some(STATUS_ACTIVE.into()),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BoundedMemoryFragment {
+    pub trust_tier: String,
+    pub source_uri: String,
+    pub source_fingerprint: String,
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BoundedMemoryOutcome {
+    Inject(Vec<BoundedMemoryFragment>),
+    Abstain,
+}
+
+fn agent_slug(agent: &str) -> String {
+    let t = agent.trim().to_lowercase();
+    if let Some(idx) = t.rfind(':') {
+        t[idx + 1..].to_string()
+    } else {
+        t
+    }
+}
+
+fn phase_slug(phase: &str) -> String {
+    phase.trim().to_lowercase()
+}
+
+/// Solo proceso `feature` en fases stabilization / design / verification (o agentes mayeuta/dedalo/argos).
+pub fn is_memory_query_phase(process_name: &str, phase_name: &str, agents: &[String]) -> bool {
+    if process_name.trim() != "feature" {
+        return false;
+    }
+    let phase = phase_slug(phase_name);
+    if matches!(
+        phase.as_str(),
+        "stabilization" | "design" | "verification" | "estabilización" | "diseño" | "verificación"
+    ) {
+        return true;
+    }
+    agents.iter().any(|a| {
+        matches!(
+            agent_slug(a).as_str(),
+            "mayeuta" | "dedalo" | "argos"
+        )
+    })
+}
+
+/// Espejo de `is_tekton_execution_phase` en kalma2-agent-runtime-cursor.py.
+pub fn is_tekton_execution_phase(process_name: &str, phase_name: &str, agents: &[String]) -> bool {
+    let _ = process_name;
+    if agents
+        .iter()
+        .any(|a| matches!(agent_slug(a).as_str(), "tekton"))
+    {
+        return true;
+    }
+    phase_slug(phase_name).starts_with("ejecuc") || phase_slug(phase_name) == "execution"
+}
+
+fn path_token_is_absolute_host(raw: &str) -> bool {
+    let t = raw.trim();
+    if t.starts_with('/') || t.starts_with("~/") {
+        return true;
+    }
+    let b = t.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+fn truncate_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    s.chars().take(max).collect()
+}
+
+pub fn memory_query_seed_from_inputs(inputs: &Value) -> Option<String> {
+    for key in [
+        "refined_requirements",
+        "bug_summary",
+        "refactor_goal",
+    ] {
+        if let Some(s) = inputs
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(truncate_chars(s, SEED_MAX_CHARS));
+        }
+    }
+    None
+}
+
+fn resolve_source_fingerprint(atom: &MemoryAtom) -> Option<String> {
+    if let Some(obj) = atom.payload.as_object() {
+        for key in ["source_fingerprint", "fingerprint"] {
+            if let Some(s) = obj.get(key).and_then(|v| v.as_str()).map(str::trim) {
+                if !s.is_empty() {
+                    return Some(s.to_string());
+                }
+            }
+        }
+    }
+    let logical = logical_atom_id(atom);
+    if logical.is_empty() {
+        None
+    } else {
+        Some(format!("atom-id:{logical}"))
+    }
+}
+
+fn resolve_source_uri(atom: &MemoryAtom) -> Option<String> {
+    if let Some(obj) = atom.payload.as_object() {
+        if let Some(s) = obj.get("source_uri").and_then(|v| v.as_str()).map(str::trim) {
+            if !s.is_empty() {
+                if path_token_is_absolute_host(s) {
+                    return None;
+                }
+                return Some(s.to_string());
+            }
+        }
+        for key in ["store_key", "source_hint"] {
+            if let Some(s) = obj.get(key).and_then(|v| v.as_str()).map(str::trim) {
+                if !s.is_empty() && !path_token_is_absolute_host(s) {
+                    return Some(s.to_string());
+                }
+            }
+        }
+    }
+    let ns = atom.namespace.trim();
+    let coll = atom
+        .collection
+        .as_deref()
+        .unwrap_or("default")
+        .trim();
+    let logical = logical_atom_id(atom);
+    if ns.is_empty() || logical.is_empty() {
+        return None;
+    }
+    let uri = format!("memory://{ns}/{coll}/{logical}");
+    if path_token_is_absolute_host(&uri) {
+        None
+    } else {
+        Some(uri)
+    }
+}
+
+fn build_excerpt(payload: &Value) -> String {
+    let compact = serde_json::to_string(payload).unwrap_or_else(|_| "{}".into());
+    truncate_chars(&compact, EXCERPT_MAX_CHARS)
+}
+
+pub fn try_format_fragment(atom: &MemoryAtom) -> Option<BoundedMemoryFragment> {
+    let fp = resolve_source_fingerprint(atom)?;
+    if fp.is_empty() {
+        return None;
+    }
+    let uri = resolve_source_uri(atom)?;
+    if uri.is_empty() || path_token_is_absolute_host(&uri) {
+        return None;
+    }
+    let excerpt = build_excerpt(&atom.payload);
+    if path_token_is_absolute_host(&excerpt) {
+        return None;
+    }
+    Some(BoundedMemoryFragment {
+        trust_tier: atom.trust_tier.as_str().to_string(),
+        source_uri: uri,
+        source_fingerprint: fp,
+        excerpt,
+    })
+}
+
+pub fn query_bounded_atoms(
+    port: &dyn CognitiveMemoryPort,
+    seed: Option<&str>,
+) -> BoundedMemoryOutcome {
+    let budget = bounded_agent_memory_budget();
+    let query_text = seed
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let req = QueryAtomsRequest {
+        budget,
+        query_text,
+        query_embedding: None,
+    };
+    let result = match port.query_atoms(req) {
+        Ok(r) => r,
+        Err(_) => return BoundedMemoryOutcome::Abstain,
+    };
+  collect_injectable(result)
+}
+
+fn collect_injectable(result: QueryAtomsResult) -> BoundedMemoryOutcome {
+    let mut injectable = Vec::new();
+    for atom in result.atoms {
+        if let Some(frag) = try_format_fragment(&atom) {
+            injectable.push(frag);
+            if injectable.len() >= 4 {
+                break;
+            }
+        }
+    }
+    if injectable.is_empty() {
+        BoundedMemoryOutcome::Abstain
+    } else {
+        BoundedMemoryOutcome::Inject(injectable)
+    }
+}
+
+/// Enriquece payload `AGENT_PHASE` (espejo motor; semántica única aquí).
+pub fn enrich_agent_phase_bounded_memory(
+    payload: &mut Value,
+    repo: &Path,
+    process_name: &str,
+    phase_name: &str,
+    agents: &[String],
+) {
+    if is_tekton_execution_phase(process_name, phase_name, agents) {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("memory_query_skipped".into(), json!("tekton"));
+        }
+        return;
+    }
+    if !is_memory_query_phase(process_name, phase_name, agents) {
+        return;
+    }
+    let seed = payload
+        .get("inputs")
+        .and_then(memory_query_seed_from_inputs);
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    let port = match resolve_bounded_query_port(repo) {
+        Ok(p) => p,
+        Err(_) => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "abstain", "memory_query_error": true }),
+            );
+            return;
+        }
+    };
+    match query_bounded_atoms(&port, seed.as_deref()) {
+        BoundedMemoryOutcome::Inject(fragments) => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "inject", "fragments": fragments }),
+            );
+        }
+        BoundedMemoryOutcome::Abstain => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "abstain" }),
+            );
+        }
+    }
+}
+
+struct BoundedQueryCapsulePort {
+    repo: PathBuf,
+    tool_id: String,
+}
+
+impl BoundedQueryCapsulePort {
+    fn new(repo: PathBuf, tool_id: String) -> Self {
+        Self { repo, tool_id }
+    }
+}
+
+impl CognitiveMemoryPort for BoundedQueryCapsulePort {
+    fn handshake_version(
+        &self,
+        _req: HandshakeVersionRequest,
+    ) -> Result<HandshakeVersionResult, CognitiveMemoryError> {
+        Err(CognitiveMemoryError::InvalidRequest(
+            "handshake_version not used in bounded query".into(),
+        ))
+    }
+
+    fn upsert_atom(
+        &self,
+        _req: UpsertAtomRequest,
+    ) -> Result<UpsertAtomResult, CognitiveMemoryError> {
+        Err(CognitiveMemoryError::InvalidRequest(
+            "upsert_atom not used in bounded query".into(),
+        ))
+    }
+
+    fn get_atom(&self, _req: GetAtomRequest) -> Result<MemoryAtom, CognitiveMemoryError> {
+        Err(CognitiveMemoryError::InvalidRequest(
+            "get_atom not used in bounded query".into(),
+        ))
+    }
+
+    fn query_atoms(
+        &self,
+        req: QueryAtomsRequest,
+    ) -> Result<QueryAtomsResult, CognitiveMemoryError> {
+        let budget = serde_json::to_value(&req.budget)
+            .map_err(|e| CognitiveMemoryError::InvalidRequest(e.to_string()))?;
+        let body = json!({
+            "request": {
+                "operation": "atoms.query",
+                "repository_path": ".",
+                "budget": budget,
+                "query_text": req.query_text,
+                "query_embedding": req.query_embedding,
+            }
+        });
+        let cap = invoke_tool_capsule_json(&self.repo, &self.tool_id, &body, false)
+            .map_err(CognitiveMemoryError::InjectedFault)?;
+        if cap.exit_code != 0 {
+            return Err(CognitiveMemoryError::InjectedFault(
+                "atoms.query capsule failed".into(),
+            ));
+        }
+        let atoms_val = cap
+            .body
+            .pointer("/result/atoms")
+            .or_else(|| cap.body.get("atoms"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        let atoms: Vec<MemoryAtom> = serde_json::from_value(atoms_val)
+            .map_err(|e| CognitiveMemoryError::InvalidRequest(e.to_string()))?;
+        Ok(QueryAtomsResult { atoms })
+    }
+
+    fn delete_atom(&self, _req: DeleteAtomRequest) -> Result<(), CognitiveMemoryError> {
+        Err(CognitiveMemoryError::InvalidRequest(
+            "delete_atom not used in bounded query".into(),
+        ))
+    }
+}
+
+fn resolve_bounded_query_port(repo: &Path) -> Result<BoundedQueryCapsulePort, String> {
+    let tool_id = resolve_memory_tool_id(repo, CAP_EVOLUTION_STORE)?;
+    Ok(BoundedQueryCapsulePort::new(
+        repo.to_path_buf(),
+        tool_id,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sddia_core::ports::cognitive_memory::contract::TrustTier;
+    use sddia_core::ports::cognitive_memory::memory_mock::InMemoryMemoryMock;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    struct QuerySpy {
+        inner: InMemoryMemoryMock,
+        calls: Arc<AtomicU32>,
+        last_budget: Arc<Mutex<Option<QueryBudget>>>,
+    }
+
+    impl QuerySpy {
+        fn new() -> Self {
+            Self {
+                inner: InMemoryMemoryMock::new(),
+                calls: Arc::new(AtomicU32::new(0)),
+                last_budget: Arc::new(Mutex::new(None)),
+            }
+        }
+
+        fn call_count(&self) -> u32 {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl CognitiveMemoryPort for QuerySpy {
+        fn handshake_version(
+            &self,
+            req: HandshakeVersionRequest,
+        ) -> Result<HandshakeVersionResult, CognitiveMemoryError> {
+            self.inner.handshake_version(req)
+        }
+
+        fn upsert_atom(
+            &self,
+            req: UpsertAtomRequest,
+        ) -> Result<UpsertAtomResult, CognitiveMemoryError> {
+            self.inner.upsert_atom(req)
+        }
+
+        fn get_atom(&self, req: GetAtomRequest) -> Result<MemoryAtom, CognitiveMemoryError> {
+            self.inner.get_atom(req)
+        }
+
+        fn query_atoms(
+            &self,
+            req: QueryAtomsRequest,
+        ) -> Result<QueryAtomsResult, CognitiveMemoryError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if let Ok(mut g) = self.last_budget.lock() {
+                *g = Some(req.budget.clone());
+            }
+            self.inner.query_atoms(req)
+        }
+
+        fn delete_atom(&self, req: DeleteAtomRequest) -> Result<(), CognitiveMemoryError> {
+            self.inner.delete_atom(req)
+        }
+    }
+
+    fn sample_atom(id: &str, payload: Value) -> MemoryAtom {
+        MemoryAtom {
+            id: id.into(),
+            namespace: NS_NATIVE.into(),
+            trust_tier: TrustTier::UserVerified,
+            payload,
+            updated_at_unix_s: 1,
+            atom_id: Some(id.into()),
+            domain: None,
+            collection: Some("episodic_memory".into()),
+            status: Some(STATUS_ACTIVE.into()),
+            superseded_by: None,
+        }
+    }
+
+    #[test]
+    fn ac1_budget_top_k_and_max_tokens() {
+        let spy = QuerySpy::new();
+        let atom = sample_atom(
+            "a1",
+            json!({"fingerprint": "fp1", "store_key": ".SddIA/k1"}),
+        );
+        spy.upsert_atom(UpsertAtomRequest { atom }).unwrap();
+        let out = query_bounded_atoms(&spy, None);
+        assert!(matches!(out, BoundedMemoryOutcome::Inject(_)));
+        assert_eq!(spy.call_count(), 1);
+        let budget = spy.last_budget.lock().unwrap().clone().unwrap();
+        assert_eq!(budget.top_k, Some(4));
+        assert_eq!(budget.max_tokens, Some(800));
+        assert_eq!(budget.max_results, 4);
+    }
+
+    #[test]
+    fn ac2_empty_list_abstains() {
+        let mock = InMemoryMemoryMock::new();
+        assert_eq!(
+            query_bounded_atoms(&mock, None),
+            BoundedMemoryOutcome::Abstain
+        );
+    }
+
+    #[test]
+    fn ac2_provenance_fail_abstains() {
+        let mock = InMemoryMemoryMock::new();
+        let atom = sample_atom(
+            "bad",
+            json!({"source_uri": "/absolute/host/path"}),
+        );
+        mock.upsert_atom(UpsertAtomRequest { atom }).unwrap();
+        assert_eq!(
+            query_bounded_atoms(&mock, None),
+            BoundedMemoryOutcome::Abstain
+        );
+    }
+
+    #[test]
+    fn ac3_fragment_has_provenance_fields() {
+        let mock = InMemoryMemoryMock::new();
+        let atom = sample_atom(
+            "ok",
+            json!({"fingerprint": "fp-ok", "store_key": "rel/store"}),
+        );
+        mock.upsert_atom(UpsertAtomRequest { atom }).unwrap();
+        let BoundedMemoryOutcome::Inject(frags) = query_bounded_atoms(&mock, None) else {
+            panic!("expected inject");
+        };
+        assert_eq!(frags.len(), 1);
+        assert_eq!(frags[0].trust_tier, "user_verified");
+        assert_eq!(frags[0].source_uri, "rel/store");
+        assert_eq!(frags[0].source_fingerprint, "fp-ok");
+    }
+
+    #[test]
+    fn ac4_tekton_skip_no_query_in_enrich() {
+        let spy = QuerySpy::new();
+        let mut payload = json!({ "inputs": {} });
+        enrich_agent_phase_bounded_memory(
+            &mut payload,
+            Path::new("."),
+            "feature",
+            "execution",
+            &["agent:tekton".into()],
+        );
+        assert_eq!(payload.get("memory_query_skipped"), Some(&json!("tekton")));
+        assert!(payload.get("bounded_cognitive_memory").is_none());
+        assert_eq!(spy.call_count(), 0);
+    }
+
+    #[test]
+    fn phase_eligibility_mayeuta_design_verification() {
+        assert!(is_memory_query_phase(
+            "feature",
+            "stabilization",
+            &[]
+        ));
+        assert!(is_memory_query_phase("feature", "design", &[]));
+        assert!(is_memory_query_phase("feature", "verification", &[]));
+        assert!(!is_memory_query_phase("feature", "execution", &["agent:tekton".into()]));
+    }
+
+    #[test]
+    fn ecryptfs_temp_dir_name_length() {
+        let td = tempfile::tempdir().unwrap();
+        let name = td.path().file_name().unwrap().to_string_lossy();
+        assert!(name.len() <= 128);
+    }
+}

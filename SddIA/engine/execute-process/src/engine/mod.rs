@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod agent_runtime;
+pub mod bounded_agent_memory;
 pub mod capsule_invoke_smoke;
 pub mod capsule_seal;
 pub mod capsule_digest;
