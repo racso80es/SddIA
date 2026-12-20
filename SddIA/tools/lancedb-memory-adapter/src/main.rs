@@ -3,7 +3,9 @@ use sddia_core_memory::models::thought_node::ThoughtNode;
 use sddia_core_memory::ports::{EvolutionStore, ThoughtGraphRepository};
 use sddia_core_memory::services::inference_binding::{LocalHashingEmbedder, SemanticInference};
 use sddia_core_memory::EmbeddingGenerator;
-use sddia_infrastructure_lancedb_evolution::{LanceDbEvolutionAdapter, TABLE_EVOLUTION};
+use sddia_infrastructure_lancedb_evolution::{
+    import_legacy_evolution_json, LanceDbEvolutionAdapter, TABLE_EVOLUTION,
+};
 use sddia_infrastructure_lancedb_preferences::{LanceDbPreferenceAdapter, TABLE_PREFERENCES};
 use sddia_infrastructure_lancedb_thought::LanceDbThoughtRepo;
 use sddia_infrastructure_lancedb_atoms::{LanceDbAtomsAdapter, TABLE_MEMORY_ATOMS};
@@ -89,6 +91,39 @@ fn resolve_lancedb_path(repo: &Path) -> Result<PathBuf, String> {
         .unwrap_or(VECTOR_STORE_DEFAULT);
     let vs_rel = vs.trim().trim_start_matches("./");
     Ok(repo.join(vs_rel).join(LANCEDB_SUBDIR))
+}
+
+fn is_absolute_host_path(raw: &str) -> bool {
+    let p = Path::new(raw);
+    if p.is_absolute() || raw.starts_with('/') {
+        return true;
+    }
+    let bytes = raw.as_bytes();
+    bytes.len() >= 3 && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/')
+}
+
+/// Resuelve `legacy_json_rel` relativo al cúmulo (L-PATH). Default: `{vectorStore}/evolution`.
+fn resolve_legacy_json_rel(repo: &Path, req: &Value) -> Result<(String, PathBuf), String> {
+    if let Some(raw) = req
+        .get("legacy_json_rel")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if is_absolute_host_path(raw) {
+            return Err("legacy_json_rel debe ser relativa al cúmulo (sin rutas absolutas de host)".into());
+        }
+        let rel = raw.trim_start_matches("./").to_string();
+        return Ok((rel.clone(), repo.join(&rel)));
+    }
+    let cfg = load_cumulo(repo)?;
+    let vs = cfg
+        .pointer("/paths/vectorStore")
+        .and_then(|v| v.as_str())
+        .unwrap_or(VECTOR_STORE_DEFAULT);
+    let vs_rel = vs.trim().trim_start_matches("./").trim_end_matches('/');
+    let rel = format!("{vs_rel}/evolution");
+    Ok((rel.clone(), repo.join(&rel)))
 }
 
 fn is_transient_lance_err(msg: &str) -> bool {
@@ -209,6 +244,32 @@ fn evolution_ingest_telemetry(repo: &Path, req: &Value) -> Result<Value, String>
         "record_id": record_id,
         "store_backend": "lancedb",
         "table": TABLE_EVOLUTION,
+    }))
+}
+
+fn evolution_compact_versions(repo: &Path, _req: &Value) -> Result<Value, String> {
+    let uri = resolve_lancedb_path(repo)?;
+    let adapter = LanceDbEvolutionAdapter::open(&uri).map_err(|e| e.to_string())?;
+    let report = with_lancedb_retry(|| adapter.compact_versions())?;
+    Ok(json!({
+        "table": report.table,
+        "operation": "evolution.compact_versions",
+        "compacted": report.compacted,
+    }))
+}
+
+fn evolution_import_legacy(repo: &Path, req: &Value) -> Result<Value, String> {
+    let (legacy_json_rel, src_dir) = resolve_legacy_json_rel(repo, req)?;
+    let uri = resolve_lancedb_path(repo)?;
+    let adapter = LanceDbEvolutionAdapter::open(&uri).map_err(|e| e.to_string())?;
+    let imported_count =
+        with_lancedb_retry(|| import_legacy_evolution_json(&src_dir, &adapter))?;
+    Ok(json!({
+        "table": TABLE_EVOLUTION,
+        "operation": "evolution.import_legacy",
+        "legacy_json_rel": legacy_json_rel,
+        "imported_count": imported_count,
+        "source_retained": true,
     }))
 }
 
@@ -402,6 +463,8 @@ fn run(doc: &Value) -> Result<Value, String> {
         "evolution.get_by_id" => evolution_get_by_id(&repo, req),
         "evolution.store" => evolution_store(&repo, req),
         "evolution.ingest_telemetry" => evolution_ingest_telemetry(&repo, req),
+        "evolution.compact_versions" => evolution_compact_versions(&repo, req),
+        "evolution.import_legacy" => evolution_import_legacy(&repo, req),
         "preferences.put_revision" => preferences_put_revision(&repo, req),
         "preferences.purge" => preferences_purge(&repo, req),
         "preferences.query_context" => preferences_query_context(&repo, req),
@@ -465,6 +528,80 @@ mod tests {
 
         let second = run(&req).unwrap();
         assert_eq!(second["skipped"], "already_indexed");
+    }
+
+    #[test]
+    fn evolution_compact_versions_op_is_idempotent() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        let store = run(&json!({
+            "operation": "evolution.store",
+            "repository_path": &repo_s,
+            "event": {
+                "id": "evt-sat-compact",
+                "polarity": "EfficientSymmetry",
+                "payload": "sat-compact",
+                "operational_metadata": {}
+            }
+        }))
+        .unwrap();
+        assert_eq!(store["stored"], true);
+
+        let first = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s
+        }))
+        .unwrap();
+        assert_eq!(first["table"], TABLE_EVOLUTION);
+        assert_eq!(first["compacted"], true);
+
+        let second = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s
+        }))
+        .unwrap();
+        assert_eq!(second["compacted"], true);
+    }
+
+    #[test]
+    fn evolution_import_legacy_retains_json_and_rejects_absolute() {
+        let dir = fixture_repo();
+        let repo = dir.path();
+        let repo_s = repo.display().to_string();
+        let json_dir = repo.join(".SddIA/vector_store/evolution");
+        fs::create_dir_all(&json_dir).unwrap();
+        let fixture_name = "legacy-sat-1.json";
+        assert!(fixture_name.len() <= 128);
+        let fixture_path = json_dir.join(fixture_name);
+        let body = json!({
+            "id": "legacy-sat-1",
+            "polarity": "EfficientSymmetry",
+            "payload": "from-json",
+            "operational_metadata": {"src": "json"},
+            "embedding": null
+        });
+        let original = serde_json::to_string(&body).unwrap();
+        fs::write(&fixture_path, &original).unwrap();
+
+        let imported = run(&json!({
+            "operation": "evolution.import_legacy",
+            "repository_path": &repo_s
+        }))
+        .unwrap();
+        assert_eq!(imported["table"], TABLE_EVOLUTION);
+        assert_eq!(imported["imported_count"], 1);
+        assert_eq!(imported["source_retained"], true);
+        let rel = imported["legacy_json_rel"].as_str().unwrap();
+        assert!(!Path::new(rel).is_absolute());
+        assert!(!rel.starts_with('/'));
+        assert_eq!(fs::read_to_string(&fixture_path).unwrap(), original);
+
+        let abs_err = run(&json!({
+            "operation": "evolution.import_legacy",
+            "repository_path": &repo_s,
+            "legacy_json_rel": "/tmp/absolute-legacy"
+        }));
+        assert!(abs_err.is_err());
     }
 
     #[test]

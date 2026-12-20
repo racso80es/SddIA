@@ -5,6 +5,7 @@ use lancedb::arrow::arrow_array::{RecordBatch, RecordBatchIterator};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 use futures::TryStreamExt;
 use lancedb::query::{ExecutableQuery, QueryBase};
+use lancedb::table::{CompactionOptions, Duration, OptimizeAction};
 use sddia_core_memory::error::MemoryStoreError;
 use sddia_core_memory::models::evolution_node::{EvolutionEvent, SpatialPolarity};
 use sddia_core_memory::ports::EvolutionStore;
@@ -18,6 +19,15 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 pub const TABLE_EVOLUTION: &str = "evolution";
+
+/// Informe observacional de compactación/prune sobre la tabla `evolution`.
+/// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
+pub struct EvolutionCompactReport {
+    pub table: &'static str,
+    pub compacted: bool,
+    pub fragments_removed: Option<usize>,
+    pub old_versions_removed: Option<u64>,
+}
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
@@ -226,6 +236,43 @@ impl LanceDbEvolutionAdapter {
                 .await
                 .map_err(map_lance)?;
             table.count_rows(None).await.map_err(map_lance)
+        })
+    }
+
+    /// Compacta fragmentos y poda versiones antiguas de `TABLE_EVOLUTION` (API pública pin 0.37.1).
+    /// Idempotente: una segunda llamada debe devolver `Ok` (L-COMPACT / L-THRESHOLD).
+    pub fn compact_versions(&self) -> Result<EvolutionCompactReport, MemoryStoreError> {
+        rt().block_on(async {
+            let table = self
+                .db
+                .open_table(TABLE_EVOLUTION)
+                .execute()
+                .await
+                .map_err(map_lance)?;
+            let compact_stats = table
+                .optimize(OptimizeAction::Compact {
+                    options: CompactionOptions::default(),
+                    remap_options: None,
+                })
+                .await
+                .map_err(map_lance)?;
+            let prune_stats = table
+                .optimize(OptimizeAction::Prune {
+                    older_than: Some(Duration::try_days(0).expect("valid duration")),
+                    delete_unverified: Some(true),
+                    error_if_tagged_old_versions: Some(false),
+                })
+                .await
+                .map_err(map_lance)?;
+            Ok(EvolutionCompactReport {
+                table: TABLE_EVOLUTION,
+                compacted: true,
+                fragments_removed: compact_stats
+                    .compaction
+                    .as_ref()
+                    .map(|m| m.fragments_removed),
+                old_versions_removed: prune_stats.prune.as_ref().map(|m| m.old_versions),
+            })
         })
     }
 
@@ -536,12 +583,57 @@ mod tests {
             "operational_metadata": {"k": 1},
             "embedding": null
         });
-        std::fs::write(json_dir.join("legacy-1.json"), serde_json::to_string(&rec).unwrap()).unwrap();
+        let fixture_name = "legacy-1.json";
+        assert!(fixture_name.len() <= 128);
+        std::fs::write(json_dir.join(fixture_name), serde_json::to_string(&rec).unwrap()).unwrap();
         let adapter = LanceDbEvolutionAdapter::open(dir.path().join("lancedb")).unwrap();
         assert_eq!(import_legacy_evolution_json(&json_dir, &adapter).unwrap(), 1);
         assert_eq!(import_legacy_evolution_json(&json_dir, &adapter).unwrap(), 1);
         assert_eq!(adapter.row_count().unwrap(), 1);
         let got = adapter.get_event_by_id("legacy-1").unwrap().unwrap();
         assert_eq!(got.payload, "legacy-payload");
+    }
+
+    #[test]
+    fn compact_versions_is_idempotent_and_preserves_rows() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let event = EvolutionEvent {
+            id: "evt-compact".into(),
+            polarity: SpatialPolarity::EfficientSymmetry,
+            payload: "compact-stable".into(),
+            operational_metadata: json!({"k": "v"}),
+            embedding: Some(fixture_vec(0.25)),
+        };
+        let adapter = LanceDbEvolutionAdapter::open(&path).unwrap();
+        adapter.store_event(event).unwrap();
+        let first = adapter.compact_versions().unwrap();
+        assert_eq!(first.table, TABLE_EVOLUTION);
+        assert!(first.compacted);
+        let second = adapter.compact_versions().unwrap();
+        assert!(second.compacted);
+        let got = adapter.get_event_by_id("evt-compact").unwrap().unwrap();
+        assert_eq!(got.payload, "compact-stable");
+        assert_eq!(got.operational_metadata["k"], json!("v"));
+        assert_eq!(adapter.row_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn evolution_schema_fields_are_canonical() {
+        let schema = evolution_schema();
+        let names: Vec<&str> = schema.fields().iter().map(|f| f.name().as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "id",
+                "polarity",
+                "payload",
+                "operational_metadata",
+                "embedding",
+                "embedding_model",
+                "embedding_dim",
+                "embedding_norm",
+            ]
+        );
     }
 }
