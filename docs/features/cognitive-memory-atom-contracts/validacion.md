@@ -1,7 +1,7 @@
 ---
 feature_name: cognitive-memory-atom-contracts
-created: "2026-12-20"
-updated: "2026-12-20T07:11:00Z"
+created: 2026-12-20
+updated: 2026-12-20T07:11:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-303
 pbi_ref: AUT-303
 document_id: PBI-MEM2-01
-execution_id: "047370a6-c2b1-4cbf-ab86-157ac81fda45"
-refinement_execution_id: "4e130896-d1fd-4ab8-84ce-4fe9426c2a9f"
+execution_id: 047370a6-c2b1-4cbf-ab86-157ac81fda45
+refinement_execution_id: 4e130896-d1fd-4ab8-84ce-4fe9426c2a9f
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -24,8 +24,8 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine+mcp-git_status
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-20T07:10:52Z; formal:verify-process-integrity: OK; session TECH=APTO GIT=APTO; mcp git_status exit=0"
-git_evidence_digest: "751dfedf4ddb7ea905fc1ed0208a43cc"
+formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-20T07:10:52Z; formal:verify-process-integrity: OK; session TECH=APTO GIT=APTO; mcp git_status exit=0'
+git_evidence_digest: 751dfedf4ddb7ea905fc1ed0208a43cc
 checks:
   global: APTO
   branch: APTO
@@ -52,10 +52,10 @@ oracle_evidence:
   custody_execution_md: docs/features/cognitive-memory-atom-contracts/execution.md
   custody_implementation_md: docs/features/cognitive-memory-atom-contracts/implementation.md
   verify_process_integrity: OK
-  verify_compiled_capsules: "OK — 41/41 binarios nativos presentes y frescos"
+  verify_compiled_capsules: OK — 41/41 binarios nativos presentes y frescos
   verify_tools_index: OK
-  dcc_pre_pr_suite: "exit=0; 56 passed (custody Tekton oracle-green.log)"
-  ka_tor_01_custody: "binary_count==crate_count; stale_count=0; missing_count=0; success=true (oracle-green + execution T5)"
+  dcc_pre_pr_suite: exit=0; 56 passed (custody Tekton oracle-green.log)
+  ka_tor_01_custody: binary_count==crate_count; stale_count=0; missing_count=0; success=true (oracle-green + execution T5)
 git_changes:
   branch: feat/cognitive-memory-atom-contracts
   base: main
@@ -71,23 +71,27 @@ git_changes:
   - docs/features/cognitive-memory-atom-contracts/
   - docs/audits/AUT-303.md
   porcelain_observed:
-  - " M SddIA/Cargo.lock"
-  - " M SddIA/Cargo.toml"
-  - " M SddIA/infrastructure/adapters/index.md"
-  - " M SddIA/sddia-core/src/ports/cognitive_memory/contract.rs"
-  - " M SddIA/sddia-core/src/ports/cognitive_memory/contract_suite.rs"
-  - " M SddIA/sddia-core/src/ports/cognitive_memory/memory_mock.rs"
-  - " M SddIA/sddia-core/src/ports/cognitive_memory/mod.rs"
-  - " M SddIA/tools/lancedb-memory-adapter/Cargo.toml"
-  - " M SddIA/tools/lancedb-memory-adapter/src/main.rs"
-  - "?? SddIA/infrastructure/adapters/lancedb-atoms-repo.md"
-  - "?? SddIA/infrastructure/adapters/lancedb_atoms_repo/"
-  - "?? docs/audits/AUT-303.md"
-  - "?? docs/features/cognitive-memory-atom-contracts/"
+  - ' M SddIA/Cargo.lock'
+  - ' M SddIA/Cargo.toml'
+  - ' M SddIA/infrastructure/adapters/index.md'
+  - ' M SddIA/sddia-core/src/ports/cognitive_memory/contract.rs'
+  - ' M SddIA/sddia-core/src/ports/cognitive_memory/contract_suite.rs'
+  - ' M SddIA/sddia-core/src/ports/cognitive_memory/memory_mock.rs'
+  - ' M SddIA/sddia-core/src/ports/cognitive_memory/mod.rs'
+  - ' M SddIA/tools/lancedb-memory-adapter/Cargo.toml'
+  - ' M SddIA/tools/lancedb-memory-adapter/src/main.rs'
+  - ?? SddIA/infrastructure/adapters/lancedb-atoms-repo.md
+  - ?? SddIA/infrastructure/adapters/lancedb_atoms_repo/
+  - ?? docs/audits/AUT-303.md
+  - ?? docs/features/cognitive-memory-atom-contracts/
 blocking_findings: []
 non_blocking_findings:
-- "Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-1…AC-6 y KA-TOR-01 tomados de oracle-green.log + execution.md/implementation.md (custody Tekton) + auditoría estática MCP."
-- "Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-303/MEM2."
+- Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-1…AC-6 y KA-TOR-01 tomados de oracle-green.log + execution.md/implementation.md (custody Tekton) + auditoría estática MCP.
+- Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-303/MEM2.
+validated_base_sha: 003a55c3a54a58d3fefb33040c86cac385de320f
+validated_head_sha: 0b8efbbb165583ebd11c8820b76dab9a3a4e94a4
+validated_tree_sha: 151c204694814d57e13c790a90d6cc99510a92a0
+diff_digest: sha256:a9b71f7720a51f32ac9bc97746e9915bac3faacf02c4a65dd1bfec0bdd15a049
 ---
 
 # Validación — cognitive-memory-atom-contracts (`AUT-303`)
