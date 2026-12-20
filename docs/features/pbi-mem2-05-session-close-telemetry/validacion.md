@@ -8,7 +8,7 @@ agents: argos
 pbi_ref: AUT-308
 document_id: PBI-MEM2-05
 persist_ref: docs/features/pbi-mem2-05-session-close-telemetry
-execution_id: "a9297f9b-fdc7-43a3-a4a7-6f5e10f28694"
+execution_id: a9297f9b-fdc7-43a3-a4a7-6f5e10f28694
 checks:
   TECH_FORMAL_EXECUTE_PROCESS: APTO
   GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
@@ -33,16 +33,21 @@ checks:
   branch: APTO
   git_changes: APTO
 git_changes:
-  - docs/features/pbi-mem2-05-session-close-telemetry/_agent_handoff.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/clarify.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/execution.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/implementation.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/objectives.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/plan.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/spec.md
-  - docs/features/pbi-mem2-05-session-close-telemetry/validacion.md
-formal_evidence_detail: "Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=prosthesis_subprocess @ 2026-12-20T17:40:44Z formal_evidence_detail=verify-process-integrity: OK notes=handoff-git-apto; session source=prosthesis_subprocess notes=handoff-git-apto; sin stdout inventado"
+- docs/features/pbi-mem2-05-session-close-telemetry/_agent_handoff.md
+- docs/features/pbi-mem2-05-session-close-telemetry/clarify.md
+- docs/features/pbi-mem2-05-session-close-telemetry/execution.md
+- docs/features/pbi-mem2-05-session-close-telemetry/implementation.md
+- docs/features/pbi-mem2-05-session-close-telemetry/objectives.md
+- docs/features/pbi-mem2-05-session-close-telemetry/plan.md
+- docs/features/pbi-mem2-05-session-close-telemetry/spec.md
+- docs/features/pbi-mem2-05-session-close-telemetry/validacion.md
+formal_evidence_detail: 'Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=prosthesis_subprocess @ 2026-12-20T17:40:44Z formal_evidence_detail=verify-process-integrity: OK notes=handoff-git-apto; session source=prosthesis_subprocess notes=handoff-git-apto; sin stdout inventado'
+validated_base_sha: 8f6126bd6310b78b59a39a26d31ba2c315d6da96
+validated_head_sha: fc2395cbcce4cb9684e2b4012f226f7980874356
+validated_tree_sha: 62917ca5b4471d1937ad4cb3ff0486a8e55440a3
+diff_digest: sha256:33d8256434cebe0b25946f9a4a9c3c7b0683b9b958d45c2bd44d73b861efc88b
 ---
+
 # Validación — Verificación (Argos · feature)
 
 ## Veredicto
