@@ -1,7 +1,7 @@
 ---
 feature_name: evolution-lance-compaction-legacy-migration
-created: "2026-12-20"
-updated: "2026-12-20T10:28:00Z"
+created: 2026-12-20
+updated: 2026-12-20T10:28:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,7 +13,7 @@ tracker_provider: linear
 tracker_ref: AUT-304
 pbi_ref: AUT-304
 document_id: PBI-MEM2-06
-execution_id: "f6756acd-42d8-4514-b15d-9e875c3f8b21"
+execution_id: f6756acd-42d8-4514-b15d-9e875c3f8b21
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -23,9 +23,9 @@ approval_status: aprobado
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-machine-prosthesis_subprocess
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "22bf816c6fd13d1c531bf151e0470166"
-evidence_bridge_notes: "R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-20T10:28:05Z + session prosthesis_subprocess; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 22bf816c6fd13d1c531bf151e0470166; sin stdout inventado"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 22bf816c6fd13d1c531bf151e0470166
+evidence_bridge_notes: R1/R2 copia Runtime evidence machine prosthesis_subprocess @ 2026-12-20T10:28:05Z + session prosthesis_subprocess; TECH_FORMAL_EXECUTE_PROCESS / GIT_EVIDENCE_VIA_GIT_MANAGER APTO; digest 22bf816c6fd13d1c531bf151e0470166; sin stdout inventado
 checks:
   global: APTO
   branch: APTO
@@ -53,13 +53,17 @@ git_changes:
   branch: feat/evolution-lance-compaction-legacy-migration
   base: main
   source: evidence-bridge-prosthesis_subprocess
-  digest: "22bf816c6fd13d1c531bf151e0470166"
+  digest: 22bf816c6fd13d1c531bf151e0470166
   paths_observed_static:
   - SddIA/infrastructure/adapters/lancedb_evolution_repo/src/lib.rs
   - SddIA/infrastructure/adapters/lancedb-evolution-repo.md
   - SddIA/tools/lancedb-memory-adapter/src/main.rs
   - SddIA/tools/lancedb-memory-adapter.md
   - docs/features/evolution-lance-compaction-legacy-migration/
+validated_base_sha: 976c581ef95f3aab627c0c36b0611d04ceb0fdc6
+validated_head_sha: 074f609467544eaef8bd9f4a8a844c5cb6f09917
+validated_tree_sha: d99dfe49bee46b4e199a922591b94c59a7158273
+diff_digest: sha256:fe19763cbb4c1123673895a37c9f7d39a273d050221e9bba64222768ee86da83
 ---
 
 # Validación — AUT-304 / PBI-MEM2-06 (Argos / Verificación)
