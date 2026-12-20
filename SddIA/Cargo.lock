@@ -3623,7 +3623,9 @@ dependencies = [
 name = "lancedb-memory-adapter"
 version = "0.1.0"
 dependencies = [
+ "sddia-core",
  "sddia-core-memory",
+ "sddia-infrastructure-lancedb-atoms",
  "sddia-infrastructure-lancedb-evolution",
  "sddia-infrastructure-lancedb-preferences",
  "sddia-infrastructure-lancedb-thought",
@@ -5373,6 +5375,19 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "sddia-infrastructure-lancedb-atoms"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "lancedb",
+ "sddia-core",
+ "sddia-core-memory",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

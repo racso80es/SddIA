@@ -1,0 +1,672 @@
+use std::path::Path;
+use std::sync::{Arc, OnceLock};
+
+use futures::TryStreamExt;
+use lancedb::arrow::arrow_array::builder::{
+    FixedSizeListBuilder, Float32Builder, Int64Builder, StringBuilder, UInt16Builder,
+};
+use lancedb::arrow::arrow_array::cast::AsArray;
+use lancedb::arrow::arrow_array::types::Int64Type;
+use lancedb::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator};
+use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
+use lancedb::query::{ExecutableQuery, QueryBase};
+use sddia_core::ports::cognitive_memory::contract::{
+    apply_max_tokens, atoms_semantically_equal, effective_status, logical_atom_id,
+    DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, HandshakeVersionResult,
+    MemoryAtom, QueryAtomsRequest, QueryAtomsResult, QueryBudget, STATUS_ACTIVE, STATUS_SUPERSEDED,
+    TrustTier, UpsertAtomRequest, UpsertAtomResult, CONTRACT_ID, CONTRACT_VERSION,
+};
+use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
+use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
+use sddia_core::ports::cognitive_memory::version_gate::version_gate;
+use sddia_core_memory::error::MemoryStoreError;
+use sddia_core_memory::services::inference_binding::{
+    validate_embedding_dim, LocalHashingEmbedder, EMBEDDING_MODEL, EMBEDDING_NORM,
+};
+use sddia_core_memory::{EmbeddingGenerator, EMBEDDING_DIM};
+
+pub const TABLE_MEMORY_ATOMS: &str = "memory_atoms";
+
+static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+
+fn rt() -> &'static tokio::runtime::Runtime {
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("lancedb tokio runtime")
+    })
+}
+
+fn map_lance(err: lancedb::Error) -> MemoryStoreError {
+    MemoryStoreError::StoreCorrupt {
+        reason: err.to_string(),
+    }
+}
+
+fn map_store(err: MemoryStoreError) -> CognitiveMemoryError {
+    CognitiveMemoryError::Storage(err.to_string())
+}
+
+fn sql_quote(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+pub fn memory_atoms_schema() -> Arc<Schema> {
+    let item = Arc::new(Field::new("item", DataType::Float32, true));
+    Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Utf8, false),
+        Field::new("atom_id", DataType::Utf8, false),
+        Field::new("namespace", DataType::Utf8, false),
+        Field::new("trust_tier", DataType::Utf8, false),
+        Field::new("domain", DataType::Utf8, true),
+        Field::new("collection", DataType::Utf8, true),
+        Field::new("status", DataType::Utf8, false),
+        Field::new("superseded_by", DataType::Utf8, true),
+        Field::new("payload", DataType::Utf8, false),
+        Field::new("updated_at_unix_s", DataType::Int64, false),
+        Field::new(
+            "embedding",
+            DataType::FixedSizeList(item, EMBEDDING_DIM as i32),
+            false,
+        ),
+        Field::new("embedding_model", DataType::Utf8, false),
+        Field::new("embedding_dim", DataType::UInt16, false),
+        Field::new("embedding_norm", DataType::Utf8, false),
+    ]))
+}
+
+fn embedding_dim_of(schema: &Schema) -> Result<usize, MemoryStoreError> {
+    let field = schema
+        .field_with_name("embedding")
+        .map_err(|e| MemoryStoreError::SchemaIncompatible {
+            reason: e.to_string(),
+        })?;
+    match field.data_type() {
+        DataType::FixedSizeList(_, n) if *n as usize == EMBEDDING_DIM => Ok(*n as usize),
+        DataType::FixedSizeList(_, n) => Err(MemoryStoreError::SchemaIncompatible {
+            reason: format!("embedding dim {n}, expected {EMBEDDING_DIM}"),
+        }),
+        other => Err(MemoryStoreError::SchemaIncompatible {
+            reason: format!("embedding type {other:?}"),
+        }),
+    }
+}
+
+fn append_opt(builder: &mut StringBuilder, value: Option<&str>) {
+    match value {
+        Some(v) => builder.append_value(v),
+        None => builder.append_null(),
+    }
+}
+
+fn embed_text(text: &str) -> Result<Vec<f32>, CognitiveMemoryError> {
+    LocalHashingEmbedder
+        .generate_embedding(text)
+        .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
+}
+
+fn atom_embed_input(atom: &MemoryAtom) -> Result<String, CognitiveMemoryError> {
+    serde_json::to_string(&atom.payload)
+        .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
+}
+
+fn atom_to_batch(atom: &MemoryAtom, embedding: &[f32]) -> Result<RecordBatch, MemoryStoreError> {
+    validate_embedding_dim(embedding)?;
+    let schema = memory_atoms_schema();
+    let logical = logical_atom_id(atom);
+    let mut id = StringBuilder::new();
+    id.append_value(&atom.id);
+    let mut atom_id = StringBuilder::new();
+    atom_id.append_value(logical);
+    let mut namespace = StringBuilder::new();
+    namespace.append_value(&atom.namespace);
+    let mut trust_tier = StringBuilder::new();
+    trust_tier.append_value(atom.trust_tier.as_str());
+    let mut domain = StringBuilder::new();
+    append_opt(&mut domain, atom.domain.as_deref());
+    let mut collection = StringBuilder::new();
+    append_opt(&mut collection, atom.collection.as_deref());
+    let mut status = StringBuilder::new();
+    status.append_value(effective_status(atom));
+    let mut superseded_by = StringBuilder::new();
+    append_opt(&mut superseded_by, atom.superseded_by.as_deref());
+    let mut payload = StringBuilder::new();
+    payload.append_value(atom_embed_input(atom).map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })?);
+    let mut updated = Int64Builder::new();
+    updated.append_value(atom.updated_at_unix_s);
+    let mut floats = Float32Builder::with_capacity(EMBEDDING_DIM);
+    for x in embedding {
+        floats.append_value(*x);
+    }
+    let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
+    list.append(true);
+    let mut model = StringBuilder::new();
+    model.append_value(EMBEDDING_MODEL);
+    let mut dim = UInt16Builder::new();
+    dim.append_value(EMBEDDING_DIM as u16);
+    let mut norm = StringBuilder::new();
+    norm.append_value(EMBEDDING_NORM);
+
+    RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(id.finish()),
+            Arc::new(atom_id.finish()),
+            Arc::new(namespace.finish()),
+            Arc::new(trust_tier.finish()),
+            Arc::new(domain.finish()),
+            Arc::new(collection.finish()),
+            Arc::new(status.finish()),
+            Arc::new(superseded_by.finish()),
+            Arc::new(payload.finish()),
+            Arc::new(updated.finish()),
+            Arc::new(list.finish()),
+            Arc::new(model.finish()),
+            Arc::new(dim.finish()),
+            Arc::new(norm.finish()),
+        ],
+    )
+    .map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })
+}
+
+fn batches_to_atoms(batches: &[RecordBatch]) -> Result<Vec<MemoryAtom>, MemoryStoreError> {
+    let mut out = Vec::new();
+    for batch in batches {
+        let missing = |name: &str| MemoryStoreError::SchemaIncompatible {
+            reason: format!("missing {name}"),
+        };
+        let id = batch
+            .column_by_name("id")
+            .ok_or_else(|| missing("id"))?
+            .as_string::<i32>();
+        let atom_id = batch
+            .column_by_name("atom_id")
+            .ok_or_else(|| missing("atom_id"))?
+            .as_string::<i32>();
+        let namespace = batch
+            .column_by_name("namespace")
+            .ok_or_else(|| missing("namespace"))?
+            .as_string::<i32>();
+        let trust_tier = batch
+            .column_by_name("trust_tier")
+            .ok_or_else(|| missing("trust_tier"))?
+            .as_string::<i32>();
+        let domain = batch
+            .column_by_name("domain")
+            .ok_or_else(|| missing("domain"))?
+            .as_string::<i32>();
+        let collection = batch
+            .column_by_name("collection")
+            .ok_or_else(|| missing("collection"))?
+            .as_string::<i32>();
+        let status = batch
+            .column_by_name("status")
+            .ok_or_else(|| missing("status"))?
+            .as_string::<i32>();
+        let superseded_by = batch
+            .column_by_name("superseded_by")
+            .ok_or_else(|| missing("superseded_by"))?
+            .as_string::<i32>();
+        let payload = batch
+            .column_by_name("payload")
+            .ok_or_else(|| missing("payload"))?
+            .as_string::<i32>();
+        let updated = batch
+            .column_by_name("updated_at_unix_s")
+            .ok_or_else(|| missing("updated_at_unix_s"))?
+            .as_primitive::<Int64Type>();
+
+        for i in 0..batch.num_rows() {
+            let tier = match trust_tier.value(i) {
+                "core_sovereign" => TrustTier::CoreSovereign,
+                "user_verified" => TrustTier::UserVerified,
+                "external_capsule" => TrustTier::ExternalCapsule,
+                other => {
+                    return Err(MemoryStoreError::Io {
+                        reason: format!("invalid trust_tier: {other}"),
+                    })
+                }
+            };
+            let payload_raw = payload.value(i);
+            let payload_json = serde_json::from_str(payload_raw).unwrap_or(serde_json::json!({}));
+            out.push(MemoryAtom {
+                id: id.value(i).to_string(),
+                namespace: namespace.value(i).to_string(),
+                trust_tier: tier,
+                payload: payload_json,
+                updated_at_unix_s: updated.value(i),
+                atom_id: Some(atom_id.value(i).to_string()),
+                domain: if domain.is_null(i) {
+                    None
+                } else {
+                    Some(domain.value(i).to_string())
+                },
+                collection: if collection.is_null(i) {
+                    None
+                } else {
+                    Some(collection.value(i).to_string())
+                },
+                status: Some(status.value(i).to_string()),
+                superseded_by: if superseded_by.is_null(i) {
+                    None
+                } else {
+                    Some(superseded_by.value(i).to_string())
+                },
+            });
+        }
+    }
+    Ok(out)
+}
+
+pub fn hard_filter_sql(
+    budget: &QueryBudget,
+    require_trust_tier: bool,
+) -> Result<String, CognitiveMemoryError> {
+    budget.validate()?;
+    let mut parts = vec![format!(
+        "status = '{}'",
+        sql_quote(budget.effective_status_filter())
+    )];
+    if require_trust_tier {
+        let tier = budget.trust_tier.ok_or_else(|| {
+            CognitiveMemoryError::InvalidRequest(
+                "trust_tier required for satellite hybrid query".into(),
+            )
+        })?;
+        parts.push(format!("trust_tier = '{}'", sql_quote(tier.as_str())));
+    } else if let Some(tier) = budget.trust_tier {
+        parts.push(format!("trust_tier = '{}'", sql_quote(tier.as_str())));
+    }
+    if let Some(ns) = budget.namespace.as_deref() {
+        parts.push(format!("namespace = '{}'", sql_quote(ns)));
+    }
+    if let Some(dom) = budget.domain.as_deref() {
+        parts.push(format!("domain = '{}'", sql_quote(dom)));
+    }
+    if let Some(coll) = budget.collection.as_deref() {
+        parts.push(format!("collection = '{}'", sql_quote(coll)));
+    }
+    Ok(parts.join(" AND "))
+}
+
+pub struct LanceDbAtomsAdapter {
+    db: lancedb::Connection,
+    rev_seq: std::sync::Mutex<u64>,
+}
+
+impl LanceDbAtomsAdapter {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, CognitiveMemoryError> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path).map_err(|e| map_store(MemoryStoreError::Io {
+            reason: e.to_string(),
+        }))?;
+        let uri = path.to_str().ok_or_else(|| {
+            CognitiveMemoryError::Storage("path is not utf-8".into())
+        })?;
+        let db = rt()
+            .block_on(async { lancedb::connect(uri).execute().await })
+            .map_err(|e| map_store(map_lance(e)))?;
+        let repo = Self {
+            db,
+            rev_seq: std::sync::Mutex::new(0),
+        };
+        rt().block_on(repo.ensure_table()).map_err(map_store)?;
+        Ok(repo)
+    }
+
+    async fn ensure_table(&self) -> Result<(), MemoryStoreError> {
+        let names = self.db.table_names().execute().await.map_err(map_lance)?;
+        if names.iter().any(|n| n == TABLE_MEMORY_ATOMS) {
+            let table = self
+                .db
+                .open_table(TABLE_MEMORY_ATOMS)
+                .execute()
+                .await
+                .map_err(map_lance)?;
+            let schema = table.schema().await.map_err(map_lance)?;
+            embedding_dim_of(schema.as_ref())?;
+            Ok(())
+        } else {
+            self.db
+                .create_empty_table(TABLE_MEMORY_ATOMS, memory_atoms_schema())
+                .execute()
+                .await
+                .map_err(map_lance)?;
+            Ok(())
+        }
+    }
+
+    fn next_rev_id(&self, logical: &str) -> String {
+        let mut g = self.rev_seq.lock().expect("rev_seq");
+        *g = g.saturating_add(1);
+        format!("{logical}#{g}")
+    }
+
+    async fn merge_atom(&self, atom: &MemoryAtom, embedding: &[f32]) -> Result<(), MemoryStoreError> {
+        let schema = memory_atoms_schema();
+        let batch = atom_to_batch(atom, embedding)?;
+        let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let mut merge = table.merge_insert(&["id"]);
+        merge
+            .when_matched_update_all(None)
+            .when_not_matched_insert_all();
+        merge.execute(Box::new(reader)).await.map_err(map_lance)?;
+        Ok(())
+    }
+
+    async fn query_filter(&self, filter: &str) -> Result<Vec<MemoryAtom>, MemoryStoreError> {
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let stream = table
+            .query()
+            .only_if(filter)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(map_lance)?;
+        batches_to_atoms(&batches)
+    }
+
+    async fn hybrid_knn(
+        &self,
+        filter: &str,
+        query: &[f32],
+        limit: usize,
+    ) -> Result<Vec<MemoryAtom>, MemoryStoreError> {
+        validate_embedding_dim(query)?;
+        if limit == 0 {
+            return Ok(vec![]);
+        }
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let stream = table
+            .query()
+            .only_if(filter)
+            .nearest_to(query.to_vec())
+            .map_err(map_lance)?
+            .limit(limit)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(map_lance)?;
+        batches_to_atoms(&batches)
+    }
+
+    async fn delete_by_id(&self, id: &str) -> Result<(), MemoryStoreError> {
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let pred = format!("id = '{}'", sql_quote(id));
+        table.delete(&pred).await.map_err(map_lance)?;
+        Ok(())
+    }
+
+    fn find_active_sync(&self, logical: &str) -> Result<Option<MemoryAtom>, CognitiveMemoryError> {
+        let filter = format!(
+            "atom_id = '{}' AND status = '{}'",
+            sql_quote(logical),
+            STATUS_ACTIVE
+        );
+        let rows = rt()
+            .block_on(self.query_filter(&filter))
+            .map_err(map_store)?;
+        Ok(rows.into_iter().next())
+    }
+}
+
+impl CognitiveMemoryPort for LanceDbAtomsAdapter {
+    fn handshake_version(
+        &self,
+        req: HandshakeVersionRequest,
+    ) -> Result<HandshakeVersionResult, CognitiveMemoryError> {
+        version_gate(&req.requested_range, CONTRACT_VERSION)?;
+        Ok(HandshakeVersionResult {
+            contract: CONTRACT_ID.to_string(),
+            contract_version: CONTRACT_VERSION.to_string(),
+            compatible: true,
+        })
+    }
+
+    fn upsert_atom(&self, req: UpsertAtomRequest) -> Result<UpsertAtomResult, CognitiveMemoryError> {
+        req.atom.validate_shape()?;
+        let mut incoming = req.atom;
+        let logical = logical_atom_id(&incoming).to_string();
+        if incoming.atom_id.is_none() {
+            incoming.atom_id = Some(logical.clone());
+        }
+        incoming.updated_at_unix_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        incoming.status = Some(STATUS_ACTIVE.to_string());
+        incoming.superseded_by = None;
+
+        let embedding = embed_text(&atom_embed_input(&incoming)?)?;
+
+        if let Some(active) = self.find_active_sync(&logical)? {
+            if atoms_semantically_equal(&active, &incoming) {
+                return Ok(UpsertAtomResult {
+                    id: active.id.clone(),
+                    atom_id: active.atom_id.clone(),
+                    previous_id: None,
+                });
+            }
+            let mut new_atom = incoming.clone();
+            if new_atom.id == active.id {
+                new_atom.id = self.next_rev_id(&logical);
+            }
+            new_atom.status = Some(STATUS_ACTIVE.to_string());
+            new_atom.superseded_by = None;
+            let new_id = new_atom.id.clone();
+            rt()
+                .block_on(self.merge_atom(&new_atom, &embedding))
+                .map_err(map_store)?;
+
+            let mut old = active;
+            old.status = Some(STATUS_SUPERSEDED.to_string());
+            old.superseded_by = Some(new_id.clone());
+            let previous_id = old.id.clone();
+            let old_embed = embed_text(&atom_embed_input(&old)?)?;
+            rt()
+                .block_on(self.merge_atom(&old, &old_embed))
+                .map_err(map_store)?;
+
+            return Ok(UpsertAtomResult {
+                id: new_id,
+                atom_id: Some(logical),
+                previous_id: Some(previous_id),
+            });
+        }
+
+        if incoming.atom_id.is_none() {
+            incoming.atom_id = Some(incoming.id.clone());
+        }
+        let id = incoming.id.clone();
+        let atom_id = incoming.atom_id.clone();
+        rt()
+            .block_on(self.merge_atom(&incoming, &embedding))
+            .map_err(map_store)?;
+        Ok(UpsertAtomResult {
+            id,
+            atom_id,
+            previous_id: None,
+        })
+    }
+
+    fn get_atom(&self, req: GetAtomRequest) -> Result<MemoryAtom, CognitiveMemoryError> {
+        let filter = format!("id = '{}'", sql_quote(&req.id));
+        let rows = rt()
+            .block_on(self.query_filter(&filter))
+            .map_err(map_store)?;
+        rows.into_iter()
+            .next()
+            .ok_or(CognitiveMemoryError::NotFound(req.id))
+    }
+
+    fn query_atoms(&self, req: QueryAtomsRequest) -> Result<QueryAtomsResult, CognitiveMemoryError> {
+        req.budget.validate()?;
+        let hybrid = req.query_embedding.is_some() || req.query_text.is_some();
+        let filter = hard_filter_sql(&req.budget, hybrid)?;
+        let max_results = req.budget.max_results as usize;
+
+        let mut atoms = if hybrid {
+            let embedding = if let Some(v) = req.query_embedding.as_ref() {
+                validate_embedding_dim(v).map_err(map_store)?;
+                v.clone()
+            } else {
+                let text = req.query_text.as_deref().unwrap_or("");
+                embed_text(text)?
+            };
+            let knn_limit = req.budget.knn_limit() as usize;
+            rt()
+                .block_on(self.hybrid_knn(&filter, &embedding, knn_limit))
+                .map_err(map_store)?
+        } else {
+            let mut rows = rt()
+                .block_on(self.query_filter(&filter))
+                .map_err(map_store)?;
+            rows.sort_by(|a, b| {
+                a.namespace
+                    .cmp(&b.namespace)
+                    .then_with(|| a.id.cmp(&b.id))
+            });
+            let scan_cap = req.budget.max_scan.map(|n| n as usize);
+            if let Some(cap) = scan_cap {
+                rows.truncate(cap);
+            }
+            rows
+        };
+
+        atoms.truncate(max_results);
+        atoms = apply_max_tokens(atoms, req.budget.max_tokens);
+        Ok(QueryAtomsResult { atoms })
+    }
+
+    fn delete_atom(&self, req: DeleteAtomRequest) -> Result<(), CognitiveMemoryError> {
+        let filter = format!("id = '{}'", sql_quote(&req.id));
+        let rows = rt()
+            .block_on(self.query_filter(&filter))
+            .map_err(map_store)?;
+        if rows.is_empty() {
+            return Err(CognitiveMemoryError::NotFound(req.id));
+        }
+        rt()
+            .block_on(self.delete_by_id(&req.id))
+            .map_err(map_store)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sddia_core::ports::cognitive_memory::contract_suite::run_cognitive_memory_contract_suite;
+    use tempfile::tempdir;
+
+    #[test]
+    fn table_name_differs_from_evolution() {
+        assert_ne!(TABLE_MEMORY_ATOMS, "evolution");
+        assert!(memory_atoms_schema()
+            .field_with_name("atom_id")
+            .is_ok());
+    }
+
+    #[test]
+    fn hybrid_requires_trust_tier() {
+        let budget = QueryBudget {
+            max_results: 1,
+            max_scan: None,
+            namespace: None,
+            trust_tier: None,
+            top_k: None,
+            max_tokens: None,
+            domain: None,
+            collection: None,
+            status: None,
+        };
+        assert!(hard_filter_sql(&budget, true).is_err());
+    }
+
+    #[test]
+    fn atoms_roundtrip_upsert_and_query() {
+        let dir = tempdir().unwrap();
+        assert!(
+            dir.path()
+                .file_name()
+                .unwrap()
+                .len()
+                <= 128
+        );
+        let store = LanceDbAtomsAdapter::open(dir.path()).expect("open");
+        let mut atom = MemoryAtom {
+            id: "rev-1".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"k": "v"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-1".into()),
+            domain: Some("dom".into()),
+            collection: Some("col".into()),
+            status: None,
+            superseded_by: None,
+        };
+        store
+            .upsert_atom(UpsertAtomRequest { atom: atom.clone() })
+            .expect("upsert");
+
+        let qr = store
+            .query_atoms(QueryAtomsRequest {
+                budget: QueryBudget {
+                    max_results: 3,
+                    max_scan: None,
+                    namespace: Some("ns".into()),
+                    trust_tier: Some(TrustTier::UserVerified),
+                    top_k: Some(2),
+                    max_tokens: Some(500),
+                    domain: Some("dom".into()),
+                    collection: Some("col".into()),
+                    status: None,
+                },
+                query_text: Some("probe".into()),
+                query_embedding: None,
+            })
+            .expect("query");
+        assert_eq!(qr.atoms.len(), 1);
+
+        atom.payload = serde_json::json!({"k": "v2"});
+        atom.id = "rev-2".into();
+        let up = store
+            .upsert_atom(UpsertAtomRequest { atom })
+            .expect("supersede");
+        assert!(up.previous_id.is_some());
+    }
+
+    #[test]
+    fn contract_suite_on_lancedb_adapter() {
+        let dir = tempdir().unwrap();
+        let store = LanceDbAtomsAdapter::open(dir.path()).expect("open");
+        run_cognitive_memory_contract_suite(&store);
+    }
+}
