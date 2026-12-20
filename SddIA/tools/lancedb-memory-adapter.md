@@ -1,7 +1,7 @@
 ---
 uuid: "7a4e91c2-3b5d-4f8a-9c1e-6d2f8b0a4c71"
 name: "lancedb-memory-adapter"
-version: "1.0.0"
+version: "1.1.0"
 contract: "tools-contract v1.5.0"
 domain_origin: "SddIA"
 context: "ecosystem-evolution"
@@ -36,3 +36,10 @@ Proveedor unificado LanceDB para `memory:evolution-store`, `memory:pref_vector`,
 ## Operación
 
 Invocado vía DI desde `execute-process`; sin embedding `lancedb` en el orquestador.
+
+## Ops evolution (M4)
+
+| Op | Efecto |
+|----|--------|
+| `evolution.compact_versions` | Compacta/prunea versiones de tabla `evolution` |
+| `evolution.import_legacy` | Import JSON legado relativo (`legacy_json_rel` o `{vectorStore}/evolution`); origen retenido |
