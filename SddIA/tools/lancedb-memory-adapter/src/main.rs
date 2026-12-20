@@ -6,6 +6,12 @@ use sddia_core_memory::EmbeddingGenerator;
 use sddia_infrastructure_lancedb_evolution::{LanceDbEvolutionAdapter, TABLE_EVOLUTION};
 use sddia_infrastructure_lancedb_preferences::{LanceDbPreferenceAdapter, TABLE_PREFERENCES};
 use sddia_infrastructure_lancedb_thought::LanceDbThoughtRepo;
+use sddia_infrastructure_lancedb_atoms::{LanceDbAtomsAdapter, TABLE_MEMORY_ATOMS};
+use sddia_core::ports::cognitive_memory::contract::{
+    DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, MemoryAtom, QueryAtomsRequest,
+    QueryBudget, UpsertAtomRequest,
+};
+use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
 use sddia_io::read_stdin_json;
 use serde_json::{json, Value};
 use std::fs;
@@ -272,6 +278,101 @@ fn thought_search(repo: &Path, req: &Value) -> Result<Value, String> {
     Ok(json!({ "memories": memories }))
 }
 
+fn atoms_open(repo: &Path) -> Result<LanceDbAtomsAdapter, String> {
+    let uri = resolve_lancedb_path(repo)?;
+    LanceDbAtomsAdapter::open(&uri).map_err(|e| e.to_string())
+}
+
+fn atoms_handshake(_repo: &Path, req: &Value) -> Result<Value, String> {
+    let adapter = atoms_open(_repo)?;
+    let requested_range = required_str(req, "requested_range")?;
+    let result = adapter
+        .handshake_version(HandshakeVersionRequest { requested_range })
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "contract": result.contract,
+        "contract_version": result.contract_version,
+        "compatible": result.compatible,
+        "table": TABLE_MEMORY_ATOMS,
+    }))
+}
+
+fn atoms_upsert(repo: &Path, req: &Value) -> Result<Value, String> {
+    let atom_val = req.get("atom").ok_or_else(|| "request.atom obligatorio".to_string())?;
+    let atom: MemoryAtom =
+        serde_json::from_value(atom_val.clone()).map_err(|e| format!("atom inválido: {e}"))?;
+    let adapter = atoms_open(repo)?;
+    let stored = with_lancedb_retry(|| {
+        adapter
+            .upsert_atom(UpsertAtomRequest {
+                atom: atom.clone(),
+            })
+            .map_err(|e| e.to_string())
+    })?;
+    Ok(json!({
+        "id": stored.id,
+        "atom_id": stored.atom_id,
+        "previous_id": stored.previous_id,
+        "table": TABLE_MEMORY_ATOMS,
+    }))
+}
+
+fn atoms_get(repo: &Path, req: &Value) -> Result<Value, String> {
+    let id = required_str(req, "id")?;
+    let adapter = atoms_open(repo)?;
+    let atom = adapter
+        .get_atom(GetAtomRequest { id: id.clone() })
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "found": true,
+        "id": id,
+        "atom": atom,
+        "table": TABLE_MEMORY_ATOMS,
+    }))
+}
+
+fn atoms_query(repo: &Path, req: &Value) -> Result<Value, String> {
+    let budget_val = req
+        .get("budget")
+        .ok_or_else(|| "request.budget obligatorio".to_string())?;
+    let budget: QueryBudget =
+        serde_json::from_value(budget_val.clone()).map_err(|e| format!("budget inválido: {e}"))?;
+    let query_text = req
+        .get("query_text")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let query_embedding = req
+        .get("query_embedding")
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+    let adapter = atoms_open(repo)?;
+    let result = adapter
+        .query_atoms(QueryAtomsRequest {
+            budget,
+            query_text,
+            query_embedding,
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "atoms": result.atoms,
+        "table": TABLE_MEMORY_ATOMS,
+    }))
+}
+
+fn atoms_delete(repo: &Path, req: &Value) -> Result<Value, String> {
+    let id = required_str(req, "id")?;
+    let adapter = atoms_open(repo)?;
+    with_lancedb_retry(|| {
+        adapter
+            .delete_atom(DeleteAtomRequest { id: id.clone() })
+            .map_err(|e| e.to_string())
+    })?;
+    Ok(json!({
+        "deleted": true,
+        "id": id,
+        "table": TABLE_MEMORY_ATOMS,
+    }))
+}
+
 fn thought_store(repo: &Path, req: &Value) -> Result<Value, String> {
     let content = required_str(req, "content")?;
     let parent_id = req
@@ -306,6 +407,11 @@ fn run(doc: &Value) -> Result<Value, String> {
         "preferences.query_context" => preferences_query_context(&repo, req),
         "thought.search" => thought_search(&repo, req),
         "thought.store" => thought_store(&repo, req),
+        "atoms.handshake_version" => atoms_handshake(&repo, req),
+        "atoms.upsert" => atoms_upsert(&repo, req),
+        "atoms.get" => atoms_get(&repo, req),
+        "atoms.query" => atoms_query(&repo, req),
+        "atoms.delete" => atoms_delete(&repo, req),
         other => Err(format!("operation desconocida: {other}")),
     }
 }
@@ -414,6 +520,62 @@ mod tests {
     }
 
     #[test]
+    fn atoms_upsert_query_supersede_roundtrip() {
+        let dir = fixture_repo();
+        let repo_s = ".";
+        std::env::set_current_dir(dir.path()).unwrap();
+        let upserted = run(&json!({
+            "operation": "atoms.upsert",
+            "repository_path": repo_s,
+            "atom": {
+                "id": "a-rev-1",
+                "atom_id": "aid-1",
+                "namespace": "ns",
+                "trust_tier": "user_verified",
+                "payload": {"v": 1},
+                "updated_at_unix_s": 1,
+                "domain": "dom",
+                "collection": "col"
+            }
+        }))
+        .unwrap();
+        assert_eq!(upserted["table"], TABLE_MEMORY_ATOMS);
+
+        let queried = run(&json!({
+            "operation": "atoms.query",
+            "repository_path": repo_s,
+            "budget": {
+                "max_results": 2,
+                "trust_tier": "user_verified",
+                "top_k": 2,
+                "max_tokens": 200,
+                "namespace": "ns",
+                "domain": "dom",
+                "collection": "col"
+            },
+            "query_text": "probe"
+        }))
+        .unwrap();
+        assert_eq!(queried["atoms"].as_array().unwrap().len(), 1);
+
+        let up2 = run(&json!({
+            "operation": "atoms.upsert",
+            "repository_path": repo_s,
+            "atom": {
+                "id": "a-rev-2",
+                "atom_id": "aid-1",
+                "namespace": "ns",
+                "trust_tier": "user_verified",
+                "payload": {"v": 2},
+                "updated_at_unix_s": 2,
+                "domain": "dom",
+                "collection": "col"
+            }
+        }))
+        .unwrap();
+        assert!(up2["previous_id"].is_string());
+    }
+
     fn thought_store_and_search_roundtrip() {
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
