@@ -1542,6 +1542,13 @@ pub fn run_generic(
     super::phase_terminal::apply_failed_phase_fields(&mut data, &verdict);
     project_execution_status_fields(&mut data, &phase_reports, &state, final_status);
 
+    data["memory_atom_projection"] = super::memory_atom_project::run_close_projections_fail_soft(
+        repo,
+        &state,
+        &inputs_mut,
+        &phase_reports,
+    );
+
     if toll_start.is_some() {
         let toll = thermodynamic::run(
             repo,

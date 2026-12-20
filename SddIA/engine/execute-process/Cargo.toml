@@ -23,6 +23,7 @@ sddia-core = { path = "../../sddia-core" }
 sddia-process-guard = { path = "../sddia-process-guard" }
 sddia-telemetry-rollup = { path = "../sddia-telemetry-rollup" }
 sw-cycle-persist = { path = "../../library/codexes/codex-software-engineering/crates/sw-cycle-persist" }
+sw-memory-projector = { path = "../../library/codexes/codex-software-engineering/crates/sw-memory-projector" }
 sddia-event-manager-host = { path = "../../sddia-event-manager-host" }
 sddia-eda-catalog = { path = "../../sddia-eda-catalog" }
 repo-retention-purger = { path = "../../tools/repo-retention-purger" }

@@ -1915,6 +1915,7 @@ dependencies = [
  "serde_yaml",
  "sha2 0.10.9",
  "sw-cycle-persist",
+ "sw-memory-projector",
  "tempfile",
  "user-preference-core",
  "uuid",
@@ -5974,6 +5975,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sw-cycle-persist",
+]
+
+[[package]]
+name = "sw-memory-projector"
+version = "0.1.0"
+dependencies = [
+ "sddia-core",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
 ]
 
 [[package]]

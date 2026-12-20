@@ -23,6 +23,7 @@ members = [
     "daemons/*",
     "interfaces/*",
     "library/codexes/codex-software-engineering/crates/sw-cycle-persist",
+    "library/codexes/codex-software-engineering/crates/sw-memory-projector",
 ]
 default-members = [
     "core/memory",
@@ -80,6 +81,7 @@ default-members = [
     "tools/wasi-poc",
     "user-preference-core",
     "library/codexes/codex-software-engineering/crates/sw-cycle-persist",
+    "library/codexes/codex-software-engineering/crates/sw-memory-projector",
 ]
 [profile.dev]
 debug = "line-tables-only"
