@@ -109,3 +109,59 @@ impl TelemetrySourcePort for LedgerFsTelemetrySource {
         Ok(rows)
     }
 }
+
+#[cfg(test)]
+mod mem2_05_tests {
+    use super::*;
+    use sddia_io::{
+        LlmUsageDto, LlmUsageSourceDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+    };
+
+    fn valid_v110_dto() -> ProcessExecutionTelemetryDto {
+        ProcessExecutionTelemetryDto {
+            event_id: "e-hist-1".into(),
+            execution_id: "hist-1".into(),
+            correlation_id: None,
+            tracker_ref: Some("AUT-308".into()),
+            process_name: "feature".into(),
+            started_at_utc: "2026-12-20T10:00:00Z".into(),
+            finished_at_utc: "2026-12-20T10:01:00Z".into(),
+            duration_ms: 1000,
+            exit_code: 0,
+            status: ProcessExecutionStatusDto::Completed,
+            phases: vec![],
+            friction_codes: vec![],
+            llm_usage: LlmUsageDto {
+                source: LlmUsageSourceDto::Unavailable,
+                input_tokens: None,
+                output_tokens: None,
+                total_tokens: None,
+                cached_tokens: None,
+                cost_usd: None,
+                model: None,
+                provider: None,
+            },
+        }
+    }
+
+    #[test]
+    fn mem2_05_ac3_historical_ledger_loads_without_memory_fields() {
+        assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let date_dir = tmp.path().join("2026-12-20");
+        fs::create_dir_all(&date_dir).expect("mkdir date");
+        let dto = valid_v110_dto();
+        let wire = serde_json::to_string(&dto).expect("serialize");
+        assert!(!wire.contains("useful_hit_rate"));
+        assert!(!wire.contains("memory_usage"));
+        fs::write(date_dir.join("hist-1.json"), wire).expect("write json");
+
+        let rows = LedgerFsTelemetrySource::new(tmp.path())
+            .quiet()
+            .load_executions()
+            .expect("load_executions");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].execution_id, "hist-1");
+        assert_eq!(rows[0].event_id, "e-hist-1");
+    }
+}

@@ -1,17 +1,24 @@
 //! Consulta acotada de memoria cognitiva en fases Mayeuta/Dédalo/Argos (AUT-307).
+//! Emisión lateral MemoryQuerySampleDto (AUT-308 / PBI-MEM2-05).
 
 use super::capsules::invoke_tool_capsule_json;
 use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sddia_core::ports::cognitive_memory::contract::{
     logical_atom_id, DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest,
     HandshakeVersionResult, MemoryAtom, QueryAtomsRequest, QueryAtomsResult, QueryBudget,
-    STATUS_ACTIVE, UpsertAtomRequest, UpsertAtomResult,
+    CONTRACT_ID, CONTRACT_VERSION, REQUIRED_CONTRACT_RANGE, STATUS_ACTIVE, UpsertAtomRequest,
+    UpsertAtomResult,
 };
 use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
 use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
+use sddia_telemetry_rollup::adapters::memory_queries_fs::write_memory_query_sample_from_repo;
+use sddia_telemetry_rollup::{proxy_token_cost_bytes, MemoryQuerySampleDto};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
+use uuid::Uuid;
 
 pub const NS_NATIVE: &str = "sddia.cognitive.native";
 const SEED_MAX_CHARS: usize = 512;
@@ -223,7 +230,7 @@ pub fn query_bounded_atoms(
         Ok(r) => r,
         Err(_) => return BoundedMemoryOutcome::Abstain,
     };
-  collect_injectable(result)
+    collect_injectable(result)
 }
 
 fn collect_injectable(result: QueryAtomsResult) -> BoundedMemoryOutcome {
@@ -240,6 +247,192 @@ fn collect_injectable(result: QueryAtomsResult) -> BoundedMemoryOutcome {
         BoundedMemoryOutcome::Abstain
     } else {
         BoundedMemoryOutcome::Inject(injectable)
+    }
+}
+
+fn fragments_injected_tokens(fragments: &[BoundedMemoryFragment]) -> u64 {
+    fragments
+        .iter()
+        .map(|f| proxy_token_cost_bytes(f.excerpt.len()))
+        .sum()
+}
+
+fn try_optional_handshake(
+    port: &dyn CognitiveMemoryPort,
+) -> (Option<String>, Option<String>, Option<bool>) {
+    match port.handshake_version(HandshakeVersionRequest {
+        requested_range: REQUIRED_CONTRACT_RANGE.into(),
+    }) {
+        Ok(r) => (
+            Some(r.contract),
+            Some(r.contract_version),
+            Some(r.compatible),
+        ),
+        Err(_) => (None, None, None),
+    }
+}
+
+fn persist_query_sample(repo: &Path, sample: &MemoryQuerySampleDto) {
+    let id = sample
+        .execution_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("{s}-{}", Uuid::new_v4().simple()))
+        .unwrap_or_else(|| Uuid::new_v4().simple().to_string());
+    let _ = write_memory_query_sample_from_repo(repo, &id, sample);
+}
+
+fn execution_id_from_payload(payload: &Value) -> Option<String> {
+    payload
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            payload
+                .get("inputs")
+                .and_then(|i| i.get("execution_id"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+}
+
+fn option_nonempty(s: &str) -> Option<String> {
+    let t = s.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
+fn first_agent(agents: &[String]) -> Option<String> {
+    agents
+        .first()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn observed_at_utc_now() -> String {
+    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn prefer_contract_fields(
+    hs: (Option<String>, Option<String>, Option<bool>),
+) -> (Option<String>, Option<String>, Option<bool>) {
+    let (_, _, compatible) = hs;
+    if compatible.is_some() {
+        (
+            Some(CONTRACT_ID.to_string()),
+            Some(CONTRACT_VERSION.to_string()),
+            compatible,
+        )
+    } else {
+        (None, None, None)
+    }
+}
+
+fn write_error_abstention_sample(
+    repo: &Path,
+    payload: &Value,
+    process_name: &str,
+    phase_name: &str,
+    agents: &[String],
+) {
+    let sample = MemoryQuerySampleDto {
+        observed_at_utc: observed_at_utc_now(),
+        execution_id: execution_id_from_payload(payload),
+        process_name: option_nonempty(process_name),
+        phase_name: option_nonempty(phase_name),
+        agent: first_agent(agents),
+        outcome: "abstain".into(),
+        memory_query_error: true,
+        fragments_injected: 0,
+        memory_tokens_injected: 0,
+        duration_ms: 0,
+        contract_id: None,
+        contract_version: None,
+        handshake_compatible: None,
+    };
+    persist_query_sample(repo, &sample);
+}
+
+fn record_bounded_query_and_sample(
+    payload: &mut Value,
+    repo: &Path,
+    process_name: &str,
+    phase_name: &str,
+    agents: &[String],
+    port: &dyn CognitiveMemoryPort,
+) {
+    let seed = payload
+        .get("inputs")
+        .and_then(memory_query_seed_from_inputs);
+    let execution_id = execution_id_from_payload(payload);
+    let process_opt = option_nonempty(process_name);
+    let phase_opt = option_nonempty(phase_name);
+    let agent_opt = first_agent(agents);
+
+    let started = Instant::now();
+    let outcome = query_bounded_atoms(port, seed.as_deref());
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let (contract_id, contract_version, handshake_compatible) =
+        prefer_contract_fields(try_optional_handshake(port));
+
+    let sample = match &outcome {
+        BoundedMemoryOutcome::Inject(fragments) => MemoryQuerySampleDto {
+            observed_at_utc: observed_at_utc_now(),
+            execution_id: execution_id.clone(),
+            process_name: process_opt.clone(),
+            phase_name: phase_opt.clone(),
+            agent: agent_opt.clone(),
+            outcome: "inject".into(),
+            memory_query_error: false,
+            fragments_injected: fragments.len() as u32,
+            memory_tokens_injected: fragments_injected_tokens(fragments),
+            duration_ms,
+            contract_id: contract_id.clone(),
+            contract_version: contract_version.clone(),
+            handshake_compatible,
+        },
+        BoundedMemoryOutcome::Abstain => MemoryQuerySampleDto {
+            observed_at_utc: observed_at_utc_now(),
+            execution_id: execution_id.clone(),
+            process_name: process_opt.clone(),
+            phase_name: phase_opt.clone(),
+            agent: agent_opt.clone(),
+            outcome: "abstain".into(),
+            memory_query_error: false,
+            fragments_injected: 0,
+            memory_tokens_injected: 0,
+            duration_ms,
+            contract_id,
+            contract_version,
+            handshake_compatible,
+        },
+    };
+    persist_query_sample(repo, &sample);
+
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    match outcome {
+        BoundedMemoryOutcome::Inject(fragments) => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "inject", "fragments": fragments }),
+            );
+        }
+        BoundedMemoryOutcome::Abstain => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "abstain" }),
+            );
+        }
     }
 }
 
@@ -260,36 +453,48 @@ pub fn enrich_agent_phase_bounded_memory(
     if !is_memory_query_phase(process_name, phase_name, agents) {
         return;
     }
-    let seed = payload
-        .get("inputs")
-        .and_then(memory_query_seed_from_inputs);
-    let Some(obj) = payload.as_object_mut() else {
-        return;
-    };
-    let port = match resolve_bounded_query_port(repo) {
-        Ok(p) => p,
+    match resolve_bounded_query_port(repo) {
+        Ok(port) => {
+            record_bounded_query_and_sample(
+                payload,
+                repo,
+                process_name,
+                phase_name,
+                agents,
+                &port,
+            );
+        }
         Err(_) => {
-            obj.insert(
-                "bounded_cognitive_memory".into(),
-                json!({ "outcome": "abstain", "memory_query_error": true }),
-            );
-            return;
-        }
-    };
-    match query_bounded_atoms(&port, seed.as_deref()) {
-        BoundedMemoryOutcome::Inject(fragments) => {
-            obj.insert(
-                "bounded_cognitive_memory".into(),
-                json!({ "outcome": "inject", "fragments": fragments }),
-            );
-        }
-        BoundedMemoryOutcome::Abstain => {
-            obj.insert(
-                "bounded_cognitive_memory".into(),
-                json!({ "outcome": "abstain" }),
-            );
+            write_error_abstention_sample(repo, payload, process_name, phase_name, agents);
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert(
+                    "bounded_cognitive_memory".into(),
+                    json!({ "outcome": "abstain", "memory_query_error": true }),
+                );
+            }
         }
     }
+}
+
+/// Misma puerta que `enrich_agent_phase_bounded_memory`, con puerto inyectado (tests MEM2-05).
+fn enrich_agent_phase_bounded_memory_with_port(
+    payload: &mut Value,
+    repo: &Path,
+    process_name: &str,
+    phase_name: &str,
+    agents: &[String],
+    port: &dyn CognitiveMemoryPort,
+) {
+    if is_tekton_execution_phase(process_name, phase_name, agents) {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("memory_query_skipped".into(), json!("tekton"));
+        }
+        return;
+    }
+    if !is_memory_query_phase(process_name, phase_name, agents) {
+        return;
+    }
+    record_bounded_query_and_sample(payload, repo, process_name, phase_name, agents, port);
 }
 
 struct BoundedQueryCapsulePort {
@@ -379,8 +584,12 @@ fn resolve_bounded_query_port(repo: &Path) -> Result<BoundedQueryCapsulePort, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::repo::find_repo_root;
     use sddia_core::ports::cognitive_memory::contract::TrustTier;
     use sddia_core::ports::cognitive_memory::memory_mock::InMemoryMemoryMock;
+    use sddia_telemetry_rollup::adapters::memory_queries_fs::load_memory_query_samples_from_repo;
+    use std::fs;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -451,6 +660,65 @@ mod tests {
             collection: Some("episodic_memory".into()),
             status: Some(STATUS_ACTIVE.into()),
             superseded_by: None,
+        }
+    }
+
+    struct MemoryQueriesLab {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+    }
+
+    fn memory_queries_lab() -> MemoryQueriesLab {
+        let real = find_repo_root().unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().to_path_buf();
+        fs::create_dir_all(root.join("SddIA/core")).unwrap();
+        fs::copy(
+            real.join("SddIA/core/cumulo.paths.json"),
+            root.join("SddIA/core/cumulo.paths.json"),
+        )
+        .unwrap();
+        fs::create_dir_all(root.join(".SddIA/telemetry")).unwrap();
+        MemoryQueriesLab { _dir: dir, root }
+    }
+
+    fn collect_memory_query_json_files(repo: &Path) -> Vec<PathBuf> {
+        let root = repo.join(".SddIA/telemetry/memory-queries");
+        let mut out = Vec::new();
+        if !root.is_dir() {
+            return out;
+        }
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            for ent in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = ent.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                    out.push(path);
+                }
+            }
+        }
+        out
+    }
+
+    struct EnvRestore(Option<String>);
+
+    impl EnvRestore {
+        fn capture_clear_memory_provider() -> Self {
+            let prev = std::env::var("SDDIA_MEMORY_PROVIDER").ok();
+            std::env::remove_var("SDDIA_MEMORY_PROVIDER");
+            Self(prev)
+        }
+    }
+
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            if let Some(ref v) = self.0 {
+                std::env::set_var("SDDIA_MEMORY_PROVIDER", v);
+            } else {
+                std::env::remove_var("SDDIA_MEMORY_PROVIDER");
+            }
         }
     }
 
@@ -544,5 +812,109 @@ mod tests {
         let td = tempfile::tempdir().unwrap();
         let name = td.path().file_name().unwrap().to_string_lossy();
         assert!(name.len() <= 128);
+    }
+
+    #[test]
+    fn mem2_05_inject_writes_sample_with_tokens() {
+        let lab = memory_queries_lab();
+        let mock = InMemoryMemoryMock::new();
+        let atom = sample_atom(
+            "mem2-inj",
+            json!({
+                "fingerprint": "fp-mem2",
+                "store_key": ".SddIA/memory/rel-key",
+                "note": "injectable excerpt for token proxy"
+            }),
+        );
+        mock.upsert_atom(UpsertAtomRequest { atom }).unwrap();
+
+        let mut payload = json!({
+            "execution_id": "exec-mem2-05",
+            "inputs": { "refined_requirements": "need design context" }
+        });
+        enrich_agent_phase_bounded_memory_with_port(
+            &mut payload,
+            &lab.root,
+            "feature",
+            "design",
+            &["agent:dedalo".into()],
+            &mock,
+        );
+
+        assert_eq!(
+            payload
+                .pointer("/bounded_cognitive_memory/outcome")
+                .and_then(|v| v.as_str()),
+            Some("inject")
+        );
+
+        let files = collect_memory_query_json_files(&lab.root);
+        assert_eq!(files.len(), 1, "expected one memory-query sample");
+        let text = fs::read_to_string(&files[0]).unwrap();
+        assert!(!text.contains("/home/"));
+        assert!(!text.contains("C:\\"));
+        let sample: MemoryQuerySampleDto = serde_json::from_str(&text).unwrap();
+        assert_eq!(sample.outcome, "inject");
+        assert!(sample.memory_tokens_injected > 0);
+        assert!(sample.fragments_injected >= 1);
+        assert_eq!(sample.memory_query_error, false);
+
+        let loaded = load_memory_query_samples_from_repo(
+            &lab.root,
+            "1970-01-01T00:00:00Z",
+            "9999-12-31T23:59:59Z",
+        )
+        .unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded[0].memory_tokens_injected > 0);
+    }
+
+    #[test]
+    fn mem2_05_tekton_skip_writes_no_sample() {
+        let lab = memory_queries_lab();
+        let mut payload = json!({ "inputs": {} });
+        enrich_agent_phase_bounded_memory(
+            &mut payload,
+            &lab.root,
+            "feature",
+            "execution",
+            &["agent:tekton".into()],
+        );
+        assert_eq!(payload.get("memory_query_skipped"), Some(&json!("tekton")));
+        let mq = lab.root.join(".SddIA/telemetry/memory-queries");
+        assert!(
+            !mq.exists() || collect_memory_query_json_files(&lab.root).is_empty(),
+            "tekton skip must not write memory-query samples"
+        );
+    }
+
+    #[test]
+    fn mem2_05_port_error_writes_error_abstention_sample() {
+        let _env = EnvRestore::capture_clear_memory_provider();
+        let lab = memory_queries_lab();
+        let mut payload = json!({
+            "execution_id": "exec-mem2-err",
+            "inputs": {}
+        });
+        enrich_agent_phase_bounded_memory(
+            &mut payload,
+            &lab.root,
+            "feature",
+            "design",
+            &["agent:mayeuta".into()],
+        );
+        assert_eq!(
+            payload.get("bounded_cognitive_memory"),
+            Some(&json!({ "outcome": "abstain", "memory_query_error": true }))
+        );
+        let files = collect_memory_query_json_files(&lab.root);
+        assert_eq!(files.len(), 1);
+        let sample: MemoryQuerySampleDto =
+            serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
+        assert_eq!(sample.outcome, "abstain");
+        assert!(sample.memory_query_error);
+        assert_eq!(sample.fragments_injected, 0);
+        assert_eq!(sample.memory_tokens_injected, 0);
+        assert_eq!(sample.duration_ms, 0);
     }
 }
