@@ -2375,6 +2375,13 @@ pub fn invoke_agent_phase(
         payload["mcp_servers"] = servers;
     }
     inject_runtime_evidence_from_state(&mut payload, state);
+    super::bounded_agent_memory::enrich_agent_phase_bounded_memory(
+        &mut payload,
+        repo,
+        process_name,
+        phase_name,
+        &agents,
+    );
     if let Some(di) = di_binding {
         if let Some(obj) = payload.as_object_mut() {
             obj.insert("di_binding".into(), di);
