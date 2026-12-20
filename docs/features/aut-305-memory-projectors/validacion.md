@@ -79,15 +79,19 @@ git_changes:
   - ' M SddIA/engine/execute-process/src/engine/executor.rs'
   - ' M SddIA/engine/execute-process/src/engine/mod.rs'
   - ' M SddIA/engine/execute-process/src/engine/residual_runner.rs'
-  - '?? SddIA/engine/execute-process/src/engine/memory_atom_project.rs'
-  - '?? SddIA/library/codexes/codex-software-engineering/crates/sw-memory-projector/'
-  - '?? docs/audits/AUT-305.md'
-  - '?? docs/features/aut-305-memory-projectors/'
+  - ?? SddIA/engine/execute-process/src/engine/memory_atom_project.rs
+  - ?? SddIA/library/codexes/codex-software-engineering/crates/sw-memory-projector/
+  - ?? docs/audits/AUT-305.md
+  - ?? docs/features/aut-305-memory-projectors/
 blocking_findings: []
 non_blocking_findings:
 - Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-1…AC-6, KA-TOR-01 y DCC tomados de oracle-green.log + execution.md/implementation.md (custody Tekton) + auditoría estática MCP.
 - Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-305/MEM2-03.
 - Sin validated_*_sha / diff_digest rematerializados en esta sesión Argos — no inventados.
+validated_base_sha: 23be72d7b60e68453b5f7596605334c87b09aa70
+validated_head_sha: d575f5de302f1603ac14d014688dcdbb70f0ad1e
+validated_tree_sha: 124f93f03dc1c07f114295ba7bc5cf9eca894347
+diff_digest: sha256:885a20ba8a5e3b3dcc4a92f2df30f9a29ce375f90b5c541433f787698325d222
 ---
 
 # Validación — aut-305-memory-projectors (`AUT-305`)
