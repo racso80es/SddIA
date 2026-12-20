@@ -14,24 +14,28 @@ checks:
   ORACLE_CUSTODY_CHAIN: APTO
 branch: fix/aut-309
 feature_name: aut-309
-created: "2026-12-20"
+created: 2026-12-20
 process: bug-fix
 phase: verification
 branch_name: fix/aut-309
 persist_ref: docs/fixes/aut-309
 tracker_ref: AUT-309
 pbi_ref: AUT-309
-execution_id: "94b53626-3aaf-47a1-9066-e834df13740c"
+execution_id: 94b53626-3aaf-47a1-9066-e834df13740c
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "8b98c41d71e8ff64c2a06e47e0d7e17f"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 8b98c41d71e8ff64c2a06e47e0d7e17f
 git_evidence_source: prosthesis_subprocess
 git_changes:
-  - SddIA/engine/execute-process/src/engine/handlers/refine_item/dor.rs
-  - SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
-  - docs/audits/AUT-309.md
-  - docs/fixes/aut-309/
+- SddIA/engine/execute-process/src/engine/handlers/refine_item/dor.rs
+- SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
+- docs/audits/AUT-309.md
+- docs/fixes/aut-309/
 blocking_findings: []
+validated_base_sha: 8e65a459c6d79c069c29cf8484847ad15d36096a
+validated_head_sha: 8d9ee79e8e8dae6ec32cc0955648b7682a003445
+validated_tree_sha: c121b241208256ebe3c5dade2cd69f2e98dba31d
+diff_digest: sha256:83e32589fc3220f9c0634e6318f80cb4a05603a9e7ae2ffd242f437fa558314e
 ---
 
 # Validación — AUT-309 (Argos / Verificación)
