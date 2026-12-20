@@ -1,4 +1,5 @@
 //! Orquestación `refine-item`.
+//! AUT-309: allowlist FM depends_on/tracker_ref en gate de erosión.
 
 use super::dor;
 use super::tracker_ref::{resolve_remote_tracker_ref, RemoteTrackerRefResolution};
@@ -206,6 +207,28 @@ fn fm_str(fm: &YamlValue, key: &str) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+}
+
+/// Refs AUT/MAN declaradas en FM (tracker_ref propio + depends_on escalar/lista).
+fn tracker_refs_declared_in_frontmatter(fm: &YamlValue) -> Vec<String> {
+    let mut raw: Vec<String> = Vec::new();
+    if let Some(tr) = fm_str(fm, "tracker_ref") {
+        raw.push(tr);
+    }
+    if let Some(dep) = fm.get("depends_on") {
+        match dep {
+            YamlValue::String(s) => raw.push(s.clone()),
+            YamlValue::Sequence(seq) => {
+                for item in seq {
+                    if let Some(s) = item.as_str() {
+                        raw.push(s.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    dor::normalize_tracker_ref_tokens(raw)
 }
 
 fn emit_refined(
@@ -422,7 +445,11 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     let skip_mayeuta = verdict_path.is_file();
 
     // Evidencia locked del cuerpo origen: siempre, también con skip_mayeuta.
-    let locked = dor::extract_locked_evidence(&body);
+    // Body-locked para `missing`; FM allowlist solo para inyección (AUT-309).
+    let locked_body = dor::extract_locked_evidence(&body);
+    let fm_declared_refs = tracker_refs_declared_in_frontmatter(&fm);
+    // DTO/materialize: body-locked ∪ refs FM (visibilidad Mayeuta; AUT-309 D3).
+    let locked = dor::with_additional_tracker_refs(&locked_body, &fm_declared_refs);
 
     if !skip_mayeuta {
         let dor_sections: Vec<String> = dor::required_sections(&item_type)
@@ -619,7 +646,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     }
 
     // Gate de evidencia locked: no sellar cuerpo erosionado.
-    if let Err(erosion) = dor::assert_evidence_preserved(&locked, &refined_body) {
+    if let Err(erosion) = dor::assert_evidence_preserved(&locked_body, &refined_body, &fm_declared_refs) {
         if remote {
             let comment = format!(
                 "refine-item: erosión de evidencia técnica ({})\n\nmissing: {}\ninjected_tracker_refs: {}",

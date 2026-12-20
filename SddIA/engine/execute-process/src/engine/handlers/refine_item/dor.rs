@@ -1,5 +1,6 @@
 //! Definición de Ready determinista por tipo de ítem (AUT-19).
 //! Evidencia técnica locked / erosión (AUT-140 H2).
+//! AUT-309: allowlist de tracker_refs declarados en frontmatter.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -84,10 +85,41 @@ pub fn extract_locked_evidence(body: &str) -> LockedEvidence {
     }
 }
 
+/// Normaliza tokens tracker (`AUT|MAN-\d+`): trim, extrae matches, dedupe ordenado.
+pub fn normalize_tracker_ref_tokens(
+    iter: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Vec<String> {
+    let tracker_re = Regex::new(r"\b(?:AUT|MAN)-\d+\b").expect("tracker re");
+    collect_sorted_unique(iter.into_iter().flat_map(|s| {
+        tracker_re
+            .find_iter(s.as_ref())
+            .map(|m| m.as_str().to_string())
+            .collect::<Vec<_>>()
+    }))
+}
+
+/// Copia locked con `tracker_refs` = unión body-locked ∪ refs adicionales (DTO / materialize).
+pub fn with_additional_tracker_refs(
+    locked: &LockedEvidence,
+    extra: &[String],
+) -> LockedEvidence {
+    let mut out = locked.clone();
+    out.tracker_refs = normalize_tracker_ref_tokens(
+        out.tracker_refs
+            .iter()
+            .chain(extra.iter())
+            .map(String::as_str),
+    );
+    out
+}
+
 /// Comprueba que la evidencia locked sigue presente y no hay refs de tracker inyectadas.
+/// `additional_allowed_tracker_refs`: refs declaradas en frontmatter (`depends_on` / `tracker_ref`)
+/// que NO entran en el universo `missing` pero sí en el allowlist de inyección (AUT-309).
 pub fn assert_evidence_preserved(
     locked: &LockedEvidence,
     body: &str,
+    additional_allowed_tracker_refs: &[String],
 ) -> Result<(), EvidenceErosion> {
     let missing: Vec<String> = locked
         .all_tokens()
@@ -96,13 +128,19 @@ pub fn assert_evidence_preserved(
         .collect();
 
     let tracker_re = Regex::new(r"\b(?:AUT|MAN)-\d+\b").expect("tracker re");
-    let locked_trackers: HashSet<&str> =
-        locked.tracker_refs.iter().map(String::as_str).collect();
+    let allowed: HashSet<String> = locked
+        .tracker_refs
+        .iter()
+        .cloned()
+        .chain(normalize_tracker_ref_tokens(
+            additional_allowed_tracker_refs.iter().map(String::as_str),
+        ))
+        .collect();
     let injected_tracker_refs = collect_sorted_unique(
         tracker_re
             .find_iter(body)
             .map(|m| m.as_str().to_string())
-            .filter(|r| !locked_trackers.contains(r.as_str())),
+            .filter(|r| !allowed.contains(r)),
     );
 
     if missing.is_empty() && injected_tracker_refs.is_empty() {
@@ -445,7 +483,7 @@ b5bfd99f61e1d5b5f5e467481728dfd587555ad5.\n";
         assert!(!locked.line_refs.is_empty());
         assert!(!locked.shas.is_empty());
         let eroded = "## Reproducción\n\nPasos genéricos sin rangos ni shas.\n";
-        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión");
+        let err = assert_evidence_preserved(&locked, eroded, &[]).expect_err("erosión");
         assert!(
             !err.missing.is_empty(),
             "expected missing tokens, got {err:?}"
@@ -471,7 +509,7 @@ b5bfd99f61e1d5b5f5e467481728dfd587555ad5.\n";
         sections.insert("Impacto".into(), "i".into());
         sections.insert("Criterio de cierre".into(), "c".into());
         let body = materialize_refined_body("fix", &sections, &locked);
-        assert_evidence_preserved(&locked, &body).expect("preserved");
+        assert_evidence_preserved(&locked, &body, &[]).expect("preserved");
     }
 
     #[test]
@@ -485,7 +523,7 @@ También `run_suite` y `expect_status`.\n";
         assert!(locked.symbols.iter().any(|s| s == "action_context"));
         assert!(locked.symbols.iter().any(|s| s == "suite_name"));
         let eroded = "## Reproducción\n\nSin refs ni símbolos.\n";
-        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión");
+        let err = assert_evidence_preserved(&locked, eroded, &[]).expect_err("erosión");
         assert!(!err.missing.is_empty());
         assert!(
             err.missing.iter().any(|m| m.starts_with("l.") || m == "action_context"),
@@ -504,7 +542,7 @@ También `run_suite` y `expect_status`.\n";
             tracker_refs: vec!["AUT-140".into()],
         };
         let body = "Texto válido AUT-140 pero también menciona AUT-147 por error.\n";
-        let err = assert_evidence_preserved(&locked, body).expect_err("inyección");
+        let err = assert_evidence_preserved(&locked, body, &[]).expect_err("inyección");
         assert!(
             err.injected_tracker_refs.iter().any(|r| r == "AUT-147"),
             "injected={:?}",
@@ -594,7 +632,7 @@ También `run_suite` y `expect_status`.\n";
                 again.line_refs
             );
         }
-        assert_evidence_preserved(&locked, &body).expect("fenced locked");
+        assert_evidence_preserved(&locked, &body, &[]).expect("fenced locked");
         assert!(
             !again
                 .symbols
@@ -652,7 +690,7 @@ Dependencia: MAN-57 y AUT-141.\n";
         let eroded = "\
 ## Síntoma\n\
 Resumen abreviado en parser.rs, apto_coherence.rs y residual_runner.rs para AUT-141 y MAN-57.\n";
-        let err = assert_evidence_preserved(&locked, eroded).expect_err("erosión 03a1f402");
+        let err = assert_evidence_preserved(&locked, eroded, &[]).expect_err("erosión 03a1f402");
         assert!(
             err.missing
                 .iter()
@@ -665,5 +703,95 @@ Resumen abreviado en parser.rs, apto_coherence.rs y residual_runner.rs para AUT-
             "missing={:?}",
             err.missing
         );
+    }
+
+    #[test]
+    fn aut309_o1_fm_depends_on_cited_in_body_not_injected() {
+        // Body origen sin AUT-303/304; refs solo en FM allowlist.
+        let locked = extract_locked_evidence(
+            "Fallo en `extract_locked_evidence` L425 SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs",
+        );
+        assert!(!locked.tracker_refs.iter().any(|r| r == "AUT-303" || r == "AUT-304"));
+        let fm_allowed = normalize_tracker_ref_tokens(["AUT-303", "AUT-304", "AUT-306"]);
+        let refined = "\
+## Síntoma\n\
+s\n\
+## Reproducción\n\
+r\n\
+## Impacto\n\
+i\n\
+## Criterio de cierre\n\
+c\n\
+## Dependencias\n\
+Depende de AUT-303 y AUT-304.\n\
+## Evidencia técnica (locked)\n\
+`extract_locked_evidence`\n\
+`L425`\n\
+`SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs`\n";
+        assert_evidence_preserved(&locked, refined, &fm_allowed).expect("AC-1: deps FM no injected");
+    }
+
+    #[test]
+    fn aut309_o2_undeclared_aut999_still_injected() {
+        let locked = extract_locked_evidence(
+            "Fallo en `extract_locked_evidence` L425 SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs",
+        );
+        let fm_allowed = normalize_tracker_ref_tokens(["AUT-303", "AUT-304", "AUT-306"]);
+        let refined = "\
+## Síntoma\n\
+s\n\
+## Dependencias\n\
+AUT-303, AUT-304 y también AUT-999 inventada.\n\
+## Evidencia técnica (locked)\n\
+`extract_locked_evidence`\n\
+`L425`\n\
+`SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs`\n";
+        let err = assert_evidence_preserved(&locked, refined, &fm_allowed).expect_err("AC-3");
+        assert!(
+            err.injected_tracker_refs.iter().any(|r| r == "AUT-999"),
+            "injected={:?}",
+            err.injected_tracker_refs
+        );
+        assert!(!err.injected_tracker_refs.iter().any(|r| r == "AUT-303" || r == "AUT-304"));
+    }
+
+    #[test]
+    fn aut309_o3_real_erosion_path_still_missing() {
+        let locked = extract_locked_evidence(
+            "Ver SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs L425 y `parse_properties`",
+        );
+        let fm_allowed = normalize_tracker_ref_tokens(["AUT-306"]);
+        let eroded = "## Síntoma\n\nResumen sin path ni símbolo.\n";
+        let err = assert_evidence_preserved(&locked, eroded, &fm_allowed).expect_err("AC-4");
+        assert!(!err.missing.is_empty(), "missing={:?}", err.missing);
+        assert!(
+            err.missing.iter().any(|m| m.contains("run.rs") || m == "parse_properties" || m == "L425"),
+            "missing={:?}",
+            err.missing
+        );
+    }
+
+    #[test]
+    fn aut309_o4_scalar_depends_on_and_own_tracker_ref_not_missing() {
+        // depends_on escalar + lista mixta; tracker_ref propio solo-FM no fuerza missing.
+        let locked = LockedEvidence::default();
+        let fm_scalar = normalize_tracker_ref_tokens(["AUT-303, AUT-304"]);
+        assert_eq!(fm_scalar, vec!["AUT-303".to_string(), "AUT-304".to_string()]);
+        let fm_mixed = normalize_tracker_ref_tokens(["AUT-303", "ver AUT-304 y MAN-1"]);
+        assert!(fm_mixed.iter().any(|r| r == "AUT-303"));
+        assert!(fm_mixed.iter().any(|r| r == "AUT-304"));
+        assert!(fm_mixed.iter().any(|r| r == "MAN-1"));
+        let fm_own = normalize_tracker_ref_tokens(["AUT-306"]);
+        let refined_no_tracker = "## Dependencias\n\nnada\n";
+        assert_evidence_preserved(&locked, refined_no_tracker, &fm_own)
+            .expect("AC-2: own tracker_ref no missing");
+        let with_dto = with_additional_tracker_refs(&locked, &fm_own);
+        assert!(with_dto.tracker_refs.iter().any(|r| r == "AUT-306"));
+        let refined = "## Dependencias\n\nAUT-303\n";
+        // Sin allowlist, citar AUT-303 sería inyección.
+        let err = assert_evidence_preserved(&locked, refined, &[]).expect_err("sin FM inject");
+        assert!(err.injected_tracker_refs.iter().any(|r| r == "AUT-303"));
+        // Con allowlist escalar, Ok.
+        assert_evidence_preserved(&locked, refined, &fm_scalar).expect("depends_on escalar");
     }
 }
