@@ -23,16 +23,21 @@ persist_ref: docs/fixes/aut-268
 tracker_ref: AUT-268
 pbi_ref: AUT-268
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
-git_evidence_digest: "21c783e2722fa7da5d5cc360b7a3654c"
+git_evidence_digest: 21c783e2722fa7da5d5cc360b7a3654c
 git_changes:
-  - SddIA/engine/execute-process/src/engine/executor.rs
-  - docs/audits/AUT-268.md
-  - docs/fixes/aut-268/
+- SddIA/engine/execute-process/src/engine/executor.rs
+- docs/audits/AUT-268.md
+- docs/fixes/aut-268/
 blocking_findings: []
-execution_id: "2e6fb86e-e327-4d38-a076-68e68b47e84d"
+execution_id: 2e6fb86e-e327-4d38-a076-68e68b47e84d
+validated_base_sha: 6dd75e39c89f77de88dcae38759bed73f594967f
+validated_head_sha: 3c806c4d3c81c86634a1f747e6c5a9c5315e797b
+validated_tree_sha: 26e1213489c690822a975425c8843660703395ae
+diff_digest: sha256:348a490c929855dc4ee92fb1ae97d80890f98e615eb7eb2d3f8d338908ff997b
 ---
+
 # Validación — AUT-268 (Argos / Verificación)
 
 ## global
