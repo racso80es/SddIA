@@ -1184,7 +1184,7 @@ mod tests {
 
     fn manifest_md(uuid: &str, tracker: bool) -> String {
         let tracker_block = if tracker {
-            "tracker:\n  provider: linear\n  team_key: OSC\n  state_map:\n    backlog: Backlog\n    done: Done\n  labels:\n    hu: hu\n    pbi: pbi\n    fix: fix\n    kaizen: kaizen\n"
+            "tracker:\n  provider: linear\n  team_key: OSC\n  project_id: lab-project-uuid\n  state_map:\n    backlog: Backlog\n    done: Done\n  labels:\n    hu: hu\n    pbi: pbi\n    fix: fix\n    kaizen: kaizen\n"
         } else {
             ""
         };
