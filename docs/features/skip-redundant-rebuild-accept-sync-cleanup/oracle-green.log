@@ -1,0 +1,22 @@
+{
+  "item_ref": "AUT-311",
+  "execution_id": "1daebd12-d4b0-4a53-9683-bc321919bc4e",
+  "recorded_at": "2026-12-21T10:10:17Z",
+  "ka_tor_01": {
+    "binary_count": 41,
+    "crate_count": 41,
+    "stale_count": 0,
+    "missing_count": 0,
+    "success": true
+  },
+  "seal_capsules": {
+    "count_ok": 2,
+    "names": [
+      "execute-process",
+      "sddia-qa"
+    ]
+  },
+  "dcc_pre_pr_suite": "ok",
+  "cargo_test_lib_execute_process": "1364 passed",
+  "cargo_check_lib": "RUSTFLAGS=-Dwarnings ok"
+}
