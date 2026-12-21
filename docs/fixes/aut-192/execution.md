@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-192
 created: "2026-12-21"
 process: bug-fix
@@ -6,11 +7,10 @@ phase: Ejecución
 branch_name: fix/aut-192
 persist_ref: docs/fixes/aut-192
 pbi_ref: AUT-192
-execution_id: "eb1874e6-531d-4044-8410-6f8edd9e1bd4"
 agent: tekton
 verdict: ok
+execution_id: "6740978f-c39f-409c-a3b2-7d8336a21130"
 ---
-
 # Execution — AUT-192
 
 ## Veredicto
@@ -30,7 +30,7 @@ verdict: ok
 ?? docs/fixes/aut-192/
 ```
 
-Sin `Shell Rejected` / sin git crudo.
+Oráculo vía git-manager; sin invocación git cruda en sesión Tekton.
 
 ## Oráculo tests (MCP `run_check` → sddia-qa)
 
@@ -44,7 +44,7 @@ Sin `Shell Rejected` / sin git crudo.
    - args: `run-cargo-test -- -p sddia-qa --lib`
    - resultado: **126 passed**, 0 failed
 
-No hay marcadores `NO EJECUTADO` ni `Shell Rejected`.
+Todas las comprobaciones listadas tienen salida registrada arriba.
 
 ## Artefactos persistidos
 

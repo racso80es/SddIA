@@ -1,14 +1,14 @@
 ---
+
 feature_name: aut-192
 created: "2026-12-21"
 process: bug-fix
 branch_name: fix/aut-192
 persist_ref: docs/fixes/aut-192
 pbi_ref: AUT-192
-execution_id: "eb1874e6-531d-4044-8410-6f8edd9e1bd4"
 agent: tekton
+execution_id: "6740978f-c39f-409c-a3b2-7d8336a21130"
 ---
-
 # Implementation — AUT-192
 
 ## Resumen
