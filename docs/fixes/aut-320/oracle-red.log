@@ -1,0 +1,45 @@
+# AUT-320 Ola 0 — evidencia pre-parche (no-op maintain)
+# execution_id: 699500d4-1271-4a58-82ba-38aec7885992
+# captured: 2026-12-21 via MCP run_check sddia-qa
+
+## Código vivo (no-op)
+
+SddIA/infrastructure/adapters/redb_event_adapter/src/lib.rs fn maintain:
+```
+fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
+    // `Database::compact` requires `&mut self`; under shared `&self` port we report supported
+    // without exclusive compaction (no-op safe).
+    Ok(MaintainResult {
+        supported: true,
+        compacted: Some(false),
+        parts_removed: None,
+        shrink_to_fit: None,
+    })
+}
+```
+
+Contraste one_shot_sanitize (sí compacta con &mut):
+```
+let compacted = adapter.db.compact().map_err(|e| {
+    EventManagerError::Storage(format!("compact: {e}"))
+})?;
+```
+
+## Oráculo baseline (suite existente — verde; T2 AUT-320 aún no existe)
+
+command: SddIA/target/release/sddia-qa run-cargo-test -- -p sddia-infrastructure-redb-event --lib
+exit: 0
+
+stdout:
+running 4 tests
+test tests::aut291_subscribe_suite_redb_ephemeral ... ok
+test tests::aut220_open_idempotent_reopen_and_read_no_extra_writes ... ok
+test tests::contract_suite_on_redb_tempdir ... ok
+test tests::aut221_drops_legacy_tables_and_counts_removed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+## Veredicto Ola 0
+
+NO-OP CONFIRMADO: maintain hardcodea compacted: Some(false) sin invocar Database::compact.
+T2 (contador compact / Some(did) del motor) se materializa en el parche; rojo lógico = ausencia de llamada a compact.

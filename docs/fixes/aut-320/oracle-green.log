@@ -1,0 +1,38 @@
+# oracle-green.log — AUT-320 Tekton 2026-12-21T13:52:45Z
+# HEAD=8cfae76b tree=5dccf2af
+
+## cargo test -p sddia-infrastructure-redb-event --lib
+exit: 0 — 6 passed (aut320_maintain_invokes_compact_and_reports_engine_bool, aut320_one_shot_sanitize_still_compacts, …)
+
+## cargo test -p event-watcher --lib hygiene
+exit: 0 — 4 passed
+
+## RUSTFLAGS=-Dwarnings cargo check --lib -p sddia-infrastructure-redb-event
+exit: 0
+
+## CARGO_TARGET_DIR=SddIA/target cargo build --release (selective -p, no --workspace)
+execute-process, sddia-qa, event-watcher, sw-cycle-persist-capsule + KA-TOR stale set — exit: 0
+
+## execute-process --seal-capsules (13 names, write_witness: true)
+count_ok: 13, count_err: 0
+
+## cargo test -p execute-process --lib delivery_close::
+56 passed; exit: 0
+
+## run-dcc-pre-pr-validation-suite.sh
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+{"checked_schemas":14,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+{"ok":true,"scanned_files":438,"violation_count":0,"violations":[]}
+{"ok":true,"scanned_files":411,"violation_count":0,"violations":[]}
+{"ok":true,"dotenv_files_scanned":2,"shell_files_scanned":212,"violation_count":0,"violations":[]}
+OK: test-vault-literal-dotenv-load
+
+running 56 tests
+.......................................................[HEAD desacoplado 4cd59578] test: ca12 dcc
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_ca12_smoke_probe.txt
+.
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1309 filtered out; finished in 2.28s
+EXIT=0

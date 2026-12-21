@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use redb::{Database, ReadableTable, TableDefinition};
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,26 @@ pub fn test_write_commits() -> usize {
 fn note_test_write_commit() {
     #[cfg(test)]
     TEST_SCHEMA_MANIFEST_LEASE_WRITES.with(|c| c.set(c.get() + 1));
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_COMPACT_CALLS: Cell<usize> = const { Cell::new(0) };
+}
+
+#[cfg(test)]
+pub fn test_reset_compact_calls() {
+    TEST_COMPACT_CALLS.with(|c| c.set(0));
+}
+
+#[cfg(test)]
+pub fn test_compact_calls() -> usize {
+    TEST_COMPACT_CALLS.with(|c| c.get())
+}
+
+fn note_test_compact_call() {
+    #[cfg(test)]
+    TEST_COMPACT_CALLS.with(|c| c.set(c.get() + 1));
 }
 
 const EVENTS: TableDefinition<&str, &[u8]> = TableDefinition::new("em_events");
@@ -156,7 +176,7 @@ fn parse_delivery_bytes(bytes: &[u8]) -> Result<ParsedDelivery, EventManagerErro
 }
 
 pub struct RedbEventAdapter {
-    db: Database,
+    db: RwLock<Database>,
     clock: Arc<dyn Clock>,
 }
 
@@ -182,10 +202,33 @@ impl RedbEventAdapter {
                 EventManagerError::Storage(format!("redb create: {e}"))
             })?
         };
-        let adapter = Self { db, clock };
+        let adapter = Self {
+            db: RwLock::new(db),
+            clock,
+        };
         adapter.ensure_schema()?;
         adapter.seal_manifest()?;
         Ok(adapter)
+    }
+
+    fn db_read(&self) -> Result<RwLockReadGuard<'_, Database>, EventManagerError> {
+        self.db
+            .read()
+            .map_err(|_| EventManagerError::Storage("redb lock poisoned".into()))
+    }
+
+    fn db_write(&self) -> Result<RwLockWriteGuard<'_, Database>, EventManagerError> {
+        self.db
+            .write()
+            .map_err(|_| EventManagerError::Storage("redb lock poisoned".into()))
+    }
+
+    /// Compactación exclusiva (`Database::compact`) — camino compartido maintain / one_shot.
+    fn compact_exclusive(&self) -> Result<bool, EventManagerError> {
+        let mut db = self.db_write()?;
+        note_test_compact_call();
+        db.compact()
+            .map_err(|e| EventManagerError::Storage(format!("compact: {e}")))
     }
 
     pub fn manifest(&self) -> DualVersionManifest {
@@ -194,7 +237,7 @@ impl RedbEventAdapter {
 
     /// Elimina tablas Redb abandonadas del layout pre-`em_*` (saneamiento único).
     pub fn drop_legacy_tables(&self) -> Result<Vec<String>, EventManagerError> {
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         let mut removed = Vec::new();
         for name in LEGACY_REDB_TABLES {
             let def = TableDefinition::<&str, &[u8]>::new(name);
@@ -224,7 +267,7 @@ impl RedbEventAdapter {
                 EventManagerError::Storage(format!("backup copy: {e}"))
             })?;
         }
-        let mut adapter = Self::open(path_ref)?;
+        let adapter = Self::open(path_ref)?;
         let legacy_tables_removed = adapter.drop_legacy_tables()?;
         let mut sweep = SweepExpiredResult::default();
         let mut passes = 0u32;
@@ -248,9 +291,7 @@ impl RedbEventAdapter {
                 ));
             }
         }
-        let compacted = adapter.db.compact().map_err(|e| {
-            EventManagerError::Storage(format!("compact: {e}"))
-        })?;
+        let compacted = adapter.compact_exclusive()?;
         let bytes_after = std::fs::metadata(path_ref)
             .map(|m| m.len())
             .unwrap_or(bytes_before);
@@ -272,7 +313,7 @@ impl RedbEventAdapter {
     ) -> Result<(), EventManagerError> {
         let _ = event_id;
         let bytes = serde_json::to_vec(&status).map_err(json_err)?;
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
             deliveries
@@ -284,7 +325,7 @@ impl RedbEventAdapter {
     }
 
     pub fn count_legacy_for_event(&self, event_id: &str) -> Result<usize, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
         let mut n = 0usize;
         for item in deliveries.iter().map_err(storage)? {
@@ -305,7 +346,7 @@ impl RedbEventAdapter {
             return Ok(());
         }
         let txn = self
-            .db
+            .db_read()?
             .begin_write()
             .map_err(|e| EventManagerError::Storage(e.to_string()))?;
         {
@@ -323,7 +364,7 @@ impl RedbEventAdapter {
     }
 
     fn schema_tables_readable(&self) -> Result<(), EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let _ = txn.open_table(EVENTS).map_err(storage)?;
         let _ = txn.open_table(LEASES).map_err(storage)?;
         let _ = txn.open_table(DELIVERIES).map_err(storage)?;
@@ -337,7 +378,7 @@ impl RedbEventAdapter {
     fn seal_manifest(&self) -> Result<(), EventManagerError> {
         let bytes = serde_json::to_vec(&self.manifest())
             .map_err(|e| EventManagerError::Storage(e.to_string()))?;
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let current_matches = {
             let meta = txn.open_table(META).map_err(storage)?;
             meta.get("manifest")
@@ -348,7 +389,7 @@ impl RedbEventAdapter {
         if current_matches {
             return Ok(());
         }
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut meta = txn.open_table(META).map_err(storage)?;
             meta.insert("manifest", bytes.as_slice()).map_err(storage)?;
@@ -368,7 +409,7 @@ impl RedbEventAdapter {
 
     fn expire_leases(&self) -> Result<(), EventManagerError> {
         let now = self.now_ms();
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let has_expired = {
             let leases = txn.open_table(LEASES).map_err(storage)?;
             let mut found = false;
@@ -385,7 +426,7 @@ impl RedbEventAdapter {
         if !has_expired {
             return Ok(());
         }
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
             let expired: Vec<String> = {
@@ -411,7 +452,7 @@ impl RedbEventAdapter {
 
     fn collect_indexed(&self) -> Result<Vec<IndexedEvent>, EventManagerError> {
         self.expire_leases()?;
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let events = txn.open_table(EVENTS).map_err(storage)?;
         let leases = txn.open_table(LEASES).map_err(storage)?;
         let processed = txn.open_table(PROCESSED).map_err(storage)?;
@@ -489,7 +530,7 @@ impl RedbEventAdapter {
     }
 
     fn collect_subscription_rows(&self) -> Result<Vec<SubscriptionEntry>, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let sub = txn.open_table(SUB_BY_SEQ).map_err(storage)?;
         let mut rows = Vec::new();
         for item in sub.iter().map_err(storage)? {
@@ -501,12 +542,12 @@ impl RedbEventAdapter {
     }
 
     fn subscription_head(&self) -> Result<u64, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         Self::read_subscription_head(&txn)
     }
 
     pub fn load_traces(&self, trace_id: &str) -> Result<Vec<Value>, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let table = txn.open_table(TRACES).map_err(storage)?;
         match table.get(trace_id).map_err(storage)? {
             Some(v) => serde_json::from_slice(v.value()).map_err(json_err),
@@ -515,7 +556,7 @@ impl RedbEventAdapter {
     }
 
     fn live_event_ids(&self) -> Result<BTreeSet<String>, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let mut ids = BTreeSet::new();
         for table in [EVENTS, PROCESSED] {
             let t = txn.open_table(table).map_err(storage)?;
@@ -534,7 +575,7 @@ impl RedbEventAdapter {
 
     fn purge_event_inner(&self, event_id: &str) -> Result<(), EventManagerError> {
         let trace_id = {
-            let txn = self.db.begin_read().map_err(storage)?;
+            let txn = self.db_read()?.begin_read().map_err(storage)?;
             let events = txn.open_table(EVENTS).map_err(storage)?;
             if let Some(v) = events.get(event_id).map_err(storage)? {
                 let stored: StoredEvent = serde_json::from_slice(v.value()).map_err(json_err)?;
@@ -560,7 +601,7 @@ impl RedbEventAdapter {
             }
         };
 
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut events = txn.open_table(EVENTS).map_err(storage)?;
             let mut leases = txn.open_table(LEASES).map_err(storage)?;
@@ -631,7 +672,7 @@ impl EventManagerPort for RedbEventAdapter {
             state_changed_at_unix_s: now,
         };
         let bytes = serde_json::to_vec(&stored).map_err(json_err)?;
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let events = txn.open_table(EVENTS).map_err(storage)?;
             if events.get(req.event_id.as_str()).map_err(storage)?.is_some() {
@@ -682,7 +723,7 @@ impl EventManagerPort for RedbEventAdapter {
         let now_ms = self.now_ms();
         let now_s = self.now_unix_s();
         let ttl = req.lease_ttl_ms.unwrap_or(30_000);
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         let mut taken = Vec::new();
         {
             let events = txn.open_table(EVENTS).map_err(storage)?;
@@ -733,7 +774,7 @@ impl EventManagerPort for RedbEventAdapter {
 
     fn record_delivery(&self, req: RecordDeliveryRequest) -> Result<(), EventManagerError> {
         let now = self.now_unix_s();
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
             if let Some(prev) = deliveries.get(req.delivery_id.as_str()).map_err(storage)? {
@@ -807,7 +848,7 @@ impl EventManagerPort for RedbEventAdapter {
 
     fn move_to_dlq(&self, req: MoveToDlqRequest) -> Result<(), EventManagerError> {
         let now = self.now_unix_s();
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut events = txn.open_table(EVENTS).map_err(storage)?;
             let raw = events
@@ -837,7 +878,7 @@ impl EventManagerPort for RedbEventAdapter {
 
     fn replay_dlq(&self, req: ReplayDlqRequest) -> Result<(), EventManagerError> {
         let now = self.now_unix_s();
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut dlq = txn.open_table(DLQ).map_err(storage)?;
             let ids: Vec<String> = if req.all.unwrap_or(false) {
@@ -879,7 +920,7 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn append_trace(&self, req: AppendTraceRequest) -> Result<(), EventManagerError> {
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut traces = txn.open_table(TRACES).map_err(storage)?;
             let mut frames: Vec<Value> = match traces.get(req.trace_id.as_str()).map_err(storage)? {
@@ -909,7 +950,7 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn get_event(&self, req: GetEventRequest) -> Result<GetEventResult, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let events = txn.open_table(EVENTS).map_err(storage)?;
         let leases = txn.open_table(LEASES).map_err(storage)?;
         if let Some(v) = events.get(req.event_id.as_str()).map_err(storage)? {
@@ -951,7 +992,7 @@ impl EventManagerPort for RedbEventAdapter {
     ) -> Result<ListPendingResult, EventManagerError> {
         self.expire_leases()?;
         let limit = req.limit.unwrap_or(u32::MAX) as usize;
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let events = txn.open_table(EVENTS).map_err(storage)?;
         let leases = txn.open_table(LEASES).map_err(storage)?;
         let mut out = Vec::new();
@@ -987,7 +1028,7 @@ impl EventManagerPort for RedbEventAdapter {
 
     fn list_dlq(&self, req: ListDlqRequest) -> Result<ListDlqResult, EventManagerError> {
         let limit = req.limit.unwrap_or(u32::MAX) as usize;
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let dlq = txn.open_table(DLQ).map_err(storage)?;
         let mut out = Vec::new();
         for item in dlq.iter().map_err(storage)? {
@@ -1018,7 +1059,7 @@ impl EventManagerPort for RedbEventAdapter {
         &self,
         req: ListDeliveriesRequest,
     ) -> Result<ListDeliveriesResult, EventManagerError> {
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
         let mut out = Vec::new();
         for item in deliveries.iter().map_err(storage)? {
@@ -1062,7 +1103,7 @@ impl EventManagerPort for RedbEventAdapter {
         };
         let key = format!("dlt_seal:{}", req.event_id);
         let bytes = serde_json::to_vec(&record).map_err(json_err)?;
-        let txn = self.db.begin_write().map_err(storage)?;
+        let txn = self.db_read()?.begin_write().map_err(storage)?;
         {
             let mut meta = txn.open_table(META).map_err(storage)?;
             meta.insert(key.as_str(), bytes.as_slice())
@@ -1077,7 +1118,7 @@ impl EventManagerPort for RedbEventAdapter {
         req: GetDltSealRequest,
     ) -> Result<GetDltSealResult, EventManagerError> {
         let key = format!("dlt_seal:{}", req.event_id);
-        let txn = self.db.begin_read().map_err(storage)?;
+        let txn = self.db_read()?.begin_read().map_err(storage)?;
         let meta = txn.open_table(META).map_err(storage)?;
         let Some(v) = meta.get(key.as_str()).map_err(storage)? else {
             return Err(EventManagerError::NotFound(req.event_id));
@@ -1111,7 +1152,7 @@ impl EventManagerPort for RedbEventAdapter {
         let mut dlq_ids: Vec<String> = Vec::new();
         let mut seal_ids: Vec<String> = Vec::new();
         {
-            let txn = self.db.begin_read().map_err(storage)?;
+            let txn = self.db_read()?.begin_read().map_err(storage)?;
             let proc = txn.open_table(PROCESSED).map_err(storage)?;
             for item in proc.iter().map_err(storage)? {
                 let (k, v) = item.map_err(storage)?;
@@ -1215,7 +1256,7 @@ impl EventManagerPort for RedbEventAdapter {
                     break;
                 }
                 let key = format!("dlt_seal:{id}");
-                let txn = self.db.begin_write().map_err(storage)?;
+                let txn = self.db_read()?.begin_write().map_err(storage)?;
                 {
                     let mut meta = txn.open_table(META).map_err(storage)?;
                     let _ = meta.remove(key.as_str()).map_err(storage)?;
@@ -1227,7 +1268,7 @@ impl EventManagerPort for RedbEventAdapter {
 
         if !result.has_more && policy.purge_orphan_deliveries {
             let live = self.live_event_ids()?;
-            let txn = self.db.begin_read().map_err(storage)?;
+            let txn = self.db_read()?.begin_read().map_err(storage)?;
             let deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
             let mut orphans: Vec<String> = Vec::new();
             for item in deliveries.iter().map_err(storage)? {
@@ -1254,7 +1295,7 @@ impl EventManagerPort for RedbEventAdapter {
                     result.has_more = true;
                     break;
                 }
-                let txn = self.db.begin_write().map_err(storage)?;
+                let txn = self.db_read()?.begin_write().map_err(storage)?;
                 {
                     let mut deliveries = txn.open_table(DELIVERIES).map_err(storage)?;
                     let _ = deliveries.remove(id.as_str()).map_err(storage)?;
@@ -1278,11 +1319,10 @@ impl EventManagerPort for RedbEventAdapter {
     }
 
     fn maintain(&self) -> Result<MaintainResult, EventManagerError> {
-        // `Database::compact` requires `&mut self`; under shared `&self` port we report supported
-        // without exclusive compaction (no-op safe).
+        let did = self.compact_exclusive()?;
         Ok(MaintainResult {
             supported: true,
-            compacted: Some(false),
+            compacted: Some(did),
             parts_removed: None,
             shrink_to_fit: None,
         })
@@ -1294,7 +1334,7 @@ mod tests {
     use super::*;
     use sddia_core::ports::event_manager::{
         aut291_subscribe_contract_suite, run_event_manager_contract_suite_ephemeral,
-        DeliveryStatus, ManualClock,
+        DeliveryStatus, ManualClock, SweepPolicy,
     };
     use tempfile::tempdir;
 
@@ -1380,9 +1420,66 @@ mod tests {
         let adapter = RedbEventAdapter::open(&path).expect("open em");
         let removed = adapter.drop_legacy_tables().expect("drop");
         assert!(removed.contains(&"events".to_string()));
-        let read = adapter.db.begin_read().expect("read");
+        let read = adapter
+            .db_read()
+            .expect("lock")
+            .begin_read()
+            .expect("read");
         let def = TableDefinition::<&str, &[u8]>::new("events");
         assert!(read.open_table(def).is_err());
+    }
+
+    #[test]
+    fn aut320_maintain_invokes_compact_and_reports_engine_bool() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("aut320-maintain.redb");
+        let adapter = RedbEventAdapter::open(&path).expect("open");
+        test_reset_compact_calls();
+        let m = adapter.maintain().expect("maintain");
+        assert!(m.supported, "maintain must remain supported");
+        let did = m.compacted.expect("compacted must be Some(engine bool)");
+        assert_eq!(
+            test_compact_calls(),
+            1,
+            "maintain must call Database::compact via exclusive path"
+        );
+        // Second pass still invokes compact; engine bool may be false if nothing to reclaim.
+        test_reset_compact_calls();
+        let m2 = adapter.maintain().expect("maintain2");
+        assert!(m2.supported);
+        assert!(m2.compacted.is_some());
+        assert_eq!(test_compact_calls(), 1);
+        let _ = did;
+    }
+
+    #[test]
+    fn aut320_one_shot_sanitize_still_compacts() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("aut320-sanitize.redb");
+        {
+            let _ = RedbEventAdapter::open(&path).expect("seed open");
+        }
+        test_reset_compact_calls();
+        let report = RedbEventAdapter::one_shot_sanitize(
+            &path,
+            SweepPolicy {
+                processed_grace_ttl_s: 1,
+                telemetry_max_ttl_s: 1,
+                dlq_ttl_s: 1,
+                unsubscribed_ttl_s: 1,
+                dlt_seal_ttl_s: 1,
+                batch_limit: 100,
+                purge_orphan_deliveries: true,
+            },
+            None,
+        )
+        .expect("sanitize");
+        assert_eq!(
+            test_compact_calls(),
+            1,
+            "one_shot_sanitize must keep calling compact (AUT-221)"
+        );
+        let _ = report.compacted;
     }
 
     #[test]
