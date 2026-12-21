@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `3a0b71b1-af88-4f13-b32d-967459042c83` | 2026-12-21 | feat/aut-310-desacoplo-lancedb-core — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/3a0b71b1-af88-4f13-b32d-967459042c83.md` |
 | `9b2c3552-1348-495b-948c-22846bff7f7a` | 2026-12-21 | feat/skip-redundant-rebuild-accept-sync-cleanup — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/9b2c3552-1348-495b-948c-22846bff7f7a.md` |
 | `93a70d1d-aebe-4968-9294-075fd74e987f` | 2026-12-21 | fix/aut-313 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/93a70d1d-aebe-4968-9294-075fd74e987f.md` |
 | `f9a9a896-ac79-4765-87fd-3053221903ff` | 2026-12-21 | fix/aut-312 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/f9a9a896-ac79-4765-87fd-3053221903ff.md` |
