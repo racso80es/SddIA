@@ -1,0 +1,33 @@
+# oracle-green.log — AUT-317 Tekton 2026-12-21T14:15:00Z
+# branch=fix/aut-317 HEAD=72e08bb4 (pre-retry DCC; capsules re-sealed post-agent)
+
+## cargo test -p execute-process --lib memory_provider_resolve (paralelo, x3)
+run1: exit 0 — 7 passed; 0 failed
+run2: exit 0 — 7 passed; 0 failed
+run3: exit 0 — 7 passed; 0 failed
+via: SddIA/target/release/sddia-qa run-cargo-test -- -p execute-process --lib memory_provider_resolve
+
+## RUSTFLAGS=-Dwarnings cargo check --lib -p execute-process
+exit: 0 (CARGO manifest SddIA/Cargo.toml)
+
+## CARGO_TARGET_DIR=SddIA/target cargo build --release -p execute-process -p sddia-qa
+exit: 0 (selective -p; no --workspace)
+
+## execute-process --seal-capsules (2 names, write_witness: true)
+{"count_err":0,"count_ok":2,"sealed":["execute-process","sddia-qa"]}
+
+## KA-TOR-01 — verify-compiled-capsules --json
+{
+  "binary_count": 41,
+  "crate_count": 41,
+  "stale_count": 0,
+  "missing_count": 0,
+  "success": true
+}
+
+## run-dcc-pre-pr-validation-suite.sh
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41
+delivery_close lib tests: 56 passed; exit 0
+EXIT=0
