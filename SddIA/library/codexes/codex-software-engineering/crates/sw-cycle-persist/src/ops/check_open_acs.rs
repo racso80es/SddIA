@@ -6,6 +6,41 @@ use crate::persist_ref::PersistRef;
 use crate::ports::ArtifactFsPort;
 use crate::validacion_manifest::CheckResult;
 
+/// True si `finding` (posiblemente prosa PPR) cubre `check_id` como token/prefijo acotado.
+/// Fail-closed ante subcadena (p. ej. `AC-1` no cubre `AC-10`).
+fn finding_covers_check_id(finding: &str, check_id: &str) -> bool {
+    let finding = finding.trim();
+    let check_id = check_id.trim();
+    if check_id.is_empty() {
+        return false;
+    }
+    if finding == check_id {
+        return true;
+    }
+    let f = finding.as_bytes();
+    let id = check_id.as_bytes();
+    let n = id.len();
+    if n > f.len() {
+        return false;
+    }
+    for i in 0..=(f.len() - n) {
+        if &f[i..i + n] != id {
+            continue;
+        }
+        let left_ok = i == 0 || !is_id_continuation(f[i - 1]);
+        let right_ok = i + n == f.len() || !is_id_continuation(f[i + n]);
+        if left_ok && right_ok {
+            return true;
+        }
+    }
+    false
+}
+
+#[inline]
+fn is_id_continuation(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+}
+
 pub fn check_open_acs(
     fs: &dyn ArtifactFsPort,
     persist: &PersistRef,
@@ -33,7 +68,12 @@ pub fn check_open_acs(
                 CheckResult::parse(&c.result),
                 CheckResult::Apto | CheckResult::Pass | CheckResult::NotApplicable
             ) {
-                if global_apto && val.non_blocking_findings.iter().any(|id| id == &c.id) {
+                if global_apto
+                    && val
+                        .non_blocking_findings
+                        .iter()
+                        .any(|f| finding_covers_check_id(f, &c.id))
+                {
                     continue;
                 }
                 if !open.contains(&c.id) {
@@ -56,6 +96,10 @@ mod tests {
 
     fn persist() -> PersistRef {
         PersistRef::canonical(PersistKind::Fix, "aut-274-test").unwrap()
+    }
+
+    fn persist_aut313() -> PersistRef {
+        PersistRef::canonical(PersistKind::Fix, "aut-313-test").unwrap()
     }
 
     #[test]
@@ -117,5 +161,104 @@ non_blocking_findings:
         );
         let open = check_open_acs(&fs, &p).unwrap();
         assert!(open.contains(&"foo".to_string()));
+    }
+
+    // --- AUT-313 ---
+
+    #[test]
+    fn aut313_prose_finding_exempts_check_with_global_apto() {
+        let fs = FakeArtifactFs::new();
+        let p = persist_aut313();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: APTO
+checks:
+  AC-1: NO_APTO
+  bar: APTO
+non_blocking_findings:
+  - "AC-1: hallazgo menor"
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(!open.contains(&"AC-1".to_string()));
+        assert!(open.is_empty());
+    }
+
+    #[test]
+    fn aut313_substring_does_not_false_positive_ac1_vs_ac10() {
+        let fs = FakeArtifactFs::new();
+        let p = persist_aut313();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: APTO
+checks:
+  AC-1: NO_APTO
+  AC-10: NO_APTO
+non_blocking_findings:
+  - "AC-10: prose only"
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(open.contains(&"AC-1".to_string()));
+        assert!(!open.contains(&"AC-10".to_string()));
+    }
+
+    #[test]
+    fn aut313_bare_foo_regression_aut274() {
+        let fs = FakeArtifactFs::new();
+        let p = persist_aut313();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: APTO
+checks:
+  foo: NO_APTO
+non_blocking_findings:
+  - foo
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(!open.contains(&"foo".to_string()));
+    }
+
+    #[test]
+    fn aut313_prose_does_not_exempt_without_global_apto() {
+        let fs = FakeArtifactFs::new();
+        let p = persist_aut313();
+        fs.seed(
+            &format!("{}/validacion.md", p.as_relative_path()),
+            r#"---
+global: NO_APTO
+checks:
+  AC-1: NO_APTO
+non_blocking_findings:
+  - "AC-1: hallazgo menor"
+---
+"#,
+        );
+        let open = check_open_acs(&fs, &p).unwrap();
+        assert!(open.contains(&"AC-1".to_string()));
+    }
+
+    #[test]
+    fn aut313_finding_covers_check_id_matrix() {
+        assert!(finding_covers_check_id("AC-1", "AC-1"));
+        assert!(finding_covers_check_id("AC-1: hallazgo menor", "AC-1"));
+        assert!(finding_covers_check_id("Hallazgo AC-1 (menor)", "AC-1"));
+        assert!(!finding_covers_check_id("AC-10: prose", "AC-1"));
+        assert!(!finding_covers_check_id("AC-1", "AC-10"));
+        assert!(!finding_covers_check_id("foobar", "foo"));
+        assert!(finding_covers_check_id("foo", "foo"));
+        assert!(finding_covers_check_id("  AC-1  ", "AC-1"));
+        assert!(finding_covers_check_id(" AC-1 ", " AC-1 "));
+        assert!(!finding_covers_check_id("", "AC-1"));
+        assert!(!finding_covers_check_id("   ", "AC-1"));
+        assert!(!finding_covers_check_id("AC-1", ""));
+        assert!(!finding_covers_check_id("AC-1", "   "));
     }
 }
