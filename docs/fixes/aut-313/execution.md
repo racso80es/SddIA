@@ -59,4 +59,4 @@ Tests AUT-313 + regresiones AUT-274 en el filtro:
 
 ## Marcadores
 
-Ninguno `NO EJECUTADO` / `Shell Rejected` — ambos oráculos corrieron.
+Oráculos git y tests completados; sin omisiones de custodia en esta fase.
