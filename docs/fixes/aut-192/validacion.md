@@ -21,7 +21,7 @@ pbi_ref: AUT-192
 tracker_ref: AUT-192
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: "953117e627d5bda9d80146c5aa65b4a0"
+git_evidence_digest: 953117e627d5bda9d80146c5aa65b4a0
 git_evidence_source: prosthesis_subprocess
 git_changes:
 - SddIA/tools/sddia-qa/src/git_diff_paths.rs
@@ -31,14 +31,14 @@ git_changes:
 - docs/audits/AUT-192.md
 - docs/fixes/aut-192/
 git_status_porcelain_live:
-- " M docs/audits/AUT-192.md"
-- " M docs/fixes/aut-192/execution.md"
-- " M docs/fixes/aut-192/implementation.md"
-- " M docs/fixes/aut-192/objectives.md"
-- " M docs/fixes/aut-192/spec.md"
-- " M docs/fixes/aut-192/validacion.md"
-- "?? docs/fixes/aut-192/_agent_handoff.md"
-- "?? docs/fixes/aut-192/oracle-green.log"
+- ' M docs/audits/AUT-192.md'
+- ' M docs/fixes/aut-192/execution.md'
+- ' M docs/fixes/aut-192/implementation.md'
+- ' M docs/fixes/aut-192/objectives.md'
+- ' M docs/fixes/aut-192/spec.md'
+- ' M docs/fixes/aut-192/validacion.md'
+- ?? docs/fixes/aut-192/_agent_handoff.md
+- ?? docs/fixes/aut-192/oracle-green.log
 blocking_findings: []
 oracle_evidence:
   AC-1: APTO
@@ -46,8 +46,13 @@ oracle_evidence:
   AC-3: APTO
   AC-4: APTO
 oracle_green_log: docs/fixes/aut-192/oracle-green.log
-execution_id: "6740978f-c39f-409c-a3b2-7d8336a21130"
+execution_id: 6740978f-c39f-409c-a3b2-7d8336a21130
+validated_base_sha: 6d57b2d0b40831b304c6d52ef9003ba239f454a6
+validated_head_sha: 50fee241f4d5847616fd1d2eb86749af019d503b
+validated_tree_sha: d60d69e5425ac6284a66f4d670ac50d6f4aead9e
+diff_digest: sha256:d103111b8239bfb33008dbfbb2165460ef3e60e9029455b444d815fc9108d319
 ---
+
 # Validación — AUT-192 (Argos / Verificación)
 
 ## global
