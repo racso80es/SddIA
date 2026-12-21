@@ -1,0 +1,26 @@
+# oracle-red.log — AUT-315 Ola 0
+# command: SddIA/target/release/sddia-qa run-cargo-test -- -p sddia-qa --lib aut315_is_valid_false_when_commit_mismatches_head_sha
+# exit: 101
+# expectation: FAIL (is_valid still true under TTL-only pre-fix)
+
+stdout:
+running 1 test
+test runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha ... FAILED
+
+failures:
+
+---- runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha stdout ----
+
+thread 'runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha' panicked at tools/sddia-qa/src/runtime_proofs_status.rs:
+assertion `left == right` failed: head_sha≠--commit must invalidate
+  left: Bool(true)
+ right: false
+
+failures:
+    runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 118 filtered out; finished in 0.00s
+
+stderr (trim):
+Compiling sddia-qa ... Finished `test` profile
+error: test failed, to rerun pass `-p sddia-qa --lib`

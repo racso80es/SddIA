@@ -1,0 +1,53 @@
+# oracle-green.log — AUT-315 Tekton 2026-12-21T08:56:30Z
+# HEAD=340a65b8 tree=790029a2
+
+## cargo test -p sddia-qa --lib runtime_proofs_status
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.65s
+     Running unittests src/lib.rs (/tmp/cursor-sandbox-cache/0fc2e21bc5ef687cb5c2968c1826e580/cargo-target/debug/deps/sddia_qa-2e63229d4e3cf706)
+
+running 14 tests
+test runtime_proofs_status::tests::aut256_missing_cumulo_is_error ... ok
+test runtime_proofs_status::tests::aut256_merkle_by_merge_commit_hash ... ok
+test runtime_proofs_status::tests::aut256_json_has_no_absolute_host_paths ... ok
+test runtime_proofs_status::tests::aut256_clusters_within_128_and_offenders ... ok
+test runtime_proofs_status::tests::aut315_invalid_commit_filter_sanitizes_to_none ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_branch_field_diverges_under_slug_listing ... ok
+test runtime_proofs_status::tests::aut315_without_filters_keeps_aut256_ttl_semantics ... ok
+test runtime_proofs_status::tests::aut256_pr_merged_and_merkle_by_event_id ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha ... ok
+test runtime_proofs_status::tests::aut256_qa_attestations_detail_and_branch_filter ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_commit_set_but_tree_sha_missing ... ok
+test runtime_proofs_status::tests::aut256_paths_resolve_via_cumulo_paths_json ... ok
+test runtime_proofs_status::tests::aut256_bak_count_and_reanchor_queue ... ok
+test runtime_proofs_status::tests::aut315_is_valid_true_when_commit_branch_and_tree_match ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; finished in 0.01s
+
+
+## RUSTFLAGS=-Dwarnings cargo check -p sddia-qa --lib
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+
+## CARGO_TARGET_DIR=SddIA/target cargo build --release -p sddia-qa
+(already built; verify binary exists)
+-rwxrwxr-x 2 racso racso 13927240 dic 21 09:55 SddIA/target/release/sddia-qa
+
+## seal-capsules sddia-qa
+{"count_err":0,"count_ok":1,"dry_run":false,"errors":[],"profile":"release","sealed":[{"dry_run":false,"elf_path":"SddIA/target/release/sddia-qa","name":"sddia-qa","profile":"release","source_sha256":"sha256:ed8e4a76b57259654166f3df6059469957b4c6c7b02de0a681845aa1cec3b0ae","status":"sealed","witness_written":true}]}
+
+## KA-TOR-01 verify-compiled-capsules
+{
+  "binary_count": 41,
+  "crate_count": 41,
+  "stale_count": 0,
+  "missing_count": 0,
+  "success": true
+}
+
+## run-dcc-pre-pr-validation-suite.sh
+exit=0 (verify-tools-index, verify-process-integrity, verify-compiled-capsules 41/41, contracts, gates, ca12 56 passed)

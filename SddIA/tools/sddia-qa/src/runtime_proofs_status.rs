@@ -79,7 +79,7 @@ pub fn collect_proofs_status(
     let proofs = repo.join(&topo.proofs_rel);
     let pr = read_pr_merged(&proofs, filters.tracker_ref, &mut success);
     let dlt = locate_merkle(&proofs, pr.event_id.as_deref(), filters.commit, &mut success);
-    let qa = list_attestations(&proofs, filters.branch, &mut success);
+    let qa = list_attestations(&proofs, filters.branch, filters.commit, &mut success);
     let cards = card_stat(
         &repo.join(&topo.cards_rel),
         &topo.cards_rel,
@@ -442,7 +442,7 @@ fn receipt_mentions_commit(doc: &Value, sha: &str) -> bool {
         || pick_str(doc, "merge_commit").as_deref() == Some(sha)
 }
 
-fn list_attestations(proofs: &Path, branch: Option<&str>, success: &mut bool) -> Value {
+fn list_attestations(proofs: &Path, branch: Option<&str>, commit: Option<&str>, success: &mut bool) -> Value {
     let dir = proofs.join("qa-attestations");
     let rd = match fs::read_dir(&dir) {
         Ok(rd) => rd,
@@ -486,7 +486,7 @@ fn list_attestations(proofs: &Path, branch: Option<&str>, success: &mut bool) ->
             continue;
         }
         names.push(name.clone());
-        items.push(attestation_item(&name, doc.as_ref()));
+        items.push(attestation_item(&name, doc.as_ref(), commit, branch));
     }
     json!({
         "count": names.len(),
@@ -495,25 +495,37 @@ fn list_attestations(proofs: &Path, branch: Option<&str>, success: &mut bool) ->
     })
 }
 
-fn attestation_item(name: &str, doc: Option<&Value>) -> Value {
+fn attestation_item(
+    name: &str,
+    doc: Option<&Value>,
+    commit: Option<&str>,
+    branch_filter: Option<&str>,
+) -> Value {
     let Some(doc) = doc else {
         return stub_item(name);
     };
     let schema = pick_str(doc, "schema");
     let branch = pick_str(doc, "branch").or_else(|| pick_str(doc, "source_branch"));
+    let head_sha = pick_str(doc, "head_sha");
+    let tree_sha = pick_str(doc, "tree_sha");
     let issued = pick_str(doc, "issued_at");
     let ttl = pick_u64(doc, "ttl_secs");
     let age = issued.as_deref().and_then(age_secs);
     let schema_ok = schema.as_deref() == Some(SCHEMA);
-    let is_valid = schema_ok && matches!((age, ttl), (Some(a), Some(t)) if a <= t as i64);
+    let ttl_ok = matches!((age, ttl), (Some(a), Some(t)) if a <= t as i64);
+    // AUT-315: bind is_valid to --commit/--branch (exact); tree_sha required when commit set.
+    let commit_bound = commit.map_or(true, |c| head_sha.as_deref() == Some(c));
+    let branch_bound = branch_filter.map_or(true, |b| branch.as_deref() == Some(b));
+    let tree_ok = commit.is_none() || tree_sha.is_some();
+    let is_valid = schema_ok && ttl_ok && commit_bound && branch_bound && tree_ok;
     let expired = matches!((age, ttl), (Some(a), Some(t)) if a > t as i64);
     json!({
         "name": name,
         "schema": json_opt(schema),
         "branch": json_opt(branch.clone()),
         "source_branch": json_opt(branch),
-        "head_sha": json_opt(pick_str(doc, "head_sha")),
-        "tree_sha": json_opt(pick_str(doc, "tree_sha")),
+        "head_sha": json_opt(head_sha),
+        "tree_sha": json_opt(tree_sha),
         "verdict": json_opt(pick_str(doc, "verdict")),
         "qa_profile": json_opt(pick_str(doc, "qa_profile")),
         "issuer_process": json_opt(pick_str(doc, "issuer_process")),
@@ -1094,6 +1106,8 @@ mod tests {
         assert_eq!(old_item["expired"], true);
         let slug_item = items.iter().find(|i| i["name"] == "demo.json").unwrap();
         assert_eq!(slug_item["branch"], "other");
+        // AUT-315 D4: listing by slug may keep the item, but is_valid requires exact branch field.
+        assert_eq!(slug_item["is_valid"], false);
     }
 
     #[test]
@@ -1172,5 +1186,181 @@ mod tests {
         let fx = Fx::new();
         let err = collect_proofs_status(fx.repo(), None, None, None);
         assert!(err.is_err());
+    }
+
+    fn aut315_fresh_issued_at() -> String {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        chrono::DateTime::from_timestamp(now as i64 - 30, 0)
+            .unwrap()
+            .to_rfc3339()
+    }
+
+    fn aut315_write_attestation(fx: &Fx, name: &str, body: &str) {
+        fx.write(&format!(".SddIA/proofs/qa-attestations/{name}"), body);
+    }
+
+    /// T1: TTL fresco + --commit == head_sha + --branch == branch + tree_sha ⇒ is_valid true.
+    #[test]
+    fn aut315_is_valid_true_when_commit_branch_and_tree_match() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "fresh.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"feat/demo","head_sha":"aaaabbbb","tree_sha":"ccccdddd","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        let v = collect_proofs_status(fx.repo(), None, Some("aaaabbbb"), Some("feat/demo")).unwrap();
+        let item = v["qa_attestations"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "fresh.json")
+            .unwrap();
+        assert_eq!(item["is_valid"], true);
+        assert_eq!(item["expired"], false);
+    }
+
+    /// T2: TTL fresco + head_sha ≠ --commit ⇒ is_valid false; expired sigue TTL-only.
+    #[test]
+    fn aut315_is_valid_false_when_commit_mismatches_head_sha() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "fresh.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"feat/demo","head_sha":"aaaabbbb","tree_sha":"ccccdddd","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        let v = collect_proofs_status(
+            fx.repo(),
+            None,
+            Some("deadbeefcafebabe"),
+            Some("feat/demo"),
+        )
+        .unwrap();
+        let item = v["qa_attestations"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "fresh.json")
+            .unwrap();
+        assert_eq!(item["is_valid"], false, "head_sha≠--commit must invalidate");
+        assert_eq!(item["expired"], false, "expired remains TTL-only");
+    }
+
+    /// T3: listado por slug con campo branch distinto ⇒ ítem presente, is_valid false.
+    #[test]
+    fn aut315_is_valid_false_when_branch_field_diverges_under_slug_listing() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "demo.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"other","head_sha":"aaaabbbb","tree_sha":"ccccdddd","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        let v = collect_proofs_status(fx.repo(), None, None, Some("feat/demo")).unwrap();
+        let names: Vec<&str> = v["qa_attestations"]["names"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|n| n.as_str())
+            .collect();
+        assert!(names.contains(&"demo.json"));
+        let item = v["qa_attestations"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "demo.json")
+            .unwrap();
+        assert_eq!(item["is_valid"], false);
+        assert_eq!(item["expired"], false);
+    }
+
+    /// T4: --commit set + tree_sha ausente/vacío ⇒ is_valid false.
+    #[test]
+    fn aut315_is_valid_false_when_commit_set_but_tree_sha_missing() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "fresh.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"feat/demo","head_sha":"aaaabbbb","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        let v = collect_proofs_status(fx.repo(), None, Some("aaaabbbb"), Some("feat/demo")).unwrap();
+        let item = v["qa_attestations"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "fresh.json")
+            .unwrap();
+        assert_eq!(item["is_valid"], false);
+        assert_eq!(item["expired"], false);
+    }
+
+    /// T5: sin --commit/--branch conserva semántica AUT-256 (schema+TTL).
+    #[test]
+    fn aut315_without_filters_keeps_aut256_ttl_semantics() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "fresh.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"feat/demo","head_sha":"aaaabbbb","tree_sha":"ccccdddd","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        aut315_write_attestation(
+            &fx,
+            "old.json",
+            r#"{"schema":"qa-attestation/1.0","branch":"feat/demo","issued_at":"2020-01-01T00:00:00Z","ttl_secs":1,"verdict":"aprobado"}"#,
+        );
+        let v = collect_proofs_status(fx.repo(), None, None, None).unwrap();
+        let items = v["qa_attestations"]["items"].as_array().unwrap();
+        let fresh_item = items.iter().find(|i| i["name"] == "fresh.json").unwrap();
+        let old_item = items.iter().find(|i| i["name"] == "old.json").unwrap();
+        assert_eq!(fresh_item["is_valid"], true);
+        assert_eq!(fresh_item["expired"], false);
+        assert_eq!(old_item["is_valid"], false);
+        assert_eq!(old_item["expired"], true);
+    }
+
+    /// T6: --commit sanitizado inválido → None → no aplica commit_bound.
+    #[test]
+    fn aut315_invalid_commit_filter_sanitizes_to_none() {
+        let fx = Fx::new();
+        standard(&fx);
+        let fresh = aut315_fresh_issued_at();
+        aut315_write_attestation(
+            &fx,
+            "fresh.json",
+            &format!(
+                r#"{{"schema":"qa-attestation/1.0","branch":"feat/demo","head_sha":"aaaabbbb","tree_sha":"ccccdddd","verdict":"aprobado","qa_profile":"full","issuer_process":"pull-request-review","author":"op","correlation_id":"c1","execution_id":"e1","issued_at":"{fresh}","ttl_secs":86400}}"#
+            ),
+        );
+        // "not-hex!!!" falla sanitize_commit → filters.commit = None → TTL-only binding.
+        let v = collect_proofs_status(fx.repo(), None, Some("not-hex!!!"), None).unwrap();
+        let item = v["qa_attestations"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "fresh.json")
+            .unwrap();
+        assert_eq!(item["is_valid"], true);
+        assert_eq!(item["expired"], false);
     }
 }
