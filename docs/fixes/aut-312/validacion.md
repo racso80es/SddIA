@@ -32,9 +32,9 @@ git_changes:
 - docs/fixes/aut-312/
 blocking_findings: []
 validated_base_sha: 38cecc3b6dfe2d58588dda0d578588b27d618b26
-validated_head_sha: e35c6a05d672fa2d9930d777e6d0e4bdfc74072a
-validated_tree_sha: e89b0dd65220c9ee0f4a50b312340fbf88acb9c0
-diff_digest: sha256:e16a374e52874075d15e08d9d0ac4ea81e6cdcb1a6ca40c5084c9b998a54ffdc
+validated_head_sha: 926afafd9a06db60cb6f17f02dcd8600042dfc0a
+validated_tree_sha: 0b7846b49b45ced634ae648164a431243f194ee7
+diff_digest: sha256:47b5135a37518af3cfb6a33d13c5d0663540a3c5bd8cb669224605a1fcdfd639
 ---
 
 # Validación — AUT-312 (Argos / Verificación)
