@@ -470,6 +470,9 @@ pub(crate) fn final_active_status_from_reports(
         || phase_reports
             .iter()
             .any(|r| r.get("status").and_then(|v| v.as_str()) == Some("interrupted"))
+        || phase_reports.iter().any(|r| {
+            r.get("reason").and_then(|v| v.as_str()) == Some("process_interrupted")
+        })
     {
         "interrupted"
     } else if phase_reports.iter().any(|r| {
@@ -626,8 +629,11 @@ fn resume_skip_or_block(
     }
     if matches!(status, "skipped") {
         let reason = prior.get("reason").and_then(|v| v.as_str()).unwrap_or("");
-        if reason == "stop_after" || reason == "prior_agent_phase_not_executed" {
-            // Barrera consumida o petrificación phase-barrier: relanzar si no hay barrera viva.
+        if reason == "stop_after"
+            || reason == "prior_agent_phase_not_executed"
+            || reason == "process_interrupted"
+        {
+            // Barrera consumida, petrificación phase-barrier o cola post-SIGINT (AUT-312).
             return Ok(None);
         }
         // AUT-166: prior forge skip is invalid if Ejecución oracles are still incomplete.
@@ -644,7 +650,7 @@ fn resume_skip_or_block(
         attach_phase_id(&mut kept, phase);
         return Ok(Some(kept));
     }
-    if matches!(status, "in_progress" | "failed" | "blocked" | "awaiting_agents" | "simulated") {
+    if matches!(status, "in_progress" | "failed" | "blocked" | "awaiting_agents" | "simulated" | "interrupted") {
         let pid = phase_id_of(phase).unwrap_or("");
         let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
         let is_design_phase = phase_is_design(phase);
@@ -2355,6 +2361,117 @@ mod tests {
         let res = resume_skip_or_block(repo, "feature", &phase, &prior, &inputs)
             .expect("stop_after should relaunch");
         assert!(res.is_none(), "expected Ok(None) for stop_after, got {res:?}");
+    }
+
+    #[test]
+    fn aut312_resume_skip_relanza_process_interrupted() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = json!({
+            "id": "verification",
+            "name": "Verificación",
+            "delegates_to": ["agent:argos"]
+        });
+        let prior = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "skipped",
+            "skipped": true,
+            "handler": "phase-barrier",
+            "reason": "process_interrupted",
+            "prior_status": "interrupted"
+        });
+        let inputs = json!({
+            "persist_ref": fix("aut-312"),
+            "execution_id": "aut312-relaunch-skip",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("process_interrupted should relaunch");
+        assert!(res.is_none(), "expected Ok(None) relaunch, got {res:?}");
+    }
+
+    #[test]
+    fn aut312_resume_relanza_interrupted_status() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = json!({
+            "id": "execution",
+            "name": "Ejecución",
+            "delegates_to": ["agent:tekton"]
+        });
+        let prior = json!({
+            "phase_id": "execution",
+            "phase_name": "Ejecución",
+            "status": "interrupted",
+            "error_code": "PROCESS_INTERRUPTED"
+        });
+        let persist_rel = fix("aut-312-interrupted");
+        let persist = repo.join(&persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(persist.join("spec.md"), "# spec\n").unwrap();
+        let inputs = json!({
+            "persist_ref": persist_rel,
+            "execution_id": "aut312-relaunch-interrupted",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("interrupted should relaunch");
+        assert!(res.is_none(), "expected Ok(None) explicit relaunch, got {res:?}");
+    }
+
+    #[test]
+    fn aut312_final_status_process_interrupted_not_completed() {
+        let reports = vec![
+            json!({"phase_name": "Diseño del fix", "status": "executed"}),
+            json!({"phase_name": "Ejecución", "status": "executed"}),
+            json!({
+                "phase_name": "Verificación",
+                "status": "skipped",
+                "skipped": true,
+                "handler": "phase-barrier",
+                "reason": "process_interrupted",
+                "prior_status": "interrupted"
+            }),
+            json!({
+                "phase_name": "Cierre de entrega",
+                "status": "skipped",
+                "reason": "process_interrupted"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "interrupted"
+        );
+        assert_ne!(
+            super::final_active_status_from_reports(&reports, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut312_final_status_stop_after_still_awaiting_agents() {
+        let reports = vec![
+            json!({"phase_name": "Diseño", "status": "executed"}),
+            json!({
+                "phase_name": "Ejecución",
+                "status": "skipped",
+                "reason": "stop_after"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "awaiting_agents"
+        );
+        let prior = vec![json!({
+            "phase_name": "Ejecución",
+            "status": "skipped",
+            "reason": "prior_agent_phase_not_executed"
+        })];
+        assert_eq!(
+            super::final_active_status_from_reports(&prior, false),
+            "awaiting_agents"
+        );
     }
 
     #[test]
