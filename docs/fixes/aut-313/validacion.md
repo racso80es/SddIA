@@ -19,30 +19,34 @@ checks:
   BRANCH_WORKTREE_ALIGN: APTO
   F3_TECH_GATE: APTO
 git_changes:
-  - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/check_open_acs.rs
-  - docs/audits/AUT-313.md
-  - docs/fixes/aut-313/
+- SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/check_open_acs.rs
+- docs/audits/AUT-313.md
+- docs/fixes/aut-313/
 branch: fix/aut-313
 branch_name: fix/aut-313
 feature_name: aut-313
-created: "2026-12-21"
+created: 2026-12-21
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-313
 tracker_ref: AUT-313
 pbi_ref: AUT-313
 document_id: VAL-FIX-CHECK-OPEN-ACS-NON-BLOCKING-TOKEN
-execution_id: "7657e7bd-e592-43b4-b334-a4a9a473581c"
+execution_id: 7657e7bd-e592-43b4-b334-a4a9a473581c
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: argos_mcp_run_check_sddia_qa
 blocking_findings: []
 non_blocking_findings:
-  - VALIDATED_SHAS_NOT_MATERIALIZED
-  - OBS_DOCS_AUDITS_AUT_313_UNTRACKED
-  - TEKTON_BRIDGE_PRECURSOR_FORMAL_NO_APTO_SUPERSEDED
+- VALIDATED_SHAS_NOT_MATERIALIZED
+- OBS_DOCS_AUDITS_AUT_313_UNTRACKED
+- TEKTON_BRIDGE_PRECURSOR_FORMAL_NO_APTO_SUPERSEDED
+validated_base_sha: 1b5e9f7bca58bcf39222dd822719ccb382bf5639
+validated_head_sha: f42c2164c5ab8efdc7aafbb68a00e47498685a75
+validated_tree_sha: 90f184b142ab0fcb0a9f97a32ed6475397cfc0b4
+diff_digest: sha256:681c74a2e38c7bce4a463add5ab17e96b2d188a1bd9861f1d570a43710b6c993
 ---
 
 # Validación — AUT-313 (Argos / Verificación)
