@@ -461,7 +461,8 @@ fn report_awaits_relay(report: &Value) -> bool {
     )
 }
 
-/// AUT-232 / AUT-251: estado terminal persistido en `active-executions.json`.
+/// AUT-232 / AUT-251 / AUT-268: estado terminal persistido en `active-executions.json`.
+/// Precedencia: interrupted > failed > blocked > awaiting_agents > completed.
 pub(crate) fn final_active_status_from_reports(
     phase_reports: &[Value],
     cut_for_interrupt: bool,
@@ -475,6 +476,14 @@ pub(crate) fn final_active_status_from_reports(
         })
     {
         "interrupted"
+    } else if phase_reports.iter().any(|r| {
+        !report_fail_soft(r) && r.get("status").and_then(|v| v.as_str()) == Some("failed")
+    }) {
+        "failed"
+    } else if phase_reports.iter().any(|r| {
+        !report_fail_soft(r) && r.get("status").and_then(|v| v.as_str()) == Some("blocked")
+    }) {
+        "blocked"
     } else if phase_reports.iter().any(|r| {
         matches!(
             r.get("reason").and_then(|v| v.as_str()),
@@ -2418,6 +2427,119 @@ mod tests {
         let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
             .expect("interrupted should relaunch");
         assert!(res.is_none(), "expected Ok(None) explicit relaunch, got {res:?}");
+    }
+
+    // AUT-268: ledger preserves blocked/failed (not collapsed to completed).
+    #[test]
+    fn aut268_blocked_phase_persists_blocked_not_completed() {
+        let reports = vec![
+            json!({"phase_name": "Diseño", "status": "executed"}),
+            json!({
+                "phase_name": "Verificación",
+                "status": "blocked",
+                "handler": "agent-runtime"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "blocked"
+        );
+        assert_ne!(
+            super::final_active_status_from_reports(&reports, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut268_failed_phase_persists_failed_not_completed() {
+        let reports = vec![
+            json!({"phase_name": "Diseño", "status": "executed"}),
+            json!({
+                "phase_name": "Ejecución",
+                "status": "failed",
+                "error_code": "HANDLER_FAILED",
+                "error": "boom"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "failed"
+        );
+        assert_ne!(
+            super::final_active_status_from_reports(&reports, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut268_failed_beats_simulated_awaiting() {
+        let reports = vec![
+            json!({"phase_name": "Diseño", "status": "failed", "error_code": "X"}),
+            json!({"phase_name": "Verificación", "status": "simulated"}),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "failed"
+        );
+    }
+
+    #[test]
+    fn aut268_blocked_beats_prior_agent_awaiting() {
+        let reports = vec![
+            json!({
+                "phase_name": "Verificación",
+                "status": "blocked",
+                "handler": "agent-runtime"
+            }),
+            json!({
+                "phase_name": "Cierre",
+                "status": "skipped",
+                "reason": "prior_agent_phase_not_executed"
+            }),
+        ];
+        assert_eq!(
+            super::final_active_status_from_reports(&reports, false),
+            "blocked"
+        );
+    }
+
+    #[test]
+    fn aut268_fail_soft_failed_does_not_promote() {
+        let soft = vec![json!({
+            "phase_name": "Toll IO",
+            "status": "failed",
+            "fail_soft": true,
+            "error": "io soft"
+        })];
+        assert_eq!(
+            super::final_active_status_from_reports(&soft, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut268_project_fields_blocked_and_failed() {
+        let blocked = vec![json!({
+            "phase_name": "Verificación",
+            "status": "blocked",
+            "handler": "agent-runtime"
+        })];
+        let final_blocked = super::final_active_status_from_reports(&blocked, false);
+        let mut data_b = json!({"process_name": "bug-fix"});
+        super::project_execution_status_fields(&mut data_b, &blocked, &json!({}), final_blocked);
+        assert_eq!(data_b["execution_status"], "blocked");
+        assert_eq!(data_b["awaiting_agents"], false);
+
+        let failed = vec![json!({
+            "phase_name": "Ejecución",
+            "status": "failed",
+            "error_code": "HANDLER_FAILED"
+        })];
+        let final_failed = super::final_active_status_from_reports(&failed, false);
+        let mut data_f = json!({"process_name": "bug-fix"});
+        super::project_execution_status_fields(&mut data_f, &failed, &json!({}), final_failed);
+        assert_eq!(data_f["execution_status"], "failed");
+        assert_eq!(data_f["awaiting_agents"], false);
     }
 
     #[test]
