@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-315
 created: "2026-12-21"
 process: bug-fix
@@ -7,14 +8,13 @@ branch_name: fix/aut-315
 persist_ref: docs/fixes/aut-315
 document_id: PBI-FIX-RUNTIME-PROOFS-QA-IS-VALID-SHA
 tracker_ref: AUT-315
-execution_id: "9bca3a27-d090-4ee8-8448-4fa3cd999492"
 agent: tekton
 verdict: ok
 phases_closed:
   - t1-bind-is-valid-and-contract-tests
   - t2-verify-close
+execution_id: "161fd516-b9b9-4bba-aa5d-96fe985e1916"
 ---
-
 # Execution — AUT-315
 
 ## Qué se hizo

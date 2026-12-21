@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-315
 created: "2026-12-21"
 process: bug-fix
@@ -8,7 +9,6 @@ persist_ref: docs/fixes/aut-315
 pbi_ref: AUT-315
 tracker_ref: AUT-315
 document_id: PBI-FIX-RUNTIME-PROOFS-QA-IS-VALID-SHA
-execution_id: "9bca3a27-d090-4ee8-8448-4fa3cd999492"
 priority: high
 effort_est: S
 value_class: BLINDAJE
@@ -23,8 +23,8 @@ related:
   - AUT-136
   - AUT-146
   - AUT-267
+execution_id: "161fd516-b9b9-4bba-aa5d-96fe985e1916"
 ---
-
 # Spec — AUT-315: `is_valid` de `qa-attestation/1.0` debe anclar SHA a `--commit`/`--branch`
 
 Entrada: `objectives.md` + semilla orquestador. Esfuerzo **S / BLINDAJE**. Se emite también `plan.md` (blueprint 2 olas): hay **fix productivo** en el evaluador de `is_valid` + **vacunas de contrato** en `sddia-qa`.

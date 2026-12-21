@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-315
 created: "2026-12-21"
 process: bug-fix
@@ -12,7 +13,6 @@ branch_name: fix/aut-315
 persist_ref: docs/fixes/aut-315
 tracker_ref: AUT-315
 document_id: PBI-FIX-RUNTIME-PROOFS-QA-IS-VALID-SHA
-execution_id: "9bca3a27-d090-4ee8-8448-4fa3cd999492"
 agent: dedalo
 phase: diseno-fix
 status: blueprint-ready
@@ -20,8 +20,8 @@ effort_est: S
 value_class: BLINDAJE
 project_slug: core
 norm_ref: features-documentation-pattern
+execution_id: "161fd516-b9b9-4bba-aa5d-96fe985e1916"
 ---
-
 # Plan — AUT-315 `is_valid` anclado a `--commit`/`--branch`
 
 Blueprint alineado a `spec.md`. Esfuerzo **S**. Sin genoma nuevo. Una ola ≈ un commit vía `skill:git-manager`. Tekton marca forja en `execution.md` / `implementation.md`.
