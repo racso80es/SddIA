@@ -48,9 +48,9 @@ checks:
   KA_TOR_01: APTO
   DCC_PRE_PR_SUITE: APTO
 non_blocking_findings:
-  - Argos no re-ejecuta clippy/tests/seal en esta sesión (Cerbero deniega verify-* / sddia-qa no en PATH del run_check); AC-1…AC-5, KA-TOR-01 y DCC tomados de oracle-green.log + execution.md/implementation.md + auditoría estática MCP.
-  - Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-314.
-  - Sin validated_*_sha / diff_digest rematerializados en esta sesión Argos — no inventados (baseline DoR plan: 8ef775ac).
+  - "Argos no re-ejecuta clippy/tests/seal en esta sesión; AC-1…AC-5, KA-TOR-01 y DCC tomados de oracle-green.log + execution.md/implementation.md + auditoría estática MCP."
+  - "Porcelain sin docs/todos; pending vacío; kitchen sin semillas AUT-314."
+  - "Sin validated SHAs ni diff_digest rematerializados en esta sesión Argos; no inventados (baseline DoR 8ef775ac)."
 ---
 
 # Validación — pr-ci-status-state-head-oid (`AUT-314`)
