@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::contract::REQUIRED_CONTRACT_RANGE;
-use super::error::CognitiveMemoryError;
+use sddia_core_memory::cognitive::contract::REQUIRED_CONTRACT_RANGE;
+use sddia_core_memory::cognitive::error::CognitiveMemoryError;
+use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
+use sddia_core_memory::cognitive::version_gate::version_gate;
+
 use super::memory_mock::InMemoryMemoryMock;
-use super::port::CognitiveMemoryPort;
-use super::version_gate::version_gate;
 
 pub type MemoryBuilder =
     Box<dyn Fn() -> Result<Arc<dyn CognitiveMemoryPort>, CognitiveMemoryError> + Send + Sync>;
@@ -78,7 +79,7 @@ impl MemoryDiFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ports::cognitive_memory::contract::HandshakeVersionRequest;
+    use sddia_core_memory::cognitive::contract::HandshakeVersionRequest;
 
     #[test]
     fn test_role_resolves_memory_mock() {

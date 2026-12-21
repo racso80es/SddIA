@@ -1,0 +1,16 @@
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+{"checked_schemas":14,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+{"ok":true,"scanned_files":438,"violation_count":0,"violations":[]}
+{"ok":true,"scanned_files":411,"violation_count":0,"violations":[]}
+{"ok":true,"dotenv_files_scanned":2,"shell_files_scanned":212,"violation_count":0,"violations":[]}
+OK: test-vault-literal-dotenv-load
+
+running 56 tests
+.......................................................[HEAD desacoplado d8d8e2d3] test: ca12 dcc
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_ca12_smoke_probe.txt
+.
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1309 filtered out; finished in 2.41s
+

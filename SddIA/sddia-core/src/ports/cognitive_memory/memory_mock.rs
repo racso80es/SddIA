@@ -4,15 +4,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use super::contract::{
+use sddia_core_memory::cognitive::contract::{
     apply_max_tokens, atoms_semantically_equal, effective_status, logical_atom_id, Clock,
     DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, HandshakeVersionResult, MemoryAtom,
     QueryAtomsRequest, QueryAtomsResult, STATUS_ACTIVE, STATUS_SUPERSEDED, SystemClock,
     UpsertAtomRequest, UpsertAtomResult, CONTRACT_ID, CONTRACT_VERSION,
 };
-use super::error::CognitiveMemoryError;
-use super::port::CognitiveMemoryPort;
-use super::version_gate::version_gate;
+use sddia_core_memory::cognitive::error::CognitiveMemoryError;
+use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
+use sddia_core_memory::cognitive::version_gate::version_gate;
 
 #[derive(Debug, Default, Clone)]
 pub struct FaultInjection {

@@ -186,15 +186,3 @@ pub fn run_cognitive_memory_contract_suite(port: &dyn CognitiveMemoryPort) {
         .is_err());
 
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use super::super::memory_mock::InMemoryMemoryMock;
-
-    #[test]
-    fn suite_passes_on_memory_mock() {
-        let mock = InMemoryMemoryMock::new();
-        run_cognitive_memory_contract_suite(&mock);
-    }
-}

@@ -3624,7 +3624,6 @@ dependencies = [
 name = "lancedb-memory-adapter"
 version = "0.1.0"
 dependencies = [
- "sddia-core",
  "sddia-core-memory",
  "sddia-infrastructure-lancedb-atoms",
  "sddia-infrastructure-lancedb-evolution",
@@ -5279,6 +5278,7 @@ dependencies = [
 name = "sddia-core"
 version = "0.1.0"
 dependencies = [
+ "sddia-core-memory",
  "sddia-io",
  "semver",
  "serde",
@@ -5292,9 +5292,11 @@ name = "sddia-core-memory"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -5384,7 +5386,6 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "lancedb",
- "sddia-core",
  "sddia-core-memory",
  "serde_json",
  "tempfile",

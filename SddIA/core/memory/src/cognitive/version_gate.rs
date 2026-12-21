@@ -1,4 +1,4 @@
-//! Gate SemVer vía dependencia `semver` ya declarada en `sddia-core` (sin nuevas crates).
+//! Gate SemVer vía dependencia `semver` en `sddia-core-memory`.
 
 use semver::{Version, VersionReq};
 
@@ -33,7 +33,7 @@ pub fn version_gate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ports::cognitive_memory::error::CognitiveMemoryError;
+    use crate::cognitive::error::CognitiveMemoryError;
 
     #[test]
     fn accepts_under_caret_1() {
