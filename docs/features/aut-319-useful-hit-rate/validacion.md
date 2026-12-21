@@ -40,18 +40,6 @@ git_changes:
 - docs/features/aut-319-useful-hit-rate/_agent_handoff.md
 - docs/features/aut-319-useful-hit-rate/validacion.md
 formal_evidence_detail: 'Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=native_state @ 2026-12-21T15:06:53Z formal_evidence_detail=verify-process-integrity: OK notes=handoff-git-apto; handoff-formal-scan; idempotent-hit; session source=native_state notes=handoff-git-apto; handoff-formal-scan; idempotent-hit; sin stdout inventado'
-oracle_evidence:
-  oracle_green_log: docs/features/aut-319-useful-hit-rate/oracle-green.log
-  custody_execution_md: docs/features/aut-319-useful-hit-rate/execution.md
-  verify_process_integrity: OK
-  verify_compiled_capsules_live: 'binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true'
-  lib_memory: '14 passed'
-  lib_session_evidence: '2 passed'
-  lib_ac_session: '3 passed'
-blocking_findings: []
-non_blocking_findings:
-- Argos no rematerializó validated_base_sha/validated_head_sha/validated_tree_sha/diff_digest en esta sesión — no inventados.
-- Porcelain MCP git_status pre-write: solo M _agent_handoff.md; código forjado path-assert + custody (ya committed fuera del porcelain live).
 ---
 
 # Validación — Verificación (Argos · feature)
