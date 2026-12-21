@@ -13,25 +13,29 @@ checks:
 branch: fix/aut-192
 branch_name: fix/aut-192
 feature_name: aut-192
-created: "2026-12-21"
+created: 2026-12-21
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-192
 pbi_ref: AUT-192
 tracker_ref: AUT-192
-execution_id: "eb1874e6-531d-4044-8410-6f8edd9e1bd4"
+execution_id: eb1874e6-531d-4044-8410-6f8edd9e1bd4
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "ec1ce5fd3e343b947487ba9ff7dd2842"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: ec1ce5fd3e343b947487ba9ff7dd2842
 git_evidence_source: prosthesis_subprocess
 git_changes:
-  - SddIA/tools/sddia-qa/src/git_diff_paths.rs
-  - SddIA/tools/sddia-qa/src/evolution_write.rs
-  - SddIA/tools/sddia-qa/src/gate_evolution.rs
-  - SddIA/tools/sddia-qa/src/lib.rs
-  - docs/audits/AUT-192.md
-  - docs/fixes/aut-192/
+- SddIA/tools/sddia-qa/src/git_diff_paths.rs
+- SddIA/tools/sddia-qa/src/evolution_write.rs
+- SddIA/tools/sddia-qa/src/gate_evolution.rs
+- SddIA/tools/sddia-qa/src/lib.rs
+- docs/audits/AUT-192.md
+- docs/fixes/aut-192/
 blocking_findings: []
+validated_base_sha: 6d57b2d0b40831b304c6d52ef9003ba239f454a6
+validated_head_sha: d05f114f6caac7d8f9dd2bbf36f6c5be4966b654
+validated_tree_sha: 651cafa9c229b7756a15651b330fef57169946ed
+diff_digest: sha256:0e236be8f8336687577b026e99eb53e9286ad9ecb7350ba3ff595049d59075eb
 ---
 
 # Validación — AUT-192 (Argos / Verificación)
