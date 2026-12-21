@@ -5,9 +5,9 @@ process: bug-fix
 purpose: Blueprint — is_valid qa-attestation ancla head_sha/tree_sha a --commit/--branch (AUT-315)
 phases:
   - id: t1-bind-is-valid-and-contract-tests
-    status: pending
+    status: done
   - id: t2-verify-close
-    status: pending
+    status: done
 branch_name: fix/aut-315
 persist_ref: docs/fixes/aut-315
 tracker_ref: AUT-315
@@ -32,7 +32,7 @@ Blueprint alineado a `spec.md`. Esfuerzo **S**. Sin genoma nuevo. Una ola ≈ un
 phases:
   - id: t1-bind-is-valid-and-contract-tests
     name: "T1 — binding is_valid + vacunas T1–T6"
-    status: pending
+    status: done
     intent: >
       Ola 0: capturar rojo (T2) en oracle-red.log. Luego en
       runtime_proofs_status.rs thread filters.commit/branch hasta
@@ -42,7 +42,7 @@ phases:
     delegates_to: ["agent:tekton"]
   - id: t2-verify-close
     name: "T2 — --lib verde + docs cierre"
-    status: pending
+    status: done
     intent: >
       sddia-qa run-cargo-test -- -p sddia-qa --lib runtime_proofs_status
       verde (T1–T6 + AUT-256); cerrar implementation.md, execution.md
