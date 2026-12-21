@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-268
 created: "2026-12-21"
 process: bug-fix
@@ -7,7 +8,6 @@ branch_name: fix/aut-268
 persist_ref: docs/fixes/aut-268
 pbi_ref: AUT-268
 tracker_ref: AUT-268
-execution_id: "3f95e4ec-ae04-4926-9544-1cf2c0cda049"
 priority: high
 effort_est: S
 value_class: BLINDAJE
@@ -21,8 +21,8 @@ reproduced_in:
   - AUT-310
   - AUT-319
 norm_ref: features-documentation-pattern
+execution_id: "2e6fb86e-e327-4d38-a076-68e68b47e84d"
 ---
-
 # Spec — AUT-268: preservar `blocked`/`failed` en ledger active-executions
 
 ## Misión

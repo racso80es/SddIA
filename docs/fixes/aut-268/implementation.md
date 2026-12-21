@@ -1,15 +1,15 @@
 ---
+
 feature_name: aut-268
 created: "2026-12-21"
 process: bug-fix
 branch_name: fix/aut-268
 persist_ref: docs/fixes/aut-268
 tracker_ref: AUT-268
-execution_id: "3f95e4ec-ae04-4926-9544-1cf2c0cda049"
 agent: tekton
 phase: Ejecución
+execution_id: "2e6fb86e-e327-4d38-a076-68e68b47e84d"
 ---
-
 # Implementation — AUT-268
 
 ## Cambios
