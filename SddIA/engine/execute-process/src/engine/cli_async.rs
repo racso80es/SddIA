@@ -689,4 +689,76 @@ mod tests {
             .and_then(|v| v.as_bool());
         assert_eq!(already, Some(true));
     }
+
+    #[test]
+    fn aut312_resume_completed_is_illegal_state() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut312-resume-completed";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/x/",
+            Some("docs/fixes/aut-312"),
+            "completed",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let flags = LifecycleCliFlags {
+            async_boot: false,
+            resume_execution: true,
+            cancel_execution: false,
+            execution_id: Some(eid.into()),
+            grace_ms: 500,
+            raw_detach: false,
+            raw_foreground: false,
+        };
+        let env = run_resume(repo, &[], &flags);
+        assert!(!env.success);
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        assert_eq!(code, Some("ILLEGAL_STATE_TRANSITION"));
+    }
+
+    #[test]
+    fn aut312_resume_interrupted_gate_allows() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut312-resume-interrupted";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/x/",
+            Some("docs/fixes/aut-312"),
+            "interrupted",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let flags = LifecycleCliFlags {
+            async_boot: false,
+            resume_execution: true,
+            cancel_execution: false,
+            execution_id: Some(eid.into()),
+            grace_ms: 500,
+            raw_detach: false,
+            raw_foreground: false,
+        };
+        let env = run_resume(repo, &[], &flags);
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        // Puerta AUT-290: interrupted es reanudable; no ILLEGAL_STATE_TRANSITION por estado.
+        assert_ne!(code, Some("ILLEGAL_STATE_TRANSITION"));
+    }
 }
