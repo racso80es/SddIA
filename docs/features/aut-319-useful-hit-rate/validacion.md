@@ -9,7 +9,7 @@ pbi_ref: AUT-319
 tracker_ref: AUT-319
 persist_ref: docs/features/aut-319-useful-hit-rate
 execution_id: e2adf332-a968-4713-a061-4b23ee6ec208
-refinement_execution_id: "0da3f824-0616-42fa-a687-4734e3412507"
+refinement_execution_id: 0da3f824-0616-42fa-a687-4734e3412507
 norm_ref: features-documentation-pattern
 baseline_sha: b912b51b
 checks:
@@ -40,6 +40,10 @@ git_changes:
 - docs/features/aut-319-useful-hit-rate/_agent_handoff.md
 - docs/features/aut-319-useful-hit-rate/validacion.md
 formal_evidence_detail: 'Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=native_state @ 2026-12-21T15:06:53Z formal_evidence_detail=verify-process-integrity: OK notes=handoff-git-apto; handoff-formal-scan; idempotent-hit; session source=native_state notes=handoff-git-apto; handoff-formal-scan; idempotent-hit; sin stdout inventado'
+validated_base_sha: a189e59596bc3d4f1aa83e4800eaa430d94bb89f
+validated_head_sha: be3a9a3731d6ee0fe203b7872560092ff1427757
+validated_tree_sha: 2b79c6fb49914d0097a750011c99d96bfbf633ac
+diff_digest: sha256:6c94e4e1c30fcc0b05e61cb3e59528eda5d50701a9a0c3f129214123e3b852aa
 ---
 
 # Validación — Verificación (Argos · feature)
