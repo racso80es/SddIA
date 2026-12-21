@@ -1,0 +1,13 @@
+Ola 1 — post-parche AUT-318
+executable: SddIA/target/release/sddia-qa
+arguments: run-cargo-test -- -p execute-process fractal_fanout
+exitCode: 0
+
+--- stdout (relevante) ---
+running 2 tests
+test fractal_fanout_skip_config_does_not_dead_letter ... ok
+test fractal_fanout_simulate_persists_proof_then_purges ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+Veredicto: verde. Ambos asserts cumulo.memory-evolution-ingest / cumulo.iota-immutable-publisher OK.

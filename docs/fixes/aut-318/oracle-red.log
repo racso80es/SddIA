@@ -1,0 +1,43 @@
+Ola 0 — pre-parche AUT-318
+executable: SddIA/target/release/sddia-qa
+arguments: run-cargo-test -- -p execute-process fractal_fanout_skip_config_does_not_dead_letter
+exitCode: 101
+
+--- stderr ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.84s
+     Running unittests src/lib.rs (target/debug/deps/execute_process-0d4ff6901c993660)
+     Running unittests src/main.rs (target/debug/deps/execute_process-64c793fe24a0763d)
+     Running tests/dlt_telemetry.rs (target/debug/deps/dlt_telemetry-e5218d72409b7f5d)
+error: test failed, to rerun pass `-p execute-process --test dlt_telemetry`
+
+--- stdout ---
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1365 filtered out; finished in 0.00s
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+running 1 test
+test fractal_fanout_skip_config_does_not_dead_letter ... FAILED
+
+failures:
+
+---- fractal_fanout_skip_config_does_not_dead_letter stdout ----
+
+thread 'fractal_fanout_skip_config_does_not_dead_letter' panicked at engine/execute-process/tests/dlt_telemetry.rs:160:5:
+assertion `left == right` failed: {"data":{"dead_letter_failed":false,"dead_lettered":false,"delivery_status":{"cumulo.iota-immutable-publisher":"success","cumulo.memory-evolution-ingest":"failed"},"parent_path":"…","purge_failed":false,"purged":false,"skip_ecst_gate":false,"success":false},"error":"one or more subscribers failed","exitCode":1,"success":false}
+  left: Some(false)
+ right: Some(true)
+
+failures:
+    fractal_fanout_skip_config_does_not_dead_letter
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.09s
+
+Síntoma locked: cumulo.memory-evolution-ingest == failed (harness sin capability_di.bindings).
