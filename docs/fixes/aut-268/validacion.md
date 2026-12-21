@@ -31,6 +31,10 @@ git_changes:
 - docs/audits/AUT-268.md
 - docs/fixes/aut-268/
 blocking_findings: []
+validated_base_sha: 6dd75e39c89f77de88dcae38759bed73f594967f
+validated_head_sha: 25c829c48e7c05fd1f0f2f6ab8260009dc92be52
+validated_tree_sha: cd815679e7e99d1790343be6bd6e8a8ca90a3628
+diff_digest: sha256:d57dadbc3188e2654977eaa85cb8fc12022cf2e62ce2ef2da329271398ff9913
 ---
 
 # Validación — AUT-268 (Argos / Verificación)
