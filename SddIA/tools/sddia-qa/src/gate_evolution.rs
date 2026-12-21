@@ -256,46 +256,20 @@ fn diff_paths(
     range: bool,
     base: Option<&BaseResolution>,
 ) -> Result<Vec<(String, String)>, String> {
-    let (stdout, code) = if range {
+    if range {
         let spec = base
             .map(|b| b.spec.clone())
             .ok_or_else(|| "base_resolution ausente para --range".to_string())?;
-        git(
+        sddia_qa::git_diff_paths::diff_name_status(
             repo,
-            &[
-                "diff",
-                "--name-status",
-                "--diff-filter=ACMRD",
-                &spec,
-            ],
-        )?
+            sddia_qa::git_diff_paths::DiffMode::Range(&spec),
+        )
     } else {
-        git(
+        sddia_qa::git_diff_paths::diff_name_status(
             repo,
-            &[
-                "diff",
-                "--cached",
-                "--name-status",
-                "--diff-filter=ACMRD",
-            ],
-        )?
-    };
-    if code != 0 && stdout.trim().is_empty() {
-        return Err("git diff falló".into());
+            sddia_qa::git_diff_paths::DiffMode::Cached,
+        )
     }
-    let mut rows = Vec::new();
-    for line in stdout.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut it = line.split('\t');
-        let status = it.next().unwrap_or("M").chars().next().unwrap_or('M').to_string();
-        if let Some(path) = it.next() {
-            rows.push((path.replace('\\', "/"), status));
-        }
-    }
-    Ok(rows)
 }
 
 fn read_blob(repo: &Path, rel: &str, rev: &str) -> Option<String> {
@@ -423,33 +397,11 @@ pub(crate) fn build_registry(
 }
 
 fn diff_path_pairs_from_spec(repo: &Path, spec: &str) -> Vec<(String, String)> {
-    let (stdout, code) = git(
+    sddia_qa::git_diff_paths::diff_name_status(
         repo,
-        &["diff", "--name-status", "--diff-filter=ACMRD", spec],
+        sddia_qa::git_diff_paths::DiffMode::Range(spec),
     )
-    .unwrap_or((String::new(), 1));
-    if code != 0 && stdout.trim().is_empty() {
-        return Vec::new();
-    }
-    let mut paths = Vec::new();
-    for line in stdout.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut it = line.split('\t');
-        let status = it
-            .next()
-            .unwrap_or("M")
-            .chars()
-            .next()
-            .unwrap_or('M')
-            .to_string();
-        if let Some(path) = it.next() {
-            paths.push((path.replace('\\', "/"), status));
-        }
-    }
-    paths
+    .unwrap_or_default()
 }
 
 /// Registry acotado al diff Git `spec` (paridad gate-evolution / evolution-write).
