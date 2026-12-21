@@ -14,23 +14,27 @@ checks:
   ORACLE_CUSTODY_CHAIN: APTO
 branch: fix/aut-312
 feature_name: aut-312
-created: "2026-12-21"
+created: 2026-12-21
 process: bug-fix
 phase: Verificación
 branch_name: fix/aut-312
 persist_ref: docs/fixes/aut-312
 tracker_ref: AUT-312
 pbi_ref: AUT-312
-execution_id: "2345d4d3-93d8-4eb5-b0d9-4f547f36d00f"
+execution_id: 2345d4d3-93d8-4eb5-b0d9-4f547f36d00f
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 git_changes:
-  - SddIA/engine/execute-process/src/engine/executor.rs
-  - SddIA/engine/execute-process/src/engine/cli_async.rs
-  - docs/audits/AUT-312.md
-  - docs/fixes/aut-312/
+- SddIA/engine/execute-process/src/engine/executor.rs
+- SddIA/engine/execute-process/src/engine/cli_async.rs
+- docs/audits/AUT-312.md
+- docs/fixes/aut-312/
 blocking_findings: []
+validated_base_sha: 38cecc3b6dfe2d58588dda0d578588b27d618b26
+validated_head_sha: e35c6a05d672fa2d9930d777e6d0e4bdfc74072a
+validated_tree_sha: e89b0dd65220c9ee0f4a50b312340fbf88acb9c0
+diff_digest: sha256:e16a374e52874075d15e08d9d0ac4ea81e6cdcb1a6ca40c5084c9b998a54ffdc
 ---
 
 # Validación — AUT-312 (Argos / Verificación)
