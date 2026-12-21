@@ -15,7 +15,9 @@ use sddia_core::ports::cognitive_memory::contract::{
 use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
 use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
 use sddia_telemetry_rollup::adapters::memory_queries_fs::write_memory_query_sample_from_repo;
-use sddia_telemetry_rollup::{proxy_token_cost_bytes, MemoryQuerySampleDto};
+use sddia_telemetry_rollup::{
+    proxy_token_cost_bytes, InjectedAtomAnchorDto, MemoryQuerySampleDto,
+};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use uuid::Uuid;
@@ -257,6 +259,15 @@ fn fragments_injected_tokens(fragments: &[BoundedMemoryFragment]) -> u64 {
         .sum()
 }
 
+fn injected_anchors_from_fragments(fragments: &[BoundedMemoryFragment]) -> Vec<InjectedAtomAnchorDto> {
+    fragments
+        .iter()
+        .filter_map(|f| {
+            InjectedAtomAnchorDto::from_bounded_provenance(&f.source_uri, &f.source_fingerprint)
+        })
+        .collect()
+}
+
 fn try_optional_handshake(
     port: &dyn CognitiveMemoryPort,
 ) -> (Option<String>, Option<String>, Option<bool>) {
@@ -357,6 +368,7 @@ fn write_error_abstention_sample(
         contract_id: None,
         contract_version: None,
         handshake_compatible: None,
+        injected_anchors: vec![],
     };
     persist_query_sample(repo, &sample);
 }
@@ -398,6 +410,7 @@ fn record_bounded_query_and_sample(
             contract_id: contract_id.clone(),
             contract_version: contract_version.clone(),
             handshake_compatible,
+            injected_anchors: injected_anchors_from_fragments(fragments),
         },
         BoundedMemoryOutcome::Abstain => MemoryQuerySampleDto {
             observed_at_utc: observed_at_utc_now(),
@@ -413,6 +426,7 @@ fn record_bounded_query_and_sample(
             contract_id,
             contract_version,
             handshake_compatible,
+            injected_anchors: vec![],
         },
     };
     persist_query_sample(repo, &sample);
@@ -859,6 +873,12 @@ mod tests {
         assert!(sample.memory_tokens_injected > 0);
         assert!(sample.fragments_injected >= 1);
         assert_eq!(sample.memory_query_error, false);
+        assert!(
+            !sample.injected_anchors.is_empty(),
+            "AUT-319: inject debe persistir injected_anchors"
+        );
+        assert!(!sample.injected_anchors[0].source_fingerprint.is_empty());
+        assert!(!sample.injected_anchors[0].source_uri.is_empty());
 
         let loaded = load_memory_query_samples_from_repo(
             &lab.root,
@@ -868,6 +888,7 @@ mod tests {
         .unwrap();
         assert_eq!(loaded.len(), 1);
         assert!(loaded[0].memory_tokens_injected > 0);
+        assert!(!loaded[0].injected_anchors.is_empty());
     }
 
     #[test]
@@ -917,5 +938,6 @@ mod tests {
         assert_eq!(sample.fragments_injected, 0);
         assert_eq!(sample.memory_tokens_injected, 0);
         assert_eq!(sample.duration_ms, 0);
+        assert!(sample.injected_anchors.is_empty());
     }
 }

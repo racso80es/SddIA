@@ -2,6 +2,7 @@
 //! DOMAIN_BLIND: sin tipos del dominio software-engineering.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// Contrato esperado del puerto de memoria (literales DOMAIN_BLIND).
 pub const EXPECTED_MEMORY_CONTRACT: &str = "sddia.cognitive.memory";
@@ -36,6 +37,8 @@ impl ContractVersionHealthDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SessionMemoryUsageDto {
+    #[serde(default)]
+    pub injection_rate: f64,
     pub useful_hit_rate: f64,
     pub memory_tokens_injected: u64,
     pub memory_query_duration_ms: u64,
@@ -50,6 +53,7 @@ impl SessionMemoryUsageDto {
     /// Bloque determinista con ceros (sesión sin muestras elegibles).
     pub fn zeros() -> Self {
         Self {
+            injection_rate: 0.0,
             useful_hit_rate: 0.0,
             memory_tokens_injected: 0,
             memory_query_duration_ms: 0,
@@ -59,6 +63,50 @@ impl SessionMemoryUsageDto {
             error_abstention_count: 0,
             contract_version_health: ContractVersionHealthDto::empty_healthy(),
         }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct InjectedAtomAnchorDto {
+    pub source_uri: String,
+    pub source_fingerprint: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_hint: Option<String>,
+}
+
+fn path_token_is_absolute_host(raw: &str) -> bool {
+    let t = raw.trim();
+    if t.starts_with('/') || t.starts_with("~/") {
+        return true;
+    }
+    let b = t.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+fn path_hint_from_source_uri(uri: &str) -> Option<String> {
+    let t = uri.trim().trim_start_matches("./");
+    if path_token_is_absolute_host(t) {
+        return None;
+    }
+    if t.starts_with("docs/") || t.starts_with("SddIA/") || t.starts_with(".SddIA/") {
+        Some(t.to_string())
+    } else {
+        None
+    }
+}
+
+impl InjectedAtomAnchorDto {
+    pub fn from_bounded_provenance(source_uri: &str, source_fingerprint: &str) -> Option<Self> {
+        let uri = source_uri.trim();
+        let fp = source_fingerprint.trim();
+        if uri.is_empty() || fp.is_empty() || path_token_is_absolute_host(uri) {
+            return None;
+        }
+        Some(Self {
+            source_uri: uri.to_string(),
+            source_fingerprint: fp.to_string(),
+            path_hint: path_hint_from_source_uri(uri),
+        })
     }
 }
 
@@ -90,6 +138,84 @@ pub struct MemoryQuerySampleDto {
     pub contract_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handshake_compatible: Option<bool>,
+    #[serde(default)]
+    pub injected_anchors: Vec<InjectedAtomAnchorDto>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionEvidenceIndex {
+    pub tokens: BTreeSet<String>,
+}
+
+impl SessionEvidenceIndex {
+    pub fn empty() -> Self {
+        Self::default()
+    }
+}
+
+fn path_like_token(s: &str) -> bool {
+    s.starts_with("docs/") || s.starts_with("SddIA/") || s.starts_with(".SddIA/")
+}
+
+fn paths_cross(token_a: &str, token_b: &str) -> bool {
+    let a = token_a.trim().trim_start_matches("./");
+    let b = token_b.trim().trim_start_matches("./");
+    if a == b {
+        return true;
+    }
+    if !path_like_token(a) || !path_like_token(b) {
+        return false;
+    }
+    a.starts_with(&format!("{b}/"))
+        || b.starts_with(&format!("{a}/"))
+}
+
+/// Cruce determinista 0-LLM (AUT-319).
+pub fn anchor_crosses(anchor: &InjectedAtomAnchorDto, evidence: &SessionEvidenceIndex) -> bool {
+    if path_token_is_absolute_host(&anchor.source_uri)
+        || path_token_is_absolute_host(&anchor.source_fingerprint)
+    {
+        return false;
+    }
+    let fp = anchor.source_fingerprint.trim();
+    if !fp.is_empty() {
+        if evidence.tokens.contains(fp) {
+            return true;
+        }
+        if fp.len() >= 8 {
+            for t in &evidence.tokens {
+                if t.contains(fp) {
+                    return true;
+                }
+            }
+        }
+    }
+    let path_candidates: Vec<&str> = anchor
+        .path_hint
+        .as_deref()
+        .into_iter()
+        .chain(std::iter::once(anchor.source_uri.as_str()))
+        .collect();
+    for cand in path_candidates {
+        if let Some(norm) = path_hint_from_source_uri(cand) {
+            for t in &evidence.tokens {
+                if paths_cross(&norm, t) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn sample_is_useful_inject(sample: &MemoryQuerySampleDto, evidence: &SessionEvidenceIndex) -> bool {
+    if sample.outcome != "inject" {
+        return false;
+    }
+    sample
+        .injected_anchors
+        .iter()
+        .any(|a| anchor_crosses(a, evidence))
 }
 
 /// Proxy de tokens alineado a la familia `token_cost` del contrato (ceil(len/4), vacío→1).
@@ -101,13 +227,17 @@ pub fn proxy_token_cost_bytes(len_bytes: usize) -> u64 {
     }
 }
 
-pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemoryUsageDto {
+pub fn aggregate_memory_samples_with_evidence(
+    samples: &[MemoryQuerySampleDto],
+    evidence: &SessionEvidenceIndex,
+) -> SessionMemoryUsageDto {
     if samples.is_empty() {
         return SessionMemoryUsageDto::zeros();
     }
 
     let query_attempts = samples.len() as u64;
     let mut inject_count = 0u64;
+    let mut useful_inject_count = 0u64;
     let mut clean_abstention_count = 0u64;
     let mut error_abstention_count = 0u64;
     let mut memory_tokens_injected = 0u64;
@@ -124,6 +254,9 @@ pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemo
                 inject_count = inject_count.saturating_add(1);
                 memory_tokens_injected =
                     memory_tokens_injected.saturating_add(s.memory_tokens_injected);
+                if sample_is_useful_inject(s, evidence) {
+                    useful_inject_count = useful_inject_count.saturating_add(1);
+                }
             }
             "abstain" => {
                 if s.memory_query_error {
@@ -147,8 +280,14 @@ pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemo
         }
     }
 
-    let useful_hit_rate = if query_attempts > 0 {
+    let injection_rate = if query_attempts > 0 {
         (inject_count as f64) / (query_attempts as f64)
+    } else {
+        0.0
+    };
+
+    let useful_hit_rate = if query_attempts > 0 {
+        (useful_inject_count as f64) / (query_attempts as f64)
     } else {
         0.0
     };
@@ -157,6 +296,7 @@ pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemo
         && (handshake_ok_count == 0 || last_compatible == Some(true));
 
     SessionMemoryUsageDto {
+        injection_rate,
         useful_hit_rate,
         memory_tokens_injected,
         memory_query_duration_ms,
@@ -174,6 +314,10 @@ pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemo
             healthy,
         },
     }
+}
+
+pub fn aggregate_memory_samples(samples: &[MemoryQuerySampleDto]) -> SessionMemoryUsageDto {
+    aggregate_memory_samples_with_evidence(samples, &SessionEvidenceIndex::empty())
 }
 
 #[cfg(test)]
@@ -195,6 +339,15 @@ mod tests {
             contract_id: None,
             contract_version: None,
             handshake_compatible: None,
+            injected_anchors: vec![],
+        }
+    }
+
+    fn anchor_path(path: &str) -> InjectedAtomAnchorDto {
+        InjectedAtomAnchorDto {
+            source_uri: path.into(),
+            source_fingerprint: format!("fp-{path}"),
+            path_hint: path_hint_from_source_uri(path),
         }
     }
 
@@ -203,6 +356,7 @@ mod tests {
         let empty = aggregate_memory_samples(&[]);
         assert_eq!(empty.query_attempts, 0);
         assert_eq!(empty.useful_hit_rate, 0.0);
+        assert_eq!(empty.injection_rate, 0.0);
         assert!(empty.contract_version_health.healthy);
 
         let samples = vec![
@@ -217,8 +371,73 @@ mod tests {
         assert_eq!(agg.error_abstention_count, 1);
         assert_eq!(agg.memory_tokens_injected, 40);
         assert_eq!(agg.memory_query_duration_ms, 18);
-        assert!((agg.useful_hit_rate - (1.0 / 3.0)).abs() < 1e-12);
+        assert!((agg.injection_rate - (1.0 / 3.0)).abs() < 1e-12);
+        assert_eq!(agg.useful_hit_rate, 0.0);
         assert!(agg.contract_version_health.healthy);
+    }
+
+    #[test]
+    fn ac3_useful_noise_abstain_rates() {
+        let path_useful = "docs/features/aut-319-useful-hit-rate/spec.md";
+        let mut useful = sample("inject", false, 10, 1);
+        useful.injected_anchors = vec![anchor_path(path_useful)];
+        let mut noise = sample("inject", false, 10, 1);
+        noise.injected_anchors = vec![anchor_path("docs/features/other/spec.md")];
+        let abstain = sample("abstain", false, 0, 1);
+
+        let mut evidence = SessionEvidenceIndex::empty();
+        evidence.tokens.insert(path_useful.into());
+
+        let agg =
+            aggregate_memory_samples_with_evidence(&[useful, noise, abstain], &evidence);
+        assert_eq!(agg.query_attempts, 3);
+        assert!((agg.injection_rate - (2.0 / 3.0)).abs() < 1e-12);
+        assert!((agg.useful_hit_rate - (1.0 / 3.0)).abs() < 1e-12);
+        assert_eq!(agg.clean_abstention_count, 1);
+    }
+
+    #[test]
+    fn ac4_nine_injects_empty_evidence_fail_closed() {
+        let samples: Vec<_> = (0..9)
+            .map(|_| {
+                let mut s = sample("inject", false, 1, 1);
+                s.injected_anchors = vec![anchor_path(
+                    "docs/features/aut-319-useful-hit-rate/spec.md",
+                )];
+                s
+            })
+            .collect();
+        let agg = aggregate_memory_samples(&samples);
+        assert!((agg.injection_rate - 1.0).abs() < 1e-12);
+        assert_eq!(agg.useful_hit_rate, 0.0);
+    }
+
+    #[test]
+    fn historical_session_dto_deserializes_without_injection_rate() {
+        let json = r#"{"useful_hit_rate":0.5,"memory_tokens_injected":1,"memory_query_duration_ms":2,"query_attempts":3,"inject_count":1,"clean_abstention_count":0,"error_abstention_count":0,"contract_version_health":{"expected_contract":"sddia.cognitive.memory","expected_version":"1.1.0","required_range":"^1.0.0","handshake_ok_count":0,"handshake_fail_count":0,"healthy":true}}"#;
+        let dto: SessionMemoryUsageDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.injection_rate, 0.0);
+        assert_eq!(dto.useful_hit_rate, 0.5);
+    }
+
+    #[test]
+    fn historical_sample_without_injected_anchors_deserializes() {
+        let json = r#"{"observed_at_utc":"2026-12-20T10:00:00Z","outcome":"inject","fragments_injected":1,"memory_tokens_injected":4,"duration_ms":1}"#;
+        let sample: MemoryQuerySampleDto = serde_json::from_str(json).unwrap();
+        assert!(sample.injected_anchors.is_empty());
+        let agg = aggregate_memory_samples(&[sample]);
+        assert!((agg.injection_rate - 1.0).abs() < 1e-12);
+        assert_eq!(agg.useful_hit_rate, 0.0);
+    }
+
+    #[test]
+    fn useful_hit_rate_wire_is_number_not_null() {
+        let dto = SessionMemoryUsageDto::zeros();
+        let v = serde_json::to_value(&dto).unwrap();
+        assert!(v.get("useful_hit_rate").unwrap().is_number());
+        assert!(!v.get("useful_hit_rate").unwrap().is_null());
+        let json = serde_json::to_string(&dto).unwrap();
+        assert!(!json.contains("\"useful_hit_rate\":null"));
     }
 
     #[test]
@@ -243,6 +462,9 @@ mod tests {
         let back: SessionMemoryUsageDto = serde_json::from_str(&json).unwrap();
         assert_eq!(dto, back);
         assert!(!json.contains("software-engineering"));
+        assert!(json.contains("injection_rate"));
+        assert!(json.contains("useful_hit_rate"));
+        assert!(!json.contains("\"useful_hit_rate\":null"));
     }
 
     #[test]
@@ -258,6 +480,7 @@ mod tests {
         let mem_wire = serde_json::to_value(&mem).expect("memory serialize");
         let mem_obj = mem_wire.as_object().expect("memory object");
         assert!(mem_obj.contains_key("useful_hit_rate"));
+        assert!(mem_obj.contains_key("injection_rate"));
         assert!(mem_obj.contains_key("memory_tokens_injected"));
 
         use sddia_io::{
@@ -330,7 +553,6 @@ mod tests {
         let exec_json = serde_json::to_string(&exec).expect("exec");
         assert!(!exec_json.contains("useful_hit_rate"));
         assert!(!exec_json.contains("SessionMemoryUsage"));
-        // Tipos viven en crates distintas: memoria aquí, ejecución en sddia-io.
         assert_ne!(
             std::any::type_name::<SessionMemoryUsageDto>(),
             std::any::type_name::<ProcessExecutionTelemetryDto>()
