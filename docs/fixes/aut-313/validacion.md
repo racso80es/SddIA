@@ -42,8 +42,13 @@ blocking_findings: []
 non_blocking_findings:
 - VALIDATED_SHAS_NOT_MATERIALIZED
 - OBS_DOCS_AUDITS_AUT_313_MODIFIED
-execution_id: "7890f57e-c3aa-46b6-bae4-61506b4e44ce"
+execution_id: 7890f57e-c3aa-46b6-bae4-61506b4e44ce
+validated_base_sha: 1b5e9f7bca58bcf39222dd822719ccb382bf5639
+validated_head_sha: d0a12b9db81988af6d93148fbd745c6a63e680dc
+validated_tree_sha: 041038cb8ec33f8401f0b7d0ec59417b674eb38f
+diff_digest: sha256:37d8fed5480cff6271d1ee93b1c042c3abfe1ba744c619e43e8a1364678d29ba
 ---
+
 # Validación — AUT-313 (Argos / Verificación)
 
 ## global
