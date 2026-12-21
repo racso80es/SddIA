@@ -59,9 +59,25 @@ fn write_min_repo(repo: &std::path::Path) {
             "domain_subscriptions": "SddIA/core/event-domain-subscriptions.json"
           },
           "eda_instance": {"proofs": ".SddIA/proofs"},
-          "paths": {"vectorStore": ".SddIA/vector_store"}
+          "paths": {"vectorStore": ".SddIA/vector_store"},
+          "capability_di": {
+            "bindings": "SddIA/core/capability-bindings.md"
+          }
         }))
         .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        repo.join("SddIA/core/capability-bindings.md"),
+        r#"---
+name: capability-bindings
+bindings:
+  - capability_id: "memory:evolution-store"
+    contract: "memory.evolution_store"
+    provider: "tool:lancedb-memory-adapter"
+    provider_version: ">=1.0.0"
+---
+"#,
     )
     .unwrap();
     fs::write(
