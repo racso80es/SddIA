@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-316
 created: "2026-12-21"
 process: bug-fix
@@ -7,7 +8,6 @@ branch_name: fix/aut-316
 persist_ref: docs/fixes/aut-316
 pbi_ref: AUT-316
 tracker_ref: AUT-316
-execution_id: "f8ec2d27-141d-4eb0-b896-bf1f2cc2d1e3"
 priority: medium
 effort_est: S
 value_class: FRICCION
@@ -21,8 +21,8 @@ related:
   - AUT-50
   - AUT-29
   - AUT-236
+execution_id: "f1d94565-ffd6-4fc4-9053-509295b99af8"
 ---
-
 # Spec — AUT-316: fixtures forge_pbi/forge_hu + LINEAR_PROJECT_ID_REQUIRED
 
 Entrada: `objectives.md` + semilla orquestador (6 tests unitarios rojos tras AUT-294).
