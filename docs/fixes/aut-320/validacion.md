@@ -45,9 +45,9 @@ non_blocking_findings:
 - PORCELAIN_CODE_AND_DOCS_DIRTY_PENDING_COMMIT
 - ORACLE_GREEN_FILE_ABSENT_CUSTODY_IN_EXECUTION
 validated_base_sha: b912b51ba50f0f0b15ef659115ba250a5230b2fc
-validated_head_sha: b912b51ba50f0f0b15ef659115ba250a5230b2fc
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: fb0bd91d5c143307e5e9d0628a37c1cf2e8b2e00
+validated_tree_sha: 94ec16438468f7cfccbbac0834d45e83bd513773
+diff_digest: sha256:b452a8c7ce415dec56bcba3e1a27ce8808877a6ab6d0e72960e71f515a27724d
 execution_id: 699500d4-1271-4a58-82ba-38aec7885992
 ---
 
