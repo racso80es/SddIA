@@ -176,18 +176,10 @@ fn path_is_material(path: &str, evo_rel: &str) -> bool {
 /// Deriva `relacionado` material (L-EXCL/L-SELF) desde diff `origin/main...HEAD`.
 pub fn derive_relacionado(repo: &Path, _cfg: &Value, evo_rel: &str) -> Result<(Vec<String>, Value), String> {
     let (spec, base) = resolve_range_spec(repo)?;
-    let (stdout, code) = git(
+    let diff_all = sddia_qa::git_diff_paths::diff_paths_only(
         repo,
-        &["diff", "--name-only", "--diff-filter=ACMRD", &spec],
+        sddia_qa::git_diff_paths::DiffMode::Range(&spec),
     )?;
-    if code != 0 && stdout.trim().is_empty() {
-        return Err("git diff falló".into());
-    }
-    let diff_all: Vec<String> = stdout
-        .lines()
-        .map(|l| l.trim().replace('\\', "/"))
-        .filter(|p| !p.is_empty())
-        .collect();
     let mut paths: Vec<String> = diff_all
         .iter()
         .filter(|p| path_is_material(p, evo_rel))
@@ -210,22 +202,14 @@ fn build_registry(repo: &Path, evo_rel: &str, log_rel: &str) -> Result<(Value, S
 
 fn material_paths_in_range(repo: &Path, evo_rel: &str) -> Result<Vec<String>, String> {
     let (spec, _) = resolve_range_spec(repo)?;
-    let (stdout, code) = git(
+    let diff_all = sddia_qa::git_diff_paths::diff_paths_only(
         repo,
-        &["diff", "--name-only", "--diff-filter=ACMRD", &spec],
+        sddia_qa::git_diff_paths::DiffMode::Range(&spec),
     )?;
-    if code != 0 && stdout.trim().is_empty() {
-        return Err("git diff name-only falló".into());
-    }
-    let mut paths: Vec<String> = stdout
-        .lines()
-        .map(|l| l.trim().replace('\\', "/"))
+    let mut paths: Vec<String> = diff_all
+        .iter()
         .filter(|p| path_is_material(p, evo_rel))
-        .collect();
-    let diff_all: Vec<String> = stdout
-        .lines()
-        .map(|l| l.trim().replace('\\', "/"))
-        .filter(|p| !p.is_empty())
+        .cloned()
         .collect();
     paths.extend(sddia_evolution_register::suggest_relacionado_complements(
         &diff_all,
