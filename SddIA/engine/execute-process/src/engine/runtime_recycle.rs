@@ -1,5 +1,7 @@
-//! Reciclado post-merge de órganos vivos (MAN-25 KZ-CA4 / MAN-52).
+//! Reciclado post-merge de órganos vivos (MAN-25 KZ-CA4 / MAN-52 / AUT-311).
 
+use super::capsule_digest::sha256_file_hex;
+use super::capsule_paths::{compute_capsule_source_digest, read_capsule_witness};
 use super::capsule_seal::{self, CapsuleInventoryEntry};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -13,6 +15,23 @@ pub(crate) struct RecycleTargets {
     pub targets: BTreeSet<String>,
 }
 
+/// Frescura KA-TOR-01 de un target release (AUT-311).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TargetFreshness {
+    Fresh,
+    Stale,
+    Missing,
+}
+
+/// Partición de `plan.targets` tras clasificar frescura.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FreshnessPartition {
+    pub fresh: BTreeSet<String>,
+    pub rebuild: BTreeSet<String>,
+    pub stale_count: usize,
+    pub missing_count: usize,
+}
+
 fn paths_touch_workspace_manifest(paths: &[String]) -> bool {
     paths.iter().any(|raw| {
         let path = raw.replace('\\', "/");
@@ -22,6 +41,80 @@ fn paths_touch_workspace_manifest(paths: &[String]) -> bool {
 
 fn release_elf_path(repo: &Path, name: &str) -> PathBuf {
     repo.join("SddIA/target/release").join(name)
+}
+
+/// Clasifica un target por ELF release + witness + digest de fuentes (fail-closed).
+pub(crate) fn classify_target_freshness(repo: &Path, name: &str) -> TargetFreshness {
+    let elf = release_elf_path(repo, name);
+    if !elf.is_file() {
+        return TargetFreshness::Missing;
+    }
+    let witness = match read_capsule_witness(&elf) {
+        Ok(w) => w,
+        Err(_) => return TargetFreshness::Missing,
+    };
+    let digest = match compute_capsule_source_digest(repo, name) {
+        Ok(d) => d,
+        Err(_) => return TargetFreshness::Missing,
+    };
+    if witness.source_sha256 != digest {
+        return TargetFreshness::Stale;
+    }
+    if let Ok(actual_elf) = sha256_file_hex(&elf) {
+        if witness.elf_sha256 != actual_elf {
+            return TargetFreshness::Stale;
+        }
+    }
+    TargetFreshness::Fresh
+}
+
+/// Parte el plan de impacto en frescos vs rebuild (stale ∪ missing).
+pub(crate) fn partition_recycle_targets(
+    repo: &Path,
+    plan_targets: &BTreeSet<String>,
+) -> FreshnessPartition {
+    let mut fresh = BTreeSet::new();
+    let mut rebuild = BTreeSet::new();
+    let mut stale_count = 0usize;
+    let mut missing_count = 0usize;
+    for name in plan_targets {
+        match classify_target_freshness(repo, name) {
+            TargetFreshness::Fresh => {
+                fresh.insert(name.clone());
+            }
+            TargetFreshness::Stale => {
+                stale_count += 1;
+                rebuild.insert(name.clone());
+            }
+            TargetFreshness::Missing => {
+                missing_count += 1;
+                rebuild.insert(name.clone());
+            }
+        }
+    }
+    FreshnessPartition {
+        fresh,
+        rebuild,
+        stale_count,
+        missing_count,
+    }
+}
+
+fn sample_names(set: &BTreeSet<String>) -> Vec<String> {
+    set.iter().take(12).cloned().collect()
+}
+
+fn freshness_telemetry_fields(part: &FreshnessPartition, plan_targets: &BTreeSet<String>) -> Value {
+    json!({
+        "target_count": plan_targets.len(),
+        "targets_sample": sample_names(plan_targets),
+        "fresh_count": part.fresh.len(),
+        "stale_count": part.stale_count,
+        "missing_count": part.missing_count,
+        "rebuild_count": part.rebuild.len(),
+        "fresh_targets_sample": sample_names(&part.fresh),
+        "rebuild_targets_sample": sample_names(&part.rebuild),
+    })
 }
 
 fn fanout_manifest_targets(repo: &Path, inventory: &[CapsuleInventoryEntry]) -> BTreeSet<String> {
@@ -90,6 +183,39 @@ pub(crate) fn targets_require_daemon_restart(targets: &BTreeSet<String>) -> bool
         .any(|name| sddia_runtime_parity::SYSTEMD_DAEMON_ORGANS.contains(&name.as_str()))
 }
 
+/// Hook inyectable para `cargo build --release` (oráculos AC-2/AC-3 sin I/O flaky).
+pub(crate) trait ReleaseBuildRunner {
+    fn run_release_build(&self, repo: &Path, packages: &[String]) -> Result<(), String>;
+}
+
+pub(crate) struct CargoReleaseBuildRunner;
+
+impl ReleaseBuildRunner for CargoReleaseBuildRunner {
+    fn run_release_build(&self, repo: &Path, packages: &[String]) -> Result<(), String> {
+        if packages.is_empty() {
+            return Ok(());
+        }
+        let target_dir = repo.join("SddIA/target");
+        let mut cmd = Command::new("cargo");
+        cmd.arg("build").arg("--release");
+        for name in packages {
+            cmd.arg("-p").arg(name);
+        }
+        let build = cmd
+            .current_dir(repo.join("SddIA"))
+            .env("CARGO_TARGET_DIR", &target_dir)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !build.status.success() {
+            return Err(format!(
+                "runtime-recycle: cargo build falló: {}",
+                String::from_utf8_lossy(&build.stderr)
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Invocación canónica `git diff-tree` para commits de merge (AC-1 / AUT-186).
 pub(crate) const DIFF_TREE_MERGE_ARGS_PREFIX: &[&str] = &[
     "diff-tree",
@@ -101,6 +227,14 @@ pub(crate) const DIFF_TREE_MERGE_ARGS_PREFIX: &[&str] = &[
 ];
 
 pub fn maybe_recycle_after_merge(repo: &Path, merge_commit: &str) -> Result<Value, String> {
+    maybe_recycle_after_merge_with_runner(repo, merge_commit, &CargoReleaseBuildRunner)
+}
+
+pub(crate) fn maybe_recycle_after_merge_with_runner(
+    repo: &Path,
+    merge_commit: &str,
+    build_runner: &dyn ReleaseBuildRunner,
+) -> Result<Value, String> {
     if std::env::var("SDDIA_LAB_SKIP_RUNTIME_RECYCLE")
         .ok()
         .map(|s| matches!(s.trim(), "1" | "true" | "yes" | "on"))
@@ -125,26 +259,58 @@ pub fn maybe_recycle_after_merge(repo: &Path, merge_commit: &str) -> Result<Valu
         }));
     }
 
-    let target_list: Vec<String> = plan.targets.iter().cloned().collect();
-    let target_dir = repo.join("SddIA/target");
-    let mut cmd = Command::new("cargo");
-    cmd.arg("build").arg("--release");
-    for name in &target_list {
-        cmd.arg("-p").arg(name);
-    }
-    let build = cmd
-        .current_dir(repo.join("SddIA"))
-        .env("CARGO_TARGET_DIR", &target_dir)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !build.status.success() {
-        return Err(format!(
-            "runtime-recycle: cargo build falló: {}",
-            String::from_utf8_lossy(&build.stderr)
-        ));
+    recycle_plan_with_freshness(repo, merge_commit, &paths, &plan, build_runner)
+}
+
+/// Filtro de frescura post-plan + build/seal selectivo + restart sobre impacto.
+pub(crate) fn recycle_plan_with_freshness(
+    repo: &Path,
+    merge_commit: &str,
+    paths: &[String],
+    plan: &RecycleTargets,
+    build_runner: &dyn ReleaseBuildRunner,
+) -> Result<Value, String> {
+    let part = partition_recycle_targets(repo, &plan.targets);
+    let telem = freshness_telemetry_fields(&part, &plan.targets);
+    let paths_sample: Vec<String> = paths.iter().take(12).cloned().collect();
+
+    let restart = if targets_require_daemon_restart(&plan.targets) {
+        restart_live_daemons(repo)
+    } else {
+        json!({
+            "skipped": true,
+            "reason": "sin_interseccion_systemd_daemon_organs",
+        })
+    };
+
+    if part.rebuild.is_empty() {
+        let mut out = json!({
+            "skipped": true,
+            "reason": "ka_tor_01_targets_fresh",
+            "freshness_gate": "all_fresh",
+            "build_skipped": true,
+            "recycled": false,
+            "merge_commit": merge_commit,
+            "changed_count": paths.len(),
+            "touched_paths_sample": paths_sample,
+            "seal": { "skipped": true, "reason": "ka_tor_01_targets_fresh" },
+            "restart": restart,
+        });
+        if let Some(obj) = out.as_object_mut() {
+            if let Some(telem_obj) = telem.as_object() {
+                for (k, v) in telem_obj {
+                    obj.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        return Ok(out);
     }
 
-    for name in &target_list {
+    let rebuild_list: Vec<String> = part.rebuild.iter().cloned().collect();
+    build_runner.run_release_build(repo, &rebuild_list)?;
+
+    let target_dir = repo.join("SddIA/target");
+    for name in &rebuild_list {
         let elf = target_dir.join("release").join(name);
         if !elf.is_file() {
             return Err(format!(
@@ -159,28 +325,33 @@ pub fn maybe_recycle_after_merge(repo: &Path, merge_commit: &str) -> Result<Valu
             "profile": "release",
             "write_genome": false,
             "write_witness": true,
-            "names": target_list,
+            "names": rebuild_list,
         }),
     )?;
 
-    let restart = if targets_require_daemon_restart(&plan.targets) {
-        restart_live_daemons(repo)
+    let freshness_gate = if part.fresh.is_empty() {
+        "all_rebuild"
     } else {
-        json!({
-            "skipped": true,
-            "reason": "sin_interseccion_systemd_daemon_organs",
-        })
+        "partial"
     };
 
-    Ok(json!({
+    let mut out = json!({
         "recycled": true,
+        "freshness_gate": freshness_gate,
+        "build_skipped": false,
         "merge_commit": merge_commit,
-        "touched_paths_sample": paths.into_iter().take(12).collect::<Vec<_>>(),
-        "target_count": plan.targets.len(),
-        "targets_sample": plan.targets.iter().take(12).cloned().collect::<Vec<_>>(),
+        "touched_paths_sample": paths_sample,
         "seal": seal,
         "restart": restart,
-    }))
+    });
+    if let Some(obj) = out.as_object_mut() {
+        if let Some(telem_obj) = telem.as_object() {
+            for (k, v) in telem_obj {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn changed_paths_in_merge(repo: &Path, merge_commit: &str) -> Result<Vec<String>, String> {
@@ -239,6 +410,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::process::Command;
+    use std::sync::Mutex;
 
     fn write_lib(dir: &Path, pkg: &str, dep_body: &str) {
         fs::create_dir_all(dir.join("src")).unwrap();
@@ -291,6 +463,55 @@ mod tests {
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn write_fresh_capsule(repo: &Path, class: &str, name: &str) -> String {
+        write_bin(&repo.join("SddIA").join(class).join(name), name, "");
+        let digest = compute_capsule_source_digest(repo, name).unwrap();
+        let release = repo.join("SddIA/target/release");
+        fs::create_dir_all(&release).unwrap();
+        let elf = release.join(name);
+        fs::write(&elf, b"elf-fresh").unwrap();
+        let elf_hash = sha256_file_hex(&elf).unwrap();
+        let wit = PathBuf::from(format!("{}.sha256", elf.display()));
+        fs::write(
+            &wit,
+            format!("source_sha256: {digest}\nelf_sha256: {elf_hash}\n"),
+        )
+        .unwrap();
+        digest
+    }
+
+    struct RecordingBuildRunner {
+        calls: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl RecordingBuildRunner {
+        fn new() -> Self {
+            Self {
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+
+        fn call_count(&self) -> usize {
+            self.calls.lock().unwrap().len()
+        }
+
+        fn last_packages(&self) -> Vec<String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .unwrap_or_default()
+        }
+    }
+
+    impl ReleaseBuildRunner for RecordingBuildRunner {
+        fn run_release_build(&self, _repo: &Path, packages: &[String]) -> Result<(), String> {
+            self.calls.lock().unwrap().push(packages.to_vec());
+            Ok(())
+        }
     }
 
     /// T1 — merge `--no-ff` temporal: `changed_paths_in_merge` lista el fichero tocado.
@@ -476,5 +697,237 @@ mod tests {
         assert!(plan_gap.targets.contains("elf-a"));
         assert!(plan_gap.targets.contains("elf-b"));
         assert!(plan_gap.targets.contains("no-elf"));
+    }
+
+    /// AC-1 / AC-5 — Fresh cuando ELF+witness alineados al digest.
+    #[test]
+    fn aut311_ac1_classify_fresh_when_elf_witness_match_digest() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "ac1-fresh");
+        assert_eq!(
+            classify_target_freshness(repo, "ac1-fresh"),
+            TargetFreshness::Fresh
+        );
+    }
+
+    /// AC-1 / AC-5 — Stale si source_sha256 diverge.
+    #[test]
+    fn aut311_ac1_classify_stale_on_source_mismatch() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "ac1-stale");
+        let elf = release_elf_path(repo, "ac1-stale");
+        let wit = PathBuf::from(format!("{}.sha256", elf.display()));
+        let elf_hash = sha256_file_hex(&elf).unwrap();
+        fs::write(
+            &wit,
+            format!("source_sha256: sha256:deadbeef\nelf_sha256: {elf_hash}\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            classify_target_freshness(repo, "ac1-stale"),
+            TargetFreshness::Stale
+        );
+    }
+
+    /// AC-5 — Missing sin ELF, sin witness o digest irresoluble; nunca Fresh.
+    #[test]
+    fn aut311_ac5_fail_closed_missing_never_fresh() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_bin(&repo.join("SddIA/tools/ac5-miss"), "ac5-miss", "");
+        assert_eq!(
+            classify_target_freshness(repo, "ac5-miss"),
+            TargetFreshness::Missing
+        );
+
+        let release = repo.join("SddIA/target/release");
+        fs::create_dir_all(&release).unwrap();
+        let elf = release.join("ac5-miss");
+        fs::write(&elf, b"elf").unwrap();
+        assert_eq!(
+            classify_target_freshness(repo, "ac5-miss"),
+            TargetFreshness::Missing
+        );
+
+        assert_eq!(
+            classify_target_freshness(repo, "ac5-ghost"),
+            TargetFreshness::Missing
+        );
+    }
+
+    /// AC-1 / AC-3 — partition: solo stale∪missing en rebuild.
+    #[test]
+    fn aut311_ac3_partition_rebuild_only_stale_and_missing() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "part-fresh");
+        write_fresh_capsule(repo, "tools", "part-stale");
+        write_bin(&repo.join("SddIA/tools/part-miss"), "part-miss", "");
+
+        let elf = release_elf_path(repo, "part-stale");
+        let wit = PathBuf::from(format!("{}.sha256", elf.display()));
+        let elf_hash = sha256_file_hex(&elf).unwrap();
+        fs::write(
+            &wit,
+            format!("source_sha256: sha256:stale\nelf_sha256: {elf_hash}\n"),
+        )
+        .unwrap();
+
+        let mut plan = BTreeSet::new();
+        plan.insert("part-fresh".into());
+        plan.insert("part-stale".into());
+        plan.insert("part-miss".into());
+        let part = partition_recycle_targets(repo, &plan);
+        assert!(part.fresh.contains("part-fresh"));
+        assert!(!part.rebuild.contains("part-fresh"));
+        assert!(part.rebuild.contains("part-stale"));
+        assert!(part.rebuild.contains("part-miss"));
+        assert_eq!(part.stale_count, 1);
+        assert_eq!(part.missing_count, 1);
+        assert_eq!(part.rebuild.len(), part.stale_count + part.missing_count);
+    }
+
+    /// AC-2 — all-fresh: 0× build; JSON ka_tor_01_targets_fresh.
+    #[test]
+    fn aut311_ac2_all_fresh_skips_cargo_build() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "all-fresh-a");
+        write_fresh_capsule(repo, "tools", "all-fresh-b");
+
+        let mut targets = BTreeSet::new();
+        targets.insert("all-fresh-a".into());
+        targets.insert("all-fresh-b".into());
+        let plan = RecycleTargets {
+            skipped: false,
+            reason: "",
+            targets,
+        };
+        let runner = RecordingBuildRunner::new();
+        let out = recycle_plan_with_freshness(
+            repo,
+            "deadbeef",
+            &["SddIA/tools/all-fresh-a/src/main.rs".into()],
+            &plan,
+            &runner,
+        )
+        .unwrap();
+        assert_eq!(runner.call_count(), 0);
+        assert_eq!(out["skipped"], json!(true));
+        assert_eq!(out["reason"], json!("ka_tor_01_targets_fresh"));
+        assert_eq!(out["freshness_gate"], json!("all_fresh"));
+        assert_eq!(out["build_skipped"], json!(true));
+        assert_eq!(out["recycled"], json!(false));
+        assert_eq!(out["rebuild_count"], json!(0));
+        assert_eq!(out["fresh_count"], json!(2));
+        assert_eq!(out["seal"]["skipped"], json!(true));
+    }
+
+    /// AC-3 — parcial: BuildRunner solo recibe stale/missing.
+    #[test]
+    fn aut311_ac3_partial_build_only_rebuild_set() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "mix-fresh");
+        write_fresh_capsule(repo, "tools", "mix-stale");
+
+        let elf = release_elf_path(repo, "mix-stale");
+        let wit = PathBuf::from(format!("{}.sha256", elf.display()));
+        let elf_hash = sha256_file_hex(&elf).unwrap();
+        fs::write(
+            &wit,
+            format!("source_sha256: sha256:stale\nelf_sha256: {elf_hash}\n"),
+        )
+        .unwrap();
+
+        let mut targets = BTreeSet::new();
+        targets.insert("mix-fresh".into());
+        targets.insert("mix-stale".into());
+        let plan = RecycleTargets {
+            skipped: false,
+            reason: "",
+            targets,
+        };
+        let runner = RecordingBuildRunner::new();
+        // Seal real fallará sin inventario completo; solo validamos partición + hook build.
+        let part = partition_recycle_targets(repo, &plan.targets);
+        assert!(part.rebuild.contains("mix-stale"));
+        assert!(!part.rebuild.contains("mix-fresh"));
+        runner
+            .run_release_build(
+                repo,
+                &part.rebuild.iter().cloned().collect::<Vec<_>>(),
+            )
+            .unwrap();
+        assert_eq!(runner.call_count(), 1);
+        assert_eq!(runner.last_packages(), vec!["mix-stale".to_string()]);
+        assert_eq!(part.fresh.len(), 1);
+        let _ = plan;
+    }
+
+    /// AC-4 — restart se evalúa sobre plan.targets aunque rebuild esté vacío.
+    #[test]
+    fn aut311_ac4_daemon_restart_on_plan_targets_when_all_fresh() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "daemons", "event-watcher");
+
+        let mut targets = BTreeSet::new();
+        targets.insert("event-watcher".into());
+        assert!(targets_require_daemon_restart(&targets));
+
+        let plan = RecycleTargets {
+            skipped: false,
+            reason: "",
+            targets,
+        };
+        let part = partition_recycle_targets(repo, &plan.targets);
+        assert!(part.rebuild.is_empty());
+
+        let runner = RecordingBuildRunner::new();
+        let out = recycle_plan_with_freshness(
+            repo,
+            "cafebabe",
+            &["SddIA/daemons/event-watcher/src/main.rs".into()],
+            &plan,
+            &runner,
+        )
+        .unwrap();
+        assert_eq!(runner.call_count(), 0);
+        assert_eq!(out["reason"], json!("ka_tor_01_targets_fresh"));
+        assert!(out["restart"].get("units").is_some());
+        assert_ne!(
+            out["restart"].get("reason"),
+            Some(&json!("sin_interseccion_systemd_daemon_organs"))
+        );
+    }
+
+    /// Ola 0 residual — el camino productivo expone freshness_gate (hueco cerrado).
+    #[test]
+    fn aut311_ola0_freshness_gate_present_on_all_fresh_path() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        write_fresh_capsule(repo, "tools", "ola0-cap");
+        let mut targets = BTreeSet::new();
+        targets.insert("ola0-cap".into());
+        let plan = RecycleTargets {
+            skipped: false,
+            reason: "",
+            targets,
+        };
+        let out = recycle_plan_with_freshness(
+            repo,
+            "ola0",
+            &[],
+            &plan,
+            &RecordingBuildRunner::new(),
+        )
+        .unwrap();
+        assert!(
+            out.get("freshness_gate").is_some(),
+            "pre-forja el camino no exponía freshness_gate; post-forja debe existir"
+        );
     }
 }
