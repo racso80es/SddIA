@@ -48,9 +48,9 @@ git_changes:
 - docs/audits/AUT-316.md
 - docs/fixes/aut-316/
 validated_base_sha: 8ef775ac0e797dbbbd45ab620f8844e8bf1b437f
-validated_head_sha: 8ef775ac0e797dbbbd45ab620f8844e8bf1b437f
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 90fee0d37cec7cac754ca2de48d7e7acbfd1b7b1
+validated_tree_sha: 9ded4c2ff3aa1e3902786ef2ea0a2bd440369b9a
+diff_digest: sha256:8c685f0bef7def67505904ab1dfb77907338f73a1d66dbe6056385156abf4d5c
 ---
 
 # Validación — AUT-316 (Argos / Verificación)
