@@ -1,0 +1,14 @@
+# oracle-green AUT-314 @ 2026-12-21T08:21:57Z
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — binary_count=crate_count stale_count=0 missing_count=0 success=true
+verify-contracts-parity: ok
+gate-event-manager-port: ok violation_count=0
+gate-eda-unit-no-real-backend: ok violation_count=0
+gate-env-dotenv-shell-hazard: ok violation_count=0
+test-vault-literal-dotenv-load: OK
+cargo test -p execute-process --lib delivery_close:: — 56 passed
+cargo test -p execute-process -p sddia-qa --lib aut314_ — 8 passed
+RUSTFLAGS=-Dwarnings cargo check --lib -p execute-process -p sddia-qa — OK
+release build -p execute-process -p sddia-qa — OK
+execute-process --seal-capsules names=[execute-process,sddia-qa,sw-cycle-persist-capsule] count_ok=3

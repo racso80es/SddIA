@@ -12,6 +12,9 @@ pub struct RemoteCiAssessment {
     pub friction_id: Option<String>,
     pub checks: Vec<Value>,
     pub blocked: bool,
+    pub pr_state: Option<String>,
+    pub head_ref_oid: Option<String>,
+    pub merge_commit_oid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +93,42 @@ fn resolve_pr_url_for_accept(
     }
 }
 
+/// Extrae identidad PR desde el payload `gh pr view --json` (fail-soft).
+fn extract_pr_identity(payload: &Value) -> (Option<String>, Option<String>, Option<String>) {
+    let pr_state = payload
+        .get("state")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let head_ref_oid = payload
+        .get("headRefOid")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let merge_commit_oid = match payload.get("mergeCommit") {
+        Some(Value::Object(obj)) => obj
+            .get("oid")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+        Some(Value::String(s)) => {
+            let t = s.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        }
+        _ => None,
+    };
+    (pr_state, head_ref_oid, merge_commit_oid)
+}
+
+const GH_PR_VIEW_JSON_FIELDS: &str = "state,headRefOid,mergeCommit,statusCheckRollup";
+
 pub fn assess_remote_pr_ci(
     repo: &Path,
     pr_url: Option<&str>,
@@ -102,6 +141,9 @@ pub fn assess_remote_pr_ci(
             friction_id: None,
             checks: vec![],
             blocked: false,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         });
     }
     let Some(url) = pr_url.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -111,6 +153,9 @@ pub fn assess_remote_pr_ci(
             friction_id: Some("remote_pr_unresolvable".into()),
             checks: vec![],
             blocked: true,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         });
     };
     if is_lab_simulated_pr_url(Some(url)) {
@@ -120,6 +165,9 @@ pub fn assess_remote_pr_ci(
             friction_id: None,
             checks: vec![],
             blocked: false,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         });
     }
     let data = invoke_shell_executor(
@@ -130,7 +178,7 @@ pub fn assess_remote_pr_ci(
             "view".into(),
             url.to_string(),
             "--json".into(),
-            "statusCheckRollup".into(),
+            GH_PR_VIEW_JSON_FIELDS.into(),
         ],
     )
     .map_err(|e| format!("remote_ci_gh_view_failed: {e}"))?;
@@ -146,10 +194,14 @@ pub fn assess_remote_pr_ci(
             friction_id: Some("remote_ci_no_checks".into()),
             checks: vec![],
             blocked: true,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         });
     }
     let rollup: Value = serde_json::from_str(stdout)
         .map_err(|e| format!("remote_ci_rollup_parse: {e}"))?;
+    let (pr_state, head_ref_oid, merge_commit_oid) = extract_pr_identity(&rollup);
     let items = rollup
         .get("statusCheckRollup")
         .or(Some(&rollup))
@@ -163,6 +215,9 @@ pub fn assess_remote_pr_ci(
             friction_id: Some("remote_ci_empty_rollup".into()),
             checks: vec![],
             blocked: true,
+            pr_state,
+            head_ref_oid,
+            merge_commit_oid,
         });
     }
     let mut checks = Vec::new();
@@ -210,6 +265,9 @@ pub fn assess_remote_pr_ci(
             friction_id: Some("remote_ci_checks_pending".into()),
             checks,
             blocked: true,
+            pr_state,
+            head_ref_oid,
+            merge_commit_oid,
         });
     }
     if !failed.is_empty() {
@@ -219,6 +277,9 @@ pub fn assess_remote_pr_ci(
             friction_id: Some("remote_ci_checks_failed".into()),
             checks,
             blocked: true,
+            pr_state,
+            head_ref_oid,
+            merge_commit_oid,
         });
     }
     Ok(RemoteCiAssessment {
@@ -227,6 +288,9 @@ pub fn assess_remote_pr_ci(
         friction_id: None,
         checks,
         blocked: false,
+        pr_state,
+        head_ref_oid,
+        merge_commit_oid,
     })
 }
 
@@ -247,6 +311,9 @@ pub fn assess_for_accept_merge(
             friction_id: Some("remote_ci_gh_view_failed".into()),
             checks: vec![],
             blocked: true,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         }),
     }
 }
@@ -385,5 +452,84 @@ mod tests {
             }
         }
         assert_eq!(pending, vec!["smoke"]);
+    }
+
+    #[test]
+    fn aut314_gh_json_fields_include_state_oids() {
+        assert!(GH_PR_VIEW_JSON_FIELDS.contains("state"));
+        assert!(GH_PR_VIEW_JSON_FIELDS.contains("headRefOid"));
+        assert!(GH_PR_VIEW_JSON_FIELDS.contains("mergeCommit"));
+        assert!(GH_PR_VIEW_JSON_FIELDS.contains("statusCheckRollup"));
+        assert_eq!(
+            GH_PR_VIEW_JSON_FIELDS,
+            "state,headRefOid,mergeCommit,statusCheckRollup"
+        );
+    }
+
+    #[test]
+    fn aut314_extract_identity_from_object_merge_commit() {
+        let payload = json!({
+            "state": "MERGED",
+            "headRefOid": "abc123def456",
+            "mergeCommit": { "oid": "mergeoid789" },
+            "statusCheckRollup": []
+        });
+        let (state, head, merge) = extract_pr_identity(&payload);
+        assert_eq!(state.as_deref(), Some("MERGED"));
+        assert_eq!(head.as_deref(), Some("abc123def456"));
+        assert_eq!(merge.as_deref(), Some("mergeoid789"));
+    }
+
+    #[test]
+    fn aut314_extract_identity_null_merge_commit() {
+        let payload = json!({
+            "state": "OPEN",
+            "headRefOid": "deadbeef",
+            "mergeCommit": null,
+            "statusCheckRollup": []
+        });
+        let (state, head, merge) = extract_pr_identity(&payload);
+        assert_eq!(state.as_deref(), Some("OPEN"));
+        assert_eq!(head.as_deref(), Some("deadbeef"));
+        assert_eq!(merge, None);
+    }
+
+    #[test]
+    fn aut314_extract_identity_string_merge_commit_tolerated() {
+        let payload = json!({
+            "state": "MERGED",
+            "headRefOid": "aaa",
+            "mergeCommit": "bbbccc",
+            "statusCheckRollup": []
+        });
+        let (_, _, merge) = extract_pr_identity(&payload);
+        assert_eq!(merge.as_deref(), Some("bbbccc"));
+    }
+
+    #[test]
+    fn aut314_early_return_fields_are_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let skip = assess_remote_pr_ci(repo, None, true).expect("skip_lab");
+        assert_eq!(skip.pr_state, None);
+        assert_eq!(skip.head_ref_oid, None);
+        assert_eq!(skip.merge_commit_oid, None);
+
+        let unres = assess_remote_pr_ci(repo, None, false).expect("unresolvable");
+        assert!(unres.blocked);
+        assert_eq!(unres.pr_state, None);
+        assert_eq!(unres.head_ref_oid, None);
+        assert_eq!(unres.merge_commit_oid, None);
+
+        let lab = assess_remote_pr_ci(
+            repo,
+            Some("https://github.com/org/repo/pull/0"),
+            false,
+        )
+        .expect("lab");
+        assert!(!lab.blocked);
+        assert_eq!(lab.pr_state, None);
+        assert_eq!(lab.head_ref_oid, None);
+        assert_eq!(lab.merge_commit_oid, None);
     }
 }

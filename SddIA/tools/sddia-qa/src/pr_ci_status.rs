@@ -71,6 +71,9 @@ fn assessment_json(assessment: &RemoteCiAssessment) -> Value {
         "pr_url": assessment.pr_url,
         "friction_id": assessment.friction_id,
         "checks": assessment.checks,
+        "pr_state": assessment.pr_state,
+        "head_ref_oid": assessment.head_ref_oid,
+        "merge_commit_oid": assessment.merge_commit_oid,
     })
 }
 
@@ -432,5 +435,66 @@ mod tests {
             "   ".into(),
         ];
         assert_eq!(run(&repo, &args), 1);
+    }
+
+    #[test]
+    fn aut314_assessment_json_emits_additive_fields() {
+        let assessment = RemoteCiAssessment {
+            ci_green: true,
+            blocked: false,
+            pr_url: Some("https://github.com/org/repo/pull/1".into()),
+            friction_id: None,
+            checks: vec![],
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("abc123".into()),
+            merge_commit_oid: None,
+        };
+        let v = assessment_json(&assessment);
+        assert_eq!(v["ci_green"], true);
+        assert_eq!(v["blocked"], false);
+        assert_eq!(v["pr_url"], "https://github.com/org/repo/pull/1");
+        assert_eq!(v["friction_id"], Value::Null);
+        assert!(v["checks"].is_array());
+        assert_eq!(v["pr_state"], "OPEN");
+        assert_eq!(v["head_ref_oid"], "abc123");
+        assert_eq!(v["merge_commit_oid"], Value::Null);
+    }
+
+    #[test]
+    fn aut314_assessment_json_no_absolute_host_paths() {
+        let assessment = RemoteCiAssessment {
+            ci_green: false,
+            blocked: true,
+            pr_url: Some("https://github.com/org/repo/pull/2".into()),
+            friction_id: Some("remote_ci_checks_pending".into()),
+            checks: vec![json!({"name": "ci", "status": "IN_PROGRESS"})],
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("deadbeef".into()),
+            merge_commit_oid: None,
+        };
+        let v = assessment_json(&assessment);
+        let envelope = json!({
+            "success": true,
+            "branch": "feat/demo",
+            "pr_ci": v,
+            "proofs": json!({})
+        });
+        let raw = serde_json::to_string(&envelope).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
+    }
+
+    #[test]
+    fn aut314_skip_lab_emits_null_identity_fields() {
+        let tmp = TempDir::new().unwrap();
+        let repo = init_repo(&tmp);
+        cumulo_min(&repo);
+        let v = collect_pr_ci_status(&repo, None, None, Some("feat/demo"), None, true).unwrap();
+        assert_eq!(v["success"], true);
+        assert_eq!(v["pr_ci"]["pr_state"], Value::Null);
+        assert_eq!(v["pr_ci"]["head_ref_oid"], Value::Null);
+        assert_eq!(v["pr_ci"]["merge_commit_oid"], Value::Null);
+        assert!(v["pr_ci"].get("ci_green").is_some());
+        assert!(v["pr_ci"].get("blocked").is_some());
+        assert!(v["pr_ci"].get("checks").is_some());
     }
 }

@@ -1321,6 +1321,9 @@ inputs:
             friction_id: Some("remote_ci_checks_pending".into()),
             checks: vec![json!({"name": "smoke", "status": "IN_PROGRESS"})],
             blocked: true,
+            pr_state: None,
+            head_ref_oid: None,
+            merge_commit_oid: None,
         };
         assert!(assessment.blocked);
         assert_eq!(
