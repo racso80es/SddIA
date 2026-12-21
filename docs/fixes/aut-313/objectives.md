@@ -1,13 +1,13 @@
 ---
+
 feature_name: aut-313
 created: "2026-12-21"
 process: bug-fix
 branch_name: fix/aut-313
 persist_ref: docs/fixes/aut-313
 pbi_ref: AUT-313
-execution_id: "7657e7bd-e592-43b4-b334-a4a9a473581c"
+execution_id: "7890f57e-c3aa-46b6-bae4-61506b4e44ce"
 ---
-
 # Objetivos — aut-313
 
 ## Misión

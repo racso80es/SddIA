@@ -32,23 +32,18 @@ persist_ref: docs/fixes/aut-313
 tracker_ref: AUT-313
 pbi_ref: AUT-313
 document_id: VAL-FIX-CHECK-OPEN-ACS-NON-BLOCKING-TOKEN
-execution_id: 7657e7bd-e592-43b4-b334-a4a9a473581c
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
+git_evidence_digest: 1c8e891e83a884b9929f8a718da283c3
 oracle_evidence_source: argos_mcp_run_check_sddia_qa
 blocking_findings: []
 non_blocking_findings:
 - VALIDATED_SHAS_NOT_MATERIALIZED
-- OBS_DOCS_AUDITS_AUT_313_UNTRACKED
-- TEKTON_BRIDGE_PRECURSOR_FORMAL_NO_APTO_SUPERSEDED
-validated_base_sha: 1b5e9f7bca58bcf39222dd822719ccb382bf5639
-validated_head_sha: f42c2164c5ab8efdc7aafbb68a00e47498685a75
-validated_tree_sha: 90f184b142ab0fcb0a9f97a32ed6475397cfc0b4
-diff_digest: sha256:681c74a2e38c7bce4a463add5ab17e96b2d188a1bd9861f1d570a43710b6c993
+- OBS_DOCS_AUDITS_AUT_313_MODIFIED
+execution_id: "7890f57e-c3aa-46b6-bae4-61506b4e44ce"
 ---
-
 # Validación — AUT-313 (Argos / Verificación)
 
 ## global
@@ -57,15 +52,15 @@ diff_digest: sha256:681c74a2e38c7bce4a463add5ab17e96b2d188a1bd9861f1d570a43710b6
 |-------|-------|
 | Veredicto | **ok** (`APTO`) |
 | process / phase | `bug-fix` / Verificación |
-| execution_id | `7657e7bd-e592-43b4-b334-a4a9a473581c` |
+| execution_id | `7890f57e-c3aa-46b6-bae4-61506b4e44ce` |
 | branch_name | `fix/aut-313` |
 | persist_ref | `docs/fixes/aut-313` |
-| Evidencia runtime (machine) | `_agent_handoff.md` § Runtime evidence (machine) `source: prosthesis_subprocess` @ `2026-12-21T09:42:30Z`; `TECH_FORMAL_EXECUTE_PROCESS: APTO`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; `formal_evidence_detail: verify-process-integrity: OK`; `notes: handoff-git-apto` |
-| Evidencia runtime (session) | prompt: `source: prosthesis_subprocess`; R1/R2 **APTO**; notes `handoff-git-apto` |
-| KM (`docs/todos/**`) | porcelain sin paths `docs/todos/**`; sin seeds ilegítimas Tekton/Argos/Dédalo → **APTO** |
+| Evidencia runtime (machine) | `_agent_handoff.md` § Runtime evidence (machine) `source: prosthesis_subprocess` @ `2026-12-21T09:46:25Z`; `TECH_FORMAL_EXECUTE_PROCESS: APTO`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; `formal_evidence_detail: verify-process-integrity: OK`; `git_evidence_digest: 1c8e891e83a884b9929f8a718da283c3` |
+| Evidencia runtime (session) | prompt: `source: prosthesis_subprocess`; R1/R2 **APTO**; notes `(none)` |
+| KM (`docs/todos/**`) | porcelain sin paths `docs/todos/**`; sin seeds ilegítimas Tekton/Argos → **APTO** |
 | Oráculos | MCP `run_check` `SddIA/target/release/sddia-qa` `run-cargo-test -- -p sw-cycle-persist --lib check_open_acs` → **8 passed; 0 failed**. Custodia Tekton `execution.md` coherente |
 
-**Síntesis:** Evidence Bridge R1/R2 + KM R3 en verde. AC-1…AC-5 cumplidos (helper token-estricto + predicado + vacunas + oráculo `--lib`). Sin `blocking_findings`. `validated_*_sha` / `diff_digest` **no inventados**.
+**Síntesis:** Evidence Bridge R1/R2 + KM R3 en verde. AC-1…AC-5 cumplidos (helper token-estricto + predicado + vacunas + oráculo `--lib`). Sin `blocking_findings`. `validated_*_sha` **no inventados**.
 
 ## checks
 
@@ -73,9 +68,9 @@ diff_digest: sha256:681c74a2e38c7bce4a463add5ab17e96b2d188a1bd9861f1d570a43710b6
 
 | Check | Veredicto | Fuente |
 |-------|-----------|--------|
-| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | `_agent_handoff.md` machine @ `2026-12-21T09:42:30Z` `source: prosthesis_subprocess`; `formal_execute_process: true`; `formal_evidence_detail: verify-process-integrity: OK`. Session prompt: APTO. (Bloque precursor Tekton @ `09:42:29Z` tenía `TECH_FORMAL_EXECUTE_PROCESS: NO_APTO` / `formal_execute_process: false` — **superseded** por prótesis; no se usa como veredicto final.) |
-| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Mismo bloque prótesis (`git_manager_invoked: true`; notes `handoff-git-apto`). MCP `git_status` live: `M …/check_open_acs.rs` + `?? docs/fixes/aut-313/` + observacional `?? docs/audits/AUT-313.md`; sin paths `docs/todos/**` |
-| `RBAC_AUTHORING_KM_POLICY` | **APTO** | Auditoría **solo** `docs/todos/**`: sin writes KM ilegítimos en superficie de entrega. Cumulo / `Kaizen_Alert_Required` no requeridos. Forja Core ≠ este check |
+| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | `_agent_handoff.md` machine @ `2026-12-21T09:46:25Z` `source: prosthesis_subprocess`; `formal_execute_process: true`; `formal_evidence_detail: verify-process-integrity: OK`. Session prompt: APTO. |
+| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Mismo bloque prótesis (`git_manager_invoked: true`; `git_evidence_digest: 1c8e891e83a884b9929f8a718da283c3`). MCP `git_status` live: docs del persist + `docs/audits/AUT-313.md` modificados; touchpoint código limpio vs HEAD (ya en árbol). Sin paths `docs/todos/**`. |
+| `RBAC_AUTHORING_KM_POLICY` | **APTO** | Auditoría **solo** `docs/todos/**`: sin writes KM ilegítimos en superficie de entrega. Cumulo / `Kaizen_Alert_Required` no requeridos. Forja Core ≠ este check. |
 
 ### Criterios de aceptación
 
@@ -102,18 +97,24 @@ diff_digest: sha256:681c74a2e38c7bce4a463add5ab17e96b2d188a1bd9861f1d570a43710b6
 
 Fuente: MCP `git_status` (git-manager) sesión Argos. **Sin inventar** `validated_*_sha` / `diff_digest`.
 
+Porcelain live:
+
 ```text
- M SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/check_open_acs.rs
-?? docs/audits/AUT-313.md
-?? docs/fixes/aut-313/
+ M docs/audits/AUT-313.md
+ M docs/fixes/aut-313/execution.md
+ M docs/fixes/aut-313/implementation.md
+ M docs/fixes/aut-313/objectives.md
+ M docs/fixes/aut-313/spec.md
+ M docs/fixes/aut-313/validacion.md
+?? docs/fixes/aut-313/_agent_handoff.md
 ```
 
 **Superficie de entrega:**
 
-- `…/sw-cycle-persist/src/ops/check_open_acs.rs` — helper token-estricto + predicado + tests AUT-313
+- `…/sw-cycle-persist/src/ops/check_open_acs.rs` — helper token-estricto + predicado + tests AUT-313 (presente en árbol; limpio vs HEAD en esta sesión)
 - `docs/fixes/aut-313/` — persist_ref (+ este `validacion.md`)
 
-**Observacional:** `?? docs/audits/AUT-313.md` (fuera de touchpoints locked; no bloquea).
+**Observacional:** `M docs/audits/AUT-313.md` (fuera de touchpoints locked; no bloquea).
 
 **KM:** ningún path `docs/todos/**` en superficie → `RBAC_AUTHORING_KM_POLICY: APTO`.
 
@@ -122,15 +123,14 @@ Fuente: MCP `git_status` (git-manager) sesión Argos. **Sin inventar** `validate
 | Campo | Valor |
 |-------|-------|
 | branch_name | `fix/aut-313` |
-| Origen | prompt runtime / `objectives.md` / `spec.md` / `implementation.md` / `execution.md` / `.git/HEAD` |
+| Origen | prompt runtime / docs / `.git/HEAD` |
 | Alineación | inject ≡ ref local ≡ docs |
 | validated_* SHAs | **no materializados** — no inventados |
 
 ## Hallazgos no bloqueantes
 
-1. `VALIDATED_SHAS_NOT_MATERIALIZED` — sin tip SHAs live de cápsula en sesión Argos.
-2. `OBS_DOCS_AUDITS_AUT_313_UNTRACKED` — `docs/audits/AUT-313.md` untracked; no es touchpoint del fix.
-3. `TEKTON_BRIDGE_PRECURSOR_FORMAL_NO_APTO_SUPERSEDED` — bloque machine Tekton previo con formal NO_APTO; veredicto R1 toma el bloque `prosthesis_subprocess` (APTO).
+1. `VALIDATED_SHAS_NOT_MATERIALIZED` — MCP `git_status` no tipó SHAs live en sesión Argos; no se inventan.
+2. `OBS_DOCS_AUDITS_AUT_313_MODIFIED` — `docs/audits/AUT-313.md` modificado; no es touchpoint del fix.
 
 ## Evidencia Bridge (JSON máquina)
 

@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-313
 created: "2026-12-21"
 process: bug-fix
@@ -8,15 +9,14 @@ persist_ref: docs/fixes/aut-313
 pbi_ref: AUT-313
 tracker_ref: AUT-313
 document_id: PBI-FIX-CHECK-OPEN-ACS-NON-BLOCKING-TOKEN
-execution_id: "7657e7bd-e592-43b4-b334-a4a9a473581c"
 priority: high
 effort_est: S
 value_class: BLINDAJE
 related:
   - AUT-274
   - AUT-241
+execution_id: "7890f57e-c3aa-46b6-bae4-61506b4e44ce"
 ---
-
 # Spec — AUT-313: emparejado estricto prefijo/token en `non_blocking_findings`
 
 ## Misión
