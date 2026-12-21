@@ -201,6 +201,7 @@ mod tests {
             contract_id: None,
             contract_version: None,
             handshake_compatible: None,
+            injected_anchors: vec![],
         }
     }
 

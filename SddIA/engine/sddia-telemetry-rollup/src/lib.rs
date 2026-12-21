@@ -40,8 +40,9 @@ pub use types::report::{
     LlmUsageRollupDto, PercentileGroupDto, RollupError, RollupReportDto, WindowRollupReportDto,
 };
 pub use types::memory_usage::{
-    aggregate_memory_samples, proxy_token_cost_bytes, ContractVersionHealthDto,
-    MemoryQuerySampleDto, SessionMemoryUsageDto, EXPECTED_MEMORY_CONTRACT,
+    aggregate_memory_samples, aggregate_memory_samples_with_evidence, anchor_crosses,
+    proxy_token_cost_bytes, ContractVersionHealthDto, InjectedAtomAnchorDto,
+    MemoryQuerySampleDto, SessionEvidenceIndex, SessionMemoryUsageDto, EXPECTED_MEMORY_CONTRACT,
     EXPECTED_MEMORY_CONTRACT_RANGE, EXPECTED_MEMORY_CONTRACT_VERSION,
 };
 
