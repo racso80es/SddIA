@@ -44,11 +44,12 @@ blocking_findings: []
 non_blocking_findings:
 - PORCELAIN_DIRTY_PERSIST_DOCS
 validated_base_sha: e2a915e92217067e29df7fb83a89210fa9f8c82e
-validated_head_sha: b1b2362d1db80cdc46ad4f0516e62229801ef71a
-validated_tree_sha: null
-diff_digest: null
-execution_id: "161fd516-b9b9-4bba-aa5d-96fe985e1916"
+validated_head_sha: 13e8a9440572cfab880b7ee02afa9359c83a5491
+validated_tree_sha: 2685261bf0342a88f7e8c5da3df6a38d938c896d
+diff_digest: sha256:673511196d28bf46fd0f6f6d8f6e6718dd8d015e72da1fb94e74c6d58ee47f85
+execution_id: 161fd516-b9b9-4bba-aa5d-96fe985e1916
 ---
+
 # Validación — AUT-315 (Argos / Verificación)
 
 ## global
