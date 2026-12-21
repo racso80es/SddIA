@@ -1,0 +1,37 @@
+# Ola 0 — AUT-316 (pre-parche)
+# executable: SddIA/target/release/sddia-qa
+# comando base: run-cargo-test -- -p execute-process --lib <filtro>
+# fecha: 2026-12-21
+
+## handlers::forge_pbi::tests::ac_0b_creates_tracker_ref_with_parent
+exit: 101
+FAILED — panic tracker_ref (mod.rs:1274)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## handlers::forge_pbi::tests::aut50_ca2_historia_ref_issue_used_as_parent
+exit: 101
+FAILED — assertion failed: out.success (mod.rs:1325)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## handlers::forge_pbi::tests::lock_after_create_returns_ids_and_retry_same_issue
+exit: 101
+FAILED — LINEAR_PROJECT_ID_REQUIRED: project_slug sin project_id (mod.rs:1425)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## handlers::forge_pbi::tests::retry_without_ledger_reuses_child_by_forge_key
+exit: 101
+FAILED — LINEAR_PROJECT_ID_REQUIRED: project_slug sin project_id (mod.rs:1485)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## handlers::forge_pbi::tests::ac3c_dry_run_false_preserves_normal_create
+exit: 101
+FAILED — LINEAR_PROJECT_ID_REQUIRED: project_slug sin project_id (mod.rs:1601)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## handlers::forge_hu::tests::aut50_ca5_forge_hu_returns_tracker_ref
+exit: 101
+FAILED — run: "LINEAR_PROJECT_ID_REQUIRED: project_slug sin project_id" (forge_hu.rs:264)
+test result: FAILED. 0 passed; 1 failed; 1345 filtered out
+
+## Resumen Ola 0
+6/6 ROJOS — causa alineada con AUT-294: fixture tracker linear sin project_id.

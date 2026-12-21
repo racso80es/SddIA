@@ -196,7 +196,7 @@ mod tests {
         fs::create_dir_all(client.join(".git")).ok();
         fs::create_dir_all(client.join(".SddIA")).unwrap();
         let tracker_block = if tracker {
-            "tracker:\n  provider: linear\n  team_key: OSC\n  state_map:\n    backlog: Backlog\n  labels:\n    hu: hu\n    pbi: pbi\n"
+            "tracker:\n  provider: linear\n  team_key: OSC\n  project_id: lab-project-uuid\n  state_map:\n    backlog: Backlog\n  labels:\n    hu: hu\n    pbi: pbi\n"
         } else {
             ""
         };
