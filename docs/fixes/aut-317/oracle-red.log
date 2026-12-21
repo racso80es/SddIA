@@ -1,0 +1,18 @@
+# Ola 0 — AUT-317 memory_provider_resolve (pre-parche)
+# executable: SddIA/target/release/sddia-qa
+# args: run-cargo-test -- -p execute-process --lib memory_provider_resolve
+# exitCode: 0
+# nota: rojo flaky NO determinista en una sola corrida paralela; suite pasó 7/7.
+# Causa raíz locked por spec (EnvRestore sin Mutex sobre SDDIA_MEMORY_PROVIDER).
+# Evidencia de race: diseño + anclas L130-L142 / L195-L260; remediation procede por D2/D3.
+
+running 7 tests
+test engine::memory_provider_resolve::tests::normalize_strips_tool_prefix ... ok
+test engine::memory_provider_resolve::tests::precedence_instance_over_global_and_binding ... ok
+test engine::memory_provider_resolve::tests::fail_closed_without_binding_row ... ok
+test engine::memory_provider_resolve::tests::binding_fallback_normalizes_default_provider ... ok
+test engine::memory_provider_resolve::tests::precedence_global_over_binding ... ok
+test engine::memory_provider_resolve::tests::precedence_so_over_instance_and_binding ... ok
+test engine::memory_provider_resolve::tests::ac1_oracle_no_hardcoded_adapter_in_productive_surfaces ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1358 filtered out; finished in 0.00s

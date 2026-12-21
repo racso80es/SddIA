@@ -122,18 +122,33 @@ pub fn resolve_memory_tool_id(repo: &Path, capability_id: &str) -> Result<String
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::{Mutex, MutexGuard, OnceLock};
 
-    struct EnvRestore(Option<String>);
+    static ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    fn env_lock() -> MutexGuard<'static, ()> {
+        ENV_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    struct EnvRestore {
+        _guard: MutexGuard<'static, ()>,
+        prev: Option<String>,
+    }
 
     impl EnvRestore {
         fn capture() -> Self {
-            Self(std::env::var(ENV_MEMORY_PROVIDER).ok())
+            let _guard = env_lock();
+            let prev = std::env::var(ENV_MEMORY_PROVIDER).ok();
+            Self { _guard, prev }
         }
     }
 
     impl Drop for EnvRestore {
         fn drop(&mut self) {
-            if let Some(ref v) = self.0 {
+            if let Some(ref v) = self.prev {
                 std::env::set_var(ENV_MEMORY_PROVIDER, v);
             } else {
                 std::env::remove_var(ENV_MEMORY_PROVIDER);
