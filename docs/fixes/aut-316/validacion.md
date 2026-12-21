@@ -21,34 +21,35 @@ checks:
   ORACLE_CUSTODY_CHAIN: APTO
   ORACLE_SDDIA_QA_LIB: APTO
 git_changes:
-  - SddIA/engine/execute-process/src/engine/handlers/forge_hu.rs
-  - SddIA/engine/execute-process/src/engine/handlers/forge_pbi/mod.rs
-  - docs/audits/AUT-316.md
-  - docs/fixes/aut-316/
+- SddIA/engine/execute-process/src/engine/handlers/forge_hu.rs
+- SddIA/engine/execute-process/src/engine/handlers/forge_pbi/mod.rs
+- docs/audits/AUT-316.md
+- docs/fixes/aut-316/
 branch: fix/aut-316
 branch_name: fix/aut-316
 feature_name: aut-316
-created: "2026-12-21"
+created: 2026-12-21
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-316
 tracker_ref: AUT-316
 pbi_ref: AUT-316
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "d21a621a9eeb9c5a7fc608f327876555"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: d21a621a9eeb9c5a7fc608f327876555
 git_evidence_source: prosthesis_subprocess
 git_manager_invoked: true
 oracle_evidence_source: tekton_custody_plus_argos_sddia_qa_rerun
 blocking_findings: []
 non_blocking_findings:
-  - PORCELAIN_DOCS_DIRTY_PENDING_COMMIT
-validated_base_sha: "8ef775ac0e797dbbbd45ab620f8844e8bf1b437f"
-validated_head_sha: "2971ad00d61fd2edcd2408f73c71af98f9c702e1"
-validated_tree_sha: null
-diff_digest: null
-execution_id: "f1d94565-ffd6-4fc4-9053-509295b99af8"
+- PORCELAIN_DOCS_DIRTY_PENDING_COMMIT
+validated_base_sha: 8ef775ac0e797dbbbd45ab620f8844e8bf1b437f
+validated_head_sha: 67b2f78f7e0e62f6e33e7ebf0a94399812839238
+validated_tree_sha: 58e6b0280dcaa74229db90c11ae8de9f5ab98842
+diff_digest: sha256:873176a44f394330929709ce9238627445159ea4d16ee103cd0b8eabb0fb89f2
+execution_id: f1d94565-ffd6-4fc4-9053-509295b99af8
 ---
+
 # Validación — AUT-316 (Argos / Verificación)
 
 ## global
