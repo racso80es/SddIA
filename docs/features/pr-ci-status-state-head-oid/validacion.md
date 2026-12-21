@@ -47,37 +47,10 @@ checks:
   DOC_ORACLE_GREEN: APTO
   KA_TOR_01: APTO
   DCC_PRE_PR_SUITE: APTO
-oracle_evidence:
-  oracle_green_log: docs/features/pr-ci-status-state-head-oid/oracle-green.log
-  custody_execution_md: docs/features/pr-ci-status-state-head-oid/execution.md
-  custody_implementation_md: docs/features/pr-ci-status-state-head-oid/implementation.md
-  verify_process_integrity: OK
-  verify_compiled_capsules: "OK — stale_count=0 missing_count=0 success=true (oracle-green.log)"
-  verify_tools_index: OK
-  dcc_pre_pr_suite: "exit=0; delivery_close 56 passed; aut314_ 8 passed (custody Tekton oracle-green.log)"
-  ka_tor_01_custody: "binary_count==crate_count; stale_count=0; missing_count=0; success=true"
-git_changes:
-  branch: feat/pr-ci-status-state-head-oid
-  base: main
-  source: mcp-sddia-workspace-server.git_status+evidence-bridge
-  paths:
-    - SddIA/engine/execute-process/src/engine/accept_pr.rs
-    - SddIA/engine/execute-process/src/engine/accept_pr_remote_ci.rs
-    - SddIA/tools/sddia-qa/src/pr_ci_status.rs
-    - docs/audits/AUT-314.md
-    - docs/features/pr-ci-status-state-head-oid/
-  porcelain_observed:
-    - " M SddIA/engine/execute-process/src/engine/accept_pr.rs"
-    - " M SddIA/engine/execute-process/src/engine/accept_pr_remote_ci.rs"
-    - " M SddIA/tools/sddia-qa/src/pr_ci_status.rs"
-    - "?? docs/audits/AUT-314.md"
-    - "?? docs/features/pr-ci-status-state-head-oid/"
-blocking_findings: []
 non_blocking_findings:
   - Argos no re-ejecuta clippy/tests/seal en esta sesión (Cerbero deniega verify-* / sddia-qa no en PATH del run_check); AC-1…AC-5, KA-TOR-01 y DCC tomados de oracle-green.log + execution.md/implementation.md + auditoría estática MCP.
   - Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-314.
   - Sin validated_*_sha / diff_digest rematerializados en esta sesión Argos — no inventados (baseline DoR plan: 8ef775ac).
-baseline_dor_sha: "8ef775ac"
 ---
 
 # Validación — pr-ci-status-state-head-oid (`AUT-314`)
