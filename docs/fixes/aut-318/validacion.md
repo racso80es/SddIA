@@ -43,9 +43,9 @@ blocking_findings: []
 non_blocking_findings:
 - PORCELAIN_DIRTY_PENDING_COMMIT
 validated_base_sha: 1c8b12b1283a69fdc1e3d4c37acc9dab9592e868
-validated_head_sha: 1c8b12b1283a69fdc1e3d4c37acc9dab9592e868
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 8bb5036bbf18b60794fcdbf4d3646c9afc4bb68a
+validated_tree_sha: fbc81cb34394ce417052323b4794428c6885ad96
+diff_digest: sha256:a9270947225022500227102e10c17499c3e2863e289242f0ca3696f3649fb697
 execution_id: 5bd705b4-643c-40fb-ae82-fa3abb4fae48
 ---
 
