@@ -9,11 +9,11 @@ use sddia_infrastructure_lancedb_evolution::{
 use sddia_infrastructure_lancedb_preferences::{LanceDbPreferenceAdapter, TABLE_PREFERENCES};
 use sddia_infrastructure_lancedb_thought::LanceDbThoughtRepo;
 use sddia_infrastructure_lancedb_atoms::{LanceDbAtomsAdapter, TABLE_MEMORY_ATOMS};
-use sddia_core::ports::cognitive_memory::contract::{
+use sddia_core_memory::cognitive::contract::{
     DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, MemoryAtom, QueryAtomsRequest,
     QueryBudget, UpsertAtomRequest,
 };
-use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
+use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
 use sddia_io::read_stdin_json;
 use serde_json::{json, Value};
 use std::fs;

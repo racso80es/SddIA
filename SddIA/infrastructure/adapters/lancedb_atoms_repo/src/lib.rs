@@ -10,15 +10,15 @@ use lancedb::arrow::arrow_array::types::Int64Type;
 use lancedb::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 use lancedb::query::{ExecutableQuery, QueryBase};
-use sddia_core::ports::cognitive_memory::contract::{
+use sddia_core_memory::cognitive::contract::{
     apply_max_tokens, atoms_semantically_equal, effective_status, logical_atom_id,
     DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, HandshakeVersionResult,
     MemoryAtom, QueryAtomsRequest, QueryAtomsResult, QueryBudget, STATUS_ACTIVE, STATUS_SUPERSEDED,
     TrustTier, UpsertAtomRequest, UpsertAtomResult, CONTRACT_ID, CONTRACT_VERSION,
 };
-use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
-use sddia_core::ports::cognitive_memory::port::CognitiveMemoryPort;
-use sddia_core::ports::cognitive_memory::version_gate::version_gate;
+use sddia_core_memory::cognitive::error::CognitiveMemoryError;
+use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
+use sddia_core_memory::cognitive::version_gate::version_gate;
 use sddia_core_memory::error::MemoryStoreError;
 use sddia_core_memory::services::inference_binding::{
     validate_embedding_dim, LocalHashingEmbedder, EMBEDDING_MODEL, EMBEDDING_NORM,
@@ -582,7 +582,7 @@ impl CognitiveMemoryPort for LanceDbAtomsAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sddia_core::ports::cognitive_memory::contract_suite::run_cognitive_memory_contract_suite;
+    use sddia_core_memory::cognitive::contract_suite::run_cognitive_memory_contract_suite;
     use tempfile::tempdir;
 
     #[test]

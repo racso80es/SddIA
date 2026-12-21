@@ -6,6 +6,7 @@ description = "Shared Kernel — jurisdicción Core ciega (reexporta sddia-io + 
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+sddia-core-memory = { path = "../core/memory" }
 sddia-io = { path = "../sddia-io" }
 semver = "1.0"
 serde = { version = "1.0", features = ["derive"] }
