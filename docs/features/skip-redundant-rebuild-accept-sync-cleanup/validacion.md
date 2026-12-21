@@ -1,7 +1,7 @@
 ---
 feature_name: skip-redundant-rebuild-accept-sync-cleanup
-created: "2026-12-21"
-updated: "2026-12-21T10:12:00Z"
+created: 2026-12-21
+updated: 2026-12-21T10:12:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-311
 pbi_ref: AUT-311
 document_id: AUT-311
-execution_id: "1daebd12-d4b0-4a53-9683-bc321919bc4e"
-refinement_execution_id: "89b2912f-2d1c-4bbf-8f1f-22127883daf2"
+execution_id: 1daebd12-d4b0-4a53-9683-bc321919bc4e
+refinement_execution_id: 89b2912f-2d1c-4bbf-8f1f-22127883daf2
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -25,7 +25,7 @@ git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine+mcp-git_status+fs-refs
 formal_execute_process: true
 formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-21T10:10:29Z; formal:verify-process-integrity: OK; session TECH=APTO GIT=APTO; mcp git_status exit=0'
-git_evidence_digest: "22bf816c6fd13d1c531bf151e0470166"
+git_evidence_digest: 22bf816c6fd13d1c531bf151e0470166
 checks:
   global: APTO
   branch: APTO
@@ -79,7 +79,9 @@ non_blocking_findings:
 - validated_tree_sha / diff_digest no rematerializados en esta sesión Argos (objeto commit no UTF-8 vía MCP; sin inventar).
 - Porcelain sin docs/todos/**; pending/ vacío; kitchen/historias/done/DeudaTecnica sin semillas AUT-311.
 validated_base_sha: 06bae7e8b66e820772e8677c2ae386c84ce9dc55
-validated_head_sha: 16f08bc34c7b3767452794041d4424890ccf9aef
+validated_head_sha: 5e73e50a51411a1ba9cd7df60428d014b16ebb10
+validated_tree_sha: 1a2397280ae1f14ac090909bb848a7f2f7e8c809
+diff_digest: sha256:bc1b40bd77d8e4dba5b6831f4d94963eb204485a93c2a2d8c896533fd9a0a7f6
 ---
 
 # Validación — skip-redundant-rebuild-accept-sync-cleanup (`AUT-311`)
