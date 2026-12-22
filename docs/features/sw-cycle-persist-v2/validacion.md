@@ -99,16 +99,16 @@ git_changes:
   - docs/features/sw-cycle-persist-v2/
 blocking_findings: []
 non_blocking_findings:
-- Aduana TECH/GIT/KM APTO. HEAD 1d847fdb avanzó sobre main/origin fb9f7cbd. Reflog: tres commits (forja AUT-327; rehash EVOL canónico; refresh oracle-green). El proceso feature pide un commit por tarea; la entrega sí está versionada.
-- Laudo T5 vigente: tool e índice version 1.0.0; hash_signature sha256:3712e44d…; uuid c4a8f2e1… estable. SPEC_D_TOOL_VER APTO frente a spec/plan actuales.
-- AC-1…AC-7 reejecutados en verde. verify-contracts-parity ok/18. verify-compiled-capsules 41/41. sddia-qa 131+63. gate-evolution --range EVOL_OK. hash_integrity disco = canónico sha256:8bb03d58….
-- oracle-red.log es captura documental de 4 líneas.
-- implementation.md omite created/items; execution.md omite created/items_applied y baseline hermético KZ-PRM-03. Cascada de fase presente; expediente en .md v1 sin pares .json. execution.md sin literales PARCIAL / NO EJECUTADO / Shell Rejected.
-- verify-diff-digest skipped persist_ref con validacion.md previo. Argos no inventa tree_sha ni diff_digest.
-- DCC: bash/vault/stage-native-debug-bins denegados; constituyentes sddia-qa y delivery_close 76 passed reejecutados; custody oracle-green.log.
-- Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-327. Argos 0 writes KM.
-- sddia-core DOMAIN_BLIND=true.
-- git-diff-paths no es comando sddia-qa; paths de git_changes anclados a relacionado del registro 305a7972, Evolution_log, persist_ref y auditoría.
+- "Aduana TECH/GIT/KM APTO. HEAD 1d847fdb avanzó sobre main/origin fb9f7cbd. Reflog: tres commits (forja AUT-327; rehash EVOL canónico; refresh oracle-green). El proceso feature pide un commit por tarea; la entrega sí está versionada."
+- "Laudo T5 vigente: tool e índice version 1.0.0; hash_signature sha256:3712e44d…; uuid c4a8f2e1… estable. SPEC_D_TOOL_VER APTO frente a spec/plan actuales."
+- "AC-1…AC-7 reejecutados en verde. verify-contracts-parity ok/18. verify-compiled-capsules 41/41. sddia-qa 131+63. gate-evolution --range EVOL_OK. hash_integrity disco = canónico sha256:8bb03d58…."
+- "oracle-red.log es captura documental de 4 líneas."
+- "implementation.md omite created/items; execution.md omite created/items_applied y baseline hermético KZ-PRM-03. Cascada de fase presente; expediente en .md v1 sin pares .json. execution.md sin literales PARCIAL / NO EJECUTADO / Shell Rejected."
+- "verify-diff-digest skipped persist_ref con validacion.md previo. Argos no inventa tree_sha ni diff_digest."
+- "DCC: bash/vault/stage-native-debug-bins denegados; constituyentes sddia-qa y delivery_close 76 passed reejecutados; custody oracle-green.log."
+- "Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-327. Argos 0 writes KM."
+- "sddia-core DOMAIN_BLIND=true."
+- "git-diff-paths no es comando sddia-qa; paths de git_changes anclados a relacionado del registro 305a7972, Evolution_log, persist_ref y auditoría."
 validated_base_sha: fb9f7cbd960bc7b715b940654c607460636a5b34
 validated_head_sha: 1d847fdb369dde0bbf06a3128672bafdbe9f343c
 execution_id: "6a565ad5-39e4-494f-9ff6-c406ec07406b"
