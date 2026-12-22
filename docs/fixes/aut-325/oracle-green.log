@@ -1,0 +1,44 @@
+AUT-325 T4 — oráculos post-fix — Tekton 2026-12-22
+execution_id: f893bfe5-33ca-4245-be23-f584763fc945
+
+=== run-cargo-test (SddIA/target/release/sddia-qa) ===
+run-cargo-test --json -- -p sw-cycle-persist --lib aut325_
+  exit 0; 2 passed (aut325_reseal_preserves_body_and_extra_frontmatter, aut325_reseal_canonicalizes_legacy_checks_without_dropping_extras)
+run-cargo-test --json -- -p sw-cycle-persist --lib reseal_
+  exit 0; 3 passed (incluye reseal_writes_canonical_sequence_and_seal)
+run-cargo-test --json -- -p sw-cycle-persist --lib
+  exit 0; 28 passed
+run-cargo-test --json -- -p execute-process --lib aut325_
+  exit 0; 3 passed (aut325_repo_digest_matches_canonical_excluding_validacion, aut325_repo_digest_invariant_across_diff_renames_config, aut325_repo_digest_without_persist_fails_closed)
+  compile: execute-process test profile Finished in 15.28s
+run-cargo-test --json -- -p execute-process --lib aut191_
+  exit 0; 1 passed (aut191_recompute_digest_invariant_across_diff_renames_config)
+
+=== fs_read post-fix ===
+git_rev_resolver.rs: persist_ref + for_persist; diff_digest delega en recompute_digest_excluding_validacion; sin persist → GitRevError::Graph
+reseal_validacion.rs: fusión YAML + sufijo de cuerpo; sin plantilla "Sello actualizado por sw-cycle-persist"
+
+=== rebuild KA-TOR-01 ===
+run_check executable=cargo build --release -p execute-process → CERBERO_DENY: executable not in whitelist
+NO EJECUTADO / Shell Rejected
+verify-compiled-capsules --json: success=false stale_count=4
+  execute-process:source_drift (esperado tras mutar git_rev_resolver.rs sin rebuild release)
+  sddia-qa:source_drift
+  sddia-artifacts:source_drift
+  sw-cycle-persist:source_drift (cápsula depende de la lib reseal_validacion)
+
+=== git_status porcelain ===
+ M SddIA/engine/execute-process/src/engine/cycle_persist/git_rev_resolver.rs
+ M SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/reseal_validacion.rs
+?? docs/audits/AUT-325.md
+?? docs/fixes/aut-325/
+cero diffs en sddia-core, sddia-io, lancedb-memory-adapter
+cero docs/todos/
+
+=== host Tekton reanudación (IDE) 2026-12-22 ===
+cargo test -p execute-process --lib aut325_ → 3 passed
+cargo test -p sw-cycle-persist --lib → 28 passed
+RUSTFLAGS="-Dwarnings" cargo check --lib -p execute-process -p sddia-artifacts -p sddia-qa -p sw-cycle-persist → exit 0
+CARGO_TARGET_DIR=SddIA/target cargo build --release -p execute-process -p sddia-artifacts -p sddia-qa -p sw-cycle-persist → exit 0 (Finished release in ~66s)
+execute-process --seal-capsules names=[execute-process,sddia-artifacts,sddia-qa,sw-cycle-persist] write_genome=false write_witness=true → count_ok=4
+verify-compiled-capsules --json: success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
