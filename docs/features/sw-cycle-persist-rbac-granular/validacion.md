@@ -1,7 +1,7 @@
 ---
 feature_name: sw-cycle-persist-rbac-granular
-created: "2026-12-22"
-updated: "2026-12-22"
+created: 2026-12-22
+updated: 2026-12-22
 process: feature
 phase: Verificación
 agent: argos
@@ -12,8 +12,8 @@ persist_ref: docs/features/sw-cycle-persist-rbac-granular
 tracker_provider: linear
 tracker_ref: AUT-328
 pbi_ref: AUT-328
-execution_id: "5634b3b3-c628-4dc4-a61f-c78f49130752"
-refinement_execution_id: "50a4e524-97e9-4814-9fd4-4dcacc373832"
+execution_id: 5634b3b3-c628-4dc4-a61f-c78f49130752
+refinement_execution_id: 50a4e524-97e9-4814-9fd4-4dcacc373832
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -21,12 +21,12 @@ approval_status: aprobado
 delivery_state: ready-for-dcc
 pbi_archived: false
 git_manager_invoked: true
-git_evidence_source: "sddia-qa-repo-baseline+git-manager-elf"
+git_evidence_source: sddia-qa-repo-baseline+git-manager-elf
 formal_execute_process: true
 sovereign_exception:
   bypass_provisional_ide: 1
   feature_lauded_exception: 1
-  laudo: "Opción B laudada por el Vértice Biológico — continuidad gobernada hacia verification/doc_closure/delivery-close-cycle sin relajar aduanas hacia main"
+  laudo: Opción B laudada por el Vértice Biológico — continuidad gobernada hacia verification/doc_closure/delivery-close-cycle sin relajar aduanas hacia main
 checks:
   global: APTO
   branch: APTO
@@ -50,47 +50,51 @@ checks:
   DOC_ORACLE_RED: APTO
   DOC_ORACLE_GREEN: APTO
 oracle_evidence:
-  oracle_red_log: "docs/features/sw-cycle-persist-rbac-granular/oracle-red.log"
-  oracle_green_log: "docs/features/sw-cycle-persist-rbac-granular/oracle-green.log"
-  custody_execution_md: "docs/features/sw-cycle-persist-rbac-granular/execution.md"
-  custody_implementation_md: "docs/features/sw-cycle-persist-rbac-granular/implementation.md"
-  cerbero_di_rbac_tests: "cargo test -p execute-process --lib cerbero_di_rbac:: -> 17 passed, 0 failed"
-  execute_process_lib_tests: "cargo test -p execute-process -> 1392 passed, 0 failed, 1 ignored (oracle-green.log)"
-  workspace_server_tests: "cargo test -p sddia-workspace-server -> 30 passed, 0 failed (oracle-green.log)"
-  verify_compiled_capsules: "sddia-qa verify-compiled-capsules --json -> binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true"
-  verify_tools_index: "sddia-qa verify-tools-index --json -> definitions_count=20 index_count=20 findings_count=0 success=true"
-  da2_hygiene_scan: "python3 DA-2 scan sobre 17 ficheros doc/log (incl. oracle-red.log, oracle-green.log, _agent_handoff.md, docs/audits/AUT-328.md) -> 0 abs host paths, 0 secretos"
+  oracle_red_log: docs/features/sw-cycle-persist-rbac-granular/oracle-red.log
+  oracle_green_log: docs/features/sw-cycle-persist-rbac-granular/oracle-green.log
+  custody_execution_md: docs/features/sw-cycle-persist-rbac-granular/execution.md
+  custody_implementation_md: docs/features/sw-cycle-persist-rbac-granular/implementation.md
+  cerbero_di_rbac_tests: 'cargo test -p execute-process --lib cerbero_di_rbac:: -> 17 passed, 0 failed'
+  execute_process_lib_tests: cargo test -p execute-process -> 1392 passed, 0 failed, 1 ignored (oracle-green.log)
+  workspace_server_tests: cargo test -p sddia-workspace-server -> 30 passed, 0 failed (oracle-green.log)
+  verify_compiled_capsules: sddia-qa verify-compiled-capsules --json -> binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+  verify_tools_index: sddia-qa verify-tools-index --json -> definitions_count=20 index_count=20 findings_count=0 success=true
+  da2_hygiene_scan: python3 DA-2 scan sobre 17 ficheros doc/log (incl. oracle-red.log, oracle-green.log, _agent_handoff.md, docs/audits/AUT-328.md) -> 0 abs host paths, 0 secretos
 git_changes:
   branch: feat/sw-cycle-persist-rbac-granular
   base: main
-  merge_base: "352e12dbfb7b08a0fc27f8e52767892a39dce0a1"
+  merge_base: 352e12dbfb7b08a0fc27f8e52767892a39dce0a1
   paths:
-    - SddIA/core/eda-coverage.json
-    - SddIA/engine/execute-process/src/engine/agent_runtime.rs
-    - SddIA/engine/execute-process/src/engine/apto_coherence.rs
-    - SddIA/engine/execute-process/src/engine/capability_di_reactor.rs
-    - SddIA/engine/execute-process/src/engine/capsules.rs
-    - SddIA/engine/execute-process/src/engine/cerbero_di_rbac.rs
-    - SddIA/engine/execute-process/src/engine/diff_seal.rs
-    - SddIA/engine/execute-process/src/engine/done_gate.rs
-    - SddIA/tools/sddia-workspace-server.md
-    - SddIA/tools/sddia-workspace-server/src/cerbero.rs
-    - SddIA/tools/sddia-workspace-server/src/project.rs
-    - SddIA/tools/sddia-workspace-server/src/server.rs
-    - docs/features/fixture-lab-done-gate-lab-both/objectives.md
-    - docs/features/fixture-lab-done-gate-lab-both/validacion.md
-    - docs/features/fixture-lab-done-gate-lab-review/objectives.md
-    - docs/features/fixture-lab-done-gate-lab-review/validacion.md
-    - docs/features/fixture-lab-done-gate-lab/objectives.md
-    - docs/features/fixture-lab-done-gate-lab/validacion.md
-    - docs/audits/AUT-328.md
-    - docs/features/sw-cycle-persist-rbac-granular/
+  - SddIA/core/eda-coverage.json
+  - SddIA/engine/execute-process/src/engine/agent_runtime.rs
+  - SddIA/engine/execute-process/src/engine/apto_coherence.rs
+  - SddIA/engine/execute-process/src/engine/capability_di_reactor.rs
+  - SddIA/engine/execute-process/src/engine/capsules.rs
+  - SddIA/engine/execute-process/src/engine/cerbero_di_rbac.rs
+  - SddIA/engine/execute-process/src/engine/diff_seal.rs
+  - SddIA/engine/execute-process/src/engine/done_gate.rs
+  - SddIA/tools/sddia-workspace-server.md
+  - SddIA/tools/sddia-workspace-server/src/cerbero.rs
+  - SddIA/tools/sddia-workspace-server/src/project.rs
+  - SddIA/tools/sddia-workspace-server/src/server.rs
+  - docs/features/fixture-lab-done-gate-lab-both/objectives.md
+  - docs/features/fixture-lab-done-gate-lab-both/validacion.md
+  - docs/features/fixture-lab-done-gate-lab-review/objectives.md
+  - docs/features/fixture-lab-done-gate-lab-review/validacion.md
+  - docs/features/fixture-lab-done-gate-lab/objectives.md
+  - docs/features/fixture-lab-done-gate-lab/validacion.md
+  - docs/audits/AUT-328.md
+  - docs/features/sw-cycle-persist-rbac-granular/
 blocking_findings: []
 non_blocking_findings:
-  - "Saneamiento colateral AC-6 laudado por el Vértice Biológico: rename _fixture-* -> fixture-lab-* (4 .rs en execute-process: agent_runtime.rs, apto_coherence.rs, diff_seal.rs, done_gate.rs; y 6 docs bajo docs/features/fixture-lab-done-gate-lab*, incluida corrección fixture-lab-done-gate-lab-both/objectives.md:2) habilita AC-6 sobre defecto de slug kebab preexistente en main @ 352e12db."
-  - "Excepción soberana única laudada por el Vértice Biológico (Opción B): 1 [BYPASS_PROVISIONAL_IDE] + 1 excepción soberana laudada en feature para salvar la brecha execution -> verification -> doc_closure del EXEC 5634b3b3-c628-4dc4-a61f-c78f49130752 sin relajar ninguna aduana de delivery-close-cycle ni hacia main."
-  - "Sello diff_digest y validated_*_sha diferidos a la fase canónica Sello diff validacion de delivery-close-cycle (no inventados manualmente)."
-  - "Sin cambios en crates prohibidos (sddia-core/, sddia-io/, lancedb-memory-adapter/, Cargo.lock, .SddIA/, docs/todos/)."
+- 'Saneamiento colateral AC-6 laudado por el Vértice Biológico: rename _fixture-* -> fixture-lab-* (4 .rs en execute-process: agent_runtime.rs, apto_coherence.rs, diff_seal.rs, done_gate.rs; y 6 docs bajo docs/features/fixture-lab-done-gate-lab*, incluida corrección fixture-lab-done-gate-lab-both/objectives.md:2) habilita AC-6 sobre defecto de slug kebab preexistente en main @ 352e12db.'
+- 'Excepción soberana única laudada por el Vértice Biológico (Opción B): 1 [BYPASS_PROVISIONAL_IDE] + 1 excepción soberana laudada en feature para salvar la brecha execution -> verification -> doc_closure del EXEC 5634b3b3-c628-4dc4-a61f-c78f49130752 sin relajar ninguna aduana de delivery-close-cycle ni hacia main.'
+- Sello diff_digest y validated_*_sha diferidos a la fase canónica Sello diff validacion de delivery-close-cycle (no inventados manualmente).
+- Sin cambios en crates prohibidos (sddia-core/, sddia-io/, lancedb-memory-adapter/, Cargo.lock, .SddIA/, docs/todos/).
+validated_base_sha: 352e12dbfb7b08a0fc27f8e52767892a39dce0a1
+validated_head_sha: fc899de0642f015a8384aef09394c510778e67a4
+validated_tree_sha: b632e04dce71258ab28eaff117eaf3aa085eb350
+diff_digest: sha256:a91780dd9a4129e6ac6f4157abc7215ee50d043799f86718dd884f9bc586434e
 ---
 
 # Validación — sw-cycle-persist-rbac-granular (`AUT-328`)
