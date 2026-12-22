@@ -65,6 +65,25 @@ impl<'de> serde::Deserialize<'de> for GitSha40 {
     }
 }
 
+impl schemars::JsonSchema for GitSha40 {
+    fn schema_name() -> String {
+        "GitSha40".into()
+    }
+
+    fn json_schema(_gen: &mut schemars::gen::SchemaGenerator) -> schemars::schema::Schema {
+        schemars::schema::SchemaObject {
+            instance_type: Some(schemars::schema::InstanceType::String.into()),
+            string: Some(Box::new(schemars::schema::StringValidation {
+                min_length: Some(40),
+                max_length: Some(40),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }
+        .into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

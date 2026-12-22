@@ -1,0 +1,498 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   <REPO>/SddIA/tools/wasi-poc/Cargo.toml
+workspace: <REPO>/SddIA/Cargo.toml
+   Compiling sw-cycle-persist v0.1.0 (<REPO>/SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist)
+   Compiling sddia-io v0.1.0 (<REPO>/SddIA/sddia-io)
+   Compiling execute-process v0.1.0 (<REPO>/SddIA/engine/execute-process)
+   Compiling sw-cycle-persist-capsule v0.1.0 (<REPO>/SddIA/tools/sw-cycle-persist)
+   Compiling sddia-qa v0.1.0 (<REPO>/SddIA/tools/sddia-qa)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.21s
+     Running unittests src/lib.rs (<TMP>
+
+running 46 tests
+test execution_telemetry_build::tests::aut232_derive_failed_beats_simulated ... ok
+test contracts::evolution_intent::accepts_semantic_only_payload ... ok
+test contracts::evolution_intent::rejects_mechanical_fields_in_data ... ok
+test execution_telemetry_build::tests::aut232_derive_global_awaiting_agents_not_completed ... ok
+test execution_telemetry_build::tests::aut232_phase_maps_awaiting_agents_status ... ok
+test execution_telemetry_build::tests::aut232_phase_maps_simulated_to_awaiting_agents ... ok
+test execution_telemetry_build::tests::aut232_skipped_forge_neutral_stays_completed ... ok
+test execution_telemetry_build::tests::aut232_skipped_prior_agent_maps_awaiting_agents ... ok
+test execution_telemetry_build::tests::build_includes_friction_dedup ... ok
+test execution_telemetry_build::tests::derive_stop_after_global_status ... ok
+test execution_telemetry_build::tests::phase_maps_stop_after_status ... ok
+test execution_telemetry_contracts::tests::aut209_friction_corpus_typed ... ok
+test execution_telemetry_contracts::tests::aut225_four_prefixes_and_edges ... ok
+test execution_telemetry_contracts::tests::aut227_five_friction_cubets_and_precedence ... ok
+test execution_telemetry_contracts::tests::aut245_three_unclassified_rollup_buckets ... ok
+test execution_telemetry_contracts::tests::aut253_validacion_manifest_and_bullet_shell ... ok
+test execution_telemetry_contracts::tests::aut261_boundary_codes_are_exact_literals ... ok
+test execution_telemetry_contracts::tests::aut261_historical_ledger_denies_unknown_and_keeps_old_shape ... ok
+test execution_telemetry_contracts::tests::aut261_anomaly_record_roundtrip_and_fingerprint_ignores_window ... ok
+test execution_telemetry_contracts::tests::friction_table_known_codes ... ok
+test execution_telemetry_contracts::tests::aut263_anomaly_record_telegram_notified_at_utc_is_retrocompatible ... ok
+test execution_telemetry_contracts::tests::aut264_anomaly_record_hysteresis_fields_are_retrocompatible ... ok
+test execution_telemetry_contracts::tests::llm_usage_cached_model_provider_aliases ... ok
+test execution_telemetry_contracts::tests::llm_usage_model_only_is_provider_reported ... ok
+test execution_telemetry_contracts::tests::llm_usage_null_not_zero ... ok
+test execution_telemetry_contracts::tests::llm_usage_sum_literals_only_when_both_present ... ok
+test execution_telemetry_contracts::tests::llm_usage_unavailable_when_empty ... ok
+test execution_telemetry_contracts::tests::llm_usage_thermodynamic_cost_keys ... ok
+test execution_telemetry_contracts::tests::schema_version_is_v110 ... ok
+test execution_telemetry_emit::emit_disk_tests::dump_schema_when_env_set ... ok
+test execution_telemetry_contracts::tests::friction_unclassified_preserves_raw ... ok
+test imprenta::tests::reject_rs_target ... ok
+test outbound_lab::tests::lab_sim_digest_has_prefix ... ok
+test mem2_05_guard_tests::mem2_05_ac2_execution_dto_denies_memory_fields ... ok
+test mem2_05_guard_tests::mem2_05_ac4_sddia_io_has_no_session_memory_usage_symbol ... ok
+test tests::env_request_takes_precedence_over_skip_and_tty ... ok
+test tests::pipe_stdin_reads_json_when_not_tty ... ok
+test tests::skip_stdin_returns_empty_object_when_allowed_or_err_in_strict ... ok
+test tests::aut140_refine_output_schema_forbids_locked_evidence_field ... ok
+test tracker_list_issues::tests::aut271_list_issues_params_defaults ... ok
+test tests::request_file_takes_precedence_over_env_and_tty ... ok
+test imprenta::tests::review_verdict_formal_evidence_with_colon_roundtrips ... ok
+test tests::tty_without_alternative_fails_fast ... ok
+test tracker_list_issues::tests::aut271_result_shape_serialization ... ok
+test tracker_list_issues::tests::aut271_merged_labels_dedupe ... ok
+test imprenta::tests::yaml_special_chars_roundtrip ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (<TMP>
+
+running 131 tests
+test capabilities_manifest::tests::aut288_fm_io_contracts_empty_without_either ... ok
+test capabilities_manifest::tests::aut288_fm_io_contracts_from_provides_only ... ok
+test capabilities_manifest::tests::aut288_fm_io_contracts_union_sorted_dedup ... ok
+test capabilities_manifest::tests::aut257_elf_rel_no_duplicate_sddia_prefix ... ok
+test capabilities_manifest::tests::aut272_cli_flags_parity_with_slugs ... ok
+test execution_status::tests::aut290_execution_status_lifecycle_flags ... ok
+test capabilities_manifest::tests::aut288_processes_bug_fix_meta_inputs ... ok
+test capabilities_manifest::tests::aut288_collect_manifest_projects_provides_contract ... ok
+test capabilities_manifest::tests::aut324_canonical_slug_dirname_genome_and_elf ... ok
+test capabilities_manifest::tests::aut257_dynamic_asset_extensible ... ok
+test capabilities_manifest::tests::aut257_manifest_v1_deterministic ... ok
+test execution_status::tests::aut290_execution_status_lookup_tempdir ... ok
+test execution_status::tests::aut290_execution_status_not_found_tempdir ... ok
+test git_diff_paths::tests::parse_normalizes_backslashes ... ok
+test execution_status::tests::aut290_manifest_io_contract_id ... ok
+test git_diff_paths::tests::parse_rename_three_columns_emits_both_paths ... ok
+test git_diff_paths::tests::parse_copy_three_columns_emits_both_paths ... ok
+test git_diff_paths::tests::parse_two_columns_emits_single_path ... ok
+test git_diff_paths::tests::paths_only_dedupes_stable ... ok
+test iota_ci_smoke_asserts::tests::ac1a_physical_rejects_lab_sim_prefix ... ok
+test iota_ci_smoke_asserts::tests::ac1a_simulate_digest_empty_or_non_lab_fails ... ok
+test iota_ci_smoke_asserts::tests::ac1b_get_dlt_seal_not_found_fails ... ok
+test iota_ci_smoke_asserts::tests::ac1b_seal_ok_when_digest_matches ... ok
+test iota_ci_smoke_asserts::tests::ac1c_simulate_lab_does_not_swallow_router_failure ... ok
+test iota_ci_smoke_asserts::tests::empty_seal_digest_fails ... ok
+test linear_anomaly_tracker::aut265_client_tests::create_request_carries_structured_priority ... ok
+test linear_anomaly_tracker::aut265_client_tests::list_request_uses_page_size_20 ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpcnI7IR/.git/
+test list_anomalies::aut265_list_tests::filename_of_long_fingerprint_is_within_128_bytes ... ok
+test memory_maintain::tests::ac2a_normalize_actions_dedupe_preserves_order ... ok
+test memory_maintain::tests::ac2a_normalize_actions_default ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpOWvU3e/.git/
+test gate_capsule_kind::tests::passes_when_capsule_kinds_match ... ok
+test memory_maintain::tests::ac2b_unknown_action_err ... ok
+test memory_maintain::tests::ac4a_ssot_nonempty ... ok
+test capabilities_manifest::tests::aut257_json_has_no_absolute_host_paths ... ok
+test memory_maintain::tests::ac5a_serialized_fixture_no_abs_host ... ok
+test gate_capsule_kind::tests::detects_tool_invoked_as_skill_and_skill_invoked_as_tool ... ok
+test memory_maintain::tests::build_envelopes_ops ... ok
+test memory_maintain::tests::cargo_toml_has_no_store_deps ... ok
+test memory_maintain::tests::module_has_no_lancedb_import_marker ... ok
+test memory_query::tests::ac1a_build_atoms_query_envelope ... ok
+test memory_maintain::tests::ac2b_absolute_legacy_json_rel_err ... ok
+test memory_maintain::tests::empty_actions_err ... ok
+test memory_query::tests::ac1b_rejects_missing_json_flag ... ok
+test list_anomalies::aut265_list_tests::list_state_pareto_fingerprint_schema_and_zero_da2 ... ok
+test memory_query::tests::ac4a_ssot_nonempty ... ok
+test memory_maintain::tests::rejects_missing_json_flag ... ok
+test capabilities_manifest::tests::aut272_processes_sovereign_order_and_da2 ... ok
+test memory_query::tests::ac5a_serialized_fixture_no_abs_host ... ok
+test memory_query::tests::rejects_zero_max_results ... ok
+test memory_query::tests::cargo_toml_has_no_store_deps ... ok
+test memory_query::tests::rejects_missing_trust_tier_without_invoke ... ok
+test memory_query::tests::request_file_absolute_rejected ... ok
+test memory_store_status::tests::cargo_toml_has_no_store_deps ... ok
+test memory_query::tests::module_has_no_lancedb_import_marker ... ok
+test memory_store_status::tests::io_contract_ssot_nonempty ... ok
+test memory_store_status::tests::absent_store_is_success_with_empty_tables ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpdnZvAq/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpzI3MLe/.git/
+[main (commit-raíz) 5621941] base
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_aut192_old.txt
+Inicializado repositorio Git vacío en /tmp/.tmpCcQG2F/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpoGpFnM/.git/
+test memory_store_status::tests::serialized_report_has_no_absolute_host_paths ... ok
+test merge_window_status::tests::aut292_invalid_sha_chars ... ok
+test memory_store_status::tests::scans_lance_table_metadata ... ok
+test merge_window_status::tests::aut292_missing_sha_fail_closed ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpMSqxfx/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpz7Hz8M/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpZqxfM3/.git/
+[main (commit-raíz) 11a091f] main seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+Inicializado repositorio Git vacío en /tmp/.tmpnNno00/.git/
+[main 2ab2e8f] rename
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+ rename SddIA/tools/{_aut192_old.txt => _aut192_new.txt} (100%)
+[main (commit-raíz) 1b46f0a] material-base
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_aut192_mat_old.rs
+Cambiado a nueva rama 'feat/a'
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test pr_ci_status::tests::aut292_invalid_tracker_fail_closed ... ok
+[main 7985bbc] material-rename
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+ rename SddIA/tools/{_aut192_mat_old.rs => _aut192_mat_new.rs} (100%)
+Inicializado repositorio Git vacío en /tmp/.tmpeRChhL/.git/
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test git_diff_paths::tests::no_renames_flag_neutralizes_diff_renames_true ... ok
+test pr_ci_status::tests::aut296_cli_skip_lab_false_without_pr_is_blocked ... ok
+[feat/a b65ea31] feat a
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+Inicializado repositorio Git vacío en /tmp/.tmpYleW5J/.git/
+test pr_ci_status::tests::aut297_cli_accepts_pr_url_flag ... ok
+test pr_ci_status::tests::aut314_assessment_json_emits_additive_fields ... ok
+test pr_ci_status::tests::aut314_assessment_json_no_absolute_host_paths ... ok
+test git_diff_paths::tests::rename_material_write_and_gate_paths_align_evol_ok ... ok
+Cambiado a rama 'main'
+Inicializado repositorio Git vacío en /tmp/.tmpCaHUdH/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpvpNIgQ/.git/
+test pr_ci_status::tests::aut292_cli_requires_json ... ok
+test record_friction::aut262_tests::aut262_record_friction_non_tty_stdin_and_fail_closed_on_tty_or_malformed_json ... ok
+test pr_ci_status::tests::aut292_lab_simulated_pr_ci_green_without_gh ... [main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+ok
+test record_friction::aut262_tests::aut262_record_friction_rejects_engine_and_gate_origins_fail_closed ... ok
+test pr_ci_status::tests::aut297_empty_pr_url_rejected_by_cli ... ok
+test record_friction::aut262_tests::aut262_record_friction_request_file_persists_and_accumulates_to_occurrences_2 ... ok
+test record_friction::aut262_tests::aut262_record_friction_stdout_pure_json_with_output_schema_and_zero_da2_leaks ... ok
+Merge made by the 'ort' strategy.
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+Inicializado repositorio Git vacío en /tmp/.tmpdFa2Lb/.git/
+ README.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+Inicializado repositorio Git vacío en /tmp/.tmpX3eL4y/.git/
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+Inicializado repositorio Git vacío en /tmp/.tmpNUtb2D/.git/
+[main (commit-raíz) 183b3cd] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+Inicializado repositorio Git vacío en /tmp/.tmpATtSVR/.git/
+test pr_ci_status::tests::aut314_skip_lab_emits_null_identity_fields ... ok
+test pr_ci_status::tests::aut297_invalid_pr_url_absolute_host_path ... ok
+test pr_ci_status::tests::aut297_lab_pr_url_unblocked_without_gh ... ok
+test repo_baseline_status::tests::sanitize_subject_strips_abs_paths ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpQApIM6/.git/
+Inicializado repositorio Git vacío en /tmp/.tmp4fVzD0/.git/
+test merge_window_status::tests::aut292_merge_window_first_parent_merges ... ok
+test rollup_path::tests::aut270_absolute_under_repo_is_relative_and_filename_within_budget ... ok
+test rollup_path::tests::aut270_host_absolute_forms_rejected ... ok
+test rollup_path::tests::aut270_nested_rollup_path_under_repo_is_rewritten ... ok
+test rollup_path::tests::aut270_outside_repo_and_windows_drive_are_dropped ... ok
+test runtime_concurrency_status::tests::aut254_exact_token_mutating_vs_benign ... ok
+test runtime_concurrency_status::tests::aut254_execute_process_benign_flag_overrides_wrapper ... ok
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test runtime_concurrency_status::tests::aut254_execute_process_unknown_flag_fails_closed ... ok
+test runtime_concurrency_status::tests::aut254_git_index_lock_sets_unsafe ... ok
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test runtime_concurrency_status::tests::aut254_index_absent_is_empty ... ok
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test runtime_concurrency_status::tests::aut254_index_lookup_by_execution_id ... ok
+test runtime_concurrency_status::tests::aut254_json_has_no_absolute_host_paths ... ok
+test runtime_concurrency_status::tests::aut254_safe_to_mutate_ignores_benign_and_debug ... ok
+[main (commit-raíz) 956e3fe] seed
+ 1 file changed, 1 insertion(+)
+ create mode 100644 README.md
+test resolve_anomaly::aut265_resolve_tests::dismiss_link_promote_guards_and_fail_closed ... ok
+test runtime_proofs_status::tests::aut256_bak_count_and_reanchor_queue ... ok
+test runtime_proofs_status::tests::aut256_clusters_within_128_and_offenders ... ok
+test runtime_proofs_status::tests::aut256_json_has_no_absolute_host_paths ... ok
+test runtime_proofs_status::tests::aut256_merkle_by_merge_commit_hash ... ok
+test runtime_proofs_status::tests::aut256_missing_cumulo_is_error ... ok
+test runtime_proofs_status::tests::aut256_paths_resolve_via_cumulo_paths_json ... ok
+test runtime_proofs_status::tests::aut256_pr_merged_and_merkle_by_event_id ... ok
+test repo_baseline_status::tests::aut255_clean_worktree_reports_clean ... ok
+test runtime_proofs_status::tests::aut315_invalid_commit_filter_sanitizes_to_none ... ok
+test repo_baseline_status::tests::aut255_json_has_no_absolute_host_paths ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_branch_field_diverges_under_slug_listing ... ok
+[main 1c43627] ignore vscode
+ 1 file changed, 1 insertion(+)
+ create mode 100644 .gitignore
+[main 3fc1fdc] pre-stash
+ 1 file changed, 1 insertion(+)
+ create mode 100644 stash-me.txt
+test runtime_proofs_status::tests::aut315_is_valid_true_when_commit_branch_and_tree_match ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_commit_set_but_tree_sha_missing ... ok
+test runtime_proofs_status::tests::aut256_qa_attestations_detail_and_branch_filter ... ok
+test runtime_proofs_status::tests::aut315_is_valid_false_when_commit_mismatches_head_sha ... ok
+test runtime_proofs_status::tests::aut315_without_filters_keeps_aut256_ttl_semantics ... ok
+test sanitized_config::tests::aut293_env_hierarchy_matches_cumulo ... ok
+test sanitized_config::tests::aut293_forbidden_prefix_lab_fail_closed ... ok
+test sanitized_config::tests::aut293_no_shell_in_loader_path ... ok
+test sanitized_config::tests::aut293_readable_mutable_roundtrip_tempfile ... ok
+test sanitized_config::tests::aut293_json_has_no_absolute_host_paths ... ok
+test repo_baseline_status::tests::aut255_parity_false_without_origin_main ... ok
+Directorio de trabajo y estado de índice On main: aut255 stash subject guardados
+test verify_compiled_capsules::tests::aut324_discover_crates_uses_canonical_slug ... ok
+test sanitized_config::tests::aut293_unknown_key_fail_closed ... ok
+test verify_capability_contracts::tests::taxonomy_gap_absent_disk_and_index_fails_closed ... ok
+test sanitized_config::tests::aut293_snapshot_hides_write_only_secrets ... ok
+test verify_compiled_capsules::tests::discovers_execute_process_and_sddia_qa ... ok
+test repo_baseline_status::tests::aut255_vscode_dir_ignored ... ok
+test verify_compiled_capsules::tests::check_binary_freshness_detects_stale_witness_and_newer_source ... ok
+test verify_tools_index::tests::aut257_verify_tools_index_json_ok ... ok
+test repo_baseline_status::tests::aut255_untracked_sets_dirty_porcelain ... ok
+test verify_tools_index::tests::aut266_should_prune_walk_dir_stems_and_workspaces ... ok
+test repo_baseline_status::tests::aut255_stash_top_present_and_absent ... ok
+test verify_tools_index::tests::aut257_verify_tools_index_json_mismatch ... ok
+test verify_tools_index::tests::aut266_prunes_target_git_node_modules ... ok
+test verify_compiled_capsules::tests::path_dep_of_non_live_organ_newer_than_binary_is_stale ... ok
+test verify_tools_index::tests::aut266_prunes_sddia_workspaces ... ok
+test verify_tools_index::tests::aut266_detects_legacy_tools_intact ... ok
+test verify_capability_contracts::tests::repo_capability_contracts_pass_qa_gate ... ok
+
+test result: ok. 131 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.43s
+
+     Running unittests src/main.rs (<TMP>
+
+running 63 tests
+test evolution_write::evolution_write::l_excl_filters_evolution_dir ... ok
+test evolution_write::evolution_write::map_change_type_canonical_and_legacy ... ok
+test evolution_write::evolution_write::parse_intent_accepts_semantic_only ... ok
+test evolution_write::evolution_write::atomic_failure_leaves_zero_mutation ... ok
+test evolution_write::evolution_write::parse_intent_rejects_mechanical_fields ... ok
+test gate_eda_unit_no_real_backend::tests::allowlisted_integration_path_skipped_by_collector ... ok
+test gate_entity_no_anemia::tests::argument_errors_are_json_when_requested ... ok
+test gate_eda_unit_no_real_backend::tests::detects_event_store_open_in_unit_test ... ok
+test gate_entity_no_anemia::tests::base_without_value_is_rejected ... ok
+test gate_eda_unit_no_real_backend::tests::detects_concat_evasion_in_unit_test ... ok
+test gate_entity_no_anemia::tests::base_requires_if_touched ... ok
+test gate_entity_no_anemia::tests::parse_full_flags ... ok
+test gate_env_dotenv_shell_hazard::tests::detects_unquoted_pipe ... ok
+test gate_entity_no_anemia::tests::scan_errors_are_json_when_requested ... ok
+test gate_env_dotenv_shell_hazard::tests::detects_unquoted_space ... ok
+test gate_env_dotenv_shell_hazard::tests::detects_unquoted_tab ... ok
+test gate_env_dotenv_shell_hazard::tests::ignores_quoted_metachar ... ok
+test gate_env_dotenv_shell_hazard::tests::ignores_quoted_whitespace ... ok
+test gate_env_dotenv_shell_hazard::tests::rejects_source_dotenv_in_shell ... ok
+test gate_event_manager_port::tests::detects_concat_evasion_in_prod ... ok
+test gate_event_manager_port::tests::aut114_rejects_store_backed_and_event_path_is_file_in_prod ... ok
+test gate_event_manager_port::tests::workspace_member_roots_includes_daemon_runtime_and_core ... ok
+test gate_event_manager_port::tests::ignores_cfg_test_block ... ok
+test gate_evolution::tests::map_fetch_outcome_timeout_ca14 ... ok
+test gate_evolution::tests::material_prefixes_exclude_evolution ... ok
+test gate_evolution::tests::path_is_material_matches_prefix_boundaries ... ok
+test gate_evolution::tests::range_touches_material_detects_genome_paths ... ok
+test gate_entity_no_anemia::tests::if_touched_empty_range_passes ... ok
+Inicializado repositorio Git vacío en /tmp/.tmpKQERb9/.git/
+Inicializado repositorio Git vacío en /tmp/.tmp9CpAG5/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpUedKwx/.git/
+Inicializado repositorio Git vacío en /tmp/.tmpnE3TdI/.git/
+[main (commit-raíz) 2b97826] base
+ 3 files changed, 4 insertions(+)
+ create mode 100644 SddIA/engine/execute-process/src/engine/eda_event_token_hygiene.rs
+ create mode 100644 SddIA/tools/sddia-qa/allowlists/eda-unit-backend.toml
+ create mode 100644 SddIA/tools/sddia-qa/src/gate_eda_unit_no_real_backend.rs
+[main (commit-raíz) 2b97826] base
+ 3 files changed, 4 insertions(+)
+ create mode 100644 SddIA/engine/execute-process/src/engine/eda_event_token_hygiene.rs
+ create mode 100644 SddIA/tools/sddia-qa/allowlists/eda-unit-backend.toml
+ create mode 100644 SddIA/tools/sddia-qa/src/gate_eda_unit_no_real_backend.rs
+Cambiado a nueva rama 'feat/test'
+Cambiado a nueva rama 'feat/test'
+[main (commit-raíz) e503e8f] base
+ 3 files changed, 4 insertions(+)
+ create mode 100644 SddIA/engine/execute-process/src/engine/eda_event_token_hygiene.rs
+ create mode 100644 SddIA/tools/sddia-qa/allowlists/eda-unit-backend.toml
+ create mode 100644 SddIA/tools/sddia-qa/src/gate_eda_unit_no_real_backend.rs
+[main (commit-raíz) 1460321] init
+Cambiado a nueva rama 'feat/test'
+test gate_evolution::tests::resolve_base_fresh_origin_main_skips_fetch_ca6 ... ok
+test gate_no_env_bypass::tests::ignores_sddia_lab_skip_inside_cfg_test ... ok
+Inicializado repositorio Git vacío en /tmp/.tmptoqKoH/.git/
+test gate_no_env_bypass::tests::rejects_sddia_lab_skip_in_migrated_prod_code ... ok
+test gate_prompt_invariants::tests::prompt_invariants_ac1_oracle_ola0_present ... ok
+test gate_prompt_invariants::tests::prompt_invariants_ac2_anti_evasion_present ... ok
+test gate_prompt_invariants::tests::prompt_invariants_ac3_hermetic_and_entity_manager_present ... ok
+test gate_prompt_invariants::tests::prompt_invariants_ac4_host_parity_and_role_separation_present ... ok
+[main (commit-raíz) 65d0606] init
+test migrate_evolution_history::tests::hash_parity_with_evolution_register ... ok
+test gate_allowlist_ratchet::tests::ratchet_rejects_growth_without_clarify_laudo ... ok
+test gate_allowlist_ratchet::tests::ratchet_allows_growth_with_clarify_laudo ... ok
+test migrate_evolution_history::tests::lote_borrador_is_l4 ... ok
+test migrate_evolution_history::tests::map_tipo_default_modificacion ... ok
+test reseal_diff_validacion::tests::ac3_rejects_head_symbolic ... ok
+test reseal_diff_validacion::tests::ac3_rejects_short_sha ... ok
+test migrate_evolution_history::tests::lote_nombre_is_l3 ... ok
+test migrate_evolution_history::tests::lote_skip_canonical ... ok
+test reseal_diff_validacion::tests::aut178_resealed_event_skipped_presented_absent_outcome_serializes ... ok
+test run_cargo_test::tests::accepts_leading_double_dash_separator ... ok
+test run_cargo_test::tests::allows_test_threads_passthrough ... ok
+test run_cargo_test::tests::denies_manifest_path ... ok
+test run_cargo_test::tests::denies_shellish_package ... ok
+test run_cargo_test::tests::parses_minimal_package_lib_filter ... ok
+test telemetry_session_close::tests::rejects_bad_calendar_date ... ok
+test telemetry_rollup::tests::aut209_daily_rollup_report_shape_serializes_enrichment ... ok
+test telemetry_session_close::tests::session_window_is_deterministic ... ok
+test gate_allowlist_ratchet::tests::ratchet_allows_same_or_smaller_allowlist ... ok
+test tests::recalc_covers_core_and_codex_process_roots ... ok
+test workspace_prune::tests::prune_empty_is_idempotent ... ok
+test gate_allowlist_ratchet::tests::repo_allowlist_ratchet_passes ... ok
+test verify_hooks::tests::detects_missing_executable_bit ... ok
+test verify_hooks::tests::fix_is_idempotent ... ok
+test workspace_prune::tests::hook_timing_jsonl_append_from_hook_common ... ok
+test gate_evolution::tests::git_timed_kills_process_within_budget_ca14 ... ok
+[HEAD desacoplado bf697a3a] probe
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_aut244_evo_test_probe.txt
+[HEAD desacoplado ba60c592] evo
+ 2 files changed, 13 insertions(+)
+ create mode 100644 SddIA/evolution/70784c14-3201-48f9-b552-99b1f81fbf66.md
+test evolution_write::evolution_write::aut244_second_evolution_write_is_idempotent_after_commit ... ok
+test gate_evolution::tests::resolve_base_sync_fetch_timeout_declares_outcome_ca14 ... ok
+
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+
+     Running unittests src/lib.rs (<TMP>
+
+running 50 tests
+test dto_v2::tests::check_outcome_pending_not_closed ... ok
+test dto_v2::tests::execution_derived_counts_applied ... ok
+test dto_v2::tests::git_sha40_in_execution_roundtrip ... ok
+test dto_v2::tests::objectives_rejects_empty_criteria ... ok
+test dto_v2::tests::objectives_rejects_unknown_field ... ok
+test epoch::tests::mixed_when_json_plus_orphan_md_slot ... ok
+test fs_dual_store::tests::legacy_v1_dir_rejects_dual_write ... ok
+test epoch::tests::v1_alias_refactor_only_md ... ok
+test fs_dual_store::tests::tamper_state_hash_fails_read ... ok
+test git_sha40::tests::rejects_empty ... ok
+test fs_dual_store::tests::tamper_derived_fails_read ... ok
+test fs_dual_store::tests::v2_write_read_full_roundtrip ... ok
+test epoch::tests::v1_when_only_md ... ok
+test git_sha40::tests::rejects_head ... ok
+test fs_dual_store::tests::seal_validacion_converges_with_state_hash ... ok
+test git_sha40::tests::rejects_short ... ok
+test git_sha40::tests::rejects_non_hex ... ok
+test fs_dual_store::tests::missing_narrative_is_pair_incomplete ... ok
+test ops::check_open_acs::tests::aut313_finding_covers_check_id_matrix ... ok
+test fs_dual_store::tests::tamper_narrative_fails_read ... ok
+test ops::check_open_acs::tests::aut313_prose_does_not_exempt_without_global_apto ... ok
+test ops::check_open_acs::tests::aut313_prose_finding_exempts_check_with_global_apto ... ok
+test git_sha40::tests::accepts_40_hex_normalized_lower ... ok
+test ops::check_open_acs::tests::aut313_substring_does_not_false_positive_ac1_vs_ac10 ... ok
+test ops::check_open_acs::tests::no_apto_outside_non_blocking_still_blocks ... ok
+test ops::check_open_acs::tests::non_blocking_no_apto_with_global_apto_does_not_block ... ok
+test ops::read_validacion::tests::v1_md_still_reads ... ok
+test ops::check_open_acs::tests::non_blocking_does_not_exempt_without_global_apto ... ok
+test ops::check_open_acs::tests::aut313_bare_foo_regression_aut274 ... ok
+test ops::resolve_persist_ref::tests::resolves_raw_path ... ok
+test persist_ref::tests::as_rel_repo_path_roundtrip ... ok
+test persist_ref::tests::canonical_rejects_invalid_slug ... ok
+test ops::resolve_persist_ref::tests::resolves_kind_slug_canonical ... ok
+test persist_ref::tests::parse_existing_rejects_dot_dot ... ok
+test persist_ref::tests::parse_legacy_singular_without_rename ... ok
+test persist_ref::tests::parse_plural_ok ... ok
+test persist_ref::tests::refactor_canonical_uses_plural ... ok
+test ops::reseal_validacion::tests::aut325_reseal_canonicalizes_legacy_checks_without_dropping_extras ... ok
+test schema_emit::tests::write_contract_schemas_to_disk ... ignored, materializa contratos en disco; invocar manualmente en forja
+test ops::reseal_validacion::tests::reseal_writes_canonical_sequence_and_seal ... ok
+test validacion_manifest::tests::deserializes_non_blocking_findings ... ok
+test ops::reseal_validacion::tests::aut325_reseal_preserves_body_and_extra_frontmatter ... ok
+test validacion_manifest::tests::na_parses_as_not_applicable_and_closed ... ok
+test validacion_manifest::tests::deserializes_legacy_map_to_sequence ... ok
+test ops::read_validacion::tests::v2_projects_json_to_manifest ... ok
+test validacion_manifest::tests::open_check_ids_skip_not_applicable ... ok
+test persist_ref::tests::canonical_write_is_plural ... ok
+test persist_ref::tests::parse_preserves_historic_long_slug ... ok
+test validacion_manifest::tests::serializes_sequence_canonical ... ok
+test objectives_manifest::tests::parses_criteria_yaml ... ok
+
+test result: ok. 49 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (<TMP>
+
+running 6 tests
+test tests::meta_absent_fails ... ok
+test tests::std_artifact_fs_uses_atomic_write_in_impl ... ok
+test tests::extra_field_rejected ... ok
+test tests::unknown_op_errors_without_side_effects ... ok
+test tests::resolve_persist_ref_op ... ok
+test tests::v2_write_read_patch_seal_validate_fake_fs ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sddia_io
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sddia_qa
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sw_cycle_persist
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+
+=== DCC PRE-PR SUITE ===
+
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+{"checked_schemas":18,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+{"ok":true,"scanned_files":469,"violation_count":0,"violations":[]}
+{"ok":true,"scanned_files":441,"violation_count":0,"violations":[]}
+{"ok":true,"dotenv_files_scanned":2,"shell_files_scanned":212,"violation_count":0,"violations":[]}
+OK: test-vault-literal-dotenv-load
+
+running 56 tests
+.......................................................[HEAD desacoplado ef8bf766] test: ca12 dcc
+ 1 file changed, 1 insertion(+)
+ create mode 100644 SddIA/tools/_ca12_smoke_probe.txt
+.
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1322 filtered out; finished in 3.03s
+

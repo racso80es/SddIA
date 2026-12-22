@@ -1,5 +1,6 @@
 //! PersistRef — escritura canónica plural; lectura alias singular (D-P3 / AC-1).
 
+use sddia_core::primitives::{RelRepoPath, Slug};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -56,13 +57,12 @@ impl PersistRef {
         if trimmed.is_empty() {
             return Err(PersistRefError::EmptySlug);
         }
-        if trimmed.contains('/') || trimmed.contains("..") {
-            return Err(PersistRefError::InvalidPath(slug));
-        }
-        let relative_path = format!("{}/{}", kind.canonical_root(), trimmed);
+        let parsed = Slug::parse(trimmed).map_err(|e| PersistRefError::InvalidPath(e.to_string()))?;
+        let relative_path = format!("{}/{}", kind.canonical_root(), parsed.as_str());
+        RelRepoPath::parse(&relative_path).map_err(|e| PersistRefError::InvalidPath(e.to_string()))?;
         Ok(Self {
             kind,
-            slug: trimmed.to_string(),
+            slug: parsed.as_str().to_string(),
             legacy_alias: false,
             relative_path,
         })
@@ -71,13 +71,14 @@ impl PersistRef {
     /// Acepta plural canónico y alias singular `docs/refactor/<slug>` sin mutar histórico.
     pub fn parse_existing(path: &str) -> Result<Self, PersistRefError> {
         let raw = path.trim().trim_start_matches("./");
+        RelRepoPath::parse(raw).map_err(|e| PersistRefError::InvalidPath(e.to_string()))?;
         let parts: Vec<&str> = raw.split('/').filter(|p| !p.is_empty()).collect();
         if parts.len() < 3 || parts[0] != "docs" {
             return Err(PersistRefError::InvalidPath(path.to_string()));
         }
         let root = parts[1];
         let slug = parts[2];
-        if slug.is_empty() || slug.contains("..") {
+        if slug.is_empty() {
             return Err(PersistRefError::InvalidPath(path.to_string()));
         }
         let (kind, legacy) = match root {
@@ -118,6 +119,10 @@ impl PersistRef {
     pub fn canonical_relative_path(&self) -> String {
         format!("{}/{}", self.kind.canonical_root(), self.slug)
     }
+
+    pub fn as_rel_repo_path(&self) -> Result<RelRepoPath, PersistRefError> {
+        RelRepoPath::parse(&self.relative_path).map_err(|e| PersistRefError::InvalidPath(e.to_string()))
+    }
 }
 
 #[cfg(test)]
@@ -151,5 +156,30 @@ mod tests {
         let r = PersistRef::parse_existing("./docs/fixes/bug-1").unwrap();
         assert_eq!(r.as_relative_path(), "docs/fixes/bug-1");
         assert!(!r.is_legacy_alias());
+    }
+
+    #[test]
+    fn canonical_rejects_invalid_slug() {
+        assert!(PersistRef::canonical(PersistKind::Feature, "Bad_Slug").is_err());
+    }
+
+    #[test]
+    fn parse_existing_rejects_dot_dot() {
+        assert!(PersistRef::parse_existing("docs/features/../x").is_err());
+    }
+
+    #[test]
+    fn parse_preserves_historic_long_slug() {
+        let long = "a".repeat(80);
+        let path = format!("docs/features/{long}");
+        let r = PersistRef::parse_existing(&path).unwrap();
+        assert_eq!(r.slug().len(), 80);
+    }
+
+    #[test]
+    fn as_rel_repo_path_roundtrip() {
+        let r = PersistRef::canonical(PersistKind::Feature, "sw-cycle-persist-v2").unwrap();
+        let p = r.as_rel_repo_path().unwrap();
+        assert_eq!(p.as_str(), "docs/features/sw-cycle-persist-v2");
     }
 }

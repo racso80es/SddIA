@@ -35,7 +35,7 @@ impl ArtifactFsPort for FakeArtifactFs {
         let g = self.files.lock().expect("fake fs lock");
         g.get(&key)
             .cloned()
-            .ok_or_else(|| ArtifactFsError::NotFound(key))
+            .ok_or(ArtifactFsError::NotFound(key))
     }
 
     fn write_text(&self, relative_path: &str, content: &str) -> Result<(), ArtifactFsError> {

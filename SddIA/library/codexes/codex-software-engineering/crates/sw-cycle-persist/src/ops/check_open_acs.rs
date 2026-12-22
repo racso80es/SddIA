@@ -1,10 +1,17 @@
 //! check_open_acs — ACs abiertos cruzando objectives + validacion.
+//! En época v2 lee `objectives.json` (D-V1OPS).
 
+use crate::domain_computer::SeDomainComputer;
+use crate::dto_v2::objectives::{CriterionStatusV2, ObjectivesPayloadV2};
+use crate::epoch::{detect_epoch, ExpedienteEpoch};
+use crate::fs_dual_store::FsDualArtifactStore;
 use crate::objectives_manifest::ObjectivesManifest;
 use crate::ops::read_validacion::read_validacion;
 use crate::persist_ref::PersistRef;
 use crate::ports::ArtifactFsPort;
+use crate::slots::locator_for;
 use crate::validacion_manifest::CheckResult;
+use sddia_core::ports::cycle_artifact_store::{DualArtifactStore, DualReadRequest, ReadMode};
 
 /// True si `finding` (posiblemente prosa PPR) cubre `check_id` como token/prefijo acotado.
 /// Fail-closed ante subcadena (p. ej. `AC-1` no cubre `AC-10`).
@@ -41,19 +48,58 @@ fn is_id_continuation(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
 }
 
+fn open_from_objectives_v2(
+    fs: &dyn ArtifactFsPort,
+    persist: &PersistRef,
+) -> Result<Vec<String>, String> {
+    let json_path = format!("{}/objectives.json", persist.as_relative_path());
+    if !fs.exists(&json_path) {
+        return Ok(Vec::new());
+    }
+    let loc = locator_for(persist.as_relative_path(), "objectives").map_err(|e| e.to_string())?;
+    let store = FsDualArtifactStore::new(fs);
+    let computer = SeDomainComputer::for_kind("objectives").map_err(|e| e.to_string())?;
+    let read = store
+        .read(
+            DualReadRequest {
+                locator: loc,
+                mode: ReadMode::StateOnly,
+            },
+            &computer,
+        )
+        .map_err(|e| e.to_string())?;
+    let env = match read.envelope {
+        Some(e) => e,
+        None => return Ok(Vec::new()),
+    };
+    let payload: ObjectivesPayloadV2 =
+        serde_json::from_value(env.payload).map_err(|e| format!("objectives v2: {e}"))?;
+    Ok(payload
+        .criteria
+        .iter()
+        .filter(|c| c.status == CriterionStatusV2::Open)
+        .map(|c| c.id.clone())
+        .collect())
+}
+
 pub fn check_open_acs(
     fs: &dyn ArtifactFsPort,
     persist: &PersistRef,
 ) -> Result<Vec<String>, String> {
     let mut open = Vec::new();
-
-    let obj_path = format!("{}/objectives.md", persist.as_relative_path());
-    if fs.exists(&obj_path) {
-        let raw = fs
-            .read_text(&obj_path)
-            .map_err(|e| format!("objectives: {e}"))?;
-        if let Ok(obj) = ObjectivesManifest::from_yaml_or_json(&raw) {
-            open.extend(obj.open_ids());
+    let epoch = detect_epoch(fs, persist).map_err(|e| e.to_string())?;
+    match epoch {
+        ExpedienteEpoch::V2Strict => open.extend(open_from_objectives_v2(fs, persist)?),
+        ExpedienteEpoch::V1ReadOnly => {
+            let obj_path = format!("{}/objectives.md", persist.as_relative_path());
+            if fs.exists(&obj_path) {
+                let raw = fs
+                    .read_text(&obj_path)
+                    .map_err(|e| format!("objectives: {e}"))?;
+                if let Ok(obj) = ObjectivesManifest::from_yaml_or_json(&raw) {
+                    open.extend(obj.open_ids());
+                }
+            }
         }
     }
 
@@ -162,8 +208,6 @@ non_blocking_findings:
         let open = check_open_acs(&fs, &p).unwrap();
         assert!(open.contains(&"foo".to_string()));
     }
-
-    // --- AUT-313 ---
 
     #[test]
     fn aut313_prose_finding_exempts_check_with_global_apto() {

@@ -44,6 +44,10 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | `sddia.cycle.criteria-state` | `1.0.0` | `sddia.cycle.criteria-state.schema.json` | `CriteriaStateDto` |
 | `sddia.cycle.validation-verdict` | `1.0.0` | `sddia.cycle.validation-verdict.schema.json` | `ValidationVerdictDto` |
 | `sddia.cycle.scope-trim-evidence` | `1.0.0` | `sddia.cycle.scope-trim-evidence.schema.json` | `ScopeTrimEvidenceDto` |
+| `sddia.se.objectives` | `2.0.0` | `sddia.se.objectives.schema.json` | `ObjectivesEnvelopeSchema` |
+| `sddia.se.plan` | `2.0.0` | `sddia.se.plan.schema.json` | `PlanEnvelopeSchema` |
+| `sddia.se.execution` | `2.0.0` | `sddia.se.execution.schema.json` | `ExecutionEnvelopeSchema` |
+| `sddia.se.validacion` | `2.0.0` | `sddia.se.validacion.schema.json` | `ValidacionEnvelopeSchema` |
 | `sddia.process.heartbeat` | `1.0.0` | `sddia.process.heartbeat.schema.json` | `ProcessHeartbeatDto` |
 | `sddia.process.fractured` | `1.1.0` | `sddia.process.fractured.schema.json` | `ProcessFracturedDto` |
 | `sddia.process.loop-fingerprint` | `1.0.0` | `sddia.process.loop-fingerprint.schema.json` | `LoopFingerprintDto` |

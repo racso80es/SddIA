@@ -1,0 +1,221 @@
+{
+  "$id": "sddia.se.execution",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "definitions": {
+    "ArtifactIdentitySchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKindSchema"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ArtifactKindSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paired"
+      ],
+      "type": "object"
+    },
+    "ArtifactProducerSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "execution_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "execution_id"
+      ],
+      "type": "object"
+    },
+    "ExecutionDerivedV2": {
+      "additionalProperties": false,
+      "properties": {
+        "applied_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "blocked_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "applied_count",
+        "blocked_ids"
+      ],
+      "type": "object"
+    },
+    "ExecutionItemV2": {
+      "additionalProperties": false,
+      "properties": {
+        "commit_sha": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GitSha40"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/ItemStatusV2"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "ExecutionPayloadV2": {
+      "additionalProperties": false,
+      "properties": {
+        "feature_name": {
+          "type": "string"
+        },
+        "items_applied": {
+          "items": {
+            "$ref": "#/definitions/ExecutionItemV2"
+          },
+          "type": "array"
+        },
+        "phases_closed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "feature_name",
+        "items_applied",
+        "phases_closed"
+      ],
+      "type": "object"
+    },
+    "GitSha40": {
+      "maxLength": 40,
+      "minLength": 40,
+      "type": "string"
+    },
+    "IntegrityBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "narrative_sha256": {
+          "type": "string"
+        },
+        "state_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrative_sha256",
+        "state_sha256"
+      ],
+      "type": "object"
+    },
+    "ItemStatusV2": {
+      "enum": [
+        "applied",
+        "skipped",
+        "blocked"
+      ],
+      "type": "string"
+    },
+    "SealBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "payload_sha256": {
+          "type": "string"
+        },
+        "sealed_at": {
+          "type": "string"
+        },
+        "sealer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload_sha256",
+        "sealed_at",
+        "sealer"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "derived": {
+      "$ref": "#/definitions/ExecutionDerivedV2"
+    },
+    "identity": {
+      "$ref": "#/definitions/ArtifactIdentitySchema"
+    },
+    "integrity": {
+      "$ref": "#/definitions/IntegrityBlockSchema"
+    },
+    "payload": {
+      "$ref": "#/definitions/ExecutionPayloadV2"
+    },
+    "producer": {
+      "$ref": "#/definitions/ArtifactProducerSchema"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "sealed": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SealBlockSchema"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "derived",
+    "identity",
+    "integrity",
+    "payload",
+    "producer",
+    "schema_version"
+  ],
+  "title": "ExecutionEnvelopeSchema",
+  "type": "object"
+}
