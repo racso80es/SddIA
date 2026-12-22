@@ -1,0 +1,21 @@
+AUT-321 — oracle-green (Tekton ejecución)
+branch: fix/aut-321
+execution_id: 4e62a061-29c9-4fe9-878e-9434b51108a1
+
+--- cargo test --lib aut321_resume_blocked ---
+test engine::cli_async::tests::aut321_resume_blocked_gate_allows ... ok
+
+--- cargo test -p execute-process ---
+1371 passed; 1 failed (AUT-323 execution_id_reentry_refreshes_stale_frontmatter: Broken pipe)
+
+--- RUSTFLAGS=-Dwarnings cargo check -p execute-process --lib ---
+Finished `dev` profile — 0 warnings
+
+--- CARGO_TARGET_DIR=SddIA/target cargo build --release -p execute-process -p sddia-qa ---
+Finished `release` profile
+
+--- execute-process --seal-capsules names=["execute-process","sddia-qa"] write_genome=false write_witness=true ---
+count_ok: 2 count_err: 0
+
+--- sddia-qa verify-compiled-capsules --json ---
+binary_count: 41 crate_count: 41 stale_count: 0 missing_count: 0 success: true

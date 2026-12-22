@@ -312,7 +312,7 @@ pub fn run_resume(repo: &Path, args: &[String], flags: &LifecycleCliFlags) -> Or
         .get("status")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    if !matches!(status, "awaiting_agents" | "interrupted") {
+    if !matches!(status, "awaiting_agents" | "interrupted" | "blocked") {
         return envelope_error(
             "ILLEGAL_STATE_TRANSITION",
             "estado no reanudable",
@@ -759,6 +759,41 @@ mod tests {
             .and_then(|d| d.get("error_code"))
             .and_then(|v| v.as_str());
         // Puerta AUT-290: interrupted es reanudable; no ILLEGAL_STATE_TRANSITION por estado.
+        assert_ne!(code, Some("ILLEGAL_STATE_TRANSITION"));
+    }
+
+    #[test]
+    fn aut321_resume_blocked_gate_allows() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut321-resume-blocked";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/x/",
+            Some("docs/fixes/aut-321"),
+            "blocked",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let flags = LifecycleCliFlags {
+            async_boot: false,
+            resume_execution: true,
+            cancel_execution: false,
+            execution_id: Some(eid.into()),
+            grace_ms: 500,
+            raw_detach: false,
+            raw_foreground: false,
+        };
+        let env = run_resume(repo, &[], &flags);
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
         assert_ne!(code, Some("ILLEGAL_STATE_TRANSITION"));
     }
 }
