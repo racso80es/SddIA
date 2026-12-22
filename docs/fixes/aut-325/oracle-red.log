@@ -1,0 +1,58 @@
+AUT-325 Ola 0 — oráculos en rojo (antes de mutar producto)
+captured_at: 2026-12-22
+execution_id: f893bfe5-33ca-4245-be23-f584763fc945
+oracle: MCP fs_read / git_status / run_check(sddia-qa) ; inventario rg vía run_check denegado
+
+=== AC-1 / AC-2 digest L1 (git_rev_resolver.rs:59-72) ===
+RepoGitRevResolver solo guarda `root`; no hay `persist_ref` ni `for_persist`.
+diff_digest invoca:
+  git diff --binary <base> <head>
+hash SHA-256 del parche recortado; emite hex::encode SIN prefijo sha256:
+ausente: -c diff.renames=false
+ausente: :(exclude)<persist>/validacion.md
+ausente: :(exclude)docs/**/validacion.md
+comentario interno: "digest tipado del rango completo"
+ROJO: algoritmo distinto del SSOT de sello.
+
+=== SSOT recompute_digest_excluding_validacion (diff_seal.rs) ===
+git_output recorta whitespace (trim).
+argv:
+  -c diff.renames=false
+  diff
+  {base}..{head}
+  --
+  .
+  :(exclude){persist}/validacion.md
+  :(exclude)docs/**/validacion.md
+digest = sha256:{:x}
+validacion.md de ciclo AUT-324: diff_digest: sha256:5ea08154e96aa64fbda620ca8b9a4a1fa4c49c33e29ca574c8925e18eef8e228
+claves extra presentes: verdict, branch, tracker_ref, agent, … + cuerpo narrativo Argos.
+
+=== AC-3 / AC-4 reseal_validacion.rs:9-41 ===
+Lee ValidacionManifest tipado (serde descarta extras; cuerpo Markdown no entra).
+Actualiza sellos.
+Emite exclusivamente to_canonical_yaml + cuerpo plantilla:
+  # Validación
+  Sello actualizado por sw-cycle-persist.
+Test legado reseal_writes_canonical_sequence_and_seal: afirma diff_digest e id:; NO afirma cuerpo ni extras.
+Camino canónico apply_diff_seal_to_validacion usa seal_markdown y conserva cuerpo/extras.
+ROJO: reseal L1 destruye dictamen y metadatos de ciclo.
+
+=== Inventario RepoGitRevResolver::new / for_persist ===
+run_check executable=rg → CERBERO_DENY: executable not in whitelist
+fs_read:
+  cycle_persist/git_rev_resolver.rs — definición; tests solo FakeGitRevResolver
+  cycle_persist/mod.rs — pub use git_rev_resolver::RepoGitRevResolver (reexport; 0 instanciaciones)
+  cycle_persist/resolve.rs — verify/reseal reciben &dyn GitRevResolverPort; no construyen el adaptador
+  tools/sw-cycle-persist/src/main.rs — RequestGit / FakeGitRevResolver (D7: digest inyectado)
+for_persist: ausente en HEAD
+callers productivos que construyan RepoGitRevResolver: 0 (T2 inventario vacío salvo vacunas nuevas)
+
+=== git_status baseline ===
+?? docs/audits/AUT-325.md
+?? docs/fixes/aut-325/
+repo-baseline-status: branch=fix/aut-325 head=72793b065496479be3632d7f1f8a46ecec73e4e4 porcelain_count=2
+
+=== run_check sddia-qa ===
+executable=sddia-qa → not found on PATH
+reintento SddIA/target/release/sddia-qa → --help OK
