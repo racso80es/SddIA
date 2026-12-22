@@ -10,6 +10,7 @@ use lancedb::arrow::arrow_array::types::Int64Type;
 use lancedb::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 use lancedb::query::{ExecutableQuery, QueryBase};
+use lancedb::table::{CompactionOptions, Duration, OptimizeAction};
 use sddia_core_memory::cognitive::contract::{
     apply_max_tokens, atoms_semantically_equal, effective_status, logical_atom_id,
     DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, HandshakeVersionResult,
@@ -26,6 +27,15 @@ use sddia_core_memory::services::inference_binding::{
 use sddia_core_memory::{EmbeddingGenerator, EMBEDDING_DIM};
 
 pub const TABLE_MEMORY_ATOMS: &str = "memory_atoms";
+
+/// Informe observacional de compactación/prune sobre la tabla `memory_atoms`.
+/// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
+pub struct AtomsCompactReport {
+    pub table: &'static str,
+    pub compacted: bool,
+    pub fragments_removed: Option<usize>,
+    pub old_versions_removed: Option<u64>,
+}
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
@@ -317,6 +327,43 @@ impl LanceDbAtomsAdapter {
         };
         rt().block_on(repo.ensure_table()).map_err(map_store)?;
         Ok(repo)
+    }
+
+    /// Compacta fragmentos y poda versiones antiguas de `TABLE_MEMORY_ATOMS` (API pública pin 0.37.1).
+    /// Idempotente: una segunda llamada debe devolver `Ok` (L-COMPACT / L-THRESHOLD).
+    pub fn compact_versions(&self) -> Result<AtomsCompactReport, MemoryStoreError> {
+        rt().block_on(async {
+            let table = self
+                .db
+                .open_table(TABLE_MEMORY_ATOMS)
+                .execute()
+                .await
+                .map_err(map_lance)?;
+            let compact_stats = table
+                .optimize(OptimizeAction::Compact {
+                    options: CompactionOptions::default(),
+                    remap_options: None,
+                })
+                .await
+                .map_err(map_lance)?;
+            let prune_stats = table
+                .optimize(OptimizeAction::Prune {
+                    older_than: Some(Duration::try_days(0).expect("valid duration")),
+                    delete_unverified: Some(true),
+                    error_if_tagged_old_versions: Some(false),
+                })
+                .await
+                .map_err(map_lance)?;
+            Ok(AtomsCompactReport {
+                table: TABLE_MEMORY_ATOMS,
+                compacted: true,
+                fragments_removed: compact_stats
+                    .compaction
+                    .as_ref()
+                    .map(|m| m.fragments_removed),
+                old_versions_removed: prune_stats.prune.as_ref().map(|m| m.old_versions),
+            })
+        })
     }
 
     async fn ensure_table(&self) -> Result<(), MemoryStoreError> {
@@ -668,5 +715,39 @@ mod tests {
         let dir = tempdir().unwrap();
         let store = LanceDbAtomsAdapter::open(dir.path()).expect("open");
         run_cognitive_memory_contract_suite(&store);
+    }
+
+    #[test]
+    fn aut334_atoms_compact_versions_is_idempotent_and_preserves_rows() {
+        let dir = tempdir().unwrap();
+        let store = LanceDbAtomsAdapter::open(dir.path()).expect("open");
+        let atom = MemoryAtom {
+            id: "rev-aut334".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"k": "compact"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-aut334".into()),
+            domain: Some("dom".into()),
+            collection: Some("col".into()),
+            status: None,
+            superseded_by: None,
+        };
+        store
+            .upsert_atom(UpsertAtomRequest { atom })
+            .expect("upsert");
+        let first = store.compact_versions().expect("compact-1");
+        assert_eq!(first.table, TABLE_MEMORY_ATOMS);
+        assert!(first.compacted);
+        let second = store.compact_versions().expect("compact-2");
+        assert_eq!(second.table, TABLE_MEMORY_ATOMS);
+        assert!(second.compacted);
+        let got = store
+            .get_atom(GetAtomRequest {
+                id: "rev-aut334".into(),
+            })
+            .expect("get after compact");
+        assert_eq!(got.payload["k"], "compact");
+        assert_eq!(got.atom_id.as_deref(), Some("aid-aut334"));
     }
 }

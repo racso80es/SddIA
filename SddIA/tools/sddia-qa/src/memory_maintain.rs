@@ -17,6 +17,7 @@ const ACTION_COMPACT: &str = "compact_versions";
 const ACTION_IMPORT: &str = "import_legacy";
 const OP_COMPACT: &str = "evolution.compact_versions";
 const OP_IMPORT: &str = "evolution.import_legacy";
+const TABLE_ALL: &str = "all";
 
 fn strip_tool_prefix(tool_id: &str) -> &str {
     tool_id.strip_prefix("tool:").unwrap_or(tool_id)
@@ -48,10 +49,10 @@ fn read_request(args: &[String]) -> Result<Value, String> {
     sddia_io::read_capsule_json_from_args(args, false)
 }
 
-/// Normaliza `actions` (default ambas; dedupe preservando orden de primera aparición).
+/// Normaliza `actions` (default sólo compact; dedupe; ambas → import luego compact).
 pub fn normalize_actions(request: &Value) -> Result<Vec<&'static str>, String> {
     let Some(raw) = request.get("actions") else {
-        return Ok(vec![ACTION_COMPACT, ACTION_IMPORT]);
+        return Ok(vec![ACTION_COMPACT]);
     };
     let arr = raw
         .as_array()
@@ -77,7 +78,27 @@ pub fn normalize_actions(request: &Value) -> Result<Vec<&'static str>, String> {
             out.push(mapped);
         }
     }
+    if out.contains(&ACTION_IMPORT) && out.contains(&ACTION_COMPACT) {
+        return Ok(vec![ACTION_IMPORT, ACTION_COMPACT]);
+    }
     Ok(out)
+}
+
+/// `table` omitido en maintain → `all`. Inválido → fail-closed.
+pub fn validate_table(request: &Value) -> Result<&'static str, String> {
+    match request.get("table") {
+        None | Some(Value::Null) => Ok(TABLE_ALL),
+        Some(Value::String(s)) => match s.trim() {
+            "" | "all" => Ok(TABLE_ALL),
+            "evolution" => Ok("evolution"),
+            "memory_atoms" => Ok("memory_atoms"),
+            "thought_graph_collection" => Ok("thought_graph_collection"),
+            other => Err(format!(
+                "table desconocida: '{other}' (admitidas: evolution|memory_atoms|thought_graph_collection|all)"
+            )),
+        },
+        Some(_) => Err("table debe ser string".into()),
+    }
 }
 
 fn validate_legacy_json_rel(request: &Value) -> Result<Option<String>, String> {
@@ -97,12 +118,13 @@ fn validate_legacy_json_rel(request: &Value) -> Result<Option<String>, String> {
     }
 }
 
-fn build_action_envelope(action: &str, legacy_json_rel: Option<&str>) -> Value {
+fn build_action_envelope(action: &str, legacy_json_rel: Option<&str>, table: &str) -> Value {
     match action {
         ACTION_COMPACT => json!({
             "request": {
                 "operation": OP_COMPACT,
                 "repository_path": ".",
+                "table": table,
             }
         }),
         ACTION_IMPORT => {
@@ -204,6 +226,13 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         }
     };
 
+    let table = match validate_table(&request) {
+        Ok(v) => v,
+        Err(e) => {
+            return emit(repo, fail_body(Value::Null, None, &e));
+        }
+    };
+
     let tool_id = match resolve_memory_tool_id(repo, CAP_EVOLUTION_STORE) {
         Ok(id) => id,
         Err(msg) => {
@@ -220,7 +249,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
 
     for action in &actions {
         let op = operation_for(action);
-        let envelope = build_action_envelope(action, legacy_rel.as_deref());
+        let envelope = build_action_envelope(action, legacy_rel.as_deref(), table);
         match invoke_tool_capsule_json(repo, &tool_id, &envelope, false) {
             Ok(cap) => {
                 let ok = capsule_ok(cap.exit_code, &cap.body);
@@ -279,7 +308,15 @@ mod tests {
     fn ac2a_normalize_actions_default() {
         let req = json!({});
         let acts = normalize_actions(&req).expect("default");
-        assert_eq!(acts, vec![ACTION_COMPACT, ACTION_IMPORT]);
+        assert_eq!(acts, vec![ACTION_COMPACT]);
+    }
+
+    #[test]
+    fn aut334_maintain_default_actions_compact_only() {
+        let req = json!({});
+        let acts = normalize_actions(&req).expect("default");
+        assert_eq!(acts, vec![ACTION_COMPACT]);
+        assert!(!acts.contains(&ACTION_IMPORT));
     }
 
     #[test]
@@ -289,6 +326,22 @@ mod tests {
         });
         let acts = normalize_actions(&req).expect("dedupe");
         assert_eq!(acts, vec![ACTION_IMPORT, ACTION_COMPACT]);
+    }
+
+    #[test]
+    fn aut334_maintain_both_actions_canonical_order() {
+        let req = json!({
+            "actions": ["compact_versions", "import_legacy"]
+        });
+        let acts = normalize_actions(&req).expect("both");
+        assert_eq!(acts, vec![ACTION_IMPORT, ACTION_COMPACT]);
+    }
+
+    #[test]
+    fn aut334_maintain_invalid_table_fail_closed() {
+        let req = json!({ "table": "user_preferences" });
+        let err = validate_table(&req).expect_err("invalid table");
+        assert!(err.contains("table desconocida"), "{err}");
     }
 
     #[test]
@@ -361,15 +414,28 @@ mod tests {
 
     #[test]
     fn build_envelopes_ops() {
-        let compact = build_action_envelope(ACTION_COMPACT, None);
+        let compact = build_action_envelope(ACTION_COMPACT, None, TABLE_ALL);
         assert_eq!(compact["request"]["operation"], OP_COMPACT);
         assert_eq!(compact["request"]["repository_path"], ".");
-        let import = build_action_envelope(ACTION_IMPORT, Some(".SddIA/vector_store/evolution"));
+        assert_eq!(compact["request"]["table"], TABLE_ALL);
+        let import = build_action_envelope(ACTION_IMPORT, Some(".SddIA/vector_store/evolution"), TABLE_ALL);
         assert_eq!(import["request"]["operation"], OP_IMPORT);
         assert_eq!(
             import["request"]["legacy_json_rel"],
             ".SddIA/vector_store/evolution"
         );
+    }
+
+    #[test]
+    fn aut334_maintain_propagates_table() {
+        let req = json!({ "table": "memory_atoms" });
+        let table = validate_table(&req).expect("table");
+        assert_eq!(table, "memory_atoms");
+        let compact = build_action_envelope(ACTION_COMPACT, None, table);
+        assert_eq!(compact["request"]["table"], "memory_atoms");
+        assert_eq!(compact["request"]["operation"], OP_COMPACT);
+        let omitted = validate_table(&json!({})).expect("default table");
+        assert_eq!(omitted, TABLE_ALL);
     }
 
     #[test]

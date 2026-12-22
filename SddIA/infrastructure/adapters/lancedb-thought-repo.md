@@ -19,6 +19,14 @@ Implementación host del puerto `ThoughtGraphRepository` (`SddIA/core/memory/`) 
 
 **Active.** Tabla `thought_graph_collection` en URI `{paths.vectorStore}/lancedb/`. Store, get-by-id, hijos por `parent_id`, KNN. Target `wasm32-wasip1` no soportado. Compilación exige `protoc`.
 
+## Mantenimiento
+
+| API | Rol |
+|-----|-----|
+| `LanceDbThoughtRepo::compact_versions` | Compact + prune de versiones vía `Table::optimize` (pin `lancedb = 0.37.1`); `OptimizeAction::Compact` + `Prune` `older_than` 0 días, `delete_unverified: true`. Idempotente. No borra `_versions` a mano. |
+
+El schema thought permanece cerrado (sin columnas nuevas).
+
 ## Delivery
 
 | Campo | Valor |

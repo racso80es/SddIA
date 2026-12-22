@@ -29,6 +29,13 @@ pub struct EvolutionCompactReport {
     pub old_versions_removed: Option<u64>,
 }
 
+/// Conteos de `import_legacy_evolution_json`: inserciones nuevas vs ids ya indexados.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LegacyImportReport {
+    pub imported_count: usize,
+    pub skipped_count: usize,
+}
+
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
 fn rt() -> &'static tokio::runtime::Runtime {
@@ -397,20 +404,28 @@ impl EvolutionStore for LanceDbEvolutionAdapter {
     }
 }
 
+/// Importa JSON legado. Si `id` ya está indexado, no llama `store_event` (evita versión Lance).
+/// `imported_count` cuenta inserciones nuevas; `skipped_count` cuenta ids ya presentes.
 pub fn import_legacy_evolution_json(
     src_dir: &Path,
     adapter: &LanceDbEvolutionAdapter,
-) -> Result<usize, MemoryStoreError> {
+) -> Result<LegacyImportReport, MemoryStoreError> {
     let rd = match fs::read_dir(src_dir) {
         Ok(r) => r,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(LegacyImportReport {
+                imported_count: 0,
+                skipped_count: 0,
+            })
+        }
         Err(e) => {
             return Err(MemoryStoreError::Io {
                 reason: e.to_string(),
             })
         }
     };
-    let mut n = 0usize;
+    let mut imported_count = 0usize;
+    let mut skipped_count = 0usize;
     for ent in rd {
         let ent = ent.map_err(|e| MemoryStoreError::Io {
             reason: e.to_string(),
@@ -433,6 +448,10 @@ pub fn import_legacy_evolution_json(
                 reason: format!("{} missing id", path.display()),
             })?
             .to_string();
+        if adapter.get_event_by_id(&id)?.is_some() {
+            skipped_count += 1;
+            continue;
+        }
         let polarity = polarity_from_str(
             v.get("polarity")
                 .and_then(|x| x.as_str())
@@ -462,9 +481,12 @@ pub fn import_legacy_evolution_json(
             embedding,
         };
         adapter.store_event(event)?;
-        n += 1;
+        imported_count += 1;
     }
-    Ok(n)
+    Ok(LegacyImportReport {
+        imported_count,
+        skipped_count,
+    })
 }
 
 #[cfg(test)]
@@ -587,11 +609,63 @@ mod tests {
         assert!(fixture_name.len() <= 128);
         std::fs::write(json_dir.join(fixture_name), serde_json::to_string(&rec).unwrap()).unwrap();
         let adapter = LanceDbEvolutionAdapter::open(dir.path().join("lancedb")).unwrap();
-        assert_eq!(import_legacy_evolution_json(&json_dir, &adapter).unwrap(), 1);
-        assert_eq!(import_legacy_evolution_json(&json_dir, &adapter).unwrap(), 1);
+        let first = import_legacy_evolution_json(&json_dir, &adapter).unwrap();
+        assert_eq!(first.imported_count, 1);
+        assert_eq!(first.skipped_count, 0);
+        let second = import_legacy_evolution_json(&json_dir, &adapter).unwrap();
+        assert_eq!(second.imported_count, 0);
+        assert_eq!(second.skipped_count, 1);
         assert_eq!(adapter.row_count().unwrap(), 1);
         let got = adapter.get_event_by_id("legacy-1").unwrap().unwrap();
         assert_eq!(got.payload, "legacy-payload");
+    }
+
+    fn lance_hint_version(lance_root: &std::path::Path, table: &str) -> u64 {
+        let hint = lance_root
+            .join(format!("{table}.lance"))
+            .join("_versions")
+            .join("latest_version_hint.json");
+        let text = std::fs::read_to_string(&hint).expect("latest_version_hint");
+        let v: serde_json::Value = serde_json::from_str(&text).expect("hint json");
+        v["version"].as_u64().expect("version")
+    }
+
+    #[test]
+    fn aut334_import_skips_existing_ids_without_new_versions() {
+        let dir = tempdir().unwrap();
+        let json_dir = dir.path().join("evolution");
+        std::fs::create_dir_all(&json_dir).unwrap();
+        let rec = json!({
+            "id": "legacy-aut334",
+            "polarity": "EfficientSymmetry",
+            "payload": "aut334-payload",
+            "operational_metadata": {"k": 1},
+            "embedding": null
+        });
+        let fixture_name = "legacy-aut334.json";
+        assert!(fixture_name.len() <= 128);
+        let fixture_path = json_dir.join(fixture_name);
+        let original = serde_json::to_string(&rec).unwrap();
+        std::fs::write(&fixture_path, &original).unwrap();
+        let lance_root = dir.path().join("lancedb");
+        let adapter = LanceDbEvolutionAdapter::open(&lance_root).unwrap();
+        let first = import_legacy_evolution_json(&json_dir, &adapter).unwrap();
+        assert_eq!(first.imported_count, 1);
+        assert_eq!(first.skipped_count, 0);
+        assert_eq!(adapter.row_count().unwrap(), 1);
+        let versions_after_first = lance_hint_version(&lance_root, TABLE_EVOLUTION);
+        let second = import_legacy_evolution_json(&json_dir, &adapter).unwrap();
+        assert_eq!(second.imported_count, 0);
+        assert_eq!(second.skipped_count, 1);
+        assert_eq!(adapter.row_count().unwrap(), 1);
+        let versions_after_second = lance_hint_version(&lance_root, TABLE_EVOLUTION);
+        assert_eq!(
+            versions_after_second, versions_after_first,
+            "segunda pasada no debe crear versiones Lance"
+        );
+        assert_eq!(std::fs::read_to_string(&fixture_path).unwrap(), original);
+        let got = adapter.get_event_by_id("legacy-aut334").unwrap().unwrap();
+        assert_eq!(got.payload, "aut334-payload");
     }
 
     #[test]

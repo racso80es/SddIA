@@ -41,5 +41,5 @@ Invocado vía DI desde `execute-process`; sin embedding `lancedb` en el orquesta
 
 | Op | Efecto |
 |----|--------|
-| `evolution.compact_versions` | Compacta/prunea versiones de tabla `evolution` |
-| `evolution.import_legacy` | Import JSON legado relativo (`legacy_json_rel` o `{vectorStore}/evolution`); origen retenido |
+| `evolution.compact_versions` | Compacta/prunea versiones. Request `table` ∈ `{evolution, memory_atoms, thought_graph_collection, all}`. Omitido → `evolution` (compat AUT-304). `all` compacta las tres en ese orden. Tabla desconocida → error. El nombre de op se conserva. |
+| `evolution.import_legacy` | Import JSON legado relativo (`legacy_json_rel` o `{vectorStore}/evolution`); origen retenido. Resultado: `imported_count` (inserciones nuevas) y `skipped_count` (ids ya indexados; no reescribe). |
