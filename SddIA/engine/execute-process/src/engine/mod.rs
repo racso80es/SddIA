@@ -107,6 +107,7 @@ pub mod tracker_operations_gate;
 pub mod tracker_outbound;
 pub mod cli_detach;
 pub mod cli_async;
+pub mod cli_inputs;
 pub mod verify_process_integrity;
 
 #[cfg(test)]

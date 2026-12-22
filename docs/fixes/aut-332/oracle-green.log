@@ -1,0 +1,6 @@
+oracle-green AUT-332 smoke --seal-capsules --inputs-file
+exit=0
+stdout_tail={"count_err":0,"count_ok":1,"dry_run":true,"errors":[],"profile":"release","sealed":[{"dry_run":true,"elf_path":"SddIA/target/release/execute-process","name":"execute-process","profile":"release","source_sha256":"sha256:6f26e5797aee279de564590824d24204c66978b2d8ddf2e1ca8a718b98d58c13","status":"dry-run"}]}
+dry_run_propagated=ok
+mutual_exit=1 stderr=--inputs y --inputs-file son mutuamente excluyentes en --seal-capsules
+mutual_reject=ok
