@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-329
 pbi_ref: AUT-329
 document_id: AUT-329
-execution_id: "834d6cf4-dc65-4ae1-995f-8687adbcfd49"
-refinement_execution_id: "74848892-5cf9-474a-8ced-d7b77d6560ca"
+execution_id: 834d6cf4-dc65-4ae1-995f-8687adbcfd49
+refinement_execution_id: 74848892-5cf9-474a-8ced-d7b77d6560ca
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -57,13 +57,13 @@ oracle_evidence:
   custody_execution_md: docs/features/f2-porcelain-paths/execution.md
   custody_implementation_md: docs/features/f2-porcelain-paths/implementation.md
   verify_process_integrity: OK
-  verify_compiled_capsules: 'binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true'
+  verify_compiled_capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
   verify_tools_index: OK
-  cli_repo_baseline_status: 'porcelain_count=3 porcelain_paths relativas porcelain_truncated=false worktree_clean=false'
-  aut329_lib: '11 passed; 0 failed'
-  aut255_lib: '7 passed; 0 failed'
-  sddia_qa_lib: '146 passed; 0 failed'
-  ac4_run_cargo_test: 'ok=true exit_code=0; --lib 146 passed; unittests main.rs 63 passed; doc-tests 0'
+  cli_repo_baseline_status: porcelain_count=3 porcelain_paths relativas porcelain_truncated=false worktree_clean=false
+  aut329_lib: 11 passed; 0 failed
+  aut255_lib: 7 passed; 0 failed
+  sddia_qa_lib: 146 passed; 0 failed
+  ac4_run_cargo_test: ok=true exit_code=0; --lib 146 passed; unittests main.rs 63 passed; doc-tests 0
 git_changes:
   branch: feat/f2-porcelain-paths
   base: main
@@ -78,12 +78,15 @@ git_changes:
   - ?? docs/features/f2-porcelain-paths/
 blocking_findings: []
 non_blocking_findings:
-- 'Cuerpo YAML de plan.md conserva status pending en el bloque narrativo; C3 lee el frontmatter (status done) y phases_closed de execution.md. Argos no reescribe plan.md.'
-- 'oracle-green.log existe y recoge la suite DCC (56 passed) más verify-*; Argos no reejecutó run-dcc-pre-pr-validation-suite.sh (fuera de oráculos AC-1…AC-5 de esta fase).'
+- Cuerpo YAML de plan.md conserva status pending en el bloque narrativo; C3 lee el frontmatter (status done) y phases_closed de execution.md. Argos no reescribe plan.md.
+- oracle-green.log existe y recoge la suite DCC (56 passed) más verify-*; Argos no reejecutó run-dcc-pre-pr-validation-suite.sh (fuera de oráculos AC-1…AC-5 de esta fase).
 - 'verify-diff-digest --json --target-branch main: ok=true, head_sha=a95e95c0f3b153533523dac6c9ef7b97a48668c1, merge_base igual a HEAD; el oráculo no emitió diff_digest — no inventado.'
-- 'Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-329; Argos 0 writes KM.'
-- 'Bloque machine tekton_session_subprocess @ 15:47:56Z tenía TECH NO_APTO; esta sesión copia native_state @ 15:50:22Z y Runtime evidence (session) TECH/GIT APTO.'
-validated_head_sha: a95e95c0f3b153533523dac6c9ef7b97a48668c1
+- Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-329; Argos 0 writes KM.
+- Bloque machine tekton_session_subprocess @ 15:47:56Z tenía TECH NO_APTO; esta sesión copia native_state @ 15:50:22Z y Runtime evidence (session) TECH/GIT APTO.
+validated_head_sha: 7e6ded1987c82d1149d766b549a8770e87ca8e9d
+validated_base_sha: a95e95c0f3b153533523dac6c9ef7b97a48668c1
+validated_tree_sha: 0029a5d944a95b2ff15c6fa9b1d1a3a0c263bc63
+diff_digest: sha256:8c42c68410547cbe00f99aea4d88642f986014038f659e80c714978ecd17e2de
 ---
 
 # Validación — f2-porcelain-paths (`AUT-329`)
