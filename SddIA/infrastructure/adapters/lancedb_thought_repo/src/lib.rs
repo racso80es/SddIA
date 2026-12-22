@@ -5,6 +5,7 @@ use lancedb::arrow::arrow_array::{Array, RecordBatch, RecordBatchIterator};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 use futures::TryStreamExt;
 use lancedb::query::{ExecutableQuery, QueryBase};
+use lancedb::table::{CompactionOptions, Duration, OptimizeAction};
 use sddia_core_memory::error::MemoryStoreError;
 use sddia_core_memory::models::thought_node::ThoughtNode;
 use sddia_core_memory::ports::ThoughtGraphRepository;
@@ -16,6 +17,15 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 pub const TABLE_THOUGHT: &str = "thought_graph_collection";
+
+/// Informe observacional de compactación/prune sobre la tabla `thought_graph_collection`.
+/// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
+pub struct ThoughtCompactReport {
+    pub table: &'static str,
+    pub compacted: bool,
+    pub fragments_removed: Option<usize>,
+    pub old_versions_removed: Option<u64>,
+}
 
 static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
@@ -214,6 +224,43 @@ impl LanceDbThoughtRepo {
         let repo = Self { db };
         rt().block_on(repo.ensure_table())?;
         Ok(repo)
+    }
+
+    /// Compacta fragmentos y poda versiones antiguas de `TABLE_THOUGHT` (API pública pin 0.37.1).
+    /// Idempotente: una segunda llamada debe devolver `Ok` (L-COMPACT / L-THRESHOLD).
+    pub fn compact_versions(&self) -> Result<ThoughtCompactReport, MemoryStoreError> {
+        rt().block_on(async {
+            let table = self
+                .db
+                .open_table(TABLE_THOUGHT)
+                .execute()
+                .await
+                .map_err(map_lance)?;
+            let compact_stats = table
+                .optimize(OptimizeAction::Compact {
+                    options: CompactionOptions::default(),
+                    remap_options: None,
+                })
+                .await
+                .map_err(map_lance)?;
+            let prune_stats = table
+                .optimize(OptimizeAction::Prune {
+                    older_than: Some(Duration::try_days(0).expect("valid duration")),
+                    delete_unverified: Some(true),
+                    error_if_tagged_old_versions: Some(false),
+                })
+                .await
+                .map_err(map_lance)?;
+            Ok(ThoughtCompactReport {
+                table: TABLE_THOUGHT,
+                compacted: true,
+                fragments_removed: compact_stats
+                    .compaction
+                    .as_ref()
+                    .map(|m| m.fragments_removed),
+                old_versions_removed: prune_stats.prune.as_ref().map(|m| m.old_versions),
+            })
+        })
     }
 
     async fn ensure_table(&self) -> Result<(), MemoryStoreError> {
@@ -457,5 +504,22 @@ mod tests {
             Ok(_) => panic!("expected schema incompatible"),
         };
         assert!(matches!(err, MemoryStoreError::SchemaIncompatible { .. }));
+    }
+
+    #[test]
+    fn aut334_thought_compact_versions_is_idempotent_and_preserves_rows() {
+        let dir = tempdir().unwrap();
+        let repo = LanceDbThoughtRepo::open(dir.path().join("lancedb")).unwrap();
+        let original = node("aut334-compact", None, fixture_vec(0.3, 0.7));
+        let id = original.node_id.clone();
+        repo.store_thought(original).unwrap();
+        let first = repo.compact_versions().unwrap();
+        assert_eq!(first.table, TABLE_THOUGHT);
+        assert!(first.compacted);
+        let second = repo.compact_versions().unwrap();
+        assert!(second.compacted);
+        let got = repo.get_thought_by_id(&id).unwrap().expect("row");
+        assert_eq!(got.content, "aut334-compact");
+        assert_eq!(got.node_id, id);
     }
 }

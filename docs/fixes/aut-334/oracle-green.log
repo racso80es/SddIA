@@ -1,0 +1,39 @@
+AUT-334 T5 — oráculos post-fix — Tekton 2026-12-22
+execution_id: 296e2919-446f-40db-87a3-de4274f4a991
+
+=== cargo check ===
+RUSTFLAGS=-Dwarnings cargo check --manifest-path SddIA/Cargo.toml --lib
+  exit 0; Finished dev profile ~19.5s
+
+=== run-cargo-test aut334_ ===
+cargo test -p sddia-infrastructure-lancedb-evolution --lib aut334_
+  exit 0; 1 passed (aut334_import_skips_existing_ids_without_new_versions)
+cargo test -p sddia-infrastructure-lancedb-atoms --lib aut334_
+  exit 0; 1 passed (aut334_atoms_compact_versions_is_idempotent_and_preserves_rows)
+cargo test -p sddia-infrastructure-lancedb-thought --lib aut334_
+  exit 0; 1 passed (aut334_thought_compact_versions_is_idempotent_and_preserves_rows)
+cargo test -p lancedb-memory-adapter aut334_
+  exit 0; 4 passed (satellite table dispatch)
+cargo test -p sddia-qa --lib aut334_
+  exit 0; 4 passed (default compact, D7 order, table fail-closed, propagate table)
+
+=== release build ===
+CARGO_TARGET_DIR=SddIA/target cargo build --release -p sddia-qa -p lancedb-memory-adapter
+  exit 0; duration_sec 1573.52
+
+=== KA-TOR-01 ===
+verify-compiled-capsules --json (pre-seal)
+  success=false stale_count=2 (lancedb-memory-adapter, sddia-qa)
+execute-process --seal-capsules names=[lancedb-memory-adapter,sddia-qa] write_witness=true
+  count_ok=2
+verify-compiled-capsules --json (post-seal)
+  success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+
+=== DCC pre-PR ===
+run-dcc-pre-pr-validation-suite.sh
+  exit 0; verify-tools-index OK; verify-process-integrity OK; verify-compiled-capsules 41/41; capability-contracts ok
+
+=== invariantes ===
+memory-maintain sobre .SddIA/vector_store/: invocaciones 0
+sddia-core / sddia-io: 0 ficheros en diff producto
+docs/todos/: 0

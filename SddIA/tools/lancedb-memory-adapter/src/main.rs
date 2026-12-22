@@ -7,7 +7,7 @@ use sddia_infrastructure_lancedb_evolution::{
     import_legacy_evolution_json, LanceDbEvolutionAdapter, TABLE_EVOLUTION,
 };
 use sddia_infrastructure_lancedb_preferences::{LanceDbPreferenceAdapter, TABLE_PREFERENCES};
-use sddia_infrastructure_lancedb_thought::LanceDbThoughtRepo;
+use sddia_infrastructure_lancedb_thought::{LanceDbThoughtRepo, TABLE_THOUGHT};
 use sddia_infrastructure_lancedb_atoms::{LanceDbAtomsAdapter, TABLE_MEMORY_ATOMS};
 use sddia_core_memory::cognitive::contract::{
     DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest, MemoryAtom, QueryAtomsRequest,
@@ -247,14 +247,75 @@ fn evolution_ingest_telemetry(repo: &Path, req: &Value) -> Result<Value, String>
     }))
 }
 
-fn evolution_compact_versions(repo: &Path, _req: &Value) -> Result<Value, String> {
+fn resolve_compact_table(req: &Value) -> Result<&'static str, String> {
+    match req.get("table") {
+        None | Some(Value::Null) => Ok(TABLE_EVOLUTION),
+        Some(Value::String(s)) => match s.trim() {
+            "" => Ok(TABLE_EVOLUTION),
+            "evolution" => Ok(TABLE_EVOLUTION),
+            "memory_atoms" => Ok(TABLE_MEMORY_ATOMS),
+            "thought_graph_collection" => Ok(TABLE_THOUGHT),
+            "all" => Ok("all"),
+            other => Err(format!(
+                "table desconocida: '{other}' (admitidas: evolution|memory_atoms|thought_graph_collection|all)"
+            )),
+        },
+        Some(_) => Err("table debe ser string".into()),
+    }
+}
+
+fn compact_evolution_table(repo: &Path) -> Result<Value, String> {
     let uri = resolve_lancedb_path(repo)?;
     let adapter = LanceDbEvolutionAdapter::open(&uri).map_err(|e| e.to_string())?;
     let report = with_lancedb_retry(|| adapter.compact_versions())?;
     Ok(json!({
         "table": report.table,
-        "operation": "evolution.compact_versions",
         "compacted": report.compacted,
+    }))
+}
+
+fn compact_atoms_table(repo: &Path) -> Result<Value, String> {
+    let adapter = atoms_open(repo)?;
+    let report = with_lancedb_retry(|| adapter.compact_versions().map_err(|e| e.to_string()))?;
+    Ok(json!({
+        "table": report.table,
+        "compacted": report.compacted,
+    }))
+}
+
+fn compact_thought_table(repo: &Path) -> Result<Value, String> {
+    let uri = resolve_lancedb_path(repo)?;
+    let store = LanceDbThoughtRepo::open(&uri).map_err(|e| e.to_string())?;
+    let report = with_lancedb_retry(|| store.compact_versions())?;
+    Ok(json!({
+        "table": report.table,
+        "compacted": report.compacted,
+    }))
+}
+
+fn evolution_compact_versions(repo: &Path, req: &Value) -> Result<Value, String> {
+    let table = resolve_compact_table(req)?;
+    if table == "all" {
+        let evolution = compact_evolution_table(repo)?;
+        let atoms = compact_atoms_table(repo)?;
+        let thought = compact_thought_table(repo)?;
+        return Ok(json!({
+            "operation": "evolution.compact_versions",
+            "table": "all",
+            "compacted": true,
+            "tables": [evolution, atoms, thought],
+        }));
+    }
+    let one = match table {
+        TABLE_EVOLUTION => compact_evolution_table(repo)?,
+        TABLE_MEMORY_ATOMS => compact_atoms_table(repo)?,
+        TABLE_THOUGHT => compact_thought_table(repo)?,
+        other => return Err(format!("table desconocida: '{other}'")),
+    };
+    Ok(json!({
+        "table": one["table"],
+        "operation": "evolution.compact_versions",
+        "compacted": one["compacted"],
     }))
 }
 
@@ -262,13 +323,14 @@ fn evolution_import_legacy(repo: &Path, req: &Value) -> Result<Value, String> {
     let (legacy_json_rel, src_dir) = resolve_legacy_json_rel(repo, req)?;
     let uri = resolve_lancedb_path(repo)?;
     let adapter = LanceDbEvolutionAdapter::open(&uri).map_err(|e| e.to_string())?;
-    let imported_count =
+    let report =
         with_lancedb_retry(|| import_legacy_evolution_json(&src_dir, &adapter))?;
     Ok(json!({
         "table": TABLE_EVOLUTION,
         "operation": "evolution.import_legacy",
         "legacy_json_rel": legacy_json_rel,
-        "imported_count": imported_count,
+        "imported_count": report.imported_count,
+        "skipped_count": report.skipped_count,
         "source_retained": true,
     }))
 }
@@ -564,6 +626,87 @@ mod tests {
     }
 
     #[test]
+    fn aut334_satellite_dispatches_table_memory_atoms() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        let upserted = run(&json!({
+            "operation": "atoms.upsert",
+            "repository_path": &repo_s,
+            "atom": {
+                "id": "a-aut334",
+                "atom_id": "aid-aut334",
+                "namespace": "ns",
+                "trust_tier": "user_verified",
+                "payload": {"v": 1},
+                "updated_at_unix_s": 1,
+                "domain": "dom",
+                "collection": "col"
+            }
+        }))
+        .unwrap();
+        assert_eq!(upserted["table"], TABLE_MEMORY_ATOMS);
+
+        let compact = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s,
+            "table": "memory_atoms"
+        }))
+        .unwrap();
+        assert_eq!(compact["table"], TABLE_MEMORY_ATOMS);
+        assert_eq!(compact["compacted"], true);
+        assert_eq!(compact["operation"], "evolution.compact_versions");
+    }
+
+    #[test]
+    fn aut334_satellite_dispatches_table_invalid_fails_closed() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        let err = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s,
+            "table": "nope"
+        }));
+        assert!(err.is_err(), "{err:?}");
+        let msg = err.unwrap_err();
+        assert!(msg.contains("table desconocida"), "{msg}");
+    }
+
+    #[test]
+    fn aut334_satellite_dispatches_table_all() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        let compact = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s,
+            "table": "all"
+        }))
+        .unwrap();
+        assert_eq!(compact["table"], "all");
+        assert_eq!(compact["compacted"], true);
+        let tables = compact["tables"].as_array().expect("tables");
+        assert_eq!(tables.len(), 3);
+        assert_eq!(tables[0]["table"], TABLE_EVOLUTION);
+        assert_eq!(tables[1]["table"], TABLE_MEMORY_ATOMS);
+        assert_eq!(tables[2]["table"], TABLE_THOUGHT);
+        for row in tables {
+            assert_eq!(row["compacted"], true);
+        }
+    }
+
+    #[test]
+    fn aut334_satellite_omitted_table_defaults_evolution() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        let compact = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s
+        }))
+        .unwrap();
+        assert_eq!(compact["table"], TABLE_EVOLUTION);
+        assert_eq!(compact["compacted"], true);
+    }
+
+    #[test]
     fn evolution_import_legacy_retains_json_and_rejects_absolute() {
         let dir = fixture_repo();
         let repo = dir.path();
@@ -590,6 +733,7 @@ mod tests {
         .unwrap();
         assert_eq!(imported["table"], TABLE_EVOLUTION);
         assert_eq!(imported["imported_count"], 1);
+        assert_eq!(imported["skipped_count"], 0);
         assert_eq!(imported["source_retained"], true);
         let rel = imported["legacy_json_rel"].as_str().unwrap();
         assert!(!Path::new(rel).is_absolute());
@@ -713,6 +857,7 @@ mod tests {
         assert!(up2["previous_id"].is_string());
     }
 
+    #[test]
     fn thought_store_and_search_roundtrip() {
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();

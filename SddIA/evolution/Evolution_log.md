@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `6696f11c-7553-4efe-a92e-6773df3d909a` | 2026-12-22 | fix/aut-334 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/6696f11c-7553-4efe-a92e-6773df3d909a.md` |
 | `a009ff71-93ad-4d20-a114-7d5857547871` | 2026-12-22 | feat/sw-cycle-persist-rbac-granular — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/a009ff71-93ad-4d20-a114-7d5857547871.md` |
 | `305a7972-c7e6-4a42-ad1e-1c99a01ae06c` | 2026-12-22 | AUT-327 sw-cycle-persist-v2 — Ola 2 DTOs v2, FsDualArtifactStore, contratos sddia.se.*, cápsula meta (tool version 1.0.0 Laudo T5) | CANONICO | `SddIA/evolution/305a7972-c7e6-4a42-ad1e-1c99a01ae06c.md` |
 | `138f8318-50f6-4c10-9952-479089afdbf2` | 2026-12-22 | AUT-326 dual-artifact-store-core — Ola 1 DualArtifactStore sddia-core + norm features-documentation-pattern 1.3.0 | CANONICO | `SddIA/evolution/138f8318-50f6-4c10-9952-479089afdbf2.md` |

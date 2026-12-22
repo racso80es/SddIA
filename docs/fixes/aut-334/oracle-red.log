@@ -1,0 +1,55 @@
+AUT-334 Ola 0 — oráculos en rojo (antes de mutar producto)
+captured_at: 2026-12-22
+execution_id: 296e2919-446f-40db-87a3-de4274f4a991
+oracle: MCP fs_read / git_status / run_check(SddIA/target/release/sddia-qa)
+
+=== AC-1 default actions (memory_maintain.rs) ===
+normalize_actions: actions omitido → Ok(vec![ACTION_COMPACT, ACTION_IMPORT])
+comentario: "Normaliza `actions` (default ambas; ...)"
+test ac2a_normalize_actions_default afirma [compact_versions, import_legacy]
+ROJO: sddia-qa memory-maintain --json sin actions reimporta JSON legado.
+
+=== AC-2 envelope y satélite table ===
+build_action_envelope ACTION_COMPACT:
+  { request: { operation: evolution.compact_versions, repository_path: "." } }
+  ausente: table
+test build_envelopes_ops no afirma table
+evolution_compact_versions(repo, _req) ignora request
+run() match: "evolution.compact_versions" → evolution_compact_versions(&repo, req)
+  abre sólo LanceDbEvolutionAdapter; respuesta table evolution
+ausente: despacho memory_atoms / thought_graph_collection / all
+ROJO: table no se propaga ni se despacha.
+
+=== AC-3 compact_versions atoms/thought ===
+fs_read SddIA/infrastructure/adapters/lancedb_atoms_repo/src/lib.rs
+  fn compact_versions: AUSENTE
+  use lancedb::table::{OptimizeAction, ...}: AUSENTE
+fs_read SddIA/infrastructure/adapters/lancedb_thought_repo/src/lib.rs
+  fn compact_versions: AUSENTE
+ROJO: API compact pin 0.37.1 inexistente en atoms y thought.
+
+=== AC-4 import idempotente por id ===
+import_legacy_evolution_json: por cada *.json llama adapter.store_event(event)?; n += 1
+  ausente: get_event_by_id skip
+  retorno: Result<usize, _> (ficheros procesados, no inserciones nuevas)
+test import_legacy_json_is_idempotent: segunda pasada afirma retorno == 1 y row_count == 1
+  no afirma skip de escritura ni estabilidad de _versions
+ROJO: merge_insert incondicional genera versión Lance por JSON.
+
+=== store vivo (no umbral AC; síntoma) ===
+.SddIA/vector_store/lancedb/evolution.lance/_versions/latest_version_hint.json → {"version":2843}
+memory-store-status --json:
+  evolution.lance uncompacted_versions=904 logical_bytes=48426934
+  memory_atoms.lance uncompacted_versions=175
+  thought_graph_collection.lance uncompacted_versions=20
+  aggregate total_uncompacted_versions=1099
+
+=== git_status baseline ===
+?? docs/audits/AUT-334.md
+?? docs/fixes/aut-334/
+repo-baseline-status: branch=fix/aut-334 head=ef177fb4945be38c1ccdf45aa21773cc15e216a3 porcelain_count=2
+
+=== run_check sddia-qa ===
+executable=sddia-qa → not found on PATH
+reintento SddIA/target/release/sddia-qa → --help OK
+producto aún no mutado tras esta captura.
