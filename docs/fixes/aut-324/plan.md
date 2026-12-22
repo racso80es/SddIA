@@ -6,29 +6,29 @@ branch_name: fix/aut-324
 persist_ref: docs/fixes/aut-324
 tracker_ref: AUT-324
 execution_id: "e0df991b-c303-413b-ade2-402c973350dc"
-agent: dedalo
-phase: design
-status: design-ready
+agent: tekton
+phase: Verificación
+status: done
 norm_ref: features-documentation-pattern
 phases:
   - id: T0
     name: Ola 0 oráculos en rojo
-    status: pending
+    status: done
   - id: T1
     name: Contexto filesystem-ops + sello genoma
-    status: pending
+    status: done
   - id: T2
     name: Restaurar bin Cargo sw-cycle-persist
-    status: pending
+    status: done
   - id: T3
     name: Slug canónico en descubrimiento QA
-    status: pending
+    status: done
   - id: T4
     name: Helper ELF en consumidores shell
-    status: pending
+    status: done
   - id: T5
     name: Rebuild, oráculos verdes y bitácora
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-324
