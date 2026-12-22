@@ -23,11 +23,11 @@ agent: argos
 oracle_evidence_source: tekton_custody_oracle_green
 blocking_findings: []
 non_blocking_findings: []
-validated_head_sha: d8b2dcf8ff66d264cb52f06f5ce4caaf0d1949db
+validated_head_sha: f68ab759a784b5272c196ff8371bca5c4212d411
 execution_id: e0df991b-c303-413b-ade2-402c973350dc
 validated_base_sha: ecfc245107c9a7a61b894f77083c10b0ef38f66e
-validated_tree_sha: cda5f00e729db6cd90b954ebca1272c5fedf81b9
-diff_digest: sha256:7bbc71112384260b4e43caa2f95cce80c6e488780d632b4a728be0973d779b44
+validated_tree_sha: 32af6a3d1715618d0238b267bbd951da45c485c1
+diff_digest: sha256:5ea08154e96aa64fbda620ca8b9a4a1fa4c49c33e29ca574c8925e18eef8e228
 ---
 
 # Validación — AUT-324 (Argos / Verificación)
