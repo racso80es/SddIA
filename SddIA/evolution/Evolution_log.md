@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `138f8318-50f6-4c10-9952-479089afdbf2` | 2026-12-22 | AUT-326 dual-artifact-store-core — Ola 1 DualArtifactStore sddia-core + norm features-documentation-pattern 1.3.0 | CANONICO | `SddIA/evolution/138f8318-50f6-4c10-9952-479089afdbf2.md` |
 | `6d13592b-a302-4d96-907a-259a26808332` | 2026-12-22 | fix/aut-325 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/6d13592b-a302-4d96-907a-259a26808332.md` |
 | `5f6b2546-f620-45a0-a835-1416020b1cd8` | 2026-12-22 | fix/aut-324 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/5f6b2546-f620-45a0-a835-1416020b1cd8.md` |
 | `11c875c7-d0d2-4dc9-9ff3-d00fdcb62301` | 2026-12-22 | fix/aut-324 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/11c875c7-d0d2-4dc9-9ff3-d00fdcb62301.md` |

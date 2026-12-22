@@ -1,7 +1,14 @@
 //! Doble in-memory para suite de contrato Core.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use super::derivable::DerivableComputer;
+use super::dual_port::{
+    DualArtifactStore, DualPatchStateRequest, DualReadRequest, DualReadResult, DualSealRequest,
+    DualValidateRequest, DualValidateResult, DualWriteRequest, DualWriteResult,
+};
+use super::dual_store::{DualInMemoryBackend, DualStoreInner};
 
 use super::contract::{
     ArtifactRef, CriteriaState, CriterionStateItem, GetCriteriaStateRequest,
@@ -19,14 +26,59 @@ struct Inner {
     trims: Vec<ScopeTrimEvidence>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InMemoryCycleArtifactStore {
     inner: Mutex<Inner>,
+    _dual_inner: Arc<Mutex<DualStoreInner>>,
+    dual_backend: DualInMemoryBackend,
+}
+
+impl Default for InMemoryCycleArtifactStore {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl InMemoryCycleArtifactStore {
     pub fn new() -> Self {
-        Self::default()
+        let dual_inner = Arc::new(Mutex::new(DualStoreInner::default()));
+        let dual_backend = DualInMemoryBackend::new_shared(Arc::clone(&dual_inner));
+        Self {
+            inner: Mutex::new(Inner::default()),
+            _dual_inner: dual_inner,
+            dual_backend,
+        }
+    }
+
+    pub fn seed_legacy_narrative(
+        &self,
+        locator: &super::dual_port::DualLocator,
+        narrative_md: String,
+    ) -> Result<(), CycleArtifactStoreError> {
+        self.dual_backend
+            .seed_legacy_narrative(locator, narrative_md)
+    }
+
+    pub fn tamper_state_hash(
+        &self,
+        locator: &super::dual_port::DualLocator,
+    ) -> Result<(), CycleArtifactStoreError> {
+        self.dual_backend.tamper_state_hash(locator)
+    }
+
+    pub fn drop_narrative(
+        &self,
+        locator: &super::dual_port::DualLocator,
+    ) -> Result<(), CycleArtifactStoreError> {
+        self.dual_backend.drop_narrative(locator)
+    }
+
+    pub fn tamper_narrative(
+        &self,
+        locator: &super::dual_port::DualLocator,
+        narrative_md: String,
+    ) -> Result<(), CycleArtifactStoreError> {
+        self.dual_backend.tamper_narrative(locator, narrative_md)
     }
 
     pub fn seed_criteria(&self, artifact_id: &str, items: Vec<CriterionStateItem>) {
@@ -93,6 +145,44 @@ impl CycleArtifactStorePort for InMemoryCycleArtifactStore {
         g.trims.push(evidence.clone());
         let _ = req.artifact;
         Ok(evidence)
+    }
+}
+
+impl DualArtifactStore for InMemoryCycleArtifactStore {
+    fn read(
+        &self,
+        req: DualReadRequest,
+        computer: &dyn DerivableComputer,
+    ) -> Result<DualReadResult, CycleArtifactStoreError> {
+        self.dual_backend.read(req, computer)
+    }
+
+    fn write(
+        &self,
+        req: DualWriteRequest,
+        computer: &dyn DerivableComputer,
+    ) -> Result<DualWriteResult, CycleArtifactStoreError> {
+        self.dual_backend.write(req, computer)
+    }
+
+    fn patch_state(
+        &self,
+        req: DualPatchStateRequest,
+        computer: &dyn DerivableComputer,
+    ) -> Result<DualWriteResult, CycleArtifactStoreError> {
+        self.dual_backend.patch_state(req, computer)
+    }
+
+    fn seal(&self, req: DualSealRequest) -> Result<DualWriteResult, CycleArtifactStoreError> {
+        self.dual_backend.seal(req)
+    }
+
+    fn validate(
+        &self,
+        req: DualValidateRequest,
+        computer: &dyn DerivableComputer,
+    ) -> Result<DualValidateResult, CycleArtifactStoreError> {
+        self.dual_backend.validate(req, computer)
     }
 }
 
