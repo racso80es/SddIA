@@ -1,0 +1,19 @@
+# oracle-red AUT-331 @ 2026-12-22T18:47:00Z
+# Ola 0: tests aut331_* presentes; producto flatten/pre-check ausente.
+# Rutas host omitidas (DA-2).
+
+## sddia-qa run-cargo-test --json -- -p execute-process --lib aut331_
+exit_code: 101
+ok: false
+could not compile `execute-process` (lib test) due to 12 previous errors
+- cannot find function `flatten_rollup_check` in accept_pr_remote_ci.rs
+- cannot find function `classify_rollup_checks` in accept_pr_remote_ci.rs
+- cannot find function `ppr_remote_ci_pre_llm_precheck` in pull_request_review.rs
+- cannot find function `ppr_apply_precheck_assessment` in pull_request_review.rs
+- cannot find function `ppr_apply_remote_ci_precheck_halt` in residual_runner.rs
+
+## sddia-qa run-cargo-test --json -- -p sddia-qa --lib aut331_
+exit_code: 101
+ok: false
+could not compile `sddia-qa` (lib test) due to 2 previous errors
+- cannot find function `flatten_rollup_check` in module execute_process::engine::accept_pr_remote_ci

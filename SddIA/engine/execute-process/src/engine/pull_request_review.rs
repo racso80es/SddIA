@@ -54,7 +54,7 @@ fn truthy_flag(v: &Value, key: &str) -> bool {
     }
 }
 
-fn resolve_lab_skip_remote_pr_ci(inputs: &Value, state: &Value) -> bool {
+pub(crate) fn resolve_lab_skip_remote_pr_ci(inputs: &Value, state: &Value) -> bool {
     if truthy_flag(inputs, "lab_skip_remote_pr_ci_gate")
         || truthy_flag(state, "lab_skip_remote_pr_ci_gate")
     {
@@ -867,6 +867,121 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
     }
 }
 
+
+fn ppr_resolve_precheck_branch(inputs: &Value, state: &Value) -> String {
+    resolve_pr_branch(inputs)
+        .or_else(|| str_field(state, "pr_branch"))
+        .or_else(|| str_field(state, "branch_name"))
+        .unwrap_or_default()
+}
+
+/// Aplica el resultado del assessment al estado PPR y construye el report del peaje.
+pub(crate) fn ppr_apply_precheck_assessment(
+    state: &mut Value,
+    result: Result<super::accept_pr_remote_ci::RemoteCiAssessment, String>,
+) -> Value {
+    match result {
+        Ok(assessment) if assessment.blocked => {
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("ppr_remote_ci_precheck_blocked".into(), json!(true));
+                if let Some(fid) = assessment.friction_id.clone() {
+                    obj.insert("friction_id".into(), json!(fid));
+                }
+                obj.insert("remote_ci_checks".into(), json!(assessment.checks.clone()));
+                if let Some(url) = assessment.pr_url.clone() {
+                    obj.insert("remote_pr_url".into(), json!(url));
+                }
+                obj.insert("accept_pr_handoff".into(), json!(false));
+                obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+                obj.insert("verdict".into(), json!("rechazado"));
+                obj.insert("delivery_state".into(), json!("failed"));
+            }
+            json!({
+                "phase_name": "Pre-check CI remoto",
+                "status": "blocked",
+                "handler": "ppr-remote-ci-pre-llm",
+                "friction_id": assessment.friction_id,
+                "remote_ci_checks": assessment.checks,
+                "remote_pr_url": assessment.pr_url,
+                "llm_invoked": false,
+                "accept_pr_handoff": false,
+                "accept_pr_handoff_status": "blocked",
+            })
+        }
+        Ok(assessment) => json!({
+            "phase_name": "Pre-check CI remoto",
+            "status": "executed",
+            "handler": "ppr-remote-ci-pre-llm",
+            "llm_invoked": false,
+            "blocked": false,
+            "ci_green": assessment.ci_green,
+            "remote_ci_checks": assessment.checks,
+            "remote_pr_url": assessment.pr_url,
+        }),
+        Err(e) => {
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("ppr_remote_ci_precheck_blocked".into(), json!(true));
+                obj.insert("accept_pr_handoff".into(), json!(false));
+                obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+                obj.insert("accept_pr_block_reason".into(), json!(e.clone()));
+                obj.insert("verdict".into(), json!("rechazado"));
+                obj.insert("delivery_state".into(), json!("failed"));
+            }
+            json!({
+                "phase_name": "Pre-check CI remoto",
+                "status": "blocked",
+                "handler": "ppr-remote-ci-pre-llm",
+                "block_reason": e,
+                "llm_invoked": false,
+                "accept_pr_handoff": false,
+                "accept_pr_handoff_status": "blocked",
+            })
+        }
+    }
+}
+
+/// Peaje CI remoto pre-LLM. `None` = no-op (`docs-only` / `merge_already_done`).
+pub(crate) fn ppr_remote_ci_pre_llm_precheck(
+    repo: &Path,
+    inputs: &Value,
+    state: &mut Value,
+) -> Option<Value> {
+    if truthy_flag(inputs, "merge_already_done") || truthy_flag(state, "merge_already_done") {
+        return None;
+    }
+    if is_docs_only_profile(inputs) {
+        return None;
+    }
+    let skip_lab = resolve_lab_skip_remote_pr_ci(inputs, state);
+    let branch = ppr_resolve_precheck_branch(inputs, state);
+    let result = super::accept_pr_remote_ci::assess_for_accept_merge(
+        repo,
+        inputs,
+        state,
+        &branch,
+        skip_lab,
+    );
+    let blocked = match &result {
+        Ok(assessment) => assessment.blocked,
+        Err(_) => true,
+    };
+    let mut report = ppr_apply_precheck_assessment(state, result);
+    if skip_lab {
+        report["skip_lab"] = json!(true);
+    }
+    if blocked {
+        let lifecycle = super::lifecycle_phase_action::apply_review_ci_fail_soft(
+            repo,
+            inputs,
+            false,
+            "pull-request-review",
+        );
+        report["lifecycle_review_ci"] = lifecycle;
+    }
+    Some(report)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1659,6 +1774,132 @@ mod tests {
         let err =
             documental_triage_deterministic(repo, &inputs, &mut state).unwrap_err();
         assert!(err.contains("verify_diff_digest"), "err={err}");
+    }
+
+
+    #[test]
+    fn aut331_precheck_respects_lab_skip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({ "pr_branch": "feat/aut331" });
+        let inputs = json!({
+            "pr_branch": "feat/aut331",
+            "lab_skip_remote_pr_ci_gate": true,
+            "qa_profile": "full"
+        });
+        let report = ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state)
+            .expect("peaje registrado con skip_lab");
+        assert_ne!(report["status"], "blocked");
+        assert_eq!(report["handler"], "ppr-remote-ci-pre-llm");
+        assert_ne!(
+            state.get("ppr_remote_ci_precheck_blocked"),
+            Some(&json!(true))
+        );
+        assert!(resolve_lab_skip_remote_pr_ci(&inputs, &state));
+    }
+
+    #[test]
+    fn aut331_precheck_docs_only_skipped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({});
+        let inputs = json!({
+            "pr_branch": "feat/aut331",
+            "qa_profile": PROFILE_DOCS_ONLY
+        });
+        assert!(ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state).is_none());
+        assert!(state.get("ppr_remote_ci_precheck_blocked").is_none());
+        let mut state_merge = json!({ "merge_already_done": true });
+        let inputs_merge = json!({ "pr_branch": "feat/aut331" });
+        assert!(ppr_remote_ci_pre_llm_precheck(repo, &inputs_merge, &mut state_merge).is_none());
+    }
+
+    #[test]
+    fn aut331_pre_llm_zero_invocations_on_failed() {
+        let assessment = crate::engine::accept_pr_remote_ci::RemoteCiAssessment {
+            ci_green: false,
+            pr_url: Some("https://github.com/org/repo/pull/9".into()),
+            friction_id: Some("remote_ci_checks_failed".into()),
+            checks: vec![json!({
+                "name": "lint",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "details_url": "https://github.com/org/repo/actions/runs/2"
+            })],
+            blocked: true,
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("abc".into()),
+            merge_commit_oid: None,
+        };
+        let mut state = json!({});
+        let report = ppr_apply_precheck_assessment(&mut state, Ok(assessment));
+        assert_eq!(report["status"], "blocked");
+        assert_eq!(report["llm_invoked"], false);
+        assert_eq!(report["friction_id"], "remote_ci_checks_failed");
+        assert_eq!(report["handler"], "ppr-remote-ci-pre-llm");
+        assert_eq!(state["ppr_remote_ci_precheck_blocked"], true);
+        assert_eq!(state["verdict"], "rechazado");
+        assert_eq!(state["delivery_state"], "failed");
+        let phases = vec![
+            json!({"name": "Preparación de rama"}),
+            json!({"name": "Triaje documental", "delegates_to": ["agent:argos"]}),
+            json!({"name": "Certificación RBAC", "delegates_to": ["agent:cerbero"]}),
+        ];
+        let tail = crate::engine::residual_runner::ppr_apply_remote_ci_precheck_halt(&phases[1..]);
+        assert_eq!(tail.len(), 2);
+        for skipped in &tail {
+            assert_eq!(skipped["status"], "skipped");
+            assert_eq!(skipped["reason"], "remote_ci_precheck_blocked");
+        }
+    }
+
+    #[test]
+    fn aut331_pre_llm_zero_invocations_on_pending() {
+        let assessment = crate::engine::accept_pr_remote_ci::RemoteCiAssessment {
+            ci_green: false,
+            pr_url: Some("https://github.com/org/repo/pull/9".into()),
+            friction_id: Some("remote_ci_checks_pending".into()),
+            checks: vec![json!({
+                "name": "smoke",
+                "status": "IN_PROGRESS",
+                "conclusion": ""
+            })],
+            blocked: true,
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("abc".into()),
+            merge_commit_oid: None,
+        };
+        let mut state = json!({});
+        let report = ppr_apply_precheck_assessment(&mut state, Ok(assessment));
+        assert_eq!(report["status"], "blocked");
+        assert_eq!(report["llm_invoked"], false);
+        assert_eq!(report["friction_id"], "remote_ci_checks_pending");
+        assert_eq!(state["ppr_remote_ci_precheck_blocked"], true);
+        assert_eq!(state["accept_pr_handoff"], false);
+        assert_eq!(state["accept_pr_handoff_status"], "blocked");
+    }
+
+    #[test]
+    fn aut331_handoff_still_calls_assess_for_accept_merge() {
+        let src = include_str!("pull_request_review.rs");
+        let start = src
+            .find("fn handoff_accept_pr")
+            .expect("handoff_accept_pr presente");
+        let body = &src[start..];
+        let end = body
+            .find("\nfn ppr_resolve_precheck_branch")
+            .or_else(|| body.find("\n#[cfg(test)]"))
+            .unwrap_or(body.len());
+        let handoff = &body[..end];
+        assert!(
+            handoff.contains("assess_for_accept_merge"),
+            "handoff debe conservar el call-site de assess_for_accept_merge"
+        );
+        assert!(
+            handoff.contains("resolve_lab_skip_remote_pr_ci"),
+            "handoff debe conservar resolve_lab_skip_remote_pr_ci"
+        );
+        assert!(handoff.contains("if !verdict_ok"));
     }
 
 }

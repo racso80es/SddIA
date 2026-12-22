@@ -1,0 +1,26 @@
+# oracle-green.log — AUT-331 ppr-ci-gate-details-url (relay desbloqueo Vía B)
+
+## Prueba hermética evolution_write (sin HOME ni GIT_AUTHOR_* / GIT_COMMITTER_*)
+test engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only ... ok
+test engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_aut244_consecutive_evolution_write_single_commit ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1399 filtered out; finished in 4.30s
+
+## cargo test -p execute-process -p sddia-qa
+test result: ok. 1404 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 32.35s
+test result: ok. 151 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+## RUSTFLAGS="-Dwarnings" cargo check --lib -p execute-process -p sddia-qa
+Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+## cargo build --release -p execute-process (y -p sddia-qa por KA-TOR stale)
+Finished `release` profile [optimized] target(s)
+
+## execute-process --seal-capsules
+count_ok: 1 (execute-process); count_ok: 1 (sddia-qa); write_witness: true
+
+## KA-TOR-01 verify-compiled-capsules --json (post-sello)
+success: true; binary_count: 41; crate_count: 41; stale_count: 0; missing_count: 0
+
+## run-dcc-pre-pr-validation-suite.sh
+verify-compiled-capsules: OK — 41/41 binarios nativos presentes y frescos
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1349 filtered out; finished in 2.33s

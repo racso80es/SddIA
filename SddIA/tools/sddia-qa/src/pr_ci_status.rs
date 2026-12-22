@@ -497,4 +497,75 @@ mod tests {
         assert!(v["pr_ci"].get("blocked").is_some());
         assert!(v["pr_ci"].get("checks").is_some());
     }
+
+    #[test]
+    fn aut331_pr_ci_status_inherits_details_url() {
+        let item = json!({
+            "name": "quality",
+            "status": "completed",
+            "conclusion": "success",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/42",
+            "workflowName": "CI"
+        });
+        let check = execute_process::engine::accept_pr_remote_ci::flatten_rollup_check(&item);
+        let assessment = RemoteCiAssessment {
+            ci_green: true,
+            blocked: false,
+            pr_url: Some("https://github.com/org/repo/pull/1".into()),
+            friction_id: None,
+            checks: vec![check],
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("abc123".into()),
+            merge_commit_oid: None,
+        };
+        let v = assessment_json(&assessment);
+        assert_eq!(v["checks"][0]["name"], "quality");
+        assert_eq!(v["checks"][0]["status"], "COMPLETED");
+        assert_eq!(v["checks"][0]["conclusion"], "SUCCESS");
+        assert_eq!(
+            v["checks"][0]["details_url"],
+            "https://github.com/org/repo/actions/runs/42"
+        );
+        assert_eq!(v["checks"][0]["workflow_name"], "CI");
+        assert!(v.get("ci_green").is_some());
+        assert!(v.get("blocked").is_some());
+        assert!(v.get("pr_state").is_some());
+        assert!(v.get("head_ref_oid").is_some());
+    }
+
+    #[test]
+    fn aut331_checks_no_absolute_host_paths() {
+        let item = json!({
+            "name": "quality",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/9",
+            "workflowName": "CI"
+        });
+        let check = execute_process::engine::accept_pr_remote_ci::flatten_rollup_check(&item);
+        let assessment = RemoteCiAssessment {
+            ci_green: false,
+            blocked: true,
+            pr_url: Some("https://github.com/org/repo/pull/2".into()),
+            friction_id: Some("remote_ci_checks_failed".into()),
+            checks: vec![check],
+            pr_state: Some("OPEN".into()),
+            head_ref_oid: Some("deadbeef".into()),
+            merge_commit_oid: None,
+        };
+        let v = assessment_json(&assessment);
+        let envelope = json!({
+            "success": true,
+            "branch": "feat/demo",
+            "pr_ci": v,
+            "proofs": json!({})
+        });
+        let raw = serde_json::to_string(&envelope).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
+        assert_eq!(
+            envelope["pr_ci"]["checks"][0]["details_url"],
+            "https://github.com/org/repo/actions/runs/9"
+        );
+    }
+
 }

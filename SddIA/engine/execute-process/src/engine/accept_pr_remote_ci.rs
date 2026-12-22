@@ -127,6 +127,85 @@ fn extract_pr_identity(payload: &Value) -> (Option<String>, Option<String>, Opti
     (pr_state, head_ref_oid, merge_commit_oid)
 }
 
+
+fn nonempty_trimmed_field(item: &Value, key: &str) -> Option<String> {
+    item.get(key)
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Aplana un ítem de `statusCheckRollup`. Campos aditivos se omiten si ausentes (AUT-331 / L-OMIT).
+pub fn flatten_rollup_check(item: &Value) -> Value {
+    let name = item
+        .get("name")
+        .and_then(|v| v.as_str())
+        .or_else(|| item.get("context").and_then(|v| v.as_str()))
+        .unwrap_or("check");
+    let status = item
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    let conclusion = item
+        .get("conclusion")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    let mut obj = serde_json::Map::new();
+    obj.insert("name".into(), json!(name));
+    obj.insert("status".into(), json!(status));
+    obj.insert("conclusion".into(), json!(conclusion));
+    if let Some(url) = nonempty_trimmed_field(item, "detailsUrl") {
+        obj.insert("details_url".into(), json!(url));
+    }
+    if let Some(wf) = nonempty_trimmed_field(item, "workflowName") {
+        obj.insert("workflow_name".into(), json!(wf));
+    }
+    Value::Object(obj)
+}
+
+/// Clasifica pending/failed con status/conclusion del ítem crudo; `checks[]` ya aplanado.
+pub(crate) fn classify_rollup_checks(items: &[Value]) -> (Vec<Value>, Vec<String>, Vec<String>) {
+    let mut checks = Vec::new();
+    let mut pending = Vec::new();
+    let mut failed = Vec::new();
+    for item in items {
+        let check = flatten_rollup_check(item);
+        let name = check
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("check")
+            .to_string();
+        let status = item
+            .get("status")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        let conclusion = item
+            .get("conclusion")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        checks.push(check);
+        let in_flight = matches!(
+            status.as_str(),
+            "IN_PROGRESS" | "QUEUED" | "PENDING" | "WAITING" | "REQUESTED"
+        );
+        let fail_conc = matches!(
+            conclusion.as_str(),
+            "FAILURE" | "FAILED" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
+        );
+        if in_flight || (status != "COMPLETED" && conclusion.is_empty()) {
+            pending.push(name);
+        } else if fail_conc {
+            failed.push(name);
+        }
+    }
+    (checks, pending, failed)
+}
+
 const GH_PR_VIEW_JSON_FIELDS: &str = "state,headRefOid,mergeCommit,statusCheckRollup";
 
 pub fn assess_remote_pr_ci(
@@ -220,44 +299,7 @@ pub fn assess_remote_pr_ci(
             merge_commit_oid,
         });
     }
-    let mut checks = Vec::new();
-    let mut pending = Vec::new();
-    let mut failed = Vec::new();
-    for item in &items {
-        let name = item
-            .get("name")
-            .and_then(|v| v.as_str())
-            .or_else(|| item.get("context").and_then(|v| v.as_str()))
-            .unwrap_or("check");
-        let status = item
-            .get("status")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_ascii_uppercase();
-        let conclusion = item
-            .get("conclusion")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_ascii_uppercase();
-        checks.push(json!({
-            "name": name,
-            "status": status,
-            "conclusion": conclusion,
-        }));
-        let in_flight = matches!(
-            status.as_str(),
-            "IN_PROGRESS" | "QUEUED" | "PENDING" | "WAITING" | "REQUESTED"
-        );
-        let fail_conc = matches!(
-            conclusion.as_str(),
-            "FAILURE" | "FAILED" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
-        );
-        if in_flight || (status != "COMPLETED" && conclusion.is_empty()) {
-            pending.push(name);
-        } else if fail_conc {
-            failed.push(name);
-        }
-    }
+    let (checks, pending, failed) = classify_rollup_checks(&items);
     if !pending.is_empty() {
         return Ok(RemoteCiAssessment {
             ci_green: false,
@@ -532,4 +574,98 @@ mod tests {
         assert_eq!(lab.head_ref_oid, None);
         assert_eq!(lab.merge_commit_oid, None);
     }
+
+    #[test]
+    fn aut331_flatten_copies_details_url_and_workflow_name() {
+        let item = json!({
+            "name": "quality",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/42",
+            "workflowName": "CI"
+        });
+        let check = flatten_rollup_check(&item);
+        assert_eq!(check["name"], "quality");
+        assert_eq!(check["status"], "COMPLETED");
+        assert_eq!(check["conclusion"], "SUCCESS");
+        assert_eq!(
+            check["details_url"],
+            "https://github.com/org/repo/actions/runs/42"
+        );
+        assert_eq!(check["workflow_name"], "CI");
+    }
+
+    #[test]
+    fn aut331_flatten_omits_absent_details_url() {
+        let item = json!({
+            "name": "quality",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "workflowName": "CI",
+            "targetUrl": "https://example.test/status"
+        });
+        let check = flatten_rollup_check(&item);
+        assert_eq!(check["name"], "quality");
+        assert_eq!(check["status"], "COMPLETED");
+        assert_eq!(check["conclusion"], "SUCCESS");
+        assert!(check.get("details_url").is_none());
+        assert_eq!(check["workflow_name"], "CI");
+        assert!(check.get("targetUrl").is_none());
+    }
+
+    #[test]
+    fn aut331_flatten_omits_blank_workflow_name() {
+        let item = json!({
+            "name": "quality",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/7",
+            "workflowName": ""
+        });
+        let check = flatten_rollup_check(&item);
+        assert_eq!(
+            check["details_url"],
+            "https://github.com/org/repo/actions/runs/7"
+        );
+        assert!(check.get("workflow_name").is_none());
+        assert_eq!(check["name"], "quality");
+        assert_eq!(check["status"], "COMPLETED");
+        assert_eq!(check["conclusion"], "SUCCESS");
+    }
+
+    #[test]
+    fn aut331_existing_pending_failed_semantics_unchanged() {
+        let pending_items = vec![json!({
+            "name": "smoke",
+            "status": "IN_PROGRESS",
+            "conclusion": "",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/1",
+            "workflowName": "CI"
+        })];
+        let (checks, pending, failed) = classify_rollup_checks(&pending_items);
+        assert_eq!(pending, vec!["smoke".to_string()]);
+        assert!(failed.is_empty());
+        assert_eq!(checks[0]["name"], "smoke");
+        assert_eq!(checks[0]["status"], "IN_PROGRESS");
+        assert_eq!(
+            checks[0]["details_url"],
+            "https://github.com/org/repo/actions/runs/1"
+        );
+
+        let failed_items = vec![json!({
+            "name": "lint",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://github.com/org/repo/actions/runs/2"
+        })];
+        let (checks, pending, failed) = classify_rollup_checks(&failed_items);
+        assert!(pending.is_empty());
+        assert_eq!(failed, vec!["lint".to_string()]);
+        assert_eq!(checks[0]["conclusion"], "FAILURE");
+        assert_eq!(
+            checks[0]["details_url"],
+            "https://github.com/org/repo/actions/runs/2"
+        );
+    }
+
 }
