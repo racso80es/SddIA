@@ -429,6 +429,11 @@ pub fn verify_diff_seal_ci(
         }));
     }
     for persist_ref in persist_refs {
+        // Paridad AUT-54 / accept-pr: fixtures lab no exigen sello en barrido CI.
+        if persist_ref_is_lab_fixture(&persist_ref) {
+            skipped.push(persist_ref);
+            continue;
+        }
         match validacion_requires_ci_seal_check_at(repo, head_sha, &persist_ref) {
             Ok(true) => {
                 match verify_diff_seal_at_head(repo, head_sha, target_branch, &persist_ref) {
@@ -1317,6 +1322,82 @@ mod tests {
             &feat("fixture-lab-done-gate-lab")
         ));
         assert!(!persist_ref_is_lab_fixture(&feat("real-fix")));
+    }
+
+    /// AUT-328 / CI `verify-diff-digest`: fixtures `fixture-lab-*` sin sello → `skipped`, no `errors`.
+    #[test]
+    fn aut328_verify_diff_seal_ci_skips_lab_fixture_without_seal() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let real = &feat("ci-real-persist");
+        init_repo_main_feat(repo, "feat/ci", real);
+        for slug in [
+            "fixture-lab-done-gate-lab",
+            "fixture-lab-done-gate-lab-both",
+            "fixture-lab-done-gate-lab-review",
+        ] {
+            let fixture = feat(slug);
+            fs::create_dir_all(repo.join(&fixture)).unwrap();
+            fs::write(
+                repo.join(&fixture).join("validacion.md"),
+                "---\nglobal: APTO\n---\n\n# fixture\n",
+            )
+            .unwrap();
+        }
+        fs::write(
+            repo.join(val(real).as_str()),
+            "---\nglobal: APTO\n---\n\n# real sin sello\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "touch fixtures and real"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let report = verify_diff_seal_ci(repo, &head, "main").expect("report");
+        let skipped: Vec<String> = report
+            .get("skipped")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let errors = report
+            .get("errors")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        assert_eq!(errors, 1, "solo el persist real sin sello debe fallar");
+        for slug in [
+            "fixture-lab-done-gate-lab",
+            "fixture-lab-done-gate-lab-both",
+            "fixture-lab-done-gate-lab-review",
+        ] {
+            let p = feat(slug);
+            assert!(
+                skipped.iter().any(|s| s == &p),
+                "fixture {p} debe estar en skipped, got {skipped:?}"
+            );
+        }
+        let err0 = report["errors"][0]["error"]
+            .as_str()
+            .unwrap_or("");
+        assert!(
+            err0.contains(real),
+            "error debe citar persist real: {err0}"
+        );
+        assert!(
+            !err0.contains("fixture-lab-"),
+            "error no debe citar fixture: {err0}"
+        );
     }
 
 
