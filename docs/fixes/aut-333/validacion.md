@@ -63,7 +63,9 @@ non_blocking_findings:
 - UNTRACKED_CURSOR_STALE_NAMES_JSON
 - DOCS_AUDITS_AUT333_OUTSIDE_DOCS_FIXES
 validated_base_sha: 820cf090e62ebeaf96f8a8ba2a42e310ce19abac
-validated_head_sha: 820cf090e62ebeaf96f8a8ba2a42e310ce19abac
+validated_head_sha: dd6bbb89e5614317be88ee6b2c594478371a5b05
+validated_tree_sha: 34a523ce9436917cf061eec84052d51e1f2621df
+diff_digest: sha256:2aef79aa651ccbe393c24f7bf9b20e05f20240edeacc8739ec922be804176a02
 ---
 
 # Validación — AUT-333 (Argos / Verificación)
