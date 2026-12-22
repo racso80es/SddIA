@@ -13,16 +13,16 @@ norm_ref: features-documentation-pattern
 phases:
   - id: T0
     name: Ola 0 oráculos en rojo
-    status: pending
+    status: done
   - id: T1
     name: Alinear lifecycle_flags de blocked
-    status: pending
+    status: done
   - id: T2
     name: Vacunas aut330_ y regresión
-    status: pending
+    status: done
   - id: T3
     name: Rebuild sddia-qa y bitácora
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-330
