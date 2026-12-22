@@ -92,9 +92,9 @@ non_blocking_findings:
 - Sello diff_digest y validated_*_sha diferidos a la fase canónica Sello diff validacion de delivery-close-cycle (no inventados manualmente).
 - Sin cambios en crates prohibidos (sddia-core/, sddia-io/, lancedb-memory-adapter/, Cargo.lock, .SddIA/, docs/todos/).
 validated_base_sha: 352e12dbfb7b08a0fc27f8e52767892a39dce0a1
-validated_head_sha: fc899de0642f015a8384aef09394c510778e67a4
-validated_tree_sha: b632e04dce71258ab28eaff117eaf3aa085eb350
-diff_digest: sha256:a91780dd9a4129e6ac6f4157abc7215ee50d043799f86718dd884f9bc586434e
+validated_head_sha: f375e9ed9c976b5c5b3232c2dff98aa6ece0b340
+validated_tree_sha: 5bb4c71617eccf07c0fd01ff60a277049b192745
+diff_digest: sha256:f772b1e961591c297b6705d431812917c92d545552db6e2c756d6ebcfaf37a01
 ---
 
 # Validación — sw-cycle-persist-rbac-granular (`AUT-328`)
