@@ -38,9 +38,9 @@ non_blocking_findings:
 - DOCS_AUDITS_AUT322_OUTSIDE_DOCS_FIXES
 - LINEAR_ISSUE_BODY_NOT_MATERIALIZED
 validated_base_sha: 67a4ef19d08cd9a8f7da214c05a9ae1ac293ca01
-validated_head_sha: 67a4ef19d08cd9a8f7da214c05a9ae1ac293ca01
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 8c0a0dbc770464ed35b57429abb107fddb9a04d0
+validated_tree_sha: 08ec16a5f56e0f2a38993bb0e1be4d6c35147454
+diff_digest: sha256:1de1b9ae3db9ec06ddf7c6f6a51f2d3d6782f1671bc3aa45af021cff58dd6dc5
 ---
 
 # Validación — AUT-322 (Argos / Verificación)
