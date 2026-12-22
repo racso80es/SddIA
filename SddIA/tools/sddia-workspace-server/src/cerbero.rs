@@ -6,6 +6,43 @@ const SERVER_CONTEXTS: &[&str] = &[
     "system-operations",
 ];
 
+const PERSIST_ORDINARY_OPS: &[&str] = &[
+    "read",
+    "write",
+    "patch_state",
+    "validate",
+    "resolve_persist_ref",
+    "read_validacion",
+    "check_open_acs",
+    "verify_diff_seal",
+];
+
+#[derive(Debug, Clone, Copy)]
+pub struct PersistServerProfile {
+    pub allow_seal: bool,
+}
+
+impl Default for PersistServerProfile {
+    fn default() -> Self {
+        Self { allow_seal: false }
+    }
+}
+
+/// Perfil del servidor para ops de `sw-cycle-persist`. `seal` exige `allow_seal`.
+pub fn persist_op_allowed(profile: &PersistServerProfile, op: &str) -> bool {
+    let op = op.trim();
+    if op.is_empty() || op == "reseal_validacion" {
+        return false;
+    }
+    if PERSIST_ORDINARY_OPS.contains(&op) {
+        return true;
+    }
+    if op == "seal" {
+        return profile.allow_seal;
+    }
+    false
+}
+
 /// Base fija de `shell-executor` (paridad AC-5; sin `SDDIA_SHELL_EXECUTOR_ALLOWLIST`).
 pub fn shell_executor_base_allowlist() -> HashSet<String> {
     let mut base: HashSet<String> = [
@@ -237,5 +274,56 @@ mod tests {
     fn depth_increments() {
         assert_eq!(child_runtime_depth(0), 1);
         assert_eq!(child_runtime_depth(2), 3);
+    }
+
+    #[test]
+    fn ac_aut328_mcp_persist_default_denies_seal() {
+        let profile = PersistServerProfile::default();
+        assert!(persist_op_allowed(&profile, "read"));
+        assert!(persist_op_allowed(&profile, "write"));
+        assert!(persist_op_allowed(&profile, "patch_state"));
+        assert!(persist_op_allowed(&profile, "validate"));
+        assert!(persist_op_allowed(&profile, "resolve_persist_ref"));
+        assert!(!persist_op_allowed(&profile, "seal"));
+        assert!(!persist_op_allowed(&profile, "reseal_validacion"));
+        assert!(!persist_op_allowed(&profile, ""));
+        assert!(!persist_op_allowed(&profile, "unknown"));
+    }
+
+    #[test]
+    fn ac_aut328_mcp_persist_allow_seal_when_explicit() {
+        let profile = PersistServerProfile { allow_seal: true };
+        assert!(persist_op_allowed(&profile, "seal"));
+    }
+
+    #[test]
+    fn ac_aut328_mcp_tool_flag_denied() {
+        let args = vec![
+            "--process".into(),
+            "entity-manager".into(),
+            "--tool".into(),
+            "sw-cycle-persist".into(),
+        ];
+        let err = validate_governed_run_check("sddia-run.sh", &args).unwrap_err();
+        assert!(err.contains("CERBERO_DENY: --tool not authorized via run_check"));
+        let err_eq = validate_governed_run_check(
+            "sddia-run.sh",
+            &[
+                "--process".into(),
+                "entity-manager".into(),
+                "--tool=sw-cycle-persist".into(),
+            ],
+        )
+        .unwrap_err();
+        assert!(err_eq.contains("CERBERO_DENY: --tool not authorized via run_check"));
+    }
+
+    #[test]
+    fn ac_aut328_mcp_cerbero_allow_tool_keeps_generic_deny() {
+        assert!(!cerbero_allow_tool("curl"));
+        assert!(!cerbero_allow_tool("sw_cycle_persist"));
+        assert!(cerbero_allow_tool("fs_read"));
+        assert!(cerbero_allow_tool("git_status"));
+        assert!(cerbero_allow_tool("run_check"));
     }
 }

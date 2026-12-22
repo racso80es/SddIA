@@ -321,10 +321,10 @@ pub fn verify_diff_seal_ppr_gate(
     verify_diff_seal_at_head(repo, head_sha, branch, &rel)
 }
 
-/// Slug bajo raíces `PersistKind` cuyo nombre empieza por `_fixture-` (lab; AUT-54).
+/// Slug bajo raíces `PersistKind` cuyo nombre empieza por `fixture-lab-` (lab; AUT-54).
 pub(crate) fn persist_ref_is_lab_fixture(persist_ref: &str) -> bool {
     match PersistRef::parse_existing(persist_ref) {
-        Ok(p) => p.slug().starts_with("_fixture-"),
+        Ok(p) => p.slug().starts_with("fixture-lab-"),
         Err(_) => false,
     }
 }
@@ -1126,7 +1126,7 @@ mod tests {
         let repo = tmp.path();
         let cycle = &fix("cycle-ap");
         init_repo_main_feat(repo, "fix/cycle", cycle);
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1229,7 +1229,7 @@ mod tests {
     fn aut54_legacy_sweep_skips_lab_fixture_apto_without_seal() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         init_repo_main_feat(repo, "feat/audit", &feat("only-real"));
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
@@ -1248,7 +1248,7 @@ mod tests {
             .status()
             .unwrap();
         validate_for_accept_pr_merge(repo, "feat/audit", "main", None)
-            .expect("legacy barrido no debe fallar solo por fixture _fixture-*");
+            .expect("legacy barrido no debe fallar solo por fixture fixture-lab-*");
     }
 
     #[test]
@@ -1257,7 +1257,7 @@ mod tests {
         let repo = tmp.path();
         let persist = &feat("ap");
         init_repo_main_feat(repo, "feat/ap", persist);
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1305,7 +1305,7 @@ mod tests {
             .unwrap();
         let err = validate_for_accept_pr_merge(repo, "feat/ap", "main", None).unwrap_err();
         assert!(
-            !err.contains("_fixture-"),
+            !err.contains("fixture-lab-"),
             "error must not blame fixture: {err}"
         );
         assert!(err.contains("diff_digest") || err.contains("validated_head_sha"));
@@ -1314,7 +1314,7 @@ mod tests {
     #[test]
     fn persist_ref_is_lab_fixture_detects_slug() {
         assert!(persist_ref_is_lab_fixture(
-            &feat("_fixture-done-gate-lab")
+            &feat("fixture-lab-done-gate-lab")
         ));
         assert!(!persist_ref_is_lab_fixture(&feat("real-fix")));
     }

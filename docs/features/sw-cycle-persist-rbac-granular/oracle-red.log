@@ -1,0 +1,31 @@
+# oracle-red.log — sw-cycle-persist-rbac-granular (AUT-328)
+# Captura Ola 0 antes de genoma productivo T1.
+# Oráculos: sddia-qa run-cargo-test (MCP run_check). Rutas de host omitidas.
+
+## Baseline T0.1
+- git_status porcelain: ?? docs/features/sw-cycle-persist-rbac-granular/ ; ?? docs/audits/AUT-328.md
+- raiz: ausentes .events, orchestration, telemetry, _lab
+- cerbero_di_rbac baseline: 3 passed (ac_r5_*, resolve_policies_from_inputs)
+- sddia-workspace-server baseline: 18 passed
+- verify-compiled-capsules: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+- ELF canonico presente: SddIA/target/release/sw-cycle-persist ; residual sw-cycle-persist-capsule coexistente (no SSOT)
+
+## AC-1 / AC-2 — authorize_persist_operation ausente
+argv: test -p execute-process --lib ac_aut328
+exit_code: 101
+error[E0425]: cannot find function `collect_persist_op_grants` in this scope
+error[E0425]: cannot find function `authorize_persist_operation` in this scope
+could not compile `execute-process` (lib test) due to 4 previous errors
+
+## AC-4 / AC-5 — tools/list sin sw_cycle_persist
+argv: test -p sddia-workspace-server ac_aut328
+exit_code: 101
+test server::tests::ac_aut328_mcp_tools_list_includes_sw_cycle_persist ... FAILED
+names: ["fs_read", "fs_write", "fs_list", "fs_delete", "fs_mkdir", "fs_move", "fs_patch", "git_status", "run_check"]
+
+## AC-4 regresión --tool (ya verde; se registra)
+argv: test -p sddia-workspace-server entity_manager
+exit_code: 0
+entity_manager_argv_accepts_minimal ... ok
+entity_manager_denies_other_process ... ok
+validate_entity_manager_argv L115-117 deniega --tool (CERBERO_DENY: --tool not authorized via run_check)

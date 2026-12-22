@@ -7,6 +7,7 @@ pub struct ProjectConfig {
     pub env_ref: Option<String>,
     pub allowed_executables: HashSet<String>,
     pub docs_paths: std::collections::HashMap<String, String>,
+    pub persist_allow_seal: bool,
 }
 
 pub fn load_project_config(project_root: &Path) -> ProjectConfig {
@@ -15,6 +16,7 @@ pub fn load_project_config(project_root: &Path) -> ProjectConfig {
         env_ref: None,
         allowed_executables: HashSet::new(),
         docs_paths: std::collections::HashMap::new(),
+        persist_allow_seal: false,
     };
     if !path.is_file() {
         return cfg;
@@ -35,6 +37,11 @@ pub fn load_project_config(project_root: &Path) -> ProjectConfig {
                     }
                 }
             }
+            if let Some(Yaml::Mapping(persist)) = mcp.get(Yaml::String("sw_cycle_persist".into())) {
+                if let Some(Yaml::Bool(flag)) = persist.get(Yaml::String("allow_seal".into())) {
+                    cfg.persist_allow_seal = *flag;
+                }
+            }
         }
         if let Some(Yaml::Mapping(docs)) = map.get(Yaml::String("docs".into())) {
             for (k, v) in docs {
@@ -53,4 +60,31 @@ fn extract_frontmatter(text: &str) -> Option<Yaml> {
     let end = rest.find("\n---")?;
     let fm = &rest[..end];
     serde_yaml::from_str(fm).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::TempDir;
+
+    #[test]
+    fn persist_allow_seal_defaults_false() {
+        let td = TempDir::new().unwrap();
+        let cfg = load_project_config(td.path());
+        assert!(!cfg.persist_allow_seal);
+    }
+
+    #[test]
+    fn persist_allow_seal_reads_true() {
+        let td = TempDir::new().unwrap();
+        fs::create_dir_all(td.path().join(".SddIA")).unwrap();
+        fs::write(
+            td.path().join(".SddIA/project.md"),
+            "---\nmcp:\n  sw_cycle_persist:\n    allow_seal: true\n---\n# p\n",
+        )
+        .unwrap();
+        let cfg = load_project_config(td.path());
+        assert!(cfg.persist_allow_seal);
+    }
 }

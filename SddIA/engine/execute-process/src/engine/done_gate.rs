@@ -258,7 +258,7 @@ mod tests {
     fn ac18_linear_done_defers_archive() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = feat("_fixture-done-gate-lab");
+            let persist = feat("fixture-lab-done-gate-lab");
             let persist = persist.as_str();
             let mut state = json!({});
             let out = capsule_feature_pbi_archive(
@@ -276,7 +276,7 @@ mod tests {
     fn ac18_linear_in_review_rejects() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = feat("_fixture-done-gate-lab-review");
+            let persist = feat("fixture-lab-done-gate-lab-review");
             let persist = persist.as_str();
             let err = capsule_feature_pbi_archive(
                 &repo,
@@ -303,7 +303,7 @@ mod tests {
             let out = capsule_feature_pbi_archive(
                 &repo,
                 &json!({
-                    "persist_ref": feat("_fixture-done-gate-lab-both"),
+                    "persist_ref": feat("fixture-lab-done-gate-lab-both"),
                     "related_todo": "docs/todos/pending/PBI-TEST-DONE-GATE-FALLBACK.md",
                 }),
                 &mut state,
@@ -321,7 +321,7 @@ mod tests {
     fn ac20_pre_push_reads_local_proof_without_network() {
         with_lab(|| {
             let repo = find_repo_root().expect("repo");
-            let persist = feat("_fixture-done-gate-lab");
+            let persist = feat("fixture-lab-done-gate-lab");
             let persist = persist.as_str();
             let err = pre_push_check(&repo, Some(persist)).unwrap_err();
             assert!(err.contains("LAB-PBI-CHILD-A"));
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn ac17_git_still_requires_pbi_archived() {
         let repo = find_repo_root().expect("repo");
-        let persist = feat("_fixture-ac17-git-pbi");
+        let persist = feat("fixture-lab-ac17-git-pbi");
         let persist = persist.as_str();
         let persist_dir = repo.join(persist);
         struct RemoveFixtureDir(PathBuf);
@@ -354,7 +354,7 @@ mod tests {
         let val = persist_dir.join("validacion.md");
         fs::write(
             &val,
-            "---\nfeature_name: _fixture-ac17-git-pbi\nglobal: APTO\npbi_archived: false\nbranch: feat/x\n---\n\n# v\n",
+            "---\nfeature_name: fixture-lab-ac17-git-pbi\nglobal: APTO\npbi_archived: false\nbranch: feat/x\n---\n\n# v\n",
         )
         .unwrap();
         let out = capsule_feature_pbi_archive(
@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn ac23_resolve_linear_gate_from_fixture_manifest() {
         let repo = find_repo_root().expect("repo");
-        let g = resolve_done_gate(&repo, &feat("_fixture-done-gate-lab")).unwrap();
+        let g = resolve_done_gate(&repo, &feat("fixture-lab-done-gate-lab")).unwrap();
         assert_eq!(g, DoneGate::Linear);
     }
 
@@ -419,7 +419,7 @@ mod tests {
         let repo = tmp.path();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
         write_core_linear_layout(repo, uuid);
-        let persist = feat("_t-core-linear");
+        let persist = feat("t-core-linear");
         let persist = persist.as_str();
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(
@@ -441,7 +441,7 @@ mod tests {
         let repo = tmp.path();
         let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
         write_core_linear_layout(repo, uuid);
-        let persist = feat("_t-core-no-tracker");
+        let persist = feat("t-core-no-tracker");
         let persist = persist.as_str();
         fs::create_dir_all(repo.join(persist)).unwrap();
         fs::write(

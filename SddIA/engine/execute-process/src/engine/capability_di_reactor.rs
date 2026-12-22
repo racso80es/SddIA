@@ -153,6 +153,23 @@ fn run_sync_chain(
         };
     }
 
+    if let Some(op) = cerbero_di_rbac::persist_requested_op(phase) {
+        if bindings.iter().any(|b| b.provider == "tool:sw-cycle-persist") {
+            let grants = cerbero_di_rbac::collect_persist_op_grants(process_inputs, &policies);
+            if let Err(e) = cerbero_di_rbac::authorize_persist_operation(&policies, &grants, &op) {
+                cerbero_di_rbac::write_cerbero_di_dead_letter(repo, &e, phase_name, process_name);
+                return ChainOutcome {
+                    bindings,
+                    chain_status: "failed",
+                    di_gate_code: None,
+                    cerbero_di_code: Some(e.code.as_str().to_string()),
+                    cerbero_envelope_di_code: None,
+                    error: Some(e.message),
+                };
+            }
+        }
+    }
+
     let packaged: Vec<Value> = bindings
         .iter()
         .map(capability_di_resolver::di_binding_object)

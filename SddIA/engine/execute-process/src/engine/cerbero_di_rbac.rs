@@ -1,4 +1,5 @@
 //! Cerbero RBAC post-gate pre-inject (PBI-042 Hito 3 — R5).
+//! AUT-328: autorización granular por operación de `tool:sw-cycle-persist`.
 
 use super::capability_di_resolver::ResolvedBinding;
 use super::eda_bus_topology::publish_dead_letter_via_port;
@@ -14,6 +15,20 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 const SKIP_ENV: &str = "SDDIA_LAB_SKIP_CAPABILITY_DI";
+const PERSIST_PROVIDER: &str = "tool:sw-cycle-persist";
+const PERSIST_OP_PREFIX: &str = "tool:sw-cycle-persist#";
+const ORDINARY_CONTEXT: &str = "filesystem-ops";
+
+const ORDINARY_OPS: &[&str] = &[
+    "read",
+    "write",
+    "patch_state",
+    "validate",
+    "resolve_persist_ref",
+    "read_validacion",
+    "check_open_acs",
+    "verify_diff_seal",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CerberoDiCode {
@@ -187,6 +202,14 @@ pub fn resolve_requester_policies(process_def: &ProcessDef, process_inputs: &Val
     vec![]
 }
 
+fn persist_policies_for_context(requester_policies: &[String]) -> Vec<String> {
+    requester_policies
+        .iter()
+        .filter(|p| !p.starts_with(PERSIST_OP_PREFIX))
+        .cloned()
+        .collect()
+}
+
 fn provider_allowed_for_requester(
     provider: &str,
     provider_contexts: &[String],
@@ -198,8 +221,186 @@ fn provider_allowed_for_requester(
     if provider_contexts.is_empty() {
         return false;
     }
-    let allowed: HashSet<_> = requester_policies.iter().cloned().collect();
+    let allowed: HashSet<_> = persist_policies_for_context(requester_policies)
+        .into_iter()
+        .collect();
     provider_contexts.iter().any(|c| allowed.contains(c))
+}
+
+fn normalize_persist_op_token(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return None;
+    }
+    if let Some(rest) = t.strip_prefix(PERSIST_OP_PREFIX) {
+        let op = rest.trim();
+        if op.is_empty() {
+            None
+        } else {
+            Some(op.to_string())
+        }
+    } else if t.contains(':') || t.contains('#') {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
+fn collect_ops_from_array(out: &mut HashSet<String>, arr: &[Value]) {
+    for item in arr {
+        if let Some(s) = item.as_str() {
+            if let Some(op) = normalize_persist_op_token(s) {
+                out.insert(op);
+            }
+        }
+    }
+}
+
+/// Recolecta grants de operación de `sw-cycle-persist` (lista, mapa o token `#op`).
+pub fn collect_persist_op_grants(
+    process_inputs: &Value,
+    requester_policies: &[String],
+) -> HashSet<String> {
+    let mut out = HashSet::new();
+    if let Some(allowed_ops) = process_inputs
+        .get("target_executor_rbac")
+        .and_then(|v| v.get("allowed_ops"))
+    {
+        if let Some(arr) = allowed_ops.as_array() {
+            collect_ops_from_array(&mut out, arr);
+        } else if let Some(map) = allowed_ops.as_object() {
+            if let Some(arr) = map.get("sw-cycle-persist").and_then(|v| v.as_array()) {
+                collect_ops_from_array(&mut out, arr);
+            }
+        }
+    }
+    if let Some(arr) = process_inputs
+        .get("target_executor_rbac")
+        .and_then(|v| v.get("allowed_policies"))
+        .and_then(|v| v.as_array())
+    {
+        for item in arr {
+            if let Some(s) = item.as_str() {
+                if s.trim().starts_with(PERSIST_OP_PREFIX) {
+                    if let Some(op) = normalize_persist_op_token(s) {
+                        out.insert(op);
+                    }
+                }
+            }
+        }
+    }
+    for policy in requester_policies {
+        if policy.trim().starts_with(PERSIST_OP_PREFIX) {
+            if let Some(op) = normalize_persist_op_token(policy) {
+                out.insert(op);
+            }
+        }
+    }
+    out
+}
+
+fn persist_deny(op: &str, cause: &str) -> CerberoDiError {
+    CerberoDiError {
+        code: CerberoDiCode::RbacDenied,
+        message: format!(
+            "RBAC deny: provider '{PERSIST_PROVIDER}' op='{op}' cause={cause}"
+        ),
+    }
+}
+
+fn has_ordinary_persist_permission(requester_policies: &[String]) -> bool {
+    requester_policies.iter().any(|p| p == ORDINARY_CONTEXT)
+}
+
+/// Autoriza una operación de `sw-cycle-persist`. Deny → `CerberoDiCode::RbacDenied`.
+pub fn authorize_persist_operation(
+    requester_policies: &[String],
+    op_grants: &HashSet<String>,
+    op: &str,
+) -> Result<(), CerberoDiError> {
+    let op = op.trim();
+    if op.is_empty() {
+        return Err(persist_deny(op, "unknown-op"));
+    }
+    if op == "reseal_validacion" {
+        return Err(persist_deny(op, "reseal-forbidden"));
+    }
+    if ORDINARY_OPS.contains(&op) {
+        if has_ordinary_persist_permission(requester_policies) {
+            return Ok(());
+        }
+        return Err(persist_deny(op, "ordinary-missing"));
+    }
+    if op == "seal" {
+        if !has_ordinary_persist_permission(requester_policies) {
+            return Err(persist_deny(op, "ordinary-missing"));
+        }
+        if op_grants.contains("seal") {
+            return Ok(());
+        }
+        return Err(persist_deny(op, "seal-grant-missing"));
+    }
+    Err(persist_deny(op, "unknown-op"))
+}
+
+pub fn extract_persist_op(payload: &Value) -> String {
+    payload
+        .get("request")
+        .and_then(|r| r.get("op"))
+        .and_then(|v| v.as_str())
+        .or_else(|| payload.get("op").and_then(|v| v.as_str()))
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn persist_inputs_from_payload(payload: &Value) -> Value {
+    payload
+        .get("process_inputs")
+        .cloned()
+        .unwrap_or_else(|| payload.clone())
+}
+
+/// Gate invoke-time: extrae `op` y aplica RBAC granular. Fail-closed.
+pub fn authorize_persist_invoke(
+    repo: &Path,
+    payload: &Value,
+    process_name: Option<&str>,
+) -> Result<(), CerberoDiError> {
+    let op = extract_persist_op(payload);
+    let process_inputs = persist_inputs_from_payload(payload);
+    let policies = if let Some(name) = process_name.filter(|s| !s.trim().is_empty()) {
+        match crate::core::resolver::load_process_def(repo, name) {
+            Ok((_, def, _)) => resolve_requester_policies(&def, &process_inputs),
+            Err(e) => {
+                return Err(CerberoDiError {
+                    code: CerberoDiCode::RbacDenied,
+                    message: format!(
+                        "RBAC deny: provider '{PERSIST_PROVIDER}' op='{op}' cause=ordinary-missing ({e})"
+                    ),
+                });
+            }
+        }
+    } else if process_inputs.get("target_executor_rbac").is_some() {
+        resolve_requester_policies(&ProcessDef::new(), &process_inputs)
+    } else {
+        return Err(persist_deny(&op, "ordinary-missing"));
+    };
+    if policies.is_empty() {
+        return Err(persist_deny(&op, "ordinary-missing"));
+    }
+    let grants = collect_persist_op_grants(&process_inputs, &policies);
+    authorize_persist_operation(&policies, &grants, &op)
+}
+
+pub fn persist_requested_op(phase: &Value) -> Option<String> {
+    phase
+        .get("requested_op")
+        .or_else(|| phase.get("persist_op"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 pub fn write_cerbero_di_dead_letter(
@@ -272,6 +473,16 @@ pub fn validate_di_rbac(
                 ),
             });
         }
+        if provider == PERSIST_PROVIDER
+            && !has_ordinary_persist_permission(&persist_policies_for_context(requester_policies))
+        {
+            return Err(CerberoDiError {
+                code: CerberoDiCode::RbacDenied,
+                message: format!(
+                    "RBAC deny: provider '{provider}' exige {ORDINARY_CONTEXT}; bind no concede seal"
+                ),
+            });
+        }
     }
     Ok(())
 }
@@ -323,7 +534,8 @@ mod tests {
             "SddIA/core/cumulo.paths.json",
             r#"{
   "event_bus": "./.events",
-  "eda_bus": { "dead_letter": "dead-letter" }
+  "eda_bus": { "dead_letter": "dead-letter" },
+  "directories": { "process": "SddIA/process" }
 }"#,
         );
         write_md(
@@ -339,7 +551,36 @@ provides:
 ---
 "#,
         );
+        write_md(
+            root,
+            "SddIA/tools/sw-cycle-persist.md",
+            r#"---
+name: sw-cycle-persist
+context: filesystem-ops
+---
+"#,
+        );
+        write_md(
+            root,
+            "SddIA/actions/crypto-broker.md",
+            r#"---
+name: crypto-broker
+context: quality-assurance
+---
+"#,
+        );
         td
+    }
+
+    fn persist_binding() -> super::super::capability_di_resolver::ResolvedBinding {
+        super::super::capability_di_resolver::ResolvedBinding {
+            capability_id: "persist:cycle".into(),
+            contract: "fs.persist".into(),
+            provider: "tool:sw-cycle-persist".into(),
+            provider_md_rel: "directories.tools/sw-cycle-persist.md".into(),
+            contract_schema_rel: "x".into(),
+            version: "1.0.0".into(),
+        }
     }
 
     #[test]
@@ -395,5 +636,197 @@ provides:
         });
         let p = resolve_requester_policies(&def, &inputs);
         assert_eq!(p, vec!["knowledge-management"]);
+    }
+
+    fn ordinary_policies() -> Vec<String> {
+        vec!["filesystem-ops".into()]
+    }
+
+    #[test]
+    fn ac_aut328_allow_ordinary_read() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        authorize_persist_operation(&ordinary_policies(), &grants, "read").expect("read");
+    }
+
+    #[test]
+    fn ac_aut328_allow_ordinary_write() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        authorize_persist_operation(&ordinary_policies(), &grants, "write").expect("write");
+    }
+
+    #[test]
+    fn ac_aut328_allow_ordinary_patch_state() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        authorize_persist_operation(&ordinary_policies(), &grants, "patch_state")
+            .expect("patch_state");
+    }
+
+    #[test]
+    fn ac_aut328_allow_ordinary_validate() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        authorize_persist_operation(&ordinary_policies(), &grants, "validate").expect("validate");
+    }
+
+    #[test]
+    fn ac_aut328_allow_ordinary_v1_reads() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        for op in [
+            "resolve_persist_ref",
+            "read_validacion",
+            "check_open_acs",
+            "verify_diff_seal",
+        ] {
+            authorize_persist_operation(&ordinary_policies(), &grants, op).expect(op);
+        }
+    }
+
+    #[test]
+    fn ac_aut328_deny_seal_without_grant() {
+        let grants = collect_persist_op_grants(&json!({}), &ordinary_policies());
+        let err =
+            authorize_persist_operation(&ordinary_policies(), &grants, "seal").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+        assert_eq!(err.code.as_str(), "CERBERO_RBAC_DENIED");
+        assert!(err.message.contains("seal-grant-missing"));
+        assert!(err.message.contains("tool:sw-cycle-persist"));
+    }
+
+    #[test]
+    fn ac_aut328_allow_seal_with_hash_token() {
+        let policies = vec![
+            "filesystem-ops".into(),
+            "tool:sw-cycle-persist#seal".into(),
+        ];
+        let grants = collect_persist_op_grants(&json!({}), &policies);
+        authorize_persist_operation(&policies, &grants, "seal").expect("seal hash token");
+    }
+
+    #[test]
+    fn ac_aut328_allow_seal_with_allowed_ops() {
+        let inputs = json!({
+            "target_executor_rbac": {
+                "allowed_policies": ["filesystem-ops"],
+                "allowed_ops": ["seal"]
+            }
+        });
+        let policies = ordinary_policies();
+        let grants = collect_persist_op_grants(&inputs, &policies);
+        authorize_persist_operation(&policies, &grants, "seal").expect("seal allowed_ops");
+
+        let inputs_map = json!({
+            "target_executor_rbac": {
+                "allowed_ops": { "sw-cycle-persist": ["seal"] }
+            }
+        });
+        let grants_map = collect_persist_op_grants(&inputs_map, &policies);
+        authorize_persist_operation(&policies, &grants_map, "seal").expect("seal map");
+    }
+
+    #[test]
+    fn ac_aut328_deny_reseal_and_unknown() {
+        let grants = HashSet::new();
+        let reseal =
+            authorize_persist_operation(&ordinary_policies(), &grants, "reseal_validacion")
+                .unwrap_err();
+        assert_eq!(reseal.code, CerberoDiCode::RbacDenied);
+        assert!(reseal.message.contains("reseal-forbidden"));
+        let unknown =
+            authorize_persist_operation(&ordinary_policies(), &grants, "not-an-op").unwrap_err();
+        assert!(unknown.message.contains("unknown-op"));
+        let empty = authorize_persist_operation(&ordinary_policies(), &grants, "").unwrap_err();
+        assert!(empty.message.contains("unknown-op"));
+    }
+
+    #[test]
+    fn ac_aut328_deny_is_rbac_denied() {
+        let td = fixture_repo();
+        let err = authorize_persist_operation(&ordinary_policies(), &HashSet::new(), "seal")
+            .unwrap_err();
+        assert_eq!(err.code.as_str(), "CERBERO_RBAC_DENIED");
+        write_cerbero_di_dead_letter(td.path(), &err, "invoke", "feature");
+    }
+
+    #[test]
+    fn ac_aut328_bind_allows_persist_provider_without_granting_seal() {
+        let td = fixture_repo();
+        validate_di_rbac(
+            td.path(),
+            "feature",
+            "lab",
+            &ordinary_policies(),
+            &[persist_binding()],
+        )
+        .expect("bind ordinario");
+        let err = authorize_persist_operation(&ordinary_policies(), &HashSet::new(), "seal")
+            .unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut328_crypto_broker_and_context_allow_intact() {
+        let td = fixture_repo();
+        let crypto = super::super::capability_di_resolver::ResolvedBinding {
+            capability_id: "crypto:broker".into(),
+            contract: "crypto.broker".into(),
+            provider: "action:crypto-broker".into(),
+            provider_md_rel: "directories.actions/crypto-broker.md".into(),
+            contract_schema_rel: "x".into(),
+            version: "1.0.0".into(),
+        };
+        validate_di_rbac(
+            td.path(),
+            "feature",
+            "lab",
+            &["cryptography-broker".into()],
+            &[crypto.clone()],
+        )
+        .expect("crypto-broker");
+        let denied = validate_di_rbac(
+            td.path(),
+            "feature",
+            "lab",
+            &["filesystem-ops".into()],
+            &[crypto],
+        )
+        .unwrap_err();
+        assert_eq!(denied.code, CerberoDiCode::RbacDenied);
+        validate_di_rbac(
+            td.path(),
+            "feature",
+            "lab",
+            &["filesystem-ops".into()],
+            &[super::super::capability_di_resolver::ResolvedBinding {
+                capability_id: "doc:closure".into(),
+                contract: "doc.closure".into(),
+                provider: "skill:filesystem-manager".into(),
+                provider_md_rel: "x".into(),
+                contract_schema_rel: "x".into(),
+                version: "1.0.0".into(),
+            }],
+        )
+        .expect("filesystem-manager");
+    }
+
+    #[test]
+    fn ac_aut328_invoke_fail_closed_without_process() {
+        let td = fixture_repo();
+        let err = authorize_persist_invoke(
+            td.path(),
+            &json!({"request": {"op": "seal"}}),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut328_collect_ignores_foreign_tool_token() {
+        let policies = vec![
+            "filesystem-ops".into(),
+            "tool:other#seal".into(),
+            "tool:sw-cycle-persist#".into(),
+        ];
+        let grants = collect_persist_op_grants(&json!({}), &policies);
+        assert!(!grants.contains("seal"));
     }
 }

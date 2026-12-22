@@ -2747,7 +2747,7 @@ mod tests {
             leaf.len()
         );
 
-        let persist_ref = "docs/features/_fixture-aut234-mock";
+        let persist_ref = "docs/features/fixture-lab-aut234-mock";
         let persist_dir = repo.join(persist_ref);
         fs::create_dir_all(&persist_dir).unwrap();
         fs::write(
