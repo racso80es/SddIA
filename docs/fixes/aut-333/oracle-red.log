@@ -1,0 +1,77 @@
+AUT-333 — oracle-red (Tekton ejecución, Ola 0)
+branch: fix/aut-333
+execution_id: eb2270f6-9b01-4a8a-8bdc-a3b45c888748
+captured_before_product_mutation: true
+head_short: 820cf090
+
+--- MCP git_status (baseline, sin mutación de producto) ---
+?? docs/audits/AUT-333.md
+?? docs/fixes/aut-333/
+
+--- sddia-qa repo-baseline-status --json ---
+branch: fix/aut-333
+head_short: 820cf090
+head_eq_main_eq_origin: true
+porcelain_paths: docs/audits/AUT-333.md, docs/fixes/aut-333/
+
+--- fs_read SddIA/sddia-io/src/execution_telemetry_contracts.rs FrictionCodeDto ---
+pub enum FrictionCodeDto {
+    QaAttestationRequired,
+    InputValidationMissing,
+    YamlFrontmatterInvalid,
+    AptoCoherenceOpenPhases,
+    EntityAnemiaViolation,
+    ProcessFracturedStalled,
+    ProcessFracturedHardCap,
+    ProcessFracturedLoop,
+    HeadlessShellDenied,
+    CosmeticMdDirty,
+    EvolMaterialUnregistered,
+    DocCoherence,
+    PrePrSuiteFail,
+    KaTor01Drift,
+    DirtyWorktreeUnclosed,
+    ReviewVerdictContractInvalid,
+    ValidacionMdAbsent,
+    CerberoRbacDenied,
+    ParentalCloseGateBlocked,
+    ContrabandoSustrato,
+    EsperaSincronaOSondeo,
+    PegamentoCognitivo,
+    Unclassified,
+}
+# ROJO: ausentes ProcessInterrupted y CapabilityProviderMismatch.
+# SCHEMA_VERSION permanece 1.1.0.
+
+--- fs_read map_friction_code (prefijos YAML + match trimmed) ---
+    } else if trimmed.starts_with("validacion parse:")
+        || trimmed.starts_with("ValidacionManifest:")
+    {
+        FrictionCodeDto::YamlFrontmatterInvalid
+    ...
+            "validacion_unreadable" => FrictionCodeDto::YamlFrontmatterInvalid,
+            ...
+            "CONTRABANDO_SUSTRATO" => FrictionCodeDto::ContrabandoSustrato,
+            "ESPERA_SINCRONA_O_SONDEO" => FrictionCodeDto::EsperaSincronaOSondeo,
+            "PEGAMENTO_COGNITIVO" => FrictionCodeDto::PegamentoCognitivo,
+            _ => FrictionCodeDto::Unclassified,
+# ROJO: no hay matcher PROCESS_INTERRUPTED.
+# ROJO: no hay matcher CAPABILITY_PROVIDER_MISMATCH.
+# ROJO: la cadena YAML no incluye el prefijo 'validacion.md frontmatter YAML ilegible:'.
+# raw_code: raw.to_string() se conserva.
+
+--- fs_read SddIA/contracts/sddia.process.execution-telemetry.schema.json FrictionCodeDto.enum ---
+        "PARENTAL_CLOSE_GATE_BLOCKED",
+        "UNCLASSIFIED"
+# ROJO: faltan CONTRABANDO_SUSTRATO, ESPERA_SINCRONA_O_SONDEO, PEGAMENTO_COGNITIVO (ya en Rust AUT-261).
+# ROJO: faltarán PROCESS_INTERRUPTED y CAPABILITY_PROVIDER_MISMATCH.
+# x-sddia.version 1.1.0; $id sddia.process.execution-telemetry.
+
+--- fs_read .SddIA/telemetry/rollups/2026-12-22.json friction_pareto (familias AUT-333) ---
+UNCLASSIFIED  PROCESS_INTERRUPTED  frequency=2  duration_ms_impacted=753057  score=1506114
+UNCLASSIFIED  validacion.md frontmatter YAML ilegible: frontmatter yaml: mapping values are not allowed in this context at line 56 column 127  frequency=1  duration_ms_impacted=250050  score=250050
+UNCLASSIFIED  CAPABILITY_PROVIDER_MISMATCH  frequency=5  duration_ms_impacted=694  score=3470
+# ROJO: las tres familias vivas del día quedan UNCLASSIFIED.
+
+--- vacuna aut333_ en rojo ---
+NO EJECUTADO en Ola 0: las vacunas aut333_ se añaden tras capturar este rojo fs_read; el verde solo cuenta post-parche.

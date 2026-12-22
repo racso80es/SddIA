@@ -39,6 +39,8 @@ pub enum FrictionCodeDto {
     ContrabandoSustrato,
     EsperaSincronaOSondeo,
     PegamentoCognitivo,
+    ProcessInterrupted,
+    CapabilityProviderMismatch,
     Unclassified,
 }
 
@@ -128,6 +130,7 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::PrePrSuiteFail
     } else if trimmed.starts_with("validacion parse:")
         || trimmed.starts_with("ValidacionManifest:")
+        || trimmed.starts_with("validacion.md frontmatter YAML ilegible:")
     {
         FrictionCodeDto::YamlFrontmatterInvalid
     } else if trimmed.starts_with("global APTO con fases abiertas:")
@@ -179,6 +182,8 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             "CONTRABANDO_SUSTRATO" => FrictionCodeDto::ContrabandoSustrato,
             "ESPERA_SINCRONA_O_SONDEO" => FrictionCodeDto::EsperaSincronaOSondeo,
             "PEGAMENTO_COGNITIVO" => FrictionCodeDto::PegamentoCognitivo,
+            "PROCESS_INTERRUPTED" => FrictionCodeDto::ProcessInterrupted,
+            "CAPABILITY_PROVIDER_MISMATCH" => FrictionCodeDto::CapabilityProviderMismatch,
             _ => FrictionCodeDto::Unclassified,
         }
     };
@@ -913,5 +918,87 @@ mod tests {
                 .and_then(|v| v.as_u64()),
             Some(0)
         );
+    }
+
+    #[test]
+    fn aut333_maps_process_interrupted_exact() {
+        let exact = map_friction_code("PROCESS_INTERRUPTED");
+        assert_eq!(exact.code, FrictionCodeDto::ProcessInterrupted);
+        assert_eq!(exact.raw_code, "PROCESS_INTERRUPTED");
+        let padded = map_friction_code("  PROCESS_INTERRUPTED  ");
+        assert_eq!(padded.code, FrictionCodeDto::ProcessInterrupted);
+        assert_eq!(padded.raw_code, "  PROCESS_INTERRUPTED  ");
+    }
+
+    #[test]
+    fn aut333_maps_capability_provider_mismatch_exact() {
+        let exact = map_friction_code("CAPABILITY_PROVIDER_MISMATCH");
+        assert_eq!(exact.code, FrictionCodeDto::CapabilityProviderMismatch);
+        assert_eq!(exact.raw_code, "CAPABILITY_PROVIDER_MISMATCH");
+        let padded = map_friction_code("  CAPABILITY_PROVIDER_MISMATCH  ");
+        assert_eq!(padded.code, FrictionCodeDto::CapabilityProviderMismatch);
+        assert_eq!(padded.raw_code, "  CAPABILITY_PROVIDER_MISMATCH  ");
+    }
+
+    #[test]
+    fn aut333_maps_validacion_yaml_ilegible_prefix() {
+        let pareto = "validacion.md frontmatter YAML ilegible: frontmatter yaml: mapping values are not allowed in this context at line 56 column 127";
+        let e = map_friction_code(pareto);
+        assert_eq!(e.code, FrictionCodeDto::YamlFrontmatterInvalid);
+        assert_eq!(e.raw_code, pareto);
+        let other = "validacion.md frontmatter YAML ilegible: did not find expected key";
+        let mapped_other = map_friction_code(other);
+        assert_eq!(mapped_other.code, FrictionCodeDto::YamlFrontmatterInvalid);
+        assert_eq!(mapped_other.raw_code, other);
+    }
+
+    #[test]
+    fn aut333_exact_literals_reject_affixes() {
+        assert_eq!(
+            map_friction_code("prefix PROCESS_INTERRUPTED").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("CAPABILITY_PROVIDER_MISMATCH extra").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("execution.md frontmatter YAML ilegible").code,
+            FrictionCodeDto::Unclassified
+        );
+    }
+
+    #[test]
+    fn aut333_serde_tokens_and_regression() {
+        let interrupted = serde_json::to_value(FrictionCodeDto::ProcessInterrupted).expect("token");
+        assert_eq!(interrupted.as_str(), Some("PROCESS_INTERRUPTED"));
+        let mismatch =
+            serde_json::to_value(FrictionCodeDto::CapabilityProviderMismatch).expect("token");
+        assert_eq!(mismatch.as_str(), Some("CAPABILITY_PROVIDER_MISMATCH"));
+        assert_eq!(
+            map_friction_code("custom_noise").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("validacion parse: did not find expected key").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
+        assert_eq!(
+            map_friction_code("ValidacionManifest: missing field `result`").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
+        assert_eq!(
+            map_friction_code("validacion_unreadable").code,
+            FrictionCodeDto::YamlFrontmatterInvalid
+        );
+        assert_eq!(
+            map_friction_code("loop_detected").code,
+            FrictionCodeDto::ProcessFracturedLoop
+        );
+        assert_eq!(
+            map_friction_code("CONTRABANDO_SUSTRATO").code,
+            FrictionCodeDto::ContrabandoSustrato
+        );
+        assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
     }
 }
