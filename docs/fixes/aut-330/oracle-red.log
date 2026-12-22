@@ -1,0 +1,42 @@
+AUT-330 — oracle-red (Tekton ejecución, Ola 0)
+branch: fix/aut-330
+execution_id: 44115f41-caee-4dc3-b1f1-9602f41550ca
+captured_before_product_mutation: true
+
+--- fs_read SddIA/tools/sddia-qa/src/execution_status.rs lifecycle_flags ---
+let terminal = matches!(status, "completed" | "cancelled" | "failed" | "blocked");
+let resumable = matches!(status, "awaiting_agents" | "interrupted");
+let cancellable = matches!(status, "running" | "awaiting_agents" | "interrupted");
+# blocked está en terminal; blocked está fuera de resumable; cancellable no incluye blocked
+
+--- fs_read SddIA/engine/execute-process/src/engine/cli_async.rs run_resume ---
+if !matches!(status, "awaiting_agents" | "interrupted" | "blocked") {
+    return envelope_error("ILLEGAL_STATE_TRANSITION", "estado no reanudable", ...);
+}
+# blocked sí está en el allowlist de resume (SSOT AUT-321)
+
+--- fs_read cli_async.rs run_cancel ---
+if matches!(status, "completed" | "failed" | "blocked") {
+    return envelope_error("ILLEGAL_STATE_TRANSITION", "estado terminal", ...);
+}
+# blocked permanece no cancelable; cancellable de QA ya coincide con este gate
+
+--- MCP git_status (baseline, sin mutación de producto) ---
+?? docs/audits/AUT-330.md
+?? docs/fixes/aut-330/
+
+--- sddia-qa repo-baseline-status --json ---
+branch: fix/aut-330
+head_short: 4088a959
+porcelain_paths: docs/audits/AUT-330.md, docs/fixes/aut-330/
+
+--- sddia-qa execution-status --json --execution-id 5634b3b3-c628-4dc4-a61f-c78f49130752 ---
+success: true
+entry.status: blocked
+lifecycle.is_terminal: true
+lifecycle.resumable: false
+lifecycle.cancellable: false
+# ROJO: lectura QA declara terminal y no reanudable; run_resume sí admite blocked
+
+--- vacuna aut330_lifecycle_flags_blocked_matches_resume_gate ---
+NO EJECUTADO en Ola 0: la vacuna se añade en T2; el rojo CLI + fs_read cierra la puerta T0.
