@@ -1,0 +1,202 @@
+{
+  "$id": "sddia.se.objectives",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "definitions": {
+    "ArtifactIdentitySchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKindSchema"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ArtifactKindSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paired"
+      ],
+      "type": "object"
+    },
+    "ArtifactProducerSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "execution_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "execution_id"
+      ],
+      "type": "object"
+    },
+    "CriterionStatusV2": {
+      "enum": [
+        "open",
+        "closed"
+      ],
+      "type": "string"
+    },
+    "CriterionV2": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/CriterionStatusV2"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status"
+      ],
+      "type": "object"
+    },
+    "IntegrityBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "narrative_sha256": {
+          "type": "string"
+        },
+        "state_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrative_sha256",
+        "state_sha256"
+      ],
+      "type": "object"
+    },
+    "ObjectivesDerivedV2": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "open_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "criterion_count",
+        "open_ids"
+      ],
+      "type": "object"
+    },
+    "ObjectivesPayloadV2": {
+      "additionalProperties": false,
+      "properties": {
+        "criteria": {
+          "items": {
+            "$ref": "#/definitions/CriterionV2"
+          },
+          "type": "array"
+        },
+        "feature_name": {
+          "type": "string"
+        },
+        "process": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "criteria",
+        "feature_name",
+        "process"
+      ],
+      "type": "object"
+    },
+    "SealBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "payload_sha256": {
+          "type": "string"
+        },
+        "sealed_at": {
+          "type": "string"
+        },
+        "sealer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload_sha256",
+        "sealed_at",
+        "sealer"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "derived": {
+      "$ref": "#/definitions/ObjectivesDerivedV2"
+    },
+    "identity": {
+      "$ref": "#/definitions/ArtifactIdentitySchema"
+    },
+    "integrity": {
+      "$ref": "#/definitions/IntegrityBlockSchema"
+    },
+    "payload": {
+      "$ref": "#/definitions/ObjectivesPayloadV2"
+    },
+    "producer": {
+      "$ref": "#/definitions/ArtifactProducerSchema"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "sealed": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SealBlockSchema"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "derived",
+    "identity",
+    "integrity",
+    "payload",
+    "producer",
+    "schema_version"
+  ],
+  "title": "ObjectivesEnvelopeSchema",
+  "type": "object"
+}

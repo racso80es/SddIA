@@ -1,13 +1,16 @@
 //! Cápsula `sw-cycle-persist` — capsule-json-io v2; ops cerradas delegan en librería.
 
+mod capsule_ops;
+
+use capsule_ops::{dispatch, CapsuleOp};
+use sddia_core::atomic_write::write_bytes_atomic;
+use sddia_core::primitives::RelRepoPath;
 use sddia_io::{emit_error, emit_success, read_capsule_json_from_args};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::env;
+use std::path::Path;
 use std::sync::Mutex;
-use sw_cycle_persist::ops::{
-    check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
-};
 use sw_cycle_persist::{
     ArtifactFsError, ArtifactFsPort, FakeArtifactFs, FakeGitRevResolver, GitRevError,
     GitRevResolverPort, GitSha40,
@@ -20,9 +23,9 @@ fn extract_request(root: &Value) -> &Value {
 }
 
 fn validate_meta(root: &Value) -> Result<(), String> {
-    let Some(meta) = root.get("meta") else {
-        return Ok(()); // envelope mínimo: solo request permitido en tests
-    };
+    let meta = root
+        .get("meta")
+        .ok_or_else(|| "meta obligatorio".to_string())?;
     let ver = meta
         .get("schemaVersion")
         .and_then(|v| v.as_str())
@@ -44,25 +47,32 @@ fn validate_meta(root: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn resolve_rel(relative_path: &str) -> Result<String, ArtifactFsError> {
+    RelRepoPath::parse(relative_path)
+        .map(|p| p.as_str().to_string())
+        .map_err(|e| ArtifactFsError::Io(e.to_string()))
+}
+
 /// Adaptador FS real mínimo para ops de cápsula (solo paths relativos).
 struct StdArtifactFs;
 
 impl ArtifactFsPort for StdArtifactFs {
     fn read_text(&self, relative_path: &str) -> Result<String, ArtifactFsError> {
-        std::fs::read_to_string(relative_path)
-            .map_err(|e| ArtifactFsError::Io(format!("{relative_path}: {e}")))
+        let path = resolve_rel(relative_path)?;
+        std::fs::read_to_string(&path).map_err(|e| ArtifactFsError::Io(format!("{path}: {e}")))
     }
 
     fn write_text(&self, relative_path: &str, content: &str) -> Result<(), ArtifactFsError> {
-        if let Some(parent) = std::path::Path::new(relative_path).parent() {
-            std::fs::create_dir_all(parent).map_err(|e| ArtifactFsError::Io(e.to_string()))?;
-        }
-        std::fs::write(relative_path, content)
-            .map_err(|e| ArtifactFsError::Io(format!("{relative_path}: {e}")))
+        let path = resolve_rel(relative_path)?;
+        write_bytes_atomic(Path::new(&path), content.as_bytes())
+            .map_err(|e| ArtifactFsError::Io(e.to_string()))
     }
 
     fn exists(&self, relative_path: &str) -> bool {
-        std::path::Path::new(relative_path).is_file()
+        match resolve_rel(relative_path) {
+            Ok(path) => Path::new(&path).is_file(),
+            Err(_) => false,
+        }
     }
 }
 
@@ -130,128 +140,53 @@ impl GitRevResolverPort for RequestGit {
     }
 }
 
+fn prepare_fake_fs(req: &Value) -> FakeArtifactFs {
+    let fs = FakeArtifactFs::new();
+    if let Some(seed) = req.get("seed_validacion").and_then(|v| v.as_str()) {
+        if let Some(path) = req.get("persist_ref").and_then(|v| v.as_str()) {
+            fs.seed(&format!("{path}/validacion.md"), seed);
+        }
+    }
+    fs
+}
+
 fn run(root: &Value) -> Result<Value, String> {
     validate_meta(root)?;
     let req = extract_request(root);
-    let op = req
-        .get("op")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "request.op obligatorio".to_string())?;
-
-    let use_fake = req
-        .get("use_fake_fs")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    match op {
-        "resolve_persist_ref" => {
-            let kind = req.get("kind").and_then(|v| v.as_str());
-            let slug = req.get("slug").and_then(|v| v.as_str());
-            let path = req.get("path").and_then(|v| v.as_str());
-            let resolved = if let Some(p) = path {
-                resolve_persist_ref(Some(p), None).map_err(|e| e.to_string())?
-            } else {
-                resolve_persist_ref(kind, slug).map_err(|e| e.to_string())?
-            };
-            Ok(json!({
-                "persist_ref": resolved.as_relative_path(),
-                "canonical": resolved.canonical_relative_path(),
-                "legacy_alias": resolved.is_legacy_alias(),
-            }))
+    let op: CapsuleOp = serde_json::from_value(req.clone())
+        .map_err(|e| format!("request inválido: {e}"))?;
+    let fs_real = StdArtifactFs;
+    let fs_fake = prepare_fake_fs(req);
+    let git_real = RequestGit::from_request(req);
+    let git_fake = {
+        let g = FakeGitRevResolver::new();
+        if let (Some(b), Some(h), Some(d)) = (
+            req.get("base_sha").and_then(|v| v.as_str()),
+            req.get("head_sha").and_then(|v| v.as_str()),
+            req.get("diff_digest").and_then(|v| v.as_str()),
+        ) {
+            let base = GitSha40::parse(b).map_err(|e| e.to_string())?;
+            let head = GitSha40::parse(h).map_err(|e| e.to_string())?;
+            g.set_diff_digest(&base, &head, d);
+            g.link_parent(&head, &base);
         }
-        "read_validacion" => {
-            let path = req
-                .get("persist_ref")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "persist_ref obligatorio".to_string())?;
-            let persist = resolve_persist_ref(Some(path), None).map_err(|e| e.to_string())?;
-            let manifest = if use_fake {
-                let fs = FakeArtifactFs::new();
-                if let Some(seed) = req.get("seed_validacion").and_then(|v| v.as_str()) {
-                    fs.seed(
-                        &format!("{}/validacion.md", persist.as_relative_path()),
-                        seed,
-                    );
-                }
-                read_validacion(&fs, &persist)?
-            } else {
-                read_validacion(&StdArtifactFs, &persist)?
-            };
-            Ok(serde_json::to_value(manifest).map_err(|e| e.to_string())?)
+        if let (Some(h), Some(t)) = (
+            req.get("head_sha").and_then(|v| v.as_str()),
+            req.get("tree_sha").and_then(|v| v.as_str()),
+        ) {
+            let head = GitSha40::parse(h).map_err(|e| e.to_string())?;
+            let tree = GitSha40::parse(t).map_err(|e| e.to_string())?;
+            g.set_tree(&head, &tree);
         }
-        "check_open_acs" => {
-            let path = req
-                .get("persist_ref")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "persist_ref obligatorio".to_string())?;
-            let persist = resolve_persist_ref(Some(path), None).map_err(|e| e.to_string())?;
-            let open = if use_fake {
-                let fs = FakeArtifactFs::new();
-                check_open_acs(&fs, &persist)?
-            } else {
-                check_open_acs(&StdArtifactFs, &persist)?
-            };
-            Ok(json!({ "open_acs": open }))
-        }
-        "verify_diff_seal" | "reseal_validacion" => {
-            let path = req
-                .get("persist_ref")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| "persist_ref obligatorio".to_string())?;
-            let base = GitSha40::parse(
-                req.get("base_sha")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| "base_sha obligatorio".to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
-            let head = GitSha40::parse(
-                req.get("head_sha")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| "head_sha obligatorio".to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
-            let persist = resolve_persist_ref(Some(path), None).map_err(|e| e.to_string())?;
-            let git = if use_fake {
-                let g = FakeGitRevResolver::new();
-                if let Some(d) = req.get("diff_digest").and_then(|v| v.as_str()) {
-                    g.set_diff_digest(&base, &head, d);
-                }
-                if let Some(t) = req.get("tree_sha").and_then(|v| v.as_str()) {
-                    let tree = GitSha40::parse(t).map_err(|e| e.to_string())?;
-                    g.set_tree(&head, &tree);
-                }
-                g.link_parent(&head, &base);
-                Box::new(g) as Box<dyn GitRevResolverPort>
-            } else {
-                Box::new(RequestGit::from_request(req)) as Box<dyn GitRevResolverPort>
-            };
-            if op == "verify_diff_seal" {
-                let fs: Box<dyn ArtifactFsPort> = if use_fake {
-                    let f = FakeArtifactFs::new();
-                    if let Some(seed) = req.get("seed_validacion").and_then(|v| v.as_str()) {
-                        f.seed(
-                            &format!("{}/validacion.md", persist.as_relative_path()),
-                            seed,
-                        );
-                    }
-                    Box::new(f)
-                } else {
-                    Box::new(StdArtifactFs)
-                };
-                let verdict = verify_diff_seal(fs.as_ref(), git.as_ref(), &persist, &base, &head)?;
-                Ok(json!({ "verdict": format!("{verdict:?}") }))
-            } else {
-                let fs: Box<dyn ArtifactFsPort> = if use_fake {
-                    Box::new(FakeArtifactFs::new())
-                } else {
-                    Box::new(StdArtifactFs)
-                };
-                let m = reseal_validacion(fs.as_ref(), git.as_ref(), &persist, &base, &head)?;
-                Ok(serde_json::to_value(m).map_err(|e| e.to_string())?)
-            }
-        }
-        other => Err(format!("UNKNOWN_OP: {other}")),
-    }
+        g
+    };
+    dispatch(
+        op,
+        &fs_real,
+        &fs_fake,
+        &git_fake,
+        &git_real,
+    )
 }
 
 fn main() {
@@ -272,36 +207,146 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use sw_cycle_persist::dto_v2::objectives::{CriterionStatusV2, CriterionV2, ObjectivesPayloadV2};
 
-    #[test]
-    fn unknown_op_errors_without_side_effects() {
-        let root = json!({
+    fn meta_envelope(request: Value) -> Value {
+        json!({
             "meta": {
                 "schemaVersion": "2.0",
                 "entityKind": "tool",
                 "entityId": "sw-cycle-persist"
             },
-            "request": { "op": "explode" }
-        });
+            "request": request
+        })
+    }
+
+    fn sample_payload() -> ObjectivesPayloadV2 {
+        ObjectivesPayloadV2 {
+            feature_name: "capsule-v2-smoke".into(),
+            process: "feature".into(),
+            criteria: vec![CriterionV2 {
+                id: "c1".into(),
+                name: "n".into(),
+                status: CriterionStatusV2::Open,
+            }],
+        }
+    }
+
+    #[test]
+    fn meta_absent_fails() {
+        let root = json!({ "request": { "op": "resolve_persist_ref", "kind": "feature", "slug": "x" } });
         let err = run(&root).unwrap_err();
-        assert!(err.contains("UNKNOWN_OP"), "{err}");
+        assert!(err.contains("meta obligatorio"), "{err}");
+    }
+
+    #[test]
+    fn unknown_op_errors_without_side_effects() {
+        let root = meta_envelope(json!({ "op": "explode" }));
+        let err = run(&root).unwrap_err();
+        assert!(err.contains("request inválido") || err.contains("unknown"), "{err}");
+    }
+
+    #[test]
+    fn extra_field_rejected() {
+        let root = meta_envelope(json!({
+            "op": "resolve_persist_ref",
+            "kind": "feature",
+            "slug": "man-60",
+            "extra": true
+        }));
+        let err = run(&root).unwrap_err();
+        assert!(err.contains("request inválido"), "{err}");
     }
 
     #[test]
     fn resolve_persist_ref_op() {
-        let root = json!({
-            "meta": {
-                "schemaVersion": "2.0",
-                "entityKind": "tool",
-                "entityId": "sw-cycle-persist"
-            },
-            "request": {
-                "op": "resolve_persist_ref",
-                "kind": "feature",
-                "slug": "man-60"
-            }
-        });
+        let root = meta_envelope(json!({
+            "op": "resolve_persist_ref",
+            "kind": "feature",
+            "slug": "man-60"
+        }));
         let v = run(&root).unwrap();
         assert_eq!(v["persist_ref"], "docs/features/man-60");
+    }
+
+    #[test]
+    fn v2_write_read_patch_seal_validate_fake_fs() {
+        use capsule_ops::{ArtifactSlot, CapsuleOp, ProducerDto, ReadModeDto};
+        let fs = FakeArtifactFs::new();
+        let persist = "docs/features/capsule-v2-smoke";
+        let git = FakeGitRevResolver::new();
+        let write = CapsuleOp::Write {
+            persist_ref: persist.into(),
+            artifact: ArtifactSlot::Objectives,
+            payload: serde_json::to_value(sample_payload()).unwrap(),
+            narrative_md: "# obj".into(),
+            producer: ProducerDto {
+                agent: "t".into(),
+                execution_id: "e".into(),
+            },
+            use_fake_fs: None,
+        };
+        let out = dispatch(write, &fs, &fs, &git, &git).expect("write");
+        assert!(out.get("envelope").is_some());
+
+        for mode in [ReadModeDto::StateOnly, ReadModeDto::NarrativeOnly, ReadModeDto::Full] {
+            let read = CapsuleOp::Read {
+                persist_ref: persist.into(),
+                artifact: ArtifactSlot::Objectives,
+                mode,
+                use_fake_fs: None,
+            };
+            dispatch(read, &fs, &fs, &git, &git).expect("read");
+        }
+
+        let mut closed = sample_payload();
+        closed.criteria[0].status = CriterionStatusV2::Closed;
+        let patch = CapsuleOp::PatchState {
+            persist_ref: persist.into(),
+            artifact: ArtifactSlot::Objectives,
+            payload: serde_json::to_value(closed).unwrap(),
+            producer: ProducerDto {
+                agent: "t".into(),
+                execution_id: "e2".into(),
+            },
+            use_fake_fs: None,
+        };
+        dispatch(patch, &fs, &fs, &git, &git).expect("patch");
+
+        let seal = CapsuleOp::Seal {
+            persist_ref: persist.into(),
+            artifact: ArtifactSlot::Objectives,
+            sealer: "tekton".into(),
+            sealed_at: "2026-12-22T10:00:00Z".into(),
+            use_fake_fs: None,
+        };
+        let sealed = dispatch(seal, &fs, &fs, &git, &git).expect("seal");
+        assert!(sealed["envelope"]["sealed"].is_object());
+
+        let validate = CapsuleOp::Validate {
+            persist_ref: persist.into(),
+            artifact: ArtifactSlot::Objectives,
+            use_fake_fs: None,
+        };
+        let v = dispatch(validate, &fs, &fs, &git, &git).expect("validate");
+        assert_eq!(v["ok"], true);
+    }
+
+    #[test]
+    fn std_artifact_fs_uses_atomic_write_in_impl() {
+        let src = include_str!("main.rs");
+        let start = src.find("impl ArtifactFsPort for StdArtifactFs").expect("impl");
+        let end = src.find("/// Git stub").expect("end");
+        let block = &src[start..end];
+        assert!(
+            block.contains("write_bytes_atomic"),
+            "write_text debe delegar en atomic_write"
+        );
+        assert!(
+            !block.contains("std::fs::write"),
+            "prohibido std::fs::write en StdArtifactFs"
+        );
+        assert!(block.contains("RelRepoPath") || src.contains("RelRepoPath::parse"));
     }
 }

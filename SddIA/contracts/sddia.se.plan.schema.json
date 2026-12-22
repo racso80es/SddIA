@@ -1,0 +1,211 @@
+{
+  "$id": "sddia.se.plan",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "definitions": {
+    "ArtifactIdentitySchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKindSchema"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ArtifactKindSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paired"
+      ],
+      "type": "object"
+    },
+    "ArtifactProducerSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "execution_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "execution_id"
+      ],
+      "type": "object"
+    },
+    "IntegrityBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "narrative_sha256": {
+          "type": "string"
+        },
+        "state_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrative_sha256",
+        "state_sha256"
+      ],
+      "type": "object"
+    },
+    "PhaseStatusV2": {
+      "enum": [
+        "pending",
+        "in_progress",
+        "done",
+        "blocked"
+      ],
+      "type": "string"
+    },
+    "PlanDerivedV2": {
+      "additionalProperties": false,
+      "properties": {
+        "open_phase_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "phase_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "open_phase_ids",
+        "phase_count"
+      ],
+      "type": "object"
+    },
+    "PlanPayloadV2": {
+      "additionalProperties": false,
+      "properties": {
+        "feature_name": {
+          "type": "string"
+        },
+        "phases": {
+          "items": {
+            "$ref": "#/definitions/PlanPhaseV2"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "feature_name",
+        "phases"
+      ],
+      "type": "object"
+    },
+    "PlanPhaseV2": {
+      "additionalProperties": false,
+      "properties": {
+        "delegates_to": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "intent": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/PhaseStatusV2"
+        }
+      },
+      "required": [
+        "delegates_to",
+        "id",
+        "intent",
+        "name",
+        "status"
+      ],
+      "type": "object"
+    },
+    "SealBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "payload_sha256": {
+          "type": "string"
+        },
+        "sealed_at": {
+          "type": "string"
+        },
+        "sealer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload_sha256",
+        "sealed_at",
+        "sealer"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "derived": {
+      "$ref": "#/definitions/PlanDerivedV2"
+    },
+    "identity": {
+      "$ref": "#/definitions/ArtifactIdentitySchema"
+    },
+    "integrity": {
+      "$ref": "#/definitions/IntegrityBlockSchema"
+    },
+    "payload": {
+      "$ref": "#/definitions/PlanPayloadV2"
+    },
+    "producer": {
+      "$ref": "#/definitions/ArtifactProducerSchema"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "sealed": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SealBlockSchema"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "derived",
+    "identity",
+    "integrity",
+    "payload",
+    "producer",
+    "schema_version"
+  ],
+  "title": "PlanEnvelopeSchema",
+  "type": "object"
+}

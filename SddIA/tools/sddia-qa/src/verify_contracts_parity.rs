@@ -22,6 +22,13 @@ const ENTITY_CONTRACTS: &[&str] = &[
     "SddIA/tools/tools-contract.md",
 ];
 
+const SE_SCHEMA_CATALOG_V2: &[(&str, &str, &str)] = &[
+    ("sddia.se.objectives", "2.0.0", "sddia.se.objectives"),
+    ("sddia.se.plan", "2.0.0", "sddia.se.plan"),
+    ("sddia.se.execution", "2.0.0", "sddia.se.execution"),
+    ("sddia.se.validacion", "2.0.0", "sddia.se.validacion"),
+];
+
 const CYCLE_SCHEMA_CATALOG: &[(&str, &str, &str)] = &[
     ("sddia.cycle.artifact-ref", "1.0.0", "sddia.cycle.artifact-ref"),
     ("sddia.cycle.criteria-state", "1.0.0", "sddia.cycle.criteria-state"),
@@ -168,6 +175,10 @@ fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
         ("sddia.process.execution-telemetry", "1.1.0") => {
             Ok(emit_process_execution_telemetry_schema())
         }
+        ("sddia.se.objectives", "2.0.0") => Ok(sw_cycle_persist::emit_objectives_schema()),
+        ("sddia.se.plan", "2.0.0") => Ok(sw_cycle_persist::emit_plan_schema()),
+        ("sddia.se.execution", "2.0.0") => Ok(sw_cycle_persist::emit_execution_schema()),
+        ("sddia.se.validacion", "2.0.0") => Ok(sw_cycle_persist::emit_validacion_schema()),
         _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),
     }
 }
@@ -259,6 +270,12 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
     check_catalog(
         &contracts_dir,
         CYCLE_SCHEMA_CATALOG,
+        &mut errors,
+        &mut checked,
+    );
+    check_catalog(
+        &contracts_dir,
+        SE_SCHEMA_CATALOG_V2,
         &mut errors,
         &mut checked,
     );

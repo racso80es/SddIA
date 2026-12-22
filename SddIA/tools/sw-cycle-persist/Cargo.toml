@@ -9,6 +9,7 @@ name = "sw-cycle-persist"
 path = "src/main.rs"
 
 [dependencies]
+sddia-core = { path = "../../sddia-core" }
 sddia-io = { path = "../../sddia-io" }
 sw-cycle-persist = { path = "../../library/codexes/codex-software-engineering/crates/sw-cycle-persist" }
 serde = { version = "1.0", features = ["derive"] }

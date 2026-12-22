@@ -1,5 +1,7 @@
 //! reseal_validacion — actualiza sellos conservando cuerpo Markdown y claves extra.
+//! En época v2 falla cerrado (usar `patch_state`/`seal`).
 
+use crate::epoch::{detect_epoch, ExpedienteEpoch};
 use crate::git_sha40::GitSha40;
 use crate::ops::read_validacion::read_validacion;
 use crate::persist_ref::PersistRef;
@@ -93,6 +95,12 @@ pub fn reseal_validacion(
     base: &GitSha40,
     head: &GitSha40,
 ) -> Result<ValidacionManifest, String> {
+    match detect_epoch(fs, persist).map_err(|e| e.to_string())? {
+        ExpedienteEpoch::V2Strict => {
+            return Err("reseal_validacion prohibido en época v2".into());
+        }
+        ExpedienteEpoch::V1ReadOnly => {}
+    }
     let path = format!("{}/validacion.md", persist.as_relative_path());
     let raw = match fs.read_text(&path) {
         Ok(r) => Some(r),

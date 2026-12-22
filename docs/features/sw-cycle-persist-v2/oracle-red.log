@@ -1,0 +1,5 @@
+=== oracle-red (KZ-PRM-01 baseline: módulos v2 ausentes pre-forja) ===
+E_COMPILED: dto_v2/, fs_dual_store.rs, schema_emit.rs, sddia.se.*.schema.json — ausentes en HEAD fb9f7cbd
+E_META: validate_meta permitía envelope sin meta
+E_ATOMIC: StdArtifactFs::write_text = std::fs::write
+E_PARITY: verify-contracts-parity sin SE_SCHEMA_CATALOG_V2

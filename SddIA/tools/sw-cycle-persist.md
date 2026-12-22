@@ -10,18 +10,18 @@ capabilities:
   - "sw-cycle-persist"
   - "capsule-json-io"
 implementation_path_ref: "SddIA/tools/sw-cycle-persist"
-hash_signature: "sha256:57b21463c4db74de244702f382e8b3266622111e7cd58b6652e3dad859e5f0aa"
+hash_signature: "sha256:3712e44de63f7f0d6257806156d758991944d58b8911d5138ee4de73156bd740"
 ---
 
 # sw-cycle-persist
 
 ## Propósito
 
-Cápsula ejecutable del dominio `sw-cycle-persist`: resolución de `PersistRef`, lectura/reseal de `validacion.md`, chequeo de ACs abiertos y verificación de sello de diff. Conforme a `capsule-json-io` schemaVersion `2.0`.
+Cápsula ejecutable del dominio `sw-cycle-persist`: resolución de `PersistRef`, ops v1 de lectura histórica y ops duales v2 (`read`, `write`, `patch_state`, `seal`, `validate`). Envelope `capsule-json-io` schemaVersion `2.0` con `meta` obligatorio. Escritura de disco vía `write_bytes_atomic`.
 
 ## Operación
 
-Envelope raíz con `meta.schemaVersion=2.0`, `entityKind=tool`, `entityId=sw-cycle-persist`. Ops cerradas en `request.op`:
+Envelope raíz exige `meta` (`schemaVersion: "2.0"`, `entityKind: "tool"`, `entityId: "sw-cycle-persist"`). Ausencia de `meta` produce error. `request` se deserializa sobre `CapsuleOp` tipado. Ops cerradas en `request.op`:
 
 | op | Descripción |
 |----|-------------|
@@ -29,9 +29,14 @@ Envelope raíz con `meta.schemaVersion=2.0`, `entityKind=tool`, `entityId=sw-cyc
 | `read_validacion` | Lee ValidacionManifest |
 | `check_open_acs` | Lista ACs abiertos |
 | `verify_diff_seal` | Verifica digest/sello |
-| `reseal_validacion` | Reescribe sello canónico |
+| `reseal_validacion` | Reescribe sello canónico (prohibido en época v2) |
+| `read` | Lee par dual (`state_only` | `narrative_only` | `full`) |
+| `write` | Escribe par dual v2 (narrativa y luego JSON) |
+| `patch_state` | Reescribe estado; preserva narrativa |
+| `seal` | Sella; `payload_sha256` converge con `state_sha256` |
+| `validate` | Valida par e integridad del expediente |
 
-Cualquier otra op → `UNKNOWN_OP` sin side-effects.
+Cualquier otra op produce `UNKNOWN_OP` sin side-effects. Campo extra en `request` produce error.
 
 ## Interfaz
 
