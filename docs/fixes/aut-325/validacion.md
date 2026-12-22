@@ -17,18 +17,18 @@ checks:
   DOC_ORACLE_GREEN_FILE: APTO
   DOC_PLAN_PHASES: APTO
 git_changes:
-  - SddIA/engine/execute-process/src/engine/cycle_persist/git_rev_resolver.rs
-  - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/reseal_validacion.rs
-  - docs/audits/AUT-325.md
-  - docs/fixes/aut-325/_agent_handoff.md
-  - docs/fixes/aut-325/execution.md
-  - docs/fixes/aut-325/implementation.md
-  - docs/fixes/aut-325/objectives.md
-  - docs/fixes/aut-325/oracle-green.log
-  - docs/fixes/aut-325/oracle-red.log
-  - docs/fixes/aut-325/plan.md
-  - docs/fixes/aut-325/spec.md
-  - docs/fixes/aut-325/validacion.md
+- SddIA/engine/execute-process/src/engine/cycle_persist/git_rev_resolver.rs
+- SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/reseal_validacion.rs
+- docs/audits/AUT-325.md
+- docs/fixes/aut-325/_agent_handoff.md
+- docs/fixes/aut-325/execution.md
+- docs/fixes/aut-325/implementation.md
+- docs/fixes/aut-325/objectives.md
+- docs/fixes/aut-325/oracle-green.log
+- docs/fixes/aut-325/oracle-red.log
+- docs/fixes/aut-325/plan.md
+- docs/fixes/aut-325/spec.md
+- docs/fixes/aut-325/validacion.md
 branch: fix/aut-325
 branch_name: fix/aut-325
 feature_name: aut-325
@@ -47,15 +47,17 @@ git_manager_invoked: true
 oracle_evidence_source: tekton_custody_plus_argos_sddia_qa_rerun
 blocking_findings: []
 non_blocking_findings:
-  - TREE_AND_DIGEST_NOT_MATERIALIZED
-  - LINEAR_ISSUE_BODY_NOT_MATERIALIZED
-  - SINGLE_COMMIT_FOR_T0_T4
-  - IMPLEMENTATION_MD_REBUILD_NOTE_STALE
-  - DOCS_AUDITS_AUT325_OUTSIDE_DOCS_FIXES
-  - RG_INVENTORY_VIA_FS_READ
-  - ORACLE_GREEN_FIRST_PASS_REBUILD_THEN_HOST_RESUME
+- TREE_AND_DIGEST_NOT_MATERIALIZED
+- LINEAR_ISSUE_BODY_NOT_MATERIALIZED
+- SINGLE_COMMIT_FOR_T0_T4
+- IMPLEMENTATION_MD_REBUILD_NOTE_STALE
+- DOCS_AUDITS_AUT325_OUTSIDE_DOCS_FIXES
+- RG_INVENTORY_VIA_FS_READ
+- ORACLE_GREEN_FIRST_PASS_REBUILD_THEN_HOST_RESUME
 validated_base_sha: 72793b065496479be3632d7f1f8a46ecec73e4e4
-validated_head_sha: c3dc7782b073e2db9ce2d50264f194b29559c24a
+validated_head_sha: e7402e703b424200e9b0d14c99358e3eb3e2d859
+validated_tree_sha: 3c2184864d5a3f97f6eede075fe684da7ee39aa3
+diff_digest: sha256:dd494a1a8fc9664e116ea816790aa4d12c75b1ddb9a1ba75369fc87924f6d67c
 ---
 
 # Validación — AUT-325 (Argos / Verificación)
