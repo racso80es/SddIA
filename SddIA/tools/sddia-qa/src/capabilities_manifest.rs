@@ -234,6 +234,47 @@ fn read_package_field(cargo_toml: &Path, field: &str) -> Option<String> {
     None
 }
 
+fn read_bin_name(cargo_toml: &Path) -> Option<String> {
+    let text = fs::read_to_string(cargo_toml).ok()?;
+    let mut in_bin = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_bin = line == "[[bin]]";
+            continue;
+        }
+        if !in_bin {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("name = ") {
+            let raw = rest.trim().trim_matches('"');
+            if !raw.is_empty() {
+                return Some(raw.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Slug canónico de cápsula: genoma en `{parent}/{dirname}.md` → dirname; si no, `[[bin]] name`; si no, package name (AUT-324 / D3).
+fn canonical_capsule_slug(repo: &Path, crate_rel: &Path, cargo: &Path) -> String {
+    if let (Some(parent), Some(dirname)) = (crate_rel.parent(), crate_rel.file_name()) {
+        let genome_rel = parent.join(format!("{}.md", dirname.to_string_lossy()));
+        if repo.join(&genome_rel).is_file() {
+            return dirname.to_string_lossy().into_owned();
+        }
+    }
+    if let Some(bin) = read_bin_name(cargo) {
+        return bin;
+    }
+    read_package_field(cargo, "name").unwrap_or_else(|| {
+        crate_rel
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    })
+}
+
 fn scan_root_set(cfg: &Value) -> BTreeSet<String> {
     let mut roots = BTreeSet::new();
     for rel in SCAN_ROOTS {
@@ -268,14 +309,15 @@ fn discover_crates(repo: &Path, cfg: &Value) -> BTreeMap<String, PathBuf> {
             if !cargo.is_file() || !crate_dir.join("src/main.rs").is_file() {
                 continue;
             }
-            let Some(name) = read_package_field(&cargo, "name") else {
-                continue;
-            };
             let rel = crate_dir
                 .strip_prefix(repo)
                 .unwrap_or(&crate_dir)
                 .to_path_buf();
-            out.insert(name, rel);
+            let slug = canonical_capsule_slug(repo, &rel, &cargo);
+            if slug.is_empty() {
+                continue;
+            }
+            out.insert(slug, rel);
         }
     }
     out
@@ -1265,5 +1307,66 @@ mod tests {
         assert!(names.contains(&"tracker_ref"));
         assert!(names.contains(&"project_slug"));
         assert!(names.contains(&"resume"));
+    }
+
+    #[test]
+    fn aut324_canonical_slug_dirname_genome_and_elf() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        write_named(
+            &repo.join("SddIA/core"),
+            "cumulo.paths.json",
+            r#"{"compiled_capsules":{"native_root":"SddIA/target","wasm_root":"SddIA/target/wasm32-wasip1","profiles":["release","debug"]},"contracts":{"tools":"SddIA/tools/tools-contract.md"},"execution_capsules":{"tools":"SddIA/tools/"}}"#,
+        );
+        write_named(
+            &repo.join("SddIA/tools"),
+            "tools-contract.md",
+            "# contract\n",
+        );
+        let tool_dir = repo.join("SddIA/tools/sw-cycle-persist");
+        fs::create_dir_all(tool_dir.join("src")).unwrap();
+        fs::write(
+            tool_dir.join("Cargo.toml"),
+            r#"[package]
+name = "sw-cycle-persist-capsule"
+version = "0.1.0"
+
+[[bin]]
+name = "sw-cycle-persist"
+path = "src/main.rs"
+"#,
+        )
+        .unwrap();
+        fs::write(tool_dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let genome_uuid = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee";
+        fs::write(
+            repo.join("SddIA/tools/sw-cycle-persist.md"),
+            format!(
+                "---\nuuid: \"{genome_uuid}\"\nname: sw-cycle-persist\nversion: 2.5.0\n---\n\n# sw-cycle-persist\n"
+            ),
+        )
+        .unwrap();
+        let native = repo.join("SddIA/target/release");
+        fs::create_dir_all(&native).unwrap();
+        fs::write(native.join("sw-cycle-persist"), b"\x7fELF\n").unwrap();
+        let cfg = json!({
+            "compiled_capsules": {
+                "native_root": "SddIA/target",
+                "profiles": ["release"]
+            }
+        });
+        let crates = discover_crates(repo, &cfg);
+        let rel = crates.get("sw-cycle-persist").expect("slug canónico");
+        assert!(rel.ends_with("SddIA/tools/sw-cycle-persist"));
+        let value = collect_manifest(repo).unwrap();
+        let items = value["compiled_capsules"]["items"].as_array().unwrap();
+        let item = items
+            .iter()
+            .find(|row| row["slug"] == "sw-cycle-persist")
+            .expect("manifest item");
+        assert_eq!(item["uuid"], genome_uuid);
+        assert_eq!(item["version"], "2.5.0");
+        let elf = item["elf_rel"].as_str().unwrap();
+        assert!(elf.ends_with("/sw-cycle-persist"));
     }
 }

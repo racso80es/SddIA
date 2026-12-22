@@ -1,0 +1,13 @@
+AUT-324 PBI-PERS-0a oracle-green — Tekton 2026-12-22
+cargo test --manifest-path SddIA/Cargo.toml -p sw-cycle-persist-capsule — exit: 0 (2 tests)
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib aut324_ — exit: 0
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa aut324_discover — exit: 0
+RUSTFLAGS=-Dwarnings cargo check --manifest-path SddIA/Cargo.toml -p sddia-qa --lib — exit: 0
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p sw-cycle-persist-capsule -p sddia-qa — exit: 0
+execute-process --seal-capsules names=[sw-cycle-persist,sddia-qa] write_genome=false write_witness=true — count_ok=2
+SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa verify-compiled-capsules --json — success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa capabilities-manifest --json — slug=sw-cycle-persist uuid=c4a8f2e1-9b3d-4e7a-8c1f-2d5e6a7b8c9d elf_rel=SddIA/target/release/sw-cycle-persist
+SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa verify-tools-index --json — success=true findings_count=0
+bash SddIA/scripts/qa/test-linear-todos-intake-gate.sh — OK
+sw-cycle-persist resolve_persist_ref bug-fix/aut-324 — persist_ref=docs/fixes/aut-324
+entity-manager update tool sw-cycle-persist — hash sha256:57b21463c4db74de244702f382e8b3266622111e7cd58b6652e3dad859e5f0aa

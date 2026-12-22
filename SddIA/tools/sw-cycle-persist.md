@@ -5,12 +5,12 @@ version: "1.0.0"
 contract: "tools-contract v1.6.0"
 contract_ref: "SddIA/tools/tools-contract.md"
 domain_origin: "codex-software-engineering"
-context: "software-engineering"
+context: "filesystem-ops"
 capabilities:
   - "sw-cycle-persist"
   - "capsule-json-io"
 implementation_path_ref: "SddIA/tools/sw-cycle-persist"
-hash_signature: "sha256:ca79123718ce6dcbbc3146bf6902f217859c7a598760302ec11ba4e29a1eccfd"
+hash_signature: "sha256:57b21463c4db74de244702f382e8b3266622111e7cd58b6652e3dad859e5f0aa"
 ---
 
 # sw-cycle-persist

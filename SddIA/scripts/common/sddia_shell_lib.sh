@@ -119,23 +119,58 @@ _sddia_persist_kind_root() {
   printf 'docs/%s' "$plural"
 }
 
+# AUT-324: ELF canónico sw-cycle-persist (compiled_capsules.native_root × profiles; sin alias sw-cycle-persist-capsule).
+_sddia_sw_cycle_persist_candidate_paths() {
+  local repo_root="${1:?}"
+  local cumulo="${2:-$repo_root/SddIA/core/cumulo.paths.json}"
+  python3 - "$repo_root" "$cumulo" <<'PY'
+import json, os, sys
+repo, cumulo = sys.argv[1:3]
+try:
+    with open(cumulo, encoding="utf-8") as f:
+        data = json.load(f)
+except OSError:
+    data = {}
+cc = data.get("compiled_capsules") or {}
+native = (cc.get("native_root") or "SddIA/target").strip().strip("/")
+profiles = cc.get("profiles") or ["release", "debug"]
+if not profiles:
+    profiles = ["release", "debug"]
+for profile in profiles:
+    path = os.path.join(repo, native, profile, "sw-cycle-persist")
+    print(path)
+PY
+}
+
+_sddia_resolve_sw_cycle_persist_bin() {
+  local repo_root="${1:?}"
+  local candidate bin=""
+  while IFS= read -r candidate; do
+    [[ -n "$candidate" ]] || continue
+    if _sddia_is_native_elf "$candidate"; then
+      bin="$candidate"
+      break
+    fi
+  done < <(_sddia_sw_cycle_persist_candidate_paths "$repo_root")
+  if [[ -n "$bin" ]]; then
+    printf '%s' "$bin"
+    return 0
+  fi
+  return 1
+}
+
 # persist_ref canónico: preferente cápsula sw-cycle-persist (op resolve_persist_ref); fallback proyección plural.
 # Args: process slug [repo_root]. Sin disco existente → proyección del process pedido.
 _sddia_resolve_persist_ref() {
   local process="${1:-feature}"
   local slug="${2:-}"
   local repo_root="${3:-}"
-  local bin="" c out candidate kind alias_kind root_proc
+  local bin="" out candidate kind alias_kind root_proc
   [[ -n "$slug" ]] || return 1
   if [[ -z "$repo_root" ]]; then
     repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
   fi
-  for c in "$repo_root/SddIA/target/release/sw-cycle-persist" "$repo_root/SddIA/target/debug/sw-cycle-persist"; do
-    if [[ -x "$c" ]]; then
-      bin="$c"
-      break
-    fi
-  done
+  bin="$(_sddia_resolve_sw_cycle_persist_bin "$repo_root" 2>/dev/null || true)"
   if [[ -n "$bin" ]]; then
     out=$(printf '%s' "{\"meta\":{\"schemaVersion\":\"2.0\",\"entityKind\":\"tool\",\"entityId\":\"sw-cycle-persist\"},\"request\":{\"op\":\"resolve_persist_ref\",\"kind\":\"$process\",\"slug\":\"$slug\"}}" | "$bin" 2>/dev/null) || true
     candidate=$(printf '%s' "$out" | sed -n 's/.*"persist_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)

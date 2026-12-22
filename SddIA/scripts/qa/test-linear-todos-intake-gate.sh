@@ -32,13 +32,8 @@ assert_blocked_path "docs/todos/done/bar.md"
 # MAN-61 Ola 2A: ruta de ciclo vía cápsula sw-cycle-persist (op resolve_persist_ref);
 # fallback sin binario: SSOT cumulo.paths.json (paths.featurePath). Sin literal de raíz de ciclo.
 resolve_cycle_artifact_path() {
-  local slug="$1" file="$2" bin="" c out root=""
-  for c in "$REPO/SddIA/target/release/sw-cycle-persist" "$REPO/SddIA/target/debug/sw-cycle-persist"; do
-    if [[ -x "$c" ]]; then
-      bin="$c"
-      break
-    fi
-  done
+  local slug="$1" file="$2" bin="" out root=""
+  bin="$(_sddia_resolve_sw_cycle_persist_bin "$REPO" 2>/dev/null || true)"
   if [[ -n "$bin" ]]; then
     out=$(printf '%s' "{\"meta\":{\"schemaVersion\":\"2.0\",\"entityKind\":\"tool\",\"entityId\":\"sw-cycle-persist\"},\"request\":{\"op\":\"resolve_persist_ref\",\"kind\":\"feature\",\"slug\":\"$slug\"}}" | "$bin" 2>/dev/null) || true
     root=$(printf '%s' "$out" | sed -n 's/.*"persist_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)

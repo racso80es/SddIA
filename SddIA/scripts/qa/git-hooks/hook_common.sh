@@ -311,13 +311,7 @@ resolve_persist_ref() {
     refactor/*) process="refactorization" ;;
     feat/*|feature/*) process="feature" ;;
   esac
-  bin=""
-  for c in "$REPO/SddIA/target/release/sw-cycle-persist" "$REPO/SddIA/target/debug/sw-cycle-persist"; do
-    if [[ -x "$c" ]]; then
-      bin="$c"
-      break
-    fi
-  done
+  bin="$(_sddia_resolve_sw_cycle_persist_bin "$REPO" 2>/dev/null || true)"
   if [[ -n "$bin" ]]; then
     out=$(printf '%s' "{\"meta\":{\"schemaVersion\":\"2.0\",\"entityKind\":\"tool\",\"entityId\":\"sw-cycle-persist\"},\"request\":{\"op\":\"resolve_persist_ref\",\"kind\":\"$process\",\"slug\":\"$slug\"}}" | "$bin" 2>/dev/null) || true
     candidate=$(printf '%s' "$out" | sed -n 's/.*"persist_ref"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
