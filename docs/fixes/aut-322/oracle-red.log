@@ -1,0 +1,42 @@
+# Ola 0 — oráculo en rojo (AUT-322)
+# Capturado ANTES de mutar .gitignore. Sin SDDIA_LAB_ALLOW_DIRTY.
+# Fuente: MCP fs_read / fs_list / git_status (git-manager). Sin stdout git inventado.
+
+## 1. fs_read .gitignore
+Ambas rutas AUSENTES en .gitignore de raíz:
+- .SddIA/state/fracture-dedup.json — no figura
+- .SddIA/state/fracture-dedup.json.tmp — no figura
+Bloque vecino presente (paridad):
+- .SddIA/state/active-executions.json
+- .SddIA/state/active-executions.json.tmp
+- .SddIA/state/dlq-kaizen-alerts.json
+
+## 2. fs_read .git/info/exclude
+Sin regla fracture-dedup. Contenido:
+```
+# git ls-files --others --exclude-from=.git/info/exclude
+# Lines that start with '#' are comments.
+# For a project mostly in C, the following would be a good set of
+# exclude patterns (uncomment them if you want to use them):
+# *.[oa]
+# *~.vscode/
+```
+
+## 3. Presencia en disco (fixture Ola 0; diseño reportó ausencia)
+fs_list .SddIA/state incluye:
+- fracture-dedup.json
+- fracture-dedup.json.tmp
+fs_read ambos: schema_version 1.0.0, retention_max 512, entries [].
+Rutas NO tracked (porcelain ??, no M/D/staged) → D3 untrack no aplica.
+
+## 4. MCP git_status (rojo AC-2)
+```
+?? .SddIA/state/fracture-dedup.json
+?? .SddIA/state/fracture-dedup.json.tmp
+?? docs/audits/AUT-322.md
+?? docs/fixes/aut-322/
+```
+Porcelain LISTA las dos rutas fracture-dedup → rojo AC-2 confirmado.
+
+## 5. git check-ignore
+NO EJECUTADO — MCP run_check deniega git (Cerbero). Proxy: fs_read + porcelain.
