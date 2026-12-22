@@ -1,0 +1,43 @@
+# Ola 0 — oráculos en rojo (AUT-329 / KZ-PRM-01)
+# execution_id: 834d6cf4-dc65-4ae1-995f-8687adbcfd49
+# captured via MCP: git_status + run_check executable=SddIA/target/release/sddia-qa
+# Captura ANTES de genoma productivo.
+
+## 0) Baseline hermético — skill:git-manager (MCP git_status)
+porcelain real del árbol (sin maquillar):
+?? docs/audits/AUT-329.md
+?? docs/features/f2-porcelain-paths/
+
+## 1) CLI repo-baseline-status --json — clave porcelain_paths ausente
+$ SddIA/target/release/sddia-qa repo-baseline-status --json
+exit=0
+stderr: (vacío)
+stdout:
+{"branch":"feat/f2-porcelain-paths","head_eq_main_eq_origin":true,"head_full":"a95e95c0f3b153533523dac6c9ef7b97a48668c1","head_short":"a95e95c0","porcelain_count":2,"stash_top":{"ref":"stash@{0}","short_sha":"ecc8dcdf","subject":"On refactor/aut-132-gate-anti-anemia-reglas-contractuales: ppr2-wip"},"success":true,"vscode_ignored":true,"vscode_present":true,"worktree_clean":false}
+
+Observado: porcelain_count=2, worktree_clean=false, success=true.
+Ausentes: porcelain_paths, porcelain_truncated.
+Coherente con git_status (dos untracked documentales).
+
+## 2) Fuente collect_baseline — bloque porcelain sin array de rutas
+$ fs_read SddIA/tools/sddia-qa/src/repo_baseline_status.rs
+- git_stdout(..., ["status", "--porcelain"]) aplica .trim() al stdout completo
+- porcelain_count = líneas no vacías; worktree_clean = porcelain_count == 0
+- JSON de éxito: branch, head_short, head_full, head_eq_main_eq_origin, porcelain_count, worktree_clean, vscode_present, vscode_ignored, stash_top, success
+- JSON de fallo de run: mismo conjunto AUT-255
+- Ausentes en ambos: porcelain_paths, porcelain_truncated
+- aut255_json_has_no_absolute_host_paths lista de claves sin porcelain_paths / porcelain_truncated
+
+## 3) Filtro --lib aut329_
+$ SddIA/target/release/sddia-qa run-cargo-test --json -- -p sddia-qa --lib aut329_
+exit=0
+ok=true
+stdout_tail:
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 135 filtered out
+(interpretación Ola 0: ausencia de vacunas aut329_ — rojo documental)
+
+## 4) Intento sddia-qa en PATH
+$ run_check executable=sddia-qa arguments=[repo-baseline-status, --json]
+error: executable not found on PATH
+Vía canónica Ola 0: basename sddia-qa en ruta release SddIA/target/release/sddia-qa (admitida).
