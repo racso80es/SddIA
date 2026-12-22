@@ -48,7 +48,7 @@ phase: Verificación
 persist_ref: docs/fixes/aut-334
 tracker_ref: AUT-334
 pbi_ref: AUT-334
-execution_id: "296e2919-446f-40db-87a3-de4274f4a991"
+execution_id: 296e2919-446f-40db-87a3-de4274f4a991
 agent: argos
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_evidence_source: native_git_manager_capsule
@@ -64,7 +64,9 @@ non_blocking_findings:
 - SATELLITE_THOUGHT_TABLE_COVERED_VIA_ALL
 - DOCS_AUDITS_AUT334_OUTSIDE_DOCS_FIXES
 validated_base_sha: ef177fb4945be38c1ccdf45aa21773cc15e216a3
-validated_head_sha: 77625985280fd6cda2044c2be22de05eaf3a4012
+validated_head_sha: 45d18e8145543266d896f50a50a3e8252eca97e6
+validated_tree_sha: 8bf61667e73d7ff1cbfcdb3a19dcfe0bd3d10000
+diff_digest: sha256:c20bf3b70e7967e065ab7472efc4b3e8b80f89fdbd167b169482ddbff352b7f9
 ---
 
 # Validación — AUT-334 (Argos / Verificación)
