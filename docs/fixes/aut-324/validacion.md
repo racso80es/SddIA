@@ -13,7 +13,7 @@ checks:
 branch: fix/aut-324
 branch_name: fix/aut-324
 feature_name: aut-324
-created: "2026-12-22"
+created: 2026-12-22
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-324
@@ -23,8 +23,11 @@ agent: argos
 oracle_evidence_source: tekton_custody_oracle_green
 blocking_findings: []
 non_blocking_findings: []
-validated_head_sha: b7c7a7f6878a12e216d98c7d9e484ae205f746ef
+validated_head_sha: d8b2dcf8ff66d264cb52f06f5ce4caaf0d1949db
 execution_id: e0df991b-c303-413b-ade2-402c973350dc
+validated_base_sha: ecfc245107c9a7a61b894f77083c10b0ef38f66e
+validated_tree_sha: cda5f00e729db6cd90b954ebca1272c5fedf81b9
+diff_digest: sha256:7bbc71112384260b4e43caa2f95cce80c6e488780d632b4a728be0973d779b44
 ---
 
 # Validación — AUT-324 (Argos / Verificación)
