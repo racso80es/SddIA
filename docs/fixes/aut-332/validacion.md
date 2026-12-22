@@ -64,9 +64,9 @@ non_blocking_findings:
 - PARSE_ARGS_READER_NOT_REUSED
 - SINGLE_COMMIT_FOR_T0_T4
 validated_base_sha: bb557c1327ca27cd87cf2aacfd9f941f7b7cc036
-validated_head_sha: d5347d1ced1383dbf5e07bfdad1ab758b1b67f34
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 14a689d31220139ee796bb7bda1418f2ee64cb4f
+validated_tree_sha: 3997d39c418c3bf85576a4870dd06c6e41490471
+diff_digest: sha256:b1fa5a3908fe17cbb1fef7b506c4f07261684aca503c7b5753a7564cae96dff9
 ---
 
 # Validación — AUT-332 (Argos / Verificación)
