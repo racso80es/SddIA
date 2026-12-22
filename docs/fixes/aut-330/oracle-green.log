@@ -1,0 +1,47 @@
+AUT-330 — oracle-green parcial (Tekton reanudación MCP)
+branch: fix/aut-330
+execution_id: 44115f41-caee-4dc3-b1f1-9602f41550ca
+captured_after_release_seal: true
+rebuild_cargo_this_session: NO EJECUTADO / Shell Rejected
+
+--- lifecycle_flags producto (blocked) ---
+resumable: true
+is_terminal: false
+cancellable: false
+paridad: cli_async run_resume allowlist incluye blocked
+
+--- sddia-qa run-cargo-test --json -- -p sddia-qa --lib aut330_ ---
+result: 3 passed; 0 failed
+
+--- sddia-qa run-cargo-test --json -- -p sddia-qa --lib aut290_execution_status ---
+result: 3 passed; 0 failed
+
+--- sddia-qa run-cargo-test --json -- -p execute-process --lib aut321_ ---
+result: 1 passed; 0 failed
+
+--- cargo build debug/release -p sddia-qa ---
+NO EJECUTADO
+Shell Rejected: CERBERO_DENY executable not in whitelist
+
+--- KA-TOR-01 verify-compiled-capsules ---
+binary_count: 41
+crate_count: 41
+stale_count: 0
+missing_count: 0
+success: true
+found sddia-qa: SddIA/target/release/sddia-qa
+
+--- sddia-qa release execution-status --json --execution-id 5634b3b3-c628-4dc4-a61f-c78f49130752 ---
+success: true
+entry.status: blocked
+lifecycle.is_terminal: false
+lifecycle.resumable: true
+lifecycle.cancellable: false
+
+--- sddia-qa debug execution-status --json --execution-id 5634b3b3-c628-4dc4-a61f-c78f49130752 ---
+success: true
+entry.status: blocked
+lifecycle.is_terminal: true
+lifecycle.resumable: false
+lifecycle.cancellable: false
+# residual: ELF debug no reconstruido

@@ -30,8 +30,8 @@ fn process_group_alive(_pgid: u32, _pid: u32) -> bool {
 }
 
 fn lifecycle_flags(status: &str, pgid: u32, pid: u32) -> Value {
-    let terminal = matches!(status, "completed" | "cancelled" | "failed" | "blocked");
-    let resumable = matches!(status, "awaiting_agents" | "interrupted");
+    let terminal = matches!(status, "completed" | "cancelled" | "failed");
+    let resumable = matches!(status, "awaiting_agents" | "interrupted" | "blocked");
     let cancellable = matches!(status, "running" | "awaiting_agents" | "interrupted");
     let alive = if pgid > 1 {
         process_group_alive(pgid, pid.max(pgid))
@@ -175,5 +175,77 @@ mod tests {
         assert!(lock.len() <= 128);
         let tmp_name = format!("active-executions.{}.tmp", uuid::Uuid::new_v4());
         assert!(tmp_name.len() <= 128);
+    }
+
+    #[test]
+    fn aut330_lifecycle_flags_blocked_matches_resume_gate() {
+        let flags = lifecycle_flags("blocked", 0, 0);
+        assert_eq!(flags["resumable"], true);
+        assert_eq!(flags["is_terminal"], false);
+        assert_eq!(flags["cancellable"], false);
+    }
+
+    #[test]
+    fn aut330_lifecycle_flags_terminal_set_excludes_blocked() {
+        for status in ["completed", "cancelled", "failed"] {
+            let flags = lifecycle_flags(status, 0, 0);
+            assert_eq!(flags["is_terminal"], true);
+            assert_eq!(flags["resumable"], false);
+        }
+        let running = lifecycle_flags("running", 0, 0);
+        assert_eq!(running["resumable"], false);
+        assert_eq!(running["is_terminal"], false);
+        assert_eq!(running["cancellable"], true);
+        for status in ["awaiting_agents", "interrupted"] {
+            let flags = lifecycle_flags(status, 0, 0);
+            assert_eq!(flags["resumable"], true);
+            assert_eq!(flags["is_terminal"], false);
+        }
+        let blocked = lifecycle_flags("blocked", 0, 0);
+        assert_eq!(blocked["is_terminal"], false);
+        assert_eq!(blocked["resumable"], true);
+    }
+
+    #[test]
+    fn aut330_execution_status_blocked_tempdir() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut330-status-blocked";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/aut330/",
+            Some("docs/fixes/aut-330"),
+            "blocked",
+            &[],
+            Some(7),
+            Some(7),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let got = lookup_active_execution(repo, eid).unwrap().unwrap();
+        assert_eq!(got["status"], "blocked");
+        let flags = lifecycle_flags(
+            got["status"].as_str().unwrap(),
+            got.get("pgid").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+            got.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+        );
+        let body = json!({
+            "schema_version": "1.0.0",
+            "success": true,
+            "execution_id": eid,
+            "entry": got,
+            "lifecycle": flags,
+            "output_schema": { "$id": SCHEMA_ID },
+        });
+        let raw = serde_json::to_string(&body).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
+        assert_eq!(body["success"], true);
+        assert_eq!(body["entry"]["status"], "blocked");
+        assert_eq!(body["lifecycle"]["resumable"], true);
+        assert_eq!(body["lifecycle"]["is_terminal"], false);
+        assert_eq!(body["lifecycle"]["cancellable"], false);
+        assert!(eid.len() <= 128);
+        assert!("aut330_execution_status_blocked_tempdir".len() <= 128);
     }
 }
