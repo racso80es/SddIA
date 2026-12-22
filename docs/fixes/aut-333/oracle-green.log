@@ -1,0 +1,63 @@
+AUT-333 — oracle-green (Tekton ejecución)
+branch: fix/aut-333
+execution_id: eb2270f6-9b01-4a8a-8bdc-a3b45c888748
+head_short: 820cf090
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut333_ ---
+running 5 tests
+aut333_maps_capability_provider_mismatch_exact ... ok
+aut333_maps_process_interrupted_exact ... ok
+aut333_exact_literals_reject_affixes ... ok
+aut333_maps_validacion_yaml_ilegible_prefix ... ok
+aut333_serde_tokens_and_regression ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 46 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut225_ ---
+test execution_telemetry_contracts::tests::aut225_four_prefixes_and_edges ... ok
+test result: ok. 1 passed; 0 failed; 50 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut227_ ---
+test execution_telemetry_contracts::tests::aut227_five_friction_cubets_and_precedence ... ok
+test result: ok. 1 passed; 0 failed; 50 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut245_ ---
+test execution_telemetry_contracts::tests::aut245_three_unclassified_rollup_buckets ... ok
+test result: ok. 1 passed; 0 failed; 50 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut253_ ---
+test execution_telemetry_contracts::tests::aut253_validacion_manifest_and_bullet_shell ... ok
+test result: ok. 1 passed; 0 failed; 50 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib aut261_ ---
+aut261_boundary_codes_are_exact_literals ... ok
+aut261_historical_ledger_denies_unknown_and_keeps_old_shape ... ok
+aut261_anomaly_record_roundtrip_and_fingerprint_ignores_window ... ok
+test result: ok. 3 passed; 0 failed; 48 filtered out
+
+--- sddia-qa run-cargo-test --json -- -p sddia-io --lib ---
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+
+--- sddia-qa verify-contracts-parity --json ---
+{"checked_schemas":18,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+
+--- fs_read schema post-fix FrictionCodeDto.enum (cola) ---
+PARENTAL_CLOSE_GATE_BLOCKED
+CONTRABANDO_SUSTRATO
+ESPERA_SINCRONA_O_SONDEO
+PEGAMENTO_COGNITIVO
+PROCESS_INTERRUPTED
+CAPABILITY_PROVIDER_MISMATCH
+UNCLASSIFIED
+x-sddia.version: 1.1.0
+
+--- cargo test host (pre-release) ---
+cargo test -p sddia-io: 51 passed; 0 failed
+cargo test -p sddia-telemetry-rollup: 87 passed; 0 failed
+RUSTFLAGS=-Dwarnings cargo check -p sddia-io --lib: exit 0
+
+--- KA-TOR-01 / rebuild (host IDE, release -p selectivo) ---
+cargo build --release -p sddia-io: exit 0
+cargo build --release -p (38 stale): exit 0 (~98s)
+execute-process --seal-capsules --inputs-file /tmp/aut333_seal_inputs.json: exit 0; count_ok 38; count_err 0
+verify-compiled-capsules --json: success true; binary_count 41; crate_count 41; stale_count 0; missing_count 0
+verify-contracts-parity --json: ok true; checked_schemas 18; errors 0
