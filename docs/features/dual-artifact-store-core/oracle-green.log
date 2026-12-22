@@ -29,3 +29,11 @@ jcs negative_zero_is_zero: ok
 
 --- run-dcc-pre-pr-validation-suite.sh ---
 exit: 0 (56 passed delivery_close subset)
+
+--- post-parche AC-3 (higiene 2026-12-22) ---
+cargo test -p sddia-core --lib run_dual_artifact_store_contract_suite_in_memory: ok (incl. run_dual_artifact_store_error_coverage_suite)
+cargo test -p sddia-core --lib: 30 passed; 0 failed
+gate-entity-no-anemia --json: violation_count=0
+evolution: SddIA/evolution/138f8318-50f6-4c10-9952-479089afdbf2.md + Evolution_log AUT-326 @ commit 9dbff67a
+verify-compiled-capsules: success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+KZ-PRM-04: norm hash sha256:13e04556… (≠ sha256:a3d16200…)

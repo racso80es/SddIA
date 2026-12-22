@@ -28,4 +28,6 @@ phases_closed:
 | T4 | done | `entity-manager` norm `features-documentation-pattern` 1.3.0, `gate-entity-no-anemia` 0 violaciones |
 | T5 | done | `cargo test --lib`, `RUSTFLAGS=-Dwarnings cargo check`, build `-p` 41 stale, `seal-capsules` 41/41, KA-TOR-01 verde, DCC suite |
 
-Forja Tekton IDE sobre rama `feat/dual-artifact-store-core` con baseline `main @ d43780b7` preservado hasta commits de cierre.
+Parche post-Argos (misma rama, commits `07986a0f` / `9dbff67a`): `run_dual_artifact_store_error_coverage_suite` cubre los cinco errores tipados; registro evolución `138f8318-50f6-4c10-9952-479089afdbf2` en `9dbff67a`. Re-entrada `feature --resume-execution` desde `status: blocked` pendiente de cierre Argos/doc_closure.
+
+Commits locales: `07986a0f` (forja), `9dbff67a` (evolution). `main @ origin/main` sigue en `d43780b7`.
