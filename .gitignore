@@ -46,6 +46,9 @@ docs/events/
 .SddIA/state/active-executions.*.tmp
 # Anti-duplicado DLQ Kaizen (AUT-117/AUT-188; DA-2 — estado de instancia, no versionar)
 .SddIA/state/dlq-kaizen-alerts.json
+# Dedup de fracturas de instancia (AUT-218 / AUT-322; DA-2 — no versionar)
+.SddIA/state/fracture-dedup.json
+.SddIA/state/fracture-dedup.json.tmp
 
 # Registro de oráculos LLM de instancia (L-VAULT; esquema en Core)
 .SddIA/llm-registry.json
