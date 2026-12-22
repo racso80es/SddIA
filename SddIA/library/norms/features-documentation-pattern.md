@@ -1,18 +1,18 @@
 ---
 uuid: "4c448c82-de41-460f-b24f-82a84fa5ed69"
 name: "features-documentation-pattern"
-version: "1.0.0"
+version: "1.3.0"
 nature: "tactical-norm"
 author: "norm-creator"
 scope: "agnostic"
 category: "workflow"
 dependencies: []
-hash_signature: "sha256:a3d16200e668992f5e23b9adefd3d1d71748f398656faf616780a4254d2f70f8"
+hash_signature: "sha256:13e04556b55f2cee22e233375817ccd2020872a107a376dec5c62e0957e3e5f4"
 ---
 
 ## Propósito
 
-La documentación de tareas (features y fixes) sigue el mismo patrón que skills, tools, actions y process del ecosistema SddIA: **un único archivo `.md` por fase de acción**, con **frontmatter YAML** (metadatos machine-readable) y **cuerpo Markdown** (contenido legible). Los datos estructurados residen en el frontmatter; no se mantienen artefactos `.json` paralelos.
+La documentación de tareas (features y fixes) sigue el mismo patrón que skills, tools, actions y process del ecosistema SddIA: **un único archivo `.md` por fase de acción**, con **frontmatter YAML** (metadatos machine-readable) y **cuerpo Markdown** (contenido legible). Los datos estructurados residen en el frontmatter. Para **patrón v1** (históricos y fases solo narrativa) no se mantienen `.json` paralelos. Para **patrón v2** (`schema_version: "2.0.0"` en el envelope dual del Core) están autorizados **únicamente** los cuatro pares pareados: `objectives`, `plan`, `execution` y `validacion` (cada uno `.json` estado + `.md` narrativa). Las fases `clarify`, `spec` e `implementation` permanecen **solo** `.md`.
 
 Cada fase del ciclo de tarea produce exclusivamente su `.md` canónico bajo la ruta resuelta por Cúmulo (`directories.documentation` / paths de feature o fix según manifiesto):
 
@@ -67,7 +67,7 @@ Un criterio de aceptación cuyo medio de verificación sea un check de CI / GitH
 
 ### Migración desde v1.1.0 (Fase B)
 
-Los artefactos históricos con `merged_pr` / `merge_commit` en `validacion.md` permanecen válidos como auditoría. Las tareas nuevas aplican v1.2.0 desde el merge de `kaizen-cierre-documental-single-pr`.
+Los artefactos históricos con `merged_pr` / `merge_commit` en `validacion.md` permanecen válidos como auditoría. Las tareas nuevas aplican **v1.3.0** desde el merge de AUT-326 (dual v2 opcional por envelope); el corte v1.2.0 permanece como histórico.
 
 ### Trazabilidad de merge (fuera del frontmatter obligatorio)
 
@@ -91,7 +91,9 @@ La aduana de coherencia (`apto_coherence`) invalida `global: APTO` si detecta es
 
 ## Obligaciones de aduana
 
-- Prohibido generar o mantener `spec.json`, `clarify.json`, `plan.json`, `implementation.json`, `execution.json`, `validacion.json` o `finalize-process.json` como fuente de verdad paralela al `.md` de la misma acción.
+- Prohibido generar o mantener `spec.json`, `clarify.json`, `implementation.json` o `finalize-process.json` como fuente de verdad paralela al `.md` de la misma acción.
+- Prohibido pares `.json` fuera de los cuatro slots pareados v2 (`objectives`, `plan`, `execution`, `validacion`) o con `schema_version` distinto de `"2.0.0"`.
+- Prohibido mezcla parcial v1/v2 en un mismo expediente (regla `MixedSchemaVersion` del Core).
 - Prohibido omitir el bloque frontmatter YAML (`---` … `---`) en cualquier artefacto de tarea.
 - Prohibido producir más de un archivo por acción de fase (un `.md` por acción, sin duplicados ni variantes JSON).
 - Prohibido almacenar en el cuerpo Markdown datos que deban ser machine-readable si pueden declararse en frontmatter según la tabla canónica.

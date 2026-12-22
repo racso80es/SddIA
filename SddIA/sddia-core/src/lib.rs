@@ -6,6 +6,15 @@
 
 pub use sddia_io::*;
 
+/// Escritura atómica síncrona (RAII).
+pub mod atomic_write;
+
+/// Canonicalización JSON RFC 8785 (JCS).
+pub mod jcs;
+
+/// Value objects Piso 1 (domain-blind).
+pub mod primitives;
+
 /// Puertos del Shared Kernel (hexágono; sin deps de adapters).
 pub mod ports;
 

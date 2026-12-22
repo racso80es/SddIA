@@ -1,0 +1,8 @@
+{
+  "branch_name": "feat/dual-artifact-store-core",
+  "persist_ref": "docs/features/dual-artifact-store-core",
+  "item_ref": "AUT-326",
+  "tracker_ref": "AUT-326",
+  "feature_name": "dual-artifact-store-core",
+  "project_slug": "core"
+}

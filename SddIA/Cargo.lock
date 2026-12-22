@@ -5278,11 +5278,13 @@ dependencies = [
 name = "sddia-core"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "sddia-core-memory",
  "sddia-io",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror 1.0.69",
 ]

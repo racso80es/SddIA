@@ -5,8 +5,15 @@ use serde::{Deserialize, Serialize};
 /// Identificador de contrato Genoma.
 pub const CONTRACT_ID: &str = "sddia.cycle.artifact-store";
 
-/// Versión de contrato.
-pub const CONTRACT_VERSION: &str = "1.0.0";
+/// Versión de contrato (superficie aditiva dual / errores).
+pub const CONTRACT_VERSION: &str = "1.1.0";
+
+/// Rango exigido por consumidores Ola 1 (`^1.0.0` acepta 1.1.0).
+pub const REQUIRED_CONTRACT_RANGE: &str = "^1.0.0";
+
+// Sha256Digest (primitiva Piso 1) = integridad de contenido (RFC 8785 / UTF-8).
+// Distinto de Git SHA (40 hex) — Git SHA no vive en sddia-core.
+// ArtifactRef permanece opaco (id: String) y no es un path.
 
 /// Referencia opaca a un artefacto de ciclo.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
