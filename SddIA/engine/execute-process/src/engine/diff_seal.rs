@@ -321,10 +321,10 @@ pub fn verify_diff_seal_ppr_gate(
     verify_diff_seal_at_head(repo, head_sha, branch, &rel)
 }
 
-/// Slug bajo raíces `PersistKind` cuyo nombre empieza por `_fixture-` (lab; AUT-54).
+/// Slug bajo raíces `PersistKind` cuyo nombre empieza por `fixture-lab-` (lab; AUT-54).
 pub(crate) fn persist_ref_is_lab_fixture(persist_ref: &str) -> bool {
     match PersistRef::parse_existing(persist_ref) {
-        Ok(p) => p.slug().starts_with("_fixture-"),
+        Ok(p) => p.slug().starts_with("fixture-lab-"),
         Err(_) => false,
     }
 }
@@ -429,6 +429,11 @@ pub fn verify_diff_seal_ci(
         }));
     }
     for persist_ref in persist_refs {
+        // Paridad AUT-54 / accept-pr: fixtures lab no exigen sello en barrido CI.
+        if persist_ref_is_lab_fixture(&persist_ref) {
+            skipped.push(persist_ref);
+            continue;
+        }
         match validacion_requires_ci_seal_check_at(repo, head_sha, &persist_ref) {
             Ok(true) => {
                 match verify_diff_seal_at_head(repo, head_sha, target_branch, &persist_ref) {
@@ -1126,7 +1131,7 @@ mod tests {
         let repo = tmp.path();
         let cycle = &fix("cycle-ap");
         init_repo_main_feat(repo, "fix/cycle", cycle);
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1229,7 +1234,7 @@ mod tests {
     fn aut54_legacy_sweep_skips_lab_fixture_apto_without_seal() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let repo = tmp.path();
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         init_repo_main_feat(repo, "feat/audit", &feat("only-real"));
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
@@ -1248,7 +1253,7 @@ mod tests {
             .status()
             .unwrap();
         validate_for_accept_pr_merge(repo, "feat/audit", "main", None)
-            .expect("legacy barrido no debe fallar solo por fixture _fixture-*");
+            .expect("legacy barrido no debe fallar solo por fixture fixture-lab-*");
     }
 
     #[test]
@@ -1257,7 +1262,7 @@ mod tests {
         let repo = tmp.path();
         let persist = &feat("ap");
         init_repo_main_feat(repo, "feat/ap", persist);
-        let fixture = &feat("_fixture-done-gate-lab");
+        let fixture = &feat("fixture-lab-done-gate-lab");
         fs::create_dir_all(repo.join(fixture)).unwrap();
         fs::write(
             repo.join(fixture).join("validacion.md"),
@@ -1305,7 +1310,7 @@ mod tests {
             .unwrap();
         let err = validate_for_accept_pr_merge(repo, "feat/ap", "main", None).unwrap_err();
         assert!(
-            !err.contains("_fixture-"),
+            !err.contains("fixture-lab-"),
             "error must not blame fixture: {err}"
         );
         assert!(err.contains("diff_digest") || err.contains("validated_head_sha"));
@@ -1314,9 +1319,85 @@ mod tests {
     #[test]
     fn persist_ref_is_lab_fixture_detects_slug() {
         assert!(persist_ref_is_lab_fixture(
-            &feat("_fixture-done-gate-lab")
+            &feat("fixture-lab-done-gate-lab")
         ));
         assert!(!persist_ref_is_lab_fixture(&feat("real-fix")));
+    }
+
+    /// AUT-328 / CI `verify-diff-digest`: fixtures `fixture-lab-*` sin sello → `skipped`, no `errors`.
+    #[test]
+    fn aut328_verify_diff_seal_ci_skips_lab_fixture_without_seal() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let repo = tmp.path();
+        let real = &feat("ci-real-persist");
+        init_repo_main_feat(repo, "feat/ci", real);
+        for slug in [
+            "fixture-lab-done-gate-lab",
+            "fixture-lab-done-gate-lab-both",
+            "fixture-lab-done-gate-lab-review",
+        ] {
+            let fixture = feat(slug);
+            fs::create_dir_all(repo.join(&fixture)).unwrap();
+            fs::write(
+                repo.join(&fixture).join("validacion.md"),
+                "---\nglobal: APTO\n---\n\n# fixture\n",
+            )
+            .unwrap();
+        }
+        fs::write(
+            repo.join(val(real).as_str()),
+            "---\nglobal: APTO\n---\n\n# real sin sello\n",
+        )
+        .unwrap();
+        Command::new("git")
+            .args(["add", "."])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        Command::new("git")
+            .args(["commit", "-qm", "touch fixtures and real"])
+            .current_dir(repo)
+            .status()
+            .unwrap();
+        let head = git_output(repo, &["rev-parse", "HEAD"]).unwrap();
+        let report = verify_diff_seal_ci(repo, &head, "main").expect("report");
+        let skipped: Vec<String> = report
+            .get("skipped")
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let errors = report
+            .get("errors")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len())
+            .unwrap_or(0);
+        assert_eq!(errors, 1, "solo el persist real sin sello debe fallar");
+        for slug in [
+            "fixture-lab-done-gate-lab",
+            "fixture-lab-done-gate-lab-both",
+            "fixture-lab-done-gate-lab-review",
+        ] {
+            let p = feat(slug);
+            assert!(
+                skipped.iter().any(|s| s == &p),
+                "fixture {p} debe estar en skipped, got {skipped:?}"
+            );
+        }
+        let err0 = report["errors"][0]["error"]
+            .as_str()
+            .unwrap_or("");
+        assert!(
+            err0.contains(real),
+            "error debe citar persist real: {err0}"
+        );
+        assert!(
+            !err0.contains("fixture-lab-"),
+            "error no debe citar fixture: {err0}"
+        );
     }
 
 

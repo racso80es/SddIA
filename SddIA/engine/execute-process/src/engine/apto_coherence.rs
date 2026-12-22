@@ -1085,7 +1085,7 @@ mod tests {
     }
 
     fn fixture_ref() -> String {
-        PersistRef::canonical(PersistKind::Feature, "_fixture-ka-close")
+        PersistRef::canonical(PersistKind::Feature, "fixture-lab-ka-close")
             .unwrap()
             .as_relative_path()
             .to_string()

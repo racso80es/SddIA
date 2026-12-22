@@ -1,7 +1,8 @@
 use crate::capsules::{git_invoke, invoke_skill};
 use crate::cerbero::{
     cerbero_allow_tool, child_runtime_depth, executable_basename, manifest_shell_intersection,
-    validate_governed_run_check, whitelist_executable, ENV_RUNTIME_DEPTH,
+    persist_op_allowed, validate_governed_run_check, whitelist_executable, PersistServerProfile,
+    ENV_RUNTIME_DEPTH,
 };
 use crate::project::load_project_config;
 use crate::sandbox::{parse_project_uri, resolve_under_root, SandboxError};
@@ -26,6 +27,7 @@ pub struct WorkspaceServer {
     child_env: HashMap<String, String>,
     allowed_executables: std::collections::HashSet<String>,
     docs_paths: std::collections::HashMap<String, String>,
+    persist_profile: PersistServerProfile,
 }
 
 impl WorkspaceServer {
@@ -41,6 +43,9 @@ impl WorkspaceServer {
             child_env,
             allowed_executables: proj.allowed_executables,
             docs_paths: proj.docs_paths,
+            persist_profile: PersistServerProfile {
+                allow_seal: proj.persist_allow_seal,
+            },
         })
     }
 
@@ -183,6 +188,7 @@ impl WorkspaceServer {
             tool_def_fs_write("fs_patch", "PATCH_FILE unified diff"),
             tool_def_empty("git_status", "git-manager status"),
             tool_def_run_check("run_check", "shell-executor whitelisted command"),
+            tool_def_sw_cycle_persist(),
         ];
         Ok(json!({ "tools": tools }))
     }
@@ -193,6 +199,9 @@ impl WorkspaceServer {
             .and_then(|v| v.as_str())
             .ok_or("name required")?;
         let args = params.get("arguments").cloned().unwrap_or(json!({}));
+        if name == "sw_cycle_persist" {
+            return self.call_sw_cycle_persist(&args);
+        }
         if !cerbero_allow_tool(name) {
             let _ = self.finish_tool(name, &args, &json!({"denied": true}), 1, 0);
             return Ok(tool_error("CERBERO_DENY: tool not permitted"));
@@ -291,6 +300,62 @@ impl WorkspaceServer {
         }))
     }
 
+    fn call_sw_cycle_persist(&self, args: &Value) -> Result<Value, String> {
+        let op = args
+            .get("request")
+            .and_then(|r| r.get("op"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if op.is_empty() {
+            let _ = self.finish_tool(
+                "sw_cycle_persist",
+                args,
+                &json!({"denied": true, "cause": "missing-op"}),
+                1,
+                0,
+            );
+            return Ok(tool_error("CERBERO_DENY: request.op required"));
+        }
+        let fake_fs = args.get("use_fake_fs").and_then(|v| v.as_bool()).unwrap_or(false)
+            || args
+                .get("request")
+                .and_then(|r| r.get("use_fake_fs"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+        if fake_fs {
+            let _ = self.finish_tool(
+                "sw_cycle_persist",
+                args,
+                &json!({"denied": true, "cause": "use_fake_fs"}),
+                1,
+                0,
+            );
+            return Ok(tool_error("CERBERO_DENY: use_fake_fs not permitted"));
+        }
+        if !persist_op_allowed(&self.persist_profile, &op) {
+            let _ = self.finish_tool(
+                "sw_cycle_persist",
+                args,
+                &json!({"denied": true, "op": op}),
+                1,
+                0,
+            );
+            return Ok(tool_error(&format!("CERBERO_DENY: persist op '{op}' not permitted")));
+        }
+        let (body, exit, ms) =
+            invoke_skill(&self.cfg.sddia_repo, "sw-cycle-persist", args, &self.child_env)?;
+        self.finish_tool("sw_cycle_persist", args, &body, exit, ms)?;
+        if exit != 0 {
+            return Ok(tool_error(&body.to_string()));
+        }
+        Ok(json!({
+            "content": [{"type": "text", "text": body.to_string()}],
+            "isError": false,
+        }))
+    }
+
     fn finish_tool(
         &self,
         name: &str,
@@ -319,6 +384,21 @@ fn tool_def_empty(name: &str, desc: &str) -> Value {
         "name": name,
         "description": desc,
         "inputSchema": {"type": "object", "properties": {}},
+    })
+}
+
+fn tool_def_sw_cycle_persist() -> Value {
+    json!({
+        "name": "sw_cycle_persist",
+        "description": "Governed invoke of ELF sw-cycle-persist",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "meta": { "type": "object" },
+                "request": { "type": "object" }
+            },
+            "required": ["meta", "request"]
+        }
     })
 }
 
@@ -499,6 +579,17 @@ mod tests {
             child_env: HashMap::new(),
             allowed_executables: HashSet::new(),
             docs_paths: std::collections::HashMap::new(),
+            persist_profile: PersistServerProfile::default(),
+        }
+    }
+
+    fn persist_gate_text(result: Result<Value, String>) -> String {
+        match result {
+            Ok(out) => out["content"][0]["text"]
+                .as_str()
+                .unwrap_or("")
+                .to_string(),
+            Err(e) => e,
         }
     }
 
@@ -586,5 +677,137 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), root.join("link")).unwrap();
         let err = resolve_under_root(root, "link/secret.txt").unwrap_err();
         assert_eq!(err.code(), "PROJECT_SCOPE_ESCAPE");
+    }
+
+    #[test]
+    fn ac_aut328_mcp_tools_list_includes_sw_cycle_persist() {
+        let td = TempDir::new().unwrap();
+        let server = test_server(td.path());
+        let tools = server.method_tools_list().unwrap();
+        let names: Vec<&str> = tools["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str())
+            .collect();
+        assert!(names.contains(&"sw_cycle_persist"), "{names:?}");
+        assert_eq!(names.len(), 10);
+        for keep in [
+            "fs_read", "fs_write", "fs_list", "fs_delete", "fs_mkdir", "fs_move", "fs_patch",
+            "git_status", "run_check",
+        ] {
+            assert!(names.contains(&keep), "missing {keep}");
+        }
+    }
+
+    #[test]
+    fn ac_aut328_mcp_denies_seal_by_default() {
+        let td = TempDir::new().unwrap();
+        let server = test_server(td.path());
+        let out = server
+            .method_tools_call(&json!({
+                "name": "sw_cycle_persist",
+                "arguments": {
+                    "meta": {"schemaVersion": "2.0"},
+                    "request": {"op": "seal"}
+                }
+            }))
+            .unwrap();
+        assert_eq!(out["isError"], true);
+        let text = out["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("CERBERO_DENY"), "{text}");
+    }
+
+    #[test]
+    fn ac_aut328_mcp_denies_reseal_fake_fs_and_missing_op() {
+        let td = TempDir::new().unwrap();
+        let server = test_server(td.path());
+        let reseal = server
+            .method_tools_call(&json!({
+                "name": "sw_cycle_persist",
+                "arguments": {"meta": {}, "request": {"op": "reseal_validacion"}}
+            }))
+            .unwrap();
+        assert!(reseal["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("CERBERO_DENY"));
+        let fake = server
+            .method_tools_call(&json!({
+                "name": "sw_cycle_persist",
+                "arguments": {
+                    "meta": {},
+                    "request": {"op": "read", "use_fake_fs": true}
+                }
+            }))
+            .unwrap();
+        assert!(fake["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("use_fake_fs"));
+        let missing = server
+            .method_tools_call(&json!({
+                "name": "sw_cycle_persist",
+                "arguments": {"meta": {}, "request": {}}
+            }))
+            .unwrap();
+        assert!(missing["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("request.op"));
+    }
+
+    #[test]
+    fn ac_aut328_mcp_ordinary_read_passes_gate() {
+        let td = TempDir::new().unwrap();
+        let server = test_server(td.path());
+        let text = persist_gate_text(server.method_tools_call(&json!({
+            "name": "sw_cycle_persist",
+            "arguments": {
+                "meta": {"schemaVersion": "2.0"},
+                "request": {"op": "read"}
+            }
+        })));
+        assert!(
+            !text.contains("not permitted") && !text.contains("request.op required"),
+            "ordinario no debe denegarse en aduana: {text}"
+        );
+        assert!(
+            text.contains("capsule not found: sw-cycle-persist") || !text.contains("CERBERO_DENY"),
+            "tras el gate el servidor intenta ELF sw-cycle-persist: {text}"
+        );
+    }
+
+    #[test]
+    fn ac_aut328_mcp_unknown_tool_still_denied() {
+        let td = TempDir::new().unwrap();
+        let server = test_server(td.path());
+        let out = server
+            .method_tools_call(&json!({"name": "curl", "arguments": {}}))
+            .unwrap();
+        let text = out["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("CERBERO_DENY: tool not permitted"));
+    }
+
+    #[test]
+    fn ac_aut328_mcp_allow_seal_invokes_when_profile_true() {
+        let td = TempDir::new().unwrap();
+        let mut server = test_server(td.path());
+        server.persist_profile.allow_seal = true;
+        let text = persist_gate_text(server.method_tools_call(&json!({
+            "name": "sw_cycle_persist",
+            "arguments": {
+                "meta": {"schemaVersion": "2.0"},
+                "request": {"op": "seal"}
+            }
+        })));
+        assert!(
+            !text.contains("not permitted"),
+            "seal con allow_seal no debe denegarse en aduana: {text}"
+        );
+        assert!(
+            text.contains("capsule not found: sw-cycle-persist") || !text.contains("CERBERO_DENY"),
+            "tras el gate el servidor intenta ELF sw-cycle-persist: {text}"
+        );
     }
 }

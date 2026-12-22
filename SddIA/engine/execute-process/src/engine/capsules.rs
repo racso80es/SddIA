@@ -499,6 +499,19 @@ pub fn invoke_tool_for_process(
     if tool_name == "file-tracker-adapter" {
         return file_tracker_adapter::dispatch(repo, payload);
     }
+    if tool_name == "sw-cycle-persist" {
+        if let Err(e) =
+            super::cerbero_di_rbac::authorize_persist_invoke(repo, payload, process_name)
+        {
+            super::cerbero_di_rbac::write_cerbero_di_dead_letter(
+                repo,
+                &e,
+                "invoke",
+                process_name.unwrap_or(""),
+            );
+            return Err(format!("{}: {}", e.code.as_str(), e.message));
+        }
+    }
     let lifecycle = super::handlers::tracker_stamp::lifecycle_tool_name(repo).ok();
     if lifecycle.as_deref() == Some(tool_name) {
         let op = payload
@@ -847,5 +860,21 @@ mod tests {
 
         assert!(resolve_capsule(repo, "send-telegram-notification", false, "tool").is_ok());
         assert!(resolve_capsule(repo, "git-manager", false, "skill").is_ok());
+    }
+
+    #[test]
+    fn ac_aut328_invoke_denies_seal_before_spawn() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let err = invoke_tool_for_process(
+            &repo,
+            "sw-cycle-persist",
+            &json!({
+                "meta": {"schemaVersion": "2.0", "entityKind": "tool", "entityId": "sw-cycle-persist"},
+                "request": {"op": "seal"}
+            }),
+            Some("feature"),
+        )
+        .unwrap_err();
+        assert!(err.contains("CERBERO_RBAC_DENIED"), "{err}");
     }
 }

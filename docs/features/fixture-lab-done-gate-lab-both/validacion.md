@@ -1,5 +1,5 @@
 ---
-feature_name: _fixture-done-gate-lab-both
+feature_name: fixture-lab-done-gate-lab-both
 global: APTO
 pbi_archived: true
 branch: feat/fixture

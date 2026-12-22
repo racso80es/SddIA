@@ -12,14 +12,14 @@ capabilities:
   - "capsule-adapters"
 implementation_path_ref: "SddIA/tools/sddia-workspace-server"
 telemetry_provided: false
-hash_signature: "sha256:31743ae97db8ebdc4a06c03cb7a8f6808884e7ae26014276d5a2a6e9b5241af3"
+hash_signature: "sha256:04740a1dc0126a94d81118a1a1577419632a070e60b9df4887f779b80f3c8af3"
 ---
 
 # sddia-workspace-server
 
 ## Propósito
 
-Servidor MCP stdio (Cerbero `run_check`, recursos sandbox, delegación a cápsulas allowlisted post AUT-138).
+Servidor MCP stdio (Cerbero `run_check`, recursos sandbox, delegación a cápsulas allowlisted post AUT-138). Superficie gobernada `sw_cycle_persist` invoca el ELF único `sw-cycle-persist`; el perfil default deniega `seal` salvo `mcp.sw_cycle_persist.allow_seal: true`.
 
 ## Operación
 
@@ -41,4 +41,4 @@ sddia-workspace-server --root {project_root} [--sddia-repo {core}] [--workspace-
 
 ## Contextos RBAC
 
-`filesystem-ops`, `source-control`, `system-operations` (Cerbero antes de cada `tools/call`).
+`filesystem-ops`, `source-control`, `system-operations` (Cerbero antes de cada `tools/call`). `tools/list` publica `sw_cycle_persist`; ops ordinarias y lecturas v1 pasan con perfil default; `seal` exige `allow_seal`; `reseal_validacion`, `use_fake_fs` y `--tool` permanecen `CERBERO_DENY`.
