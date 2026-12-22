@@ -74,24 +74,28 @@ oracle_evidence:
   dcc_pre_pr_suite_log: docs/features/ppr-ci-gate-details-url/dcc-pre-pr-suite.log
   verify_process_integrity: OK
   verify_tools_index: OK
-  verify_compiled_capsules: 'success=true; binary_count==crate_count; stale_count=0; missing_count=0'
-  argos_aut331_execute_process_lib: '11 passed; 0 failed'
-  argos_aut331_sddia_qa_lib: '2 passed; 0 failed'
-  argos_execute_process_lib: '1404 passed; 0 failed; 1 ignored'
-  argos_sddia_qa_lib: '151 passed; 0 failed'
-  argos_aut146_execute_process_lib: '4 passed; 0 failed'
-  argos_aut284_execute_process_lib: '2 passed; 0 failed'
-  argos_aut314_execute_process_lib: '5 passed; 0 failed'
-  argos_aut314_sddia_qa_lib: '3 passed; 0 failed'
-  argos_aut292_sddia_qa_lib: '6 passed; 0 failed'
+  verify_compiled_capsules: success=true; binary_count==crate_count; stale_count=0; missing_count=0
+  argos_aut331_execute_process_lib: 11 passed; 0 failed
+  argos_aut331_sddia_qa_lib: 2 passed; 0 failed
+  argos_execute_process_lib: 1404 passed; 0 failed; 1 ignored
+  argos_sddia_qa_lib: 151 passed; 0 failed
+  argos_aut146_execute_process_lib: 4 passed; 0 failed
+  argos_aut284_execute_process_lib: 2 passed; 0 failed
+  argos_aut314_execute_process_lib: 5 passed; 0 failed
+  argos_aut314_sddia_qa_lib: 3 passed; 0 failed
+  argos_aut292_sddia_qa_lib: 6 passed; 0 failed
 blocking_findings: []
 non_blocking_findings:
-- 'HEAD b5d2cc38 coincide con main/origin; forja AUT-331 aún en working tree (porcelain_count 7).'
+- HEAD b5d2cc38 coincide con main/origin; forja AUT-331 aún en working tree (porcelain_count 7).
 - 'Argos no reejecutó bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh ni cargo check (CERBERO_DENY: executable not in whitelist); DCC tomado de dcc-pre-pr-suite.log (56 passed); congelación -Dwarnings tomada de oracle-green.log.'
-- 'implementation.md items[] lista las 4 fuentes de producto; phase_capsules.rs (identidad git en worktrees de test AUT-331) consta en execution.md y en porcelain.'
-- 'Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-331; Argos 0 writes KM.'
-- 'Sin validated_*_sha / diff_digest rematerializados en esta sesión Argos; no inventados (baseline DoR ef177fb4; HEAD observado b5d2cc38).'
-- 'Bloque machine native_state de esta sesión no incluye git_evidence_digest; no inventado. Digest previo prosthesis_subprocess e7e85d4d0684527dfc270470d08bb64c queda como evidencia histórica del handoff.'
+- implementation.md items[] lista las 4 fuentes de producto; phase_capsules.rs (identidad git en worktrees de test AUT-331) consta en execution.md y en porcelain.
+- Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-331; Argos 0 writes KM.
+- Sin validated_*_sha / diff_digest rematerializados en esta sesión Argos; no inventados (baseline DoR ef177fb4; HEAD observado b5d2cc38).
+- Bloque machine native_state de esta sesión no incluye git_evidence_digest; no inventado. Digest previo prosthesis_subprocess e7e85d4d0684527dfc270470d08bb64c queda como evidencia histórica del handoff.
+validated_base_sha: b5d2cc38f60c331e2f3360db44a70e48df6c7834
+validated_head_sha: 41797341efba0f74cfca98c312eef4f0faeb83e3
+validated_tree_sha: b0410d77e3a0507986fc9b3a20fc65adc7caa9aa
+diff_digest: sha256:98d6ecb8ca6105a67c5346500443b991fec14c8317d2f3900951481b13d116a1
 ---
 
 # Validación — ppr-ci-gate-details-url (`AUT-331`)
