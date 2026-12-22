@@ -50,27 +50,27 @@ checks:
   DOC_ORACLE_GREEN: APTO
   KA_TOR_01: APTO
 oracle_evidence:
-  oracle_green_log: "docs/features/sw-cycle-persist-v2/oracle-green.log"
-  oracle_red_log: "docs/features/sw-cycle-persist-v2/oracle-red.log"
-  custody_execution_md: "docs/features/sw-cycle-persist-v2/execution.md"
-  custody_implementation_md: "docs/features/sw-cycle-persist-v2/implementation.md"
-  verify_process_integrity: "Argos re-ejecutó SddIA/target/release/sddia-qa verify-process-integrity → verify-process-integrity: OK"
-  cargo_test_sw_cycle_persist: "Argos re-ejecutó sddia-qa run-cargo-test --json -- -p sw-cycle-persist → 49 passed; 0 failed; 1 ignored"
-  cargo_test_sw_cycle_persist_capsule: "Argos re-ejecutó -p sw-cycle-persist-capsule → 6 passed; 0 failed"
-  cargo_test_sddia_io: "Argos re-ejecutó -p sddia-io → 46 passed; 0 failed"
-  cargo_test_sddia_qa: "Argos re-ejecutó -p sddia-qa → exit 0; --lib 131 passed; bin 63 passed (aut244_second_evolution_write_is_idempotent_after_commit ok)"
-  verify_contracts_parity: "Argos re-ejecutó verify-contracts-parity --json → ok=true checked_schemas=18 errors=[]"
-  verify_compiled_capsules: "Argos re-ejecutó verify-compiled-capsules --json → binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true"
-  gate_entity_no_anemia: "Argos re-ejecutó --json → violation_count=0 scanned=219"
-  audit_eda_coverage: "orphan_count=0 indexed_entities=178"
-  verify_tools_index: "success=true findings_count=0 index_count=20"
-  gate_evolution_range: "Argos re-ejecutó gate-evolution --range --json → success=true EVOL_OK delta cubierto"
-  gate_evolution_worktree: "gate-evolution --json → EVOL_OK L-SELF / sin material"
-  evolution_rehash_dry_run: "sddia-qa evolution-rehash --id 305a7972-c7e6-4a42-ad1e-1c99a01ae06c --dry-run --json → hash canónico sha256:8bb03d584b1a022e41051cfaca064fa351120646a97a9505addaff6d993b89bd; disco declara el mismo hash"
-  repo_baseline_status: "branch=feat/sw-cycle-persist-v2 head_eq_main_eq_origin=false head_full=1d847fdb369dde0bbf06a3128672bafdbe9f343c porcelain_count=3 worktree_clean=false"
-  verify_diff_digest: "ok=true checked=[] skipped=[docs/features/sw-cycle-persist-v2] merge_base=fb9f7cbd960bc7b715b940654c607460636a5b34 head=1d847fdb369dde0bbf06a3128672bafdbe9f343c"
-  dcc_pre_pr_suite: "Argos re-ejecutó constituyentes sddia-qa (tools-index, process-integrity, compiled-capsules, contracts-parity, gate-event-manager-port, gate-eda-unit-no-real-backend, gate-env-dotenv-shell-hazard) y run-cargo-test --lib delivery_close → 76 passed; bash/vault/stage-native-debug-bins CERBERO_DENY; custody oracle-green.log DCC PRE-PR SUITE"
-  clippy: "Argos no re-ejecutó cargo clippy (CERBERO_DENY; fuera de whitelist run_check)"
+  oracle_green_log: docs/features/sw-cycle-persist-v2/oracle-green.log
+  oracle_red_log: docs/features/sw-cycle-persist-v2/oracle-red.log
+  custody_execution_md: docs/features/sw-cycle-persist-v2/execution.md
+  custody_implementation_md: docs/features/sw-cycle-persist-v2/implementation.md
+  verify_process_integrity: 'Argos re-ejecutó SddIA/target/release/sddia-qa verify-process-integrity → verify-process-integrity: OK'
+  cargo_test_sw_cycle_persist: Argos re-ejecutó sddia-qa run-cargo-test --json -- -p sw-cycle-persist → 49 passed; 0 failed; 1 ignored
+  cargo_test_sw_cycle_persist_capsule: Argos re-ejecutó -p sw-cycle-persist-capsule → 6 passed; 0 failed
+  cargo_test_sddia_io: Argos re-ejecutó -p sddia-io → 46 passed; 0 failed
+  cargo_test_sddia_qa: Argos re-ejecutó -p sddia-qa → exit 0; --lib 131 passed; bin 63 passed (aut244_second_evolution_write_is_idempotent_after_commit ok)
+  verify_contracts_parity: Argos re-ejecutó verify-contracts-parity --json → ok=true checked_schemas=18 errors=[]
+  verify_compiled_capsules: Argos re-ejecutó verify-compiled-capsules --json → binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+  gate_entity_no_anemia: Argos re-ejecutó --json → violation_count=0 scanned=219
+  audit_eda_coverage: orphan_count=0 indexed_entities=178
+  verify_tools_index: success=true findings_count=0 index_count=20
+  gate_evolution_range: Argos re-ejecutó gate-evolution --range --json → success=true EVOL_OK delta cubierto
+  gate_evolution_worktree: gate-evolution --json → EVOL_OK L-SELF / sin material
+  evolution_rehash_dry_run: sddia-qa evolution-rehash --id 305a7972-c7e6-4a42-ad1e-1c99a01ae06c --dry-run --json → hash canónico sha256:8bb03d584b1a022e41051cfaca064fa351120646a97a9505addaff6d993b89bd; disco declara el mismo hash
+  repo_baseline_status: branch=feat/sw-cycle-persist-v2 head_eq_main_eq_origin=false head_full=1d847fdb369dde0bbf06a3128672bafdbe9f343c porcelain_count=3 worktree_clean=false
+  verify_diff_digest: ok=true checked=[] skipped=[docs/features/sw-cycle-persist-v2] merge_base=fb9f7cbd960bc7b715b940654c607460636a5b34 head=1d847fdb369dde0bbf06a3128672bafdbe9f343c
+  dcc_pre_pr_suite: Argos re-ejecutó constituyentes sddia-qa (tools-index, process-integrity, compiled-capsules, contracts-parity, gate-event-manager-port, gate-eda-unit-no-real-backend, gate-env-dotenv-shell-hazard) y run-cargo-test --lib delivery_close → 76 passed; bash/vault/stage-native-debug-bins CERBERO_DENY; custody oracle-green.log DCC PRE-PR SUITE
+  clippy: Argos no re-ejecutó cargo clippy (CERBERO_DENY; fuera de whitelist run_check)
 git_changes:
   branch: feat/sw-cycle-persist-v2
   base: main
@@ -79,8 +79,8 @@ git_changes:
   merge_base: fb9f7cbd960bc7b715b940654c607460636a5b34
   porcelain_observed:
   - ' M docs/features/sw-cycle-persist-v2/validacion.md'
-  - '?? docs/audits/AUT-327.md'
-  - '?? docs/features/sw-cycle-persist-v2/_agent_handoff.md'
+  - ?? docs/audits/AUT-327.md
+  - ?? docs/features/sw-cycle-persist-v2/_agent_handoff.md
   paths:
   - SddIA/Cargo.lock
   - SddIA/contracts/contracts-contract.md
@@ -99,20 +99,23 @@ git_changes:
   - docs/features/sw-cycle-persist-v2/
 blocking_findings: []
 non_blocking_findings:
-- "Aduana TECH/GIT/KM APTO. HEAD 1d847fdb avanzó sobre main/origin fb9f7cbd. Reflog: tres commits (forja AUT-327; rehash EVOL canónico; refresh oracle-green). El proceso feature pide un commit por tarea; la entrega sí está versionada."
-- "Laudo T5 vigente: tool e índice version 1.0.0; hash_signature sha256:3712e44d…; uuid c4a8f2e1… estable. SPEC_D_TOOL_VER APTO frente a spec/plan actuales."
-- "AC-1…AC-7 reejecutados en verde. verify-contracts-parity ok/18. verify-compiled-capsules 41/41. sddia-qa 131+63. gate-evolution --range EVOL_OK. hash_integrity disco = canónico sha256:8bb03d58…."
-- "oracle-red.log es captura documental de 4 líneas."
-- "implementation.md omite created/items; execution.md omite created/items_applied y baseline hermético KZ-PRM-03. Cascada de fase presente; expediente en .md v1 sin pares .json. execution.md sin literales PARCIAL / NO EJECUTADO / Shell Rejected."
-- "verify-diff-digest skipped persist_ref con validacion.md previo. Argos no inventa tree_sha ni diff_digest."
-- "DCC: bash/vault/stage-native-debug-bins denegados; constituyentes sddia-qa y delivery_close 76 passed reejecutados; custody oracle-green.log."
-- "Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-327. Argos 0 writes KM."
-- "sddia-core DOMAIN_BLIND=true."
-- "git-diff-paths no es comando sddia-qa; paths de git_changes anclados a relacionado del registro 305a7972, Evolution_log, persist_ref y auditoría."
+- 'Aduana TECH/GIT/KM APTO. HEAD 1d847fdb avanzó sobre main/origin fb9f7cbd. Reflog: tres commits (forja AUT-327; rehash EVOL canónico; refresh oracle-green). El proceso feature pide un commit por tarea; la entrega sí está versionada.'
+- 'Laudo T5 vigente: tool e índice version 1.0.0; hash_signature sha256:3712e44d…; uuid c4a8f2e1… estable. SPEC_D_TOOL_VER APTO frente a spec/plan actuales.'
+- AC-1…AC-7 reejecutados en verde. verify-contracts-parity ok/18. verify-compiled-capsules 41/41. sddia-qa 131+63. gate-evolution --range EVOL_OK. hash_integrity disco = canónico sha256:8bb03d58….
+- oracle-red.log es captura documental de 4 líneas.
+- implementation.md omite created/items; execution.md omite created/items_applied y baseline hermético KZ-PRM-03. Cascada de fase presente; expediente en .md v1 sin pares .json. execution.md sin literales PARCIAL / NO EJECUTADO / Shell Rejected.
+- verify-diff-digest skipped persist_ref con validacion.md previo. Argos no inventa tree_sha ni diff_digest.
+- 'DCC: bash/vault/stage-native-debug-bins denegados; constituyentes sddia-qa y delivery_close 76 passed reejecutados; custody oracle-green.log.'
+- Porcelain sin docs/todos/**; pending/ vacío; kitchen sin semillas AUT-327. Argos 0 writes KM.
+- sddia-core DOMAIN_BLIND=true.
+- git-diff-paths no es comando sddia-qa; paths de git_changes anclados a relacionado del registro 305a7972, Evolution_log, persist_ref y auditoría.
 validated_base_sha: fb9f7cbd960bc7b715b940654c607460636a5b34
-validated_head_sha: 1d847fdb369dde0bbf06a3128672bafdbe9f343c
-execution_id: "6a565ad5-39e4-494f-9ff6-c406ec07406b"
+validated_head_sha: 3c95c7bafb799369f26fda65135b921828fe596f
+execution_id: 6a565ad5-39e4-494f-9ff6-c406ec07406b
+validated_tree_sha: c5a52ab16aa61807f6a7a665e25dc2ba074eb570
+diff_digest: sha256:9d7ef8f3d9251128e11669a64def257f99901a4b237f59103d38d0dae40366f7
 ---
+
 # Validación — sw-cycle-persist-v2 (`AUT-327`)
 
 Argos / Verificación. Evidence Bridge `native_state` @ `2026-12-22T10:40:09Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; notes `handoff-git-apto; handoff-formal-scan; idempotent-hit`). Session inject: TECH/GIT APTO. Argos reconfirmó `verify-process-integrity` y `git_status` MCP. **Global: APTO** · **verdict: ok**.
