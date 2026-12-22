@@ -17,6 +17,8 @@ phases_closed:
   - qa_slug
   - shell_elf
   - rebuild_close
+  - fase_c_bin_contract_execute_process
+  - fase_c_stage_native_parity_suite
 ---
 
 # Execution — AUT-324
@@ -31,11 +33,12 @@ phases_closed:
 | T3 slug QA | done |
 | T4 helper shell | done |
 | T5 rebuild / oráculos | done |
+| Fase C contrato `[[bin]]` + staging CI | done |
 
 ## Oráculos (resumen)
 
-Ver `oracle-green.log`: `cargo test` cápsula + `sddia-qa` `aut324_*`; `verify-compiled-capsules` `success: true` `41/41`; `capabilities-manifest` ítem `sw-cycle-persist` uuid genoma; `verify-tools-index` OK; intake gate OK.
+Fase C: `read_bin_name` / inventario `execute-process`; `stage-native-debug-bins.sh --list-names` 41 slugs; paridad en `run-dcc-pre-pr-validation-suite.sh`; KA-TOR `41/41 stale:0`. Ver `oracle-green.log`.
 
 ## Veredicto
 
-**ok** — AC-1..AC-5 cubiertos; pendiente cierre DCC/PR tras `validacion.md` APTO.
+**ok** — Fase A–C; re-cierre DCC sobre PR #646.
