@@ -148,6 +148,24 @@ pub(crate) fn accept_pr_apply_hard_fail_short_circuit(
     true
 }
 
+
+/// Halt PPR-específico tras pre-check CI blocked: cola restante skipped.
+pub(crate) fn ppr_apply_remote_ci_precheck_halt(remaining_phases: &[Value]) -> Vec<Value> {
+    remaining_phases
+        .iter()
+        .map(|phase| {
+            let name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            json!({
+                "phase_name": name,
+                "status": "skipped",
+                "skipped": true,
+                "reason": "remote_ci_precheck_blocked",
+                "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
+            })
+        })
+        .collect()
+}
+
 fn route_fractal_fn(process_name: &str) -> Option<&'static str> {
     match process_name {
         "route-telemetry" => Some("route_telemetry_event"),
@@ -1183,6 +1201,24 @@ fn run_generic(
             ),
             phase_t0.elapsed().as_millis() as i64,
         ));
+        if process_name == "pull-request-review" && phase_name == "Preparación de rama" {
+            if let Some(precheck) = super::pull_request_review::ppr_remote_ci_pre_llm_precheck(
+                repo,
+                &inputs_mut,
+                &mut state,
+            ) {
+                let blocked = precheck.get("status").and_then(|v| v.as_str()) == Some("blocked");
+                phase_reports.push(execution_workspace_report::inject_elapsed_ms(precheck, 0));
+                if blocked {
+                    let start = phase_idx.saturating_add(1);
+                    if start < phases.len() {
+                        phase_reports.extend(ppr_apply_remote_ci_precheck_halt(&phases[start..]));
+                    }
+                    state["phase_reports"] = json!(phase_reports);
+                    break;
+                }
+            }
+        }
         if process_name == "pull-request-review" && phase_name == "Veredicto y bloqueo" {
             // AUT-141/AUT-178: triaje blocked o docs-only no exigen verdict.json / Imprenta.
             if let Some(reason) =
@@ -1925,4 +1961,52 @@ mod tests {
             repo, &inputs, &json!({}), &fault,
         ));
     }
+
+    #[test]
+    fn aut331_precheck_peaje_after_prep_before_documental() {
+        let src = include_str!("residual_runner.rs");
+        let prep = src
+            .find("phase_name == \"Preparación de rama\"")
+            .expect("peaje anclado a Preparación de rama");
+        let precheck = src
+            .find("ppr_remote_ci_pre_llm_precheck")
+            .expect("pre-check pre-LLM en residual_runner");
+        assert!(
+            prep < precheck,
+            "pre-check debe ir tras Preparación de rama"
+        );
+        assert!(
+            src.contains("ppr_apply_remote_ci_precheck_halt"),
+            "halt PPR-específico presente"
+        );
+        assert!(
+            src.contains("process_name == \"pull-request-review\""),
+            "peaje acotado a PPR"
+        );
+    }
+
+    #[test]
+    fn aut331_halt_skips_review_llm_queue() {
+        let remaining = vec![
+            json!({"name": "Triaje documental", "delegates_to": ["agent:argos"]}),
+            json!({"name": "Triaje técnico", "delegates_to": ["action:execute-process"]}),
+            json!({"name": "Certificación RBAC", "delegates_to": ["agent:cerbero"]}),
+            json!({"name": "Veredicto y bloqueo", "delegates_to": ["agent:argos"]}),
+            json!({"name": "Cosecha Kaizen", "delegates_to": ["agent:cumulo"]}),
+            json!({"name": "Handoff materialización", "delegates_to": ["action:execute-process"]}),
+        ];
+        let tail = ppr_apply_remote_ci_precheck_halt(&remaining);
+        assert_eq!(tail.len(), remaining.len());
+        for (phase, skipped) in remaining.iter().zip(tail.iter()) {
+            assert_eq!(skipped["phase_name"], phase["name"]);
+            assert_eq!(skipped["status"], "skipped");
+            assert_eq!(skipped["skipped"], true);
+            assert_eq!(skipped["reason"], "remote_ci_precheck_blocked");
+        }
+        assert!(!accept_pr_should_short_circuit(
+            "pull-request-review",
+            &json!({"status": "blocked"})
+        ));
+    }
+
 }
