@@ -1,0 +1,15 @@
+AUT-324 Fase C — oracle-green — Tekton 2026-12-22
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aut324 — exit: 0 (2 tests)
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aut281_t1 — exit: 0
+cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib — 1373 passed; ac7_panic flake 1 fail → solo rerun ok (observación lab)
+cargo test --manifest-path SddIA/Cargo.toml -p sw-cycle-persist-capsule — exit: 0 (2 tests)
+cargo test --manifest-path SddIA/Cargo.toml -p sddia-qa --lib aut324 — exit: 0 (2 tests)
+bash SddIA/scripts/qa/stage-native-debug-bins.sh --list-names — count=41; sw-cycle-persist presente; sw-cycle-persist-capsule ausente
+CARGO_TARGET_DIR=SddIA/target cargo build --manifest-path SddIA/Cargo.toml -p sw-cycle-persist-capsule — debug ELF SddIA/target/debug/sw-cycle-persist OK
+RUSTFLAGS=-Dwarnings cargo check --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --lib — exit: 0
+RUSTFLAGS=-Dwarnings cargo check --manifest-path SddIA/Cargo.toml -p sw-cycle-persist-capsule --bins — exit: 0
+CARGO_TARGET_DIR=SddIA/target cargo build --release --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa -p sw-cycle-persist-capsule — exit: 0
+execute-process --seal-capsules names=[execute-process,sddia-qa,sw-cycle-persist] write_genome=false write_witness=true — count_ok=3
+testigo residual no-SSOT: SddIA/target/release/sw-cycle-persist-capsule.sha256 (legacy build previo)
+SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa verify-compiled-capsules --json — success=true binary_count=41 crate_count=41 stale_count=0 missing_count=0
+bash SddIA/scripts/qa/run-dcc-pre-pr-validation-suite.sh — exit: 0

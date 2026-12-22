@@ -54,7 +54,7 @@ fn indexed_genome_names(repo: &Path) -> Vec<String> {
     names
 }
 
-/// Inventario sellable: `.md` indexados ∪ `LIVE_ORGANS` ∪ bins descubiertos por `[package] name`.
+/// Inventario sellable: `.md` indexados ∪ `LIVE_ORGANS` ∪ bins descubiertos por slug ELF (`[[bin]] name`).
 /// Ante colisión, conserva el `crate_dir` real del scan.
 pub fn inventory_sealable_capsules(repo: &Path) -> Vec<CapsuleInventoryEntry> {
     let mut by_name: BTreeMap<String, CapsuleInventoryEntry> = BTreeMap::new();
@@ -423,9 +423,17 @@ mod tests {
     }
 
     fn write_bin(dir: &Path, pkg: &str, dep_body: &str) {
+        write_bin_with_elf(dir, pkg, None, dep_body);
+    }
+
+    fn write_bin_with_elf(dir: &Path, pkg: &str, bin_name: Option<&str>, dep_body: &str) {
         fs::create_dir_all(dir.join("src")).unwrap();
         let mut manifest =
             format!("[package]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+        if let Some(bin) = bin_name.filter(|s| !s.is_empty() && *s != pkg) {
+            manifest.push_str("\n[[bin]]\n");
+            manifest.push_str(&format!("name = \"{bin}\"\npath = \"src/main.rs\"\n"));
+        }
         if !dep_body.is_empty() {
             manifest.push_str("\n[dependencies]\n");
             manifest.push_str(dep_body);
@@ -524,9 +532,10 @@ mod tests {
         let td = tempfile::tempdir().unwrap();
         let repo = td.path();
         write_bin(&repo.join("SddIA/tools/orphan-bin"), "orphan-bin", "");
-        write_bin(
+        write_bin_with_elf(
             &repo.join("SddIA/tools/sw-cycle-persist"),
             "sw-cycle-persist-capsule",
+            Some("sw-cycle-persist"),
             "",
         );
         let inv = inventory_sealable_capsules(repo);
@@ -535,14 +544,15 @@ mod tests {
         assert!(orphan.crate_dir.as_ref().unwrap().ends_with("orphan-bin"));
         let renamed = inv
             .iter()
-            .find(|e| e.name == "sw-cycle-persist-capsule")
-            .expect("renamed");
+            .find(|e| e.name == "sw-cycle-persist")
+            .expect("renamed bin slug");
+        assert!(!inv.iter().any(|e| e.name == "sw-cycle-persist-capsule"));
         let dir = renamed.crate_dir.as_ref().unwrap();
         assert!(dir.ends_with("sw-cycle-persist"));
         assert!(!dir.ends_with("sw-cycle-persist-capsule"));
         let digest = crate::engine::capsule_paths::compute_capsule_source_digest(
             repo,
-            "sw-cycle-persist-capsule",
+            "sw-cycle-persist",
         )
         .expect("digest");
         assert!(digest.starts_with("sha256:"));

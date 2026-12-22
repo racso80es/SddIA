@@ -34,6 +34,45 @@ fn read_package_name(cargo_toml: &Path) -> Option<String> {
     None
 }
 
+fn read_bin_name(cargo_toml: &Path) -> Option<String> {
+    let text = fs::read_to_string(cargo_toml).ok()?;
+    let mut in_bin = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_bin = line == "[[bin]]";
+            continue;
+        }
+        if !in_bin {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("name = ") {
+            let raw = rest.trim().trim_matches('"');
+            if !raw.is_empty() {
+                return Some(raw.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// AUT-324 / D3: slug = dirname si existe `{parent}/{dirname}.md`; si no, `[[bin]] name`; si no, package.
+fn canonical_crate_slug(crate_dir: &Path, cargo: &Path, package_name: &str) -> String {
+    if let (Some(parent), Some(dirname)) = (
+        crate_dir.parent(),
+        crate_dir.file_name().and_then(|s| s.to_str()),
+    ) {
+        let dirname = dirname.trim();
+        if !dirname.is_empty() && parent.join(format!("{dirname}.md")).is_file() {
+            return dirname.to_string();
+        }
+    }
+    if let Some(bin) = read_bin_name(cargo) {
+        return bin;
+    }
+    package_name.to_string()
+}
+
 fn discover_crates(repo: &Path) -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     for root_rel in SCAN_ROOTS {
@@ -54,11 +93,12 @@ fn discover_crates(repo: &Path) -> BTreeMap<String, PathBuf> {
             if !cargo.is_file() {
                 continue;
             }
-            let Some(name) = read_package_name(&cargo) else {
+            let Some(package) = read_package_name(&cargo) else {
                 continue;
             };
+            let slug = canonical_crate_slug(&crate_dir, &cargo, &package);
             out.insert(
-                name,
+                slug,
                 crate_dir.strip_prefix(repo).unwrap_or(&crate_dir).to_path_buf(),
             );
         }
@@ -359,6 +399,32 @@ mod tests {
         assert_eq!(
             check_binary_freshness(r, name, &bin).as_deref(),
             Some("lab-bin-consumer:source_newer_than_binary")
+        );
+    }
+
+    #[test]
+    fn aut324_discover_crates_uses_canonical_slug() {
+        let td = tempfile::tempdir().unwrap();
+        let r = td.path();
+        let crate_dir = r.join("SddIA/tools/sw-cycle-persist");
+        fs::create_dir_all(crate_dir.join("src")).unwrap();
+        fs::write(
+            crate_dir.join("Cargo.toml"),
+            "[package]\nname = \"sw-cycle-persist-capsule\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[[bin]]\nname = \"sw-cycle-persist\"\npath = \"src/main.rs\"\n",
+        )
+        .unwrap();
+        fs::write(crate_dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        fs::write(
+            r.join("SddIA/tools/sw-cycle-persist.md"),
+            "---\nuuid: c4a8f2e1-9b3d-4e7a-8c1f-2d5e6a7b8c9d\nversion: 1.0.0\n---\n\n# sw-cycle-persist\n",
+        )
+        .unwrap();
+        let crates = discover_crates(r);
+        assert!(crates.contains_key("sw-cycle-persist"));
+        assert!(!crates.contains_key("sw-cycle-persist-capsule"));
+        assert_eq!(
+            crates.get("sw-cycle-persist").map(|p| p.to_string_lossy().replace('\\', "/")),
+            Some("SddIA/tools/sw-cycle-persist".to_string())
         );
     }
 }

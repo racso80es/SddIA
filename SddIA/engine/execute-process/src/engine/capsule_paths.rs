@@ -214,7 +214,61 @@ fn read_package_name(cargo_toml: &Path) -> Option<String> {
     None
 }
 
-/// Crates binarios bajo `SCAN_ROOTS`: clave `[package] name`, valor `crate_dir` real.
+/// Nombre ELF / slug canónico: `[[bin]] name` asociado a `src/main.rs` (o primer `[[bin]]`), fallback `[package] name` (AUT-324).
+pub fn read_bin_name(cargo_toml: &Path) -> Option<String> {
+    let text = fs::read_to_string(cargo_toml).ok()?;
+    let flush_bin =
+        |name: Option<String>, path: Option<String>, first: &mut Option<String>, main: &mut Option<String>| {
+            let Some(name) = name.filter(|s| !s.is_empty()) else {
+                return;
+            };
+            if first.is_none() {
+                *first = Some(name.clone());
+            }
+            let path = path.unwrap_or_else(|| "src/main.rs".to_string());
+            if path == "src/main.rs" && main.is_none() {
+                *main = Some(name);
+            }
+        };
+    let mut in_bin = false;
+    let mut cur_name: Option<String> = None;
+    let mut cur_path: Option<String> = None;
+    let mut first_bin: Option<String> = None;
+    let mut main_bin: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line == "[[bin]]" {
+            if in_bin {
+                flush_bin(cur_name.take(), cur_path.take(), &mut first_bin, &mut main_bin);
+            }
+            in_bin = true;
+            continue;
+        }
+        if line.starts_with('[') {
+            if in_bin {
+                flush_bin(cur_name.take(), cur_path.take(), &mut first_bin, &mut main_bin);
+                in_bin = false;
+            }
+            continue;
+        }
+        if !in_bin {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("name = ") {
+            cur_name = Some(rest.trim().trim_matches('"').to_string());
+        } else if let Some(rest) = line.strip_prefix("path = ") {
+            cur_path = Some(rest.trim().trim_matches('"').to_string());
+        }
+    }
+    if in_bin {
+        flush_bin(cur_name.take(), cur_path.take(), &mut first_bin, &mut main_bin);
+    }
+    main_bin
+        .or(first_bin)
+        .or_else(|| read_package_name(cargo_toml))
+}
+
+/// Crates binarios bajo `SCAN_ROOTS`: clave `read_bin_name` (slug ELF), valor `crate_dir` real.
 pub fn discover_binary_crates(repo: &Path) -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     for root_rel in SCAN_ROOTS {
@@ -236,18 +290,27 @@ pub fn discover_binary_crates(repo: &Path) -> BTreeMap<String, PathBuf> {
             if !cargo.is_file() {
                 continue;
             }
-            let Some(name) = read_package_name(&cargo) else {
+            let Some(bin_name) = read_bin_name(&cargo) else {
                 continue;
             };
-            out.entry(name).or_insert(crate_dir);
+            out.entry(bin_name).or_insert(crate_dir);
         }
     }
     out
 }
 
 fn resolve_capsule_crate_dir(repo: &Path, name: &str) -> Option<PathBuf> {
-    if let Some(dir) = discover_binary_crates(repo).get(name) {
+    let discovered = discover_binary_crates(repo);
+    if let Some(dir) = discovered.get(name) {
         return Some(dir.clone());
+    }
+    for dir in discovered.values() {
+        let cargo = dir.join("Cargo.toml");
+        if read_package_name(&cargo).as_deref() == Some(name)
+            || read_bin_name(&cargo).as_deref() == Some(name)
+        {
+            return Some(dir.clone());
+        }
     }
     for class in ["tools", "skills", "daemons"] {
         let p = repo.join("SddIA").join(class).join(name);
@@ -447,6 +510,47 @@ mod tests {
             r#"{"compiled_capsules":{"native_root":"SddIA/target","wasm_root":"SddIA/target/wasm32-wasip1","profiles":["release","debug"]}}"#,
         )
         .unwrap();
+    }
+
+    #[test]
+    fn aut324_bin_name_differs_from_package_name() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        let crate_dir = root.join("SddIA/tools/sw-cycle-persist");
+        fs::create_dir_all(crate_dir.join("src")).unwrap();
+        fs::write(
+            crate_dir.join("Cargo.toml"),
+            r#"[package]
+name = "sw-cycle-persist-capsule"
+version = "0.1.0"
+
+[[bin]]
+name = "sw-cycle-persist"
+path = "src/main.rs"
+"#,
+        )
+        .unwrap();
+        fs::write(crate_dir.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let cargo = crate_dir.join("Cargo.toml");
+        assert_eq!(
+            read_package_name(&cargo).as_deref(),
+            Some("sw-cycle-persist-capsule")
+        );
+        assert_eq!(read_bin_name(&cargo).as_deref(), Some("sw-cycle-persist"));
+        let map = discover_binary_crates(root);
+        assert!(map.contains_key("sw-cycle-persist"));
+        assert!(!map.contains_key("sw-cycle-persist-capsule"));
+        assert!(compute_capsule_source_digest(root, "sw-cycle-persist").is_ok());
+        assert!(compute_capsule_source_digest(root, "sw-cycle-persist-capsule").is_ok());
+    }
+
+    #[test]
+    fn aut324_bin_name_falls_back_to_package_without_bin_section() {
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_min_crate(root, "tools", "plain-bin");
+        let cargo = root.join("SddIA/tools/plain-bin/Cargo.toml");
+        assert_eq!(read_bin_name(&cargo).as_deref(), Some("plain-bin"));
     }
 
     #[test]

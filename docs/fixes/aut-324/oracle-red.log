@@ -1,0 +1,54 @@
+AUT-324 Ola 0 — oráculos en rojo (antes de mutar producto)
+captured_at: 2026-12-22
+execution_id: e0df991b-c303-413b-ade2-402c973350dc
+oracle: MCP fs_read / fs_list / run_check(sddia-qa) / git_status
+
+=== AC-1 genoma ===
+path: SddIA/tools/sw-cycle-persist.md
+name: sw-cycle-persist
+context: "software-engineering"   # ROJO: token ausente en execution-contexts.md
+domain_origin: "codex-software-engineering"
+uuid: c4a8f2e1-9b3d-4e7a-8c1f-2d5e6a7b8c9d
+version: 1.0.0
+hash_signature: sha256:ca79123718ce6dcbbc3146bf6902f217859c7a598760302ec11ba4e29a1eccfd
+index.md fila: `sw-cycle-persist.md` | context = software-engineering
+
+=== AC-2 Cargo cápsula ===
+path: SddIA/tools/sw-cycle-persist/Cargo.toml
+[package] name = "sw-cycle-persist-capsule"
+[[bin]] name = "sw-cycle-persist-capsule"   # ROJO: drift vs MAN-60 (bin canónico sw-cycle-persist)
+librería crates/sw-cycle-persist/Cargo.toml package name = "sw-cycle-persist" (intacta; no renombrar)
+
+=== AC-3 manifiesto QA (SddIA/target/release/sddia-qa capabilities-manifest --json) ===
+item ciclo:
+  slug=sw-cycle-persist-capsule     # ROJO: identidad Cargo, no genoma
+  uuid=e5da27d2-969b-57e1-b126-d1b57a60380f   # ROJO: uuid v5 derivado del slug, no genoma
+  version=0.1.0                     # ROJO: versión Cargo, no genoma 1.0.0
+  elf_rel=SddIA/target/release/sw-cycle-persist-capsule
+  io_contracts=[]
+verify-compiled-capsules --json (pre-mutación):
+  found name=sw-cycle-persist-capsule crate_path=SddIA/tools/sw-cycle-persist
+  (corrida Ola 0: success=false por stale source_drift de sddia-qa y sw-cycle-persist-capsule; no es el defecto AUT-324 de slug)
+verify-tools-index --json: success=true (el gate no cruza columna context)
+
+=== ELF disco ===
+SddIA/target/debug: sw-cycle-persist-capsule.d presente; ELF sw-cycle-persist AUSENTE; ELF sw-cycle-persist-capsule AUSENTE
+SddIA/target/release: coexisten ELF sw-cycle-persist (fósil) y sw-cycle-persist-capsule (bin vivo Cargo)
+
+=== AC-4 consumidores shell ===
+SddIA/scripts/common/sddia_shell_lib.sh _sddia_resolve_persist_ref:
+  for c in "$repo_root/SddIA/target/release/sw-cycle-persist" "$repo_root/SddIA/target/debug/sw-cycle-persist"
+  if [[ -x "$c" ]]   # ROJO: no consulta compiled_capsules ni _sddia_is_native_elf
+SddIA/scripts/qa/git-hooks/hook_common.sh resolve_persist_ref:
+  for c in "$REPO/SddIA/target/release/sw-cycle-persist" "$REPO/SddIA/target/debug/sw-cycle-persist"
+  if [[ -x "$c" ]]
+SddIA/scripts/qa/test-linear-todos-intake-gate.sh resolve_cycle_artifact_path:
+  for c in "$REPO/SddIA/target/release/sw-cycle-persist" "$REPO/SddIA/target/debug/sw-cycle-persist"
+  if [[ -x "$c" ]]
+
+=== git_status baseline ===
+?? docs/audits/AUT-324.md
+?? docs/fixes/aut-324/
+
+=== primer intento run_check executable=sddia-qa ===
+executable not found on PATH → reintento con SddIA/target/release/sddia-qa (basename sddia-qa)

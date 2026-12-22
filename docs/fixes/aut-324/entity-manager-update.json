@@ -1,0 +1,12 @@
+{
+  "entity_class": "tool",
+  "entity_name": "sw-cycle-persist",
+  "lifecycle_operation": "update",
+  "semantic_seed": {
+    "scope": "core",
+    "tool_name": "sw-cycle-persist",
+    "domain_origin": "codex-software-engineering",
+    "tool_context": "filesystem-ops",
+    "hash_refresh_only": true
+  }
+}
