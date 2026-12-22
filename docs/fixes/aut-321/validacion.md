@@ -45,9 +45,9 @@ non_blocking_findings:
 - ARGOS_FULL_LIB_AUTOSEAL_GIT_IDENTITY_OUT_OF_SCOPE
 - AC2_FAILED_COVERED_BY_CLOSED_ALLOWLIST
 validated_base_sha: 39bf78cb4c21b988e9df1b1b95848203539148aa
-validated_head_sha: 39bf78cb4c21b988e9df1b1b95848203539148aa
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: ce2b57f817877cc5d6789d98d58bdf413adf2df1
+validated_tree_sha: 4d1806c242efd039cc3df11e3c916696e913117a
+diff_digest: sha256:7b9ffc83402a0f2423aa8a77eb9a44ae78982407f12c86326ee33b9e60d4716b
 execution_id: 4e62a061-29c9-4fe9-878e-9434b51108a1
 ---
 
