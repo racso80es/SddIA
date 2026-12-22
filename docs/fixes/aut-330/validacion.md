@@ -61,9 +61,9 @@ non_blocking_findings:
 - DELIVERY_CLOSE_COMMITS_ALREADY_ON_BRANCH
 - DOCS_AUDITS_AUT330_OUTSIDE_DOCS_FIXES
 validated_base_sha: 4088a959a788ed69ce49ac9bb94dccadc7325adb
-validated_head_sha: 1b611b4337e72669b35b742c058512b9dbf802e1
-validated_tree_sha: null
-diff_digest: null
+validated_head_sha: 68c80c27aadf0ed9e3aa375b58dfe86bc8700d78
+validated_tree_sha: d89fd8194044b1d2f565a92562e26ea34326555d
+diff_digest: sha256:856e026edc8a263d526efbd17936fe16d68017eced0cbd0eb225cfda4c9624f9
 ---
 
 # Validación — AUT-330 (Argos / Verificación)
