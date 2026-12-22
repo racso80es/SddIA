@@ -1,0 +1,80 @@
+AUT-332 — oracle-red (Tekton ejecución, Ola 0)
+branch: fix/aut-332
+execution_id: 809f4770-cf34-45c5-b624-fb3f226a2ee3
+captured_before_product_mutation: true
+head_short: bb557c13
+
+--- fs_read SddIA/engine/execute-process/src/main.rs rama --seal-capsules ---
+if args.iter().any(|a| a == "--seal-capsules") {
+    let inputs_idx = args.iter().position(|a| a == "--inputs");
+    let inputs_raw = inputs_idx.and_then(|i| args.get(i + 1)).map(|s| s.as_str());
+    let inputs = match parse_inputs_arg(inputs_raw) {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = writeln!(io::stderr(), "{e}");
+            process::exit(1);
+        }
+    };
+    match find_repo_root() {
+        Ok(repo) => {
+            let _ = load_hierarchical_env(&repo);
+            process::exit(execute_process::engine::capsule_seal::run_cli(
+                &repo, &inputs,
+            ));
+        }
+        ...
+    }
+}
+# ROJO: lookup exclusivo de `--inputs`. Cero consulta de `--inputs-file`.
+# Si `--inputs` falta, `parse_inputs_arg(None)` relee `env::args()` y cae a cápsula stdin / {}.
+# `--inputs` sin token siguiente se trata como ausencia (fallback), no como fail-closed.
+
+--- fs_read SddIA/engine/execute-process/src/main.rs parse_args ---
+            "--inputs-file" => {
+                i += 1;
+                inputs_file = Some(args.get(i).ok_or("--inputs-file requiere valor")?.clone());
+            }
+...
+    let process_inputs = if let Some(path) = inputs_file {
+        let text = fs::read_to_string(&path).map_err(|e| format!("--inputs-file {path}: {e}"))?;
+        let text = text.trim_start_matches('\u{feff}');
+        serde_json::from_str(text).map_err(|e| format!("JSON inválido: {e}"))?
+    } else {
+        parse_inputs_arg(inputs_raw.as_deref())?
+    };
+# parse_args SÍ lee `--inputs-file` (read_to_string + BOM + from_str).
+# El early-exit de `--seal-capsules` sale de main ANTES de parse_args: esa rama no se alcanza.
+# Dual flag en parse_args: el fichero gana y `--inputs` se descarta (precedencia silenciosa).
+# La misión AUT-332 exige rechazo mutuo en `--seal-capsules`.
+
+--- fs_read parse_inputs_arg ---
+fn parse_inputs_arg(raw: Option<&str>) -> Result<Value, String> {
+    if let Some(s) = raw {
+        return serde_json::from_str(s).map_err(|e| format!("JSON inválido: {e}"));
+    }
+    let args: Vec<String> = env::args().collect();
+    read_capsule_json_from_args(&args, true)
+}
+
+--- fs_read capsule_seal::run_cli ---
+pub fn run_cli(repo: &Path, inputs: &Value) -> i32 {
+    match run_batch(repo, inputs) { ... }
+}
+# run_cli consume el Value ya resuelto; no relee argv. El defecto está en la aduana CLI.
+# dry_run default false en run_batch: si `--inputs-file` se ignora y cae a {}, el sellado SERÍA real.
+
+--- MCP git_status (baseline, sin mutación de producto) ---
+?? docs/audits/AUT-332.md
+?? docs/fixes/aut-332/
+
+--- sddia-qa repo-baseline-status --json ---
+branch: fix/aut-332
+head_short: bb557c13
+head_eq_main_eq_origin: true
+porcelain_paths: docs/audits/AUT-332.md, docs/fixes/aut-332/
+
+--- humo CLI ELF actual --seal-capsules --inputs-file ---
+NO EJECUTADO en Ola 0: el ELF vigente ignora `--inputs-file`; si el fichero pide dry_run:true y la rama cae a {}, run_batch sella de verdad (dry_run default false). fs_read cierra la puerta T0.
+
+--- vacuna aut332_ en rojo ---
+NO EJECUTADO en Ola 0: las vacunas `aut332_` se añaden en T1/T3; el rojo fs_read cierra T0.

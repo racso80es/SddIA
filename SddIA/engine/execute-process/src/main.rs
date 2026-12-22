@@ -332,9 +332,7 @@ fn main() {
     }
 
     if args.iter().any(|a| a == "--seal-capsules") {
-        let inputs_idx = args.iter().position(|a| a == "--inputs");
-        let inputs_raw = inputs_idx.and_then(|i| args.get(i + 1)).map(|s| s.as_str());
-        let inputs = match parse_inputs_arg(inputs_raw) {
+        let inputs = match execute_process::engine::cli_inputs::resolve_seal_capsule_inputs(&args) {
             Ok(v) => v,
             Err(e) => {
                 let _ = writeln!(io::stderr(), "{e}");
