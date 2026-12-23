@@ -1,0 +1,29 @@
+AUT-337 Ola 3 — oráculos verdes (post-forja IDE Tekton)
+captured: 2026-12-23
+execution_id: 5e568fb7-e86c-4a50-bf94-bd00a70b5ce8
+branch: fix/aut-337
+persist_ref: docs/fixes/aut-337
+
+=== RUSTFLAGS=-Dwarnings cargo check --lib (-p execute-process -p sddia-qa) ===
+Finished dev profile; 0 warnings (execute-process + sddia-qa)
+
+=== cargo test -p execute-process --lib aut337_ ===
+7 passed; 0 failed
+
+=== cargo test -p execute-process --lib core::defaults ===
+10 passed; 0 failed
+
+=== cargo test -p execute-process -p sddia-qa (full) ===
+execute-process: 1424 passed; 3 failed (fuera alcance AUT-337)
+  - engine::agent_runtime::tests::execution_id_reentry_refreshes_stale_frontmatter (pre-AUT-323)
+  - engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::* (2)
+sddia-qa: 0 tests (crate sin unit tests en lib)
+
+=== cargo build --release (-p execute-process -p sddia-qa) ===
+Finished release profile
+
+=== execute-process --seal-capsules (release, names execute-process sddia-qa) ===
+count_ok: 2; stale: 0
+
+=== sddia-qa verify-compiled-capsules --json ===
+binary_count: 41; crate_count: 41; stale_count: 0; missing_count: 0; success: true

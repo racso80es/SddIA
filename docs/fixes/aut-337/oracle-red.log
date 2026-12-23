@@ -1,0 +1,81 @@
+AUT-337 Ola 0 — oráculos en rojo (antes de mutar producto)
+captured: 2026-12-23
+execution_id: 5e568fb7-e86c-4a50-bf94-bd00a70b5ce8
+branch: fix/aut-337
+persist_ref: docs/fixes/aut-337
+
+=== MCP git_status (baseline) ===
+?? docs/audits/AUT-337.md
+?? docs/fixes/aut-337/
+
+=== MCP sw_cycle_persist resolve_persist_ref ===
+canonical: docs/fixes/aut-337
+legacy_alias: false
+persist_ref: docs/fixes/aut-337
+
+=== fs_read SddIA/engine/execute-process/src/core/defaults.rs ===
+process_label (L59-77):
+  process_label input no vacío → ese valor
+  process_name/source_process refactorization → refactorization
+  process_name/source_process bug-fix → bug-fix
+  else → feature
+  pull-request-review CAE a feature
+
+task_slug (L100-130):
+  cascada: refactor_name / feature_name / fix_name → branch_name tras / → tracker_ref (lowercase, _→-) → persist_ref último segmento
+  pr_branch: AUSENTE
+  pbi_ref: AUSENTE
+
+síntesis rama (apply_deterministic_process_defaults, bloque branch_name en blanco):
+  si slug Some: branch_name = {default_branch_prefix(label)}/{slug}
+  label PPR = feature → feat/<slug>
+  persist_ref en blanco: {default_docs_root(label)}/{slug} → docs/features/<slug>
+  sin slug: branch_name y persist_ref siguen vacíos
+
+tests actuales core::defaults:
+  ac2_defaults_fill_refactorization_minimal_inputs
+  ac2_missing_irrecoverable_seed_still_input_validation
+  blank_string_treated_as_missing_for_defaults
+  aut337_: AUSENTE
+
+=== fs_read pull_request_review.rs L27-28 ===
+/// `pr_branch` (genoma PPR) con fallback `branch_name` (alias runtime Kalma2).
+fn resolve_pr_branch(inputs: &Value) -> Option<String> {
+    str_field(inputs, "pr_branch").or_else(|| str_field(inputs, "branch_name"))
+}
+
+=== fs_read genoma PPR (codex-software-engineering/process/pull-request-review.md) ===
+inputs: pr_id_or_path, pr_branch, correlation_id, pr_url, code_diff, persist_ref, tasks_path, document_context, cumulo_topology
+branch_name: AUSENTE de inputs declarados
+persist_ref: DEFAULTABLE
+
+=== residual_runner::run_generic ===
+hydrate_persist_ref_from_active_execution → apply_deterministic_process_defaults → validate_process_inputs_ex
+PPR aplica defaults pre-validación igual que el executor genérico
+
+=== Reproducción algoritmo vigente (process_name=pull-request-review) ===
+| Caso | Inputs | task_slug | branch_name | persist_ref |
+| Rama 2 pr_branch + pbi_ref | pr_branch=fix/aut-337, pbi_ref=AUT-337 | None | vacío | vacío |
+| Rama 2 pr_branch + tracker_ref | pr_branch=fix/aut-337, tracker_ref=AUT-337 | aut-337 | feat/aut-337 | docs/features/aut-337 |
+| Rama 2 refactor + pbi_ref | pr_branch=refactor/man-59, pbi_ref=MAN-59 | None | vacío | vacío |
+| Rama 1 EDA completa | pr_branch=branch_name=fix/aut-337, persist_ref=docs/fixes/aut-337 | aut-337 | fix/aut-337 | docs/fixes/aut-337 |
+| PPR rama fix, persist vacío | branch_name=fix/aut-337 | aut-337 | fix/aut-337 | docs/features/aut-337 |
+| Control bug-fix | tracker_ref=AUT-337 | aut-337 | fix/aut-337 | docs/fixes/aut-337 |
+
+=== sddia-qa run-cargo-test (ELF SddIA/target/release/sddia-qa; PATH sddia-qa ausente) ===
+cmd: run-cargo-test --json -- -p execute-process --lib core::defaults
+exit: 0 ok: true
+running 3 tests
+test core::defaults::tests::blank_string_treated_as_missing_for_defaults ... ok
+test core::defaults::tests::ac2_missing_irrecoverable_seed_still_input_validation ... ok
+test core::defaults::tests::ac2_defaults_fill_refactorization_minimal_inputs ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1418 filtered out
+
+cmd: run-cargo-test --json -- -p execute-process --lib aut337_
+exit: 0 ok: true
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1421 filtered out
+
+=== veredicto Ola 0 ===
+ROJO: task_slug ciego a pr_branch/pbi_ref; PPR label feature; Rama 2 pbi_ref deja anclas vacías; Rama 2 tracker_ref sintetiza feat/aut-337 + docs/features/aut-337; persist de rama fix/ cae a docs/features; 3 tests core::defaults verdes; 0 vacunas aut337_.
+Producto aún no mutado.
