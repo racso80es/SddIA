@@ -8,21 +8,21 @@ tracker_ref: AUT-337
 execution_id: "5e568fb7-e86c-4a50-bf94-bd00a70b5ce8"
 agent: dedalo
 phase: design
-status: design-ready
+status: forged
 norm_ref: features-documentation-pattern
 phases:
   - id: T0
     name: Ola 0 oráculos en rojo
-    status: pending
+    status: done
   - id: T1
     name: Cascada de slug e hidratación pbi_ref/tracker_ref
-    status: pending
+    status: done
   - id: T2
     name: Rama y persist_ref tipados desde pr_branch
-    status: pending
+    status: done
   - id: T3
     name: Vacunas, rebuild y oráculos verdes
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-337
