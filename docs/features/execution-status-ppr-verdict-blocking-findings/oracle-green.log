@@ -1,0 +1,10 @@
+=== AUT-336 oracle-green (sanitizado, 0 DA-2) ===
+cargo check -p sddia-qa --lib RUSTFLAGS=-Dwarnings: ok
+cargo test -p sddia-qa: lib+main+doc ok
+cargo test -p sddia-qa aut336_: 11 passed
+cargo build --release -p sddia-qa: ok
+seal-capsules sddia-qa profile=release: sealed
+seal-capsules sddia-qa profile=debug: sealed
+verify-compiled-capsules: success=true binary_count=crate_count stale_count=0 missing_count=0
+execution-status PPR blocked rector: verdict=null blocked_phase=Pre-check CI remoto blocking_findings=[friction_id:remote_ci_checks_pending]
+blast_radius: SddIA/tools/sddia-qa/src/execution_status.rs only

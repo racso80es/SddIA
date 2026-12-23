@@ -1,0 +1,20 @@
+AUT-336 oracle-red (Ola 0 Tekton 2026-12-23)
+execution_id: 11980d40-d770-4e6f-9fe2-7b04f4035b53
+persist_ref: docs/features/execution-status-ppr-verdict-blocking-findings
+
+=== git_status (MCP git-manager) ===
+ M SddIA/tools/sddia-qa/src/execution_status.rs
+?? docs/audits/AUT-336.md
+?? docs/features/execution-status-ppr-verdict-blocking-findings/
+Nota: el genoma ya estaba mutado al iniciar Ejecución (Dedalo registró el porcelain). El binario release permanece en rojo.
+
+=== CLI SddIA/target/release/sddia-qa execution-status --json --execution-id 007d8393-a74b-43f0-85e0-ed771efcd3cd ===
+{"entry":{"persist_ref":"docs/fixes/aut-335","process_name":"pull-request-review","status":"blocked","stop_after":[],"updated_at":"1798047724783","workspace_path":".SddIA/workspaces/pull-request-review/007d8393-a74b-43f0-85e0-ed771efcd3cd"},"execution_id":"007d8393-a74b-43f0-85e0-ed771efcd3cd","lifecycle":{"cancellable":false,"is_terminal":false,"process_alive":false,"resumable":true},"output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":true}
+ROJO: success true, status blocked, 0 claves verdict / blocked_phase / blocking_findings.
+
+=== fs_list workspace PPR rector ===
+.SddIA/workspaces/pull-request-review/007d8393-a74b-43f0-85e0-ed771efcd3cd -> [execution_report.json]
+sin verdict.json. Fase Pre-check CI remoto status blocked friction_id remote_ci_checks_pending. Fases posteriores skipped reason remote_ci_precheck_blocked.
+
+=== baseline inventario Dedalo (spec §0) ===
+Payload pre-forja L105-L119: schema_version, success, execution_id, entry, lifecycle, output_schema.$id; sin las tres claves de diagnóstico.
