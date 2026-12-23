@@ -1,14 +1,81 @@
-AUT-335 oracle-green (host autorizado, saneamiento resume)
-captured: 2026-12-23T17:15:13Z
+AUT-335 oracle-green (rebuild real SddIA/target)
+captured: 2026-12-23T17:26:11.828556Z
 execution_id: e8730eb9-668c-4abb-9f2b-755317e87b9f
 persist_ref: docs/fixes/aut-335
-=== RUSTFLAGS=-Dwarnings cargo check -p execute-process -p sddia-qa --lib ===
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
-=== cargo build -p execute-process -p sddia-qa (debug) ===
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.60s
-=== cargo build --release -p execute-process -p sddia-qa ===
-    Finished `release` profile [optimized] target(s) in 0.24s
-=== execute-process --seal-capsules (execute-process, sddia-qa) ===
-sealed 2 err 0
+branch: fix/aut-335
+cargo_target_fix: CARGO_TARGET_DIR=SddIA/target (sesión previa desviaba a sandbox cache)
+
+=== sddia-qa run-cargo-test --lib aut335_ (8 tests) ===
+=== sddia-qa run-cargo-test --lib aut290_ (7 tests) ===
+=== sddia-qa run-cargo-test --lib aut279_ (4 tests) ===
+=== sddia-qa run-cargo-test --lib aut290_execution_status (3 tests) ===
+=== run-cargo-test execute-process --lib aut335_ ===
+running 8 tests
+test engine::execution_registry::tests::aut335_execution_status_lookup_after_residual ... ok
+test engine::execution_registry::tests::aut335_residual_flush_preserves_pid_pgid ... ok
+test engine::cli_detach::tests::aut335_detach_upsert_fail_closed ... ok
+test engine::cli_detach::tests::aut335_detach_registers_running_with_pid ... ok
+test engine::execution_registry::tests::aut335_residual_run_generic_indexes_execution ... ok
+test engine::residual_runner::tests::aut335_residual_run_generic_indexes_execution ... ok
+test engine::residual_runner::tests::aut335_execution_status_lookup_after_residual ... ok
+test engine::residual_runner::tests::aut335_residual_flush_preserves_pid_pgid ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1413 filtered out; finished in 0.30s
+exit_code: 0 ok: True
+
+=== run-cargo-test execute-process --lib aut290_ ===
+running 7 tests
+test engine::cli_async::tests::aut290_lock_and_tmp_filename_budget ... ok
+test engine::cli_async::tests::aut290_async_boot_excludes_detach ... ok
+test engine::cli_async::tests::aut290_validate_execution_id_bounds ... ok
+test engine::execution_registry::tests::aut290_registry_lookup_direct_get ... ok
+test engine::cli_async::tests::aut290_resume_illegal_state_running ... ok
+test engine::cli_async::tests::aut290_cancel_idempotent_cancelled ... ok
+test engine::cli_async::tests::aut290_registry_concurrency_two_upserts ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1414 filtered out; finished in 0.00s
+exit_code: 0 ok: True
+
+=== run-cargo-test execute-process --lib aut279_ ===
+running 4 tests
+test engine::execution_registry::tests::aut279_ac2_explicit_overrides_stay_intact ... ok
+test engine::execution_registry::tests::aut279_ac1_resume_hydrates_persist_ref_and_defaults_derive_branch ... ok
+test engine::execution_registry::tests::aut279_ac4_both_run_generic_call_hydrate_before_defaults ... ok
+test engine::execution_registry::tests::aut279_ac3_missing_blank_or_unknown_execution_is_noop_and_io_fails_closed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1417 filtered out; finished in 0.01s
+exit_code: 0 ok: True
+
+=== run-cargo-test sddia-qa --lib aut290_execution_status ===
+running 3 tests
+test execution_status::tests::aut290_execution_status_lifecycle_flags ... ok
+test execution_status::tests::aut290_execution_status_not_found_tempdir ... ok
+test execution_status::tests::aut290_execution_status_lookup_tempdir ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 148 filtered out; finished in 0.00s
+exit_code: 0 ok: True
+
+=== RUSTFLAGS=-Dwarnings cargo check --lib -p execute-process -p sddia-qa ===
+=-Dwarnings cargo check --lib ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.40s
+=== cargo build debug (CARGO_TARGET_DIR=SddIA/target) ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.55s
+=== cargo build release (CARGO_TARGET_DIR=SddIA/target) ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+    Finished `release` profile [optimized] target(s) in 1m 25s
+=== execute-process --seal-capsules ===
+count_ok: 2 count_err: 0 profile: release
+  sealed: execute-process witness_written: True
+  sealed: sddia-qa witness_written: True
 === sddia-qa verify-compiled-capsules --json ===
-{'binary_count': 41, 'build_hint': 'cd SddIA && CARGO_TARGET_DIR=$PWD/target cargo build --workspace', 'crate_count': 41, 'found': [{'binary': 'SddIA/target/release/antigravity-cli-executor', 'crate_path': 'SddIA/skills/antigravity-cli-executor', 'name': 'antigravity-cli-executor'}, {'binary': 'SddIA/target/release/bus-operator', 'crate_path': 'SddIA/skills/bus-operator', 'name': 'bus-operator'}, {'binary': 'SddIA/target/release/cryptography-manager', 'crate_path': 'SddIA/skills/cryptography-manager', 'name': 'cryptography-manager'}, {'binary': 'SddIA/target/release/email-watcher', 'crate_path': 'SddIA/daemons/email-watcher', 'name': 'email-watcher'}, {'binary': 'SddIA/target/release/ephemeral-cache-purger', 'crate_path': 'SddIA/tools/ephemeral-cache-purger', 'name': 'ephemeral-cache-purger'}, {'binary': 'SddIA/target/release/event-bus-audit', 'crate_path': 'SddIA/tools/event-bus-audit', 'name': 'event-bus-audit'}, {'binary': 'SddIA/target/release/event-watcher', 'crate_path': 'SddIA/daemons/event-watcher', 'name': 'event-watcher'}, {'binary': 'SddIA/target/release/execute-process', 'crate_path': 'SddIA/engine/execute-process', 'name': 'execute-process'}, {'binary': 'SddIA/target/release/file-tracker-adapter', 'crate_path': 'SddIA/tools/file-tracker-adapter', 'name': 'file-tracker-adapter'}, {'binary': 'SddIA/target/release/filesystem-manager', 'crate_path': 'SddIA/skills/filesystem-manager', 'name': 'filesystem-manager'}, {'binary': 'SddIA/target/release/gemini-http-infer', 'crate_path': 'SddIA/tools/gemini-http-infer', 'name': 'gemini-http-infer'}, {'binary': 'SddIA/target/release/git-manager', 'crate_path': 'SddIA/skills/git-manager', 'name': 'git-manager'}, {'binary': 'SddIA/target/release/github-bridge-watcher', 'crate_path': 'SddIA/daemons/github-bridge-watcher', 'name': 'github-bridge-watcher'}, {'binary': 'SddIA/target/release/github-raw-fetcher', 'crate_path': 'SddIA/tools/github-raw-fetcher', 'name': 'github-raw-fetcher'}, {'binary': 'SddIA/target/release/io-choke', 'crate_path': 'SddIA/tools/io-choke', 'name': 'io-choke'}, {'binary': 'SddIA/target/release/iota-immutable-publisher', 'crate_path': 'SddIA/tools/iota-immutable-publisher', 'name': 'iota-immutable-publisher'}, {'binary': 'SddIA/target/release/iota-publish-relay', 'crate_path': 'SddIA/daemons/iota-publish-relay', 'name': 'iota-publish-relay'}, {'binary': 'SddIA/target/release/kalma2-bridge', 'crate_path': 'SddIA/interfaces/kalma2-bridge', 'name': 'kalma2-bridge'}, {'binary': 'SddIA/target/release/lancedb-memory-adapter', 'crate_path': 'SddIA/tools/lancedb-memory-adapter', 'name': 'lancedb-memory-adapter'}, {'binary': 'SddIA/target/release/linear-bridge-watcher', 'crate_path': 'SddIA/daemons/linear-bridge-watcher', 'name': 'linear-bridge-watcher'}, {'binary': 'SddIA/target/release/linear-tracker-adapter', 'crate_path': 'SddIA/tools/linear-tracker-adapter', 'name': 'linear-tracker-adapter'}, {'binary': 'SddIA/target/release/llm-router', 'crate_path': 'SddIA/tools/llm-router', 'name': 'llm-router'}, {'binary': 'SddIA/target/release/manage-event-receipt', 'crate_path': 'SddIA/tools/manage-event-receipt', 'name': 'manage-event-receipt'}, {'binary': 'SddIA/target/release/markdown-table-editor', 'crate_path': 'SddIA/tools/markdown-table-editor', 'name': 'markdown-table-editor'}, {'binary': 'SddIA/target/release/mayeuta-llm', 'crate_path': 'SddIA/skills/mayeuta-llm', 'name': 'mayeuta-llm'}, {'binary': 'SddIA/target/release/read-event-subscriptions', 'crate_path': 'SddIA/tools/read-event-subscriptions', 'name': 'read-event-subscriptions'}, {'binary': 'SddIA/target/release/repo-retention-purger', 'crate_path': 'SddIA/tools/repo-retention-purger', 'name': 'repo-retention-purger'}, {'binary': 'SddIA/target/release/sandbox-breacher', 'crate_path': 'SddIA/tools/sandbox-breacher', 'name': 'sandbox-breacher'}, {'binary': 'SddIA/target/release/schema-corruptor', 'crate_path': 'SddIA/tools/schema-corruptor', 'name': 'schema-corruptor'}, {'binary': 'SddIA/target/release/sddia-artifacts', 'crate_path': 'SddIA/tools/sddia-artifacts', 'name': 'sddia-artifacts'}, {'binary': 'SddIA/target/release/sddia-evolution-register', 'crate_path': 'SddIA/skills/sddia-evolution-register', 'name': 'sddia-evolution-register'}, {'binary': 'SddIA/target/release/sddia-qa', 'crate_path': 'SddIA/tools/sddia-qa', 'name': 'sddia-qa'}, {'binary': 'SddIA/target/release/sddia-workspace-server', 'crate_path': 'SddIA/tools/sddia-workspace-server', 'name': 'sddia-workspace-server'}, {'binary': 'SddIA/target/release/send-telegram-notification', 'crate_path': 'SddIA/tools/send-telegram-notification', 'name': 'send-telegram-notification'}, {'binary': 'SddIA/target/release/shell-executor', 'crate_path': 'SddIA/skills/shell-executor', 'name': 'shell-executor'}, {'binary': 'SddIA/target/release/sw-cycle-persist', 'crate_path': 'SddIA/tools/sw-cycle-persist', 'name': 'sw-cycle-persist'}, {'binary': 'SddIA/target/release/telegram-gateway', 'crate_path': 'SddIA/tools/telegram-gateway', 'name': 'telegram-gateway'}, {'binary': 'SddIA/target/release/telegram-watcher', 'crate_path': 'SddIA/daemons/telegram-watcher', 'name': 'telegram-watcher'}, {'binary': 'SddIA/target/release/transit-event-payload', 'crate_path': 'SddIA/tools/transit-event-payload', 'name': 'transit-event-payload'}, {'binary': 'SddIA/target/release/user-preference-store', 'crate_path': 'SddIA/skills/user-preference-store', 'name': 'user-preference-store'}, {'binary': 'SddIA/target/release/wasi-poc', 'crate_path': 'SddIA/tools/wasi-poc', 'name': 'wasi-poc'}], 'missing': [], 'missing_count': 0, 'orphan_profile_hints': [], 'profiles_checked': ['release', 'debug'], 'stale': [], 'stale_count': 0, 'success': True}
+success: True binary_count: 41 crate_count: 41 stale_count: 0 missing_count: 0 profiles_checked: ['release', 'debug']
+=== ELF fingerprint antes vs después (relativo SddIA/target) ===
+| profile/binary | size | mtime_utc | sha256[:16] | prev_sha16 |
+| debug/execute-process | 53837344 | 2026-12-23T17:24:19.881593Z | 6cd6c5c73dfb2e0d | 74b3d927e7af1fd7 |
+| debug/sddia-qa | 50372944 | 2026-12-23T17:24:21.477606Z | a8537e467f61c8e8 | a16e478d1433b92d |
+| release/execute-process | 16671208 | 2026-12-23T17:25:40.383301Z | 5ed7cf4cf7e5e009 | 889b672670fcbc02 |
+| release/sddia-qa | 14632080 | 2026-12-23T17:25:46.974361Z | cc3818a1e0f0def6 | f898b87ebe9dedc1 |
+witness execute-process.sha256 mtime_utc: 2026-12-23T17:25:58.514468Z
+witness sddia-qa.sha256 mtime_utc: 2026-12-23T17:25:58.541468Z
