@@ -60,7 +60,9 @@ non_blocking_findings:
 - DOCS_AUDITS_AUT335_OUTSIDE_DOCS_FIXES
 - D10_SELECTIVE_BUILD_VS_WORKSPACE_LITERAL
 validated_base_sha: 12a1af3a6fa0edf6529e8ba14b28269d69577690
-validated_head_sha: 65c2c403fe1357c87218fd77150a06a0b8cab947
+validated_head_sha: bf72b33a3d9ac61f9bcf6f4967bbb0141a59f17f
+validated_tree_sha: 357b6919eca3dc76c7f2e1fb14656d9e2b440184
+diff_digest: sha256:d7dc10163e47aa50d558550d7f4b4d611660de77569fdd3411a9e8735be9f03b
 ---
 
 # Validación — AUT-335 (Argos / Verificación)
