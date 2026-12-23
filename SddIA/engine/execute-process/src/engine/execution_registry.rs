@@ -424,6 +424,43 @@ pub fn active_execution_entry_extended(
     Value::Object(map)
 }
 
+/// Paridad `executor::flush_active` (AUT-335): upsert fail-soft con preservación de metadatos.
+pub(crate) fn flush_active_execution(
+    repo: &Path,
+    process_name: &str,
+    execution_id: Option<&str>,
+    workspace_path: Option<&str>,
+    inputs: &Value,
+    status: &str,
+    stop_after: &[String],
+) {
+    let Some(eid) = execution_id.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let Some(ws) = workspace_path.map(str::trim).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let ws_ledger = crate::engine::diff_seal::path_str_for_json(repo, ws)
+        .unwrap_or_else(|| ws.to_string());
+    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
+        if existing.get("status").and_then(|v| v.as_str()) == Some("cancelled") {
+            return;
+        }
+    }
+    let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
+    let mut entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
+    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
+        for key in ["pid", "pgid", "async", "cancelled_at"] {
+            if let Some(v) = existing.get(key) {
+                entry[key] = v.clone();
+            }
+        }
+    }
+    if let Err(e) = upsert_active_execution(repo, eid, entry) {
+        eprintln!("active-executions.json: {e}");
+    }
+}
+
 fn chrono_like_now() -> String {
     // ISO-8601 aproximado sin dependencia chrono: SystemTime → millis.
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -727,6 +764,94 @@ mod tests {
         let mut bad_inputs = json!({"resume": true, "execution_id": "known"});
         assert!(hydrate_persist_ref_from_active_execution(bad.path(), &mut bad_inputs).is_err());
         assert!(bad_inputs.get("persist_ref").is_none());
+    }
+
+    #[test]
+    fn aut335_residual_flush_preserves_pid_pgid() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut335-preserve-eid";
+        upsert_active_execution(
+            repo,
+            eid,
+            active_execution_entry_extended(
+                "pull-request-review",
+                ".SddIA/workspaces/pull-request-review/p",
+                None,
+                "running",
+                &[],
+                Some(99),
+                Some(88),
+                false,
+                None,
+            ),
+        )
+        .unwrap();
+        flush_active_execution(
+            repo,
+            "pull-request-review",
+            Some(eid),
+            Some(".SddIA/workspaces/pull-request-review/p"),
+            &json!({}),
+            "completed",
+            &[],
+        );
+        let got = lookup_active_execution(repo, eid).unwrap().unwrap();
+        assert_eq!(got["pid"], 99);
+        assert_eq!(got["pgid"], 88);
+        assert_eq!(got["status"], "completed");
+    }
+
+    #[test]
+    fn aut335_residual_run_generic_indexes_execution() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut335-residual-eid";
+        let inputs = json!({"execution_id": eid, "persist_ref": "docs/fixes/aut-335"});
+        flush_active_execution(
+            repo,
+            "pull-request-review",
+            Some(eid),
+            Some(".SddIA/workspaces/pull-request-review/aut335-residual-eid"),
+            &inputs,
+            "running",
+            &[],
+        );
+        flush_active_execution(
+            repo,
+            "pull-request-review",
+            Some(eid),
+            Some(".SddIA/workspaces/pull-request-review/aut335-residual-eid"),
+            &inputs,
+            "completed",
+            &[],
+        );
+        let got = lookup_active_execution(repo, eid).unwrap();
+        assert!(got.is_some());
+        let entry = got.unwrap();
+        assert_eq!(entry["process_name"], "pull-request-review");
+        assert_eq!(entry["status"], "completed");
+        assert!(!entry["workspace_path"]
+            .as_str()
+            .unwrap_or("/")
+            .starts_with('/'));
+    }
+
+    #[test]
+    fn aut335_execution_status_lookup_after_residual() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut335-f1-equiv";
+        flush_active_execution(
+            repo,
+            "accept-pr",
+            Some(eid),
+            Some(".SddIA/workspaces/accept-pr/x"),
+            &json!({}),
+            "running",
+            &[],
+        );
+        assert!(lookup_active_execution(repo, eid).unwrap().is_some());
     }
 
     #[test]

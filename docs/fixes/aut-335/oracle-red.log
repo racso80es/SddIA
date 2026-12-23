@@ -1,0 +1,71 @@
+AUT-335 Ola 0 — oráculos en rojo (antes de mutar producto)
+captured: 2026-12-23
+execution_id: e8730eb9-668c-4abb-9f2b-755317e87b9f
+branch: fix/aut-335
+persist_ref: docs/fixes/aut-335
+
+=== MCP git_status (baseline) ===
+?? docs/audits/AUT-335.md
+?? docs/fixes/aut-335/
+
+=== MCP sw_cycle_persist resolve_persist_ref ===
+canonical: docs/fixes/aut-335
+legacy_alias: false
+persist_ref: docs/fixes/aut-335
+
+=== fs_read SddIA/engine/execute-process/src/engine/cli_detach.rs ===
+imports: fractal, workspace, envelope, chrono, serde_json, fs, path, process, uuid
+execution_registry: AUSENTE
+upsert_active_execution: AUSENTE
+validate_execution_id: AUSENTE
+maybe_detach: resuelve execution_id/correlation_id, emit_detach_pec, child_log_path, spawn_orphan, ACK success detached:true con execution_id y pid
+ACK sin índice active-executions.json
+
+=== fs_read SddIA/engine/execute-process/src/engine/residual_runner.rs ===
+imports registry: hydrate_persist_ref_from_active_execution, resume_exempt_required_keys
+upsert_active_execution: AUSENTE
+flush_active: AUSENTE
+run_generic: hydrate → defaults → validate → bootstrap_workspace → bucle fases → persist execution_report → Ok(envelope)
+sin flush de índice al bootstrap ni al cierre
+run_execute_suite: bootstrap_workspace presente; flush de índice AUSENTE
+
+=== fs_read SddIA/engine/execute-process/src/engine/cli_async.rs (referencia L481-495) ===
+tras spawn_orphan:
+  pgid = pid
+  active_execution_entry_extended(..., "running", ..., Some(pid), Some(pgid), true, None)
+  upsert_active_execution fail-closed → STORE_ERROR + terminate_process_group
+
+=== fs_read SddIA/engine/execute-process/src/engine/executor.rs ===
+GENERIC_PROCESSES = [feature, bug-fix, refactorization]
+flush_active: privado; preserva pid/pgid/async/cancelled_at; respeta cancelled; upsert fail-soft eprintln
+final_active_status_from_reports: pub(crate)
+residual no llama flush_active
+
+=== índice vivo .SddIA/state/active-executions.json ===
+entries: 343
+process_name feature: 205
+process_name bug-fix: 126
+process_name refactorization: 12
+process_name pull-request-review: 0
+process_name accept-pr: 0
+ffe0def6-52f5-4813-903c-86d02912bbec presente: false
+004a71d0-fe14-4a72-a18d-d574dd38506f presente: false
+e8730eb9-668c-4abb-9f2b-755317e87b9f presente: true
+
+=== F1 sddia-qa execution-status (ELF SddIA/target/release/sddia-qa; PATH sddia-qa ausente) ===
+cmd: execution-status --json --execution-id ffe0def6-52f5-4813-903c-86d02912bbec
+exit: 1
+{"error_code":"NOT_FOUND","execution_id":"ffe0def6-52f5-4813-903c-86d02912bbec","message":"execution_id no encontrado en índice","output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":false}
+
+cmd: execution-status --json --execution-id 004a71d0-fe14-4a72-a18d-d574dd38506f
+exit: 1
+{"error_code":"NOT_FOUND","execution_id":"004a71d0-fe14-4a72-a18d-d574dd38506f","message":"execution_id no encontrado en índice","output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":false}
+
+=== control F1 bug-fix actual (executor indexa) ===
+cmd: execution-status --json --execution-id e8730eb9-668c-4abb-9f2b-755317e87b9f
+exit: 0
+{"entry":{"persist_ref":"docs/fixes/aut-335","process_name":"bug-fix","status":"running","stop_after":[],"updated_at":"1798044963339","workspace_path":".SddIA/workspaces/bug-fix/e8730eb9-668c-4abb-9f2b-755317e87b9f"},"execution_id":"e8730eb9-668c-4abb-9f2b-755317e87b9f","lifecycle":{"cancellable":true,"is_terminal":false,"process_alive":false,"resumable":false},"output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":true}
+
+=== veredicto Ola 0 ===
+ROJO: escritores cli-detach y residual omiten el índice; F1 PPR/accept-pr históricos NOT_FOUND; control bug-fix hit.
+Producto aún no mutado.
