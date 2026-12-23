@@ -56,6 +56,34 @@ fn set_if_blank(obj: &mut serde_json::Map<String, Value>, key: &str, val: Value)
     }
 }
 
+fn trimmed_str(v: Option<&Value>) -> Option<String> {
+    v.and_then(|x| x.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Id opaco de tracker: trim no vacío, sin `/`, sin sufijo `.md`.
+fn opaque_tracker_id(raw: &str) -> bool {
+    let t = raw.trim();
+    !t.is_empty() && !t.contains('/') && !t.ends_with(".md")
+}
+
+fn slug_from_tracker_id(raw: &str) -> String {
+    raw.trim().to_lowercase().replace('_', "-")
+}
+
+fn slug_after_slash(raw: &str) -> Option<String> {
+    let b = raw.trim();
+    let (_, slug) = b.split_once('/')?;
+    let s = slug.trim();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
+}
+
 fn process_label(process_name: &str, inputs: &Value) -> String {
     if let Some(l) = inputs.get("process_label").and_then(|v| v.as_str()) {
         let t = l.trim();
@@ -97,6 +125,41 @@ fn canonicalize_branch_name(branch_name: String, process_label: &str, task_name:
     format!("{}/{task_name}", default_branch_prefix(process_label))
 }
 
+/// D4: label `feature` infiere kind desde prefijo de rama de trabajo.
+fn effective_docs_label(process_label: &str, work_branch: Option<&str>) -> String {
+    if process_label != "feature" {
+        return process_label.to_string();
+    }
+    if let Some(b) = work_branch {
+        if b.starts_with("fix/") {
+            return "bug-fix".into();
+        }
+        if b.starts_with("refactor/") {
+            return "refactorization".into();
+        }
+    }
+    "feature".into()
+}
+
+fn hydrate_tracker_aliases(obj: &mut serde_json::Map<String, Value>) {
+    let pbi = trimmed_str(obj.get("pbi_ref"));
+    let tracker = trimmed_str(obj.get("tracker_ref"));
+    if is_blank(obj.get("tracker_ref")) {
+        if let Some(ref p) = pbi {
+            if opaque_tracker_id(p) {
+                obj.insert("tracker_ref".into(), json!(p));
+            }
+        }
+    }
+    if is_blank(obj.get("pbi_ref")) {
+        if let Some(ref t) = tracker {
+            if opaque_tracker_id(t) {
+                obj.insert("pbi_ref".into(), json!(t));
+            }
+        }
+    }
+}
+
 fn task_slug(inputs: &Value, process_label: &str) -> Option<String> {
     for key in ["refactor_name", "feature_name", "fix_name"] {
         if let Some(v) = inputs.get(key).and_then(|x| x.as_str()) {
@@ -106,18 +169,29 @@ fn task_slug(inputs: &Value, process_label: &str) -> Option<String> {
             }
         }
     }
-    if let Some(branch) = inputs.get("branch_name").and_then(|v| v.as_str()) {
-        let b = branch.trim();
-        if let Some((_, slug)) = b.split_once('/') {
-            if !slug.trim().is_empty() {
-                return Some(slug.trim().to_string());
-            }
-        }
+    if let Some(slug) = inputs
+        .get("branch_name")
+        .and_then(|v| v.as_str())
+        .and_then(slug_after_slash)
+    {
+        return Some(slug);
+    }
+    if let Some(slug) = inputs
+        .get("pr_branch")
+        .and_then(|v| v.as_str())
+        .and_then(slug_after_slash)
+    {
+        return Some(slug);
     }
     if let Some(tr) = inputs.get("tracker_ref").and_then(|v| v.as_str()) {
         let t = tr.trim();
         if !t.is_empty() {
-            return Some(t.to_lowercase().replace('_', "-"));
+            return Some(slug_from_tracker_id(t));
+        }
+    }
+    if let Some(pbi) = inputs.get("pbi_ref").and_then(|v| v.as_str()) {
+        if opaque_tracker_id(pbi) {
+            return Some(slug_from_tracker_id(pbi));
         }
     }
     if let Some(pref) = inputs.get("persist_ref").and_then(|v| v.as_str()) {
@@ -151,6 +225,26 @@ fn default_docs_root(repo: &Path, process_label: &str) -> Result<String, String>
     })
 }
 
+fn synthesize_persist_ref(
+    repo: &Path,
+    work_branch: Option<&str>,
+    slug: &str,
+    docs_label: &str,
+) -> Result<String, String> {
+    if let Some(branch) = work_branch {
+        if let Some(inferred) =
+            crate::engine::eda_bus_topology::infer_persist_ref_from_branch(repo, branch)
+        {
+            return Ok(inferred);
+        }
+        if let Ok(resolved) = crate::engine::cycle_persist::resolve_from_branch(branch, slug) {
+            return Ok(resolved.as_relative_path().to_string());
+        }
+    }
+    let docs = default_docs_root(repo, docs_label)?;
+    Ok(format!("{docs}/{slug}"))
+}
+
 /// Rellena claves derivables antes de `validate_process_inputs`.
 pub fn apply_deterministic_process_defaults(
     repo: &Path,
@@ -158,6 +252,13 @@ pub fn apply_deterministic_process_defaults(
     _process_def: &ProcessDef,
     process_inputs: &mut Value,
 ) -> Result<(), String> {
+    {
+        let obj = process_inputs
+            .as_object_mut()
+            .ok_or_else(|| "process_inputs debe ser objeto JSON".to_string())?;
+        hydrate_tracker_aliases(obj);
+    }
+
     let label = process_label(process_name, process_inputs);
     let slug = task_slug(process_inputs, &label);
 
@@ -167,29 +268,44 @@ pub fn apply_deterministic_process_defaults(
 
     set_if_blank(obj, "base_branch", json!("main"));
 
+    let pr_branch = trimmed_str(obj.get("pr_branch"));
+    let tentative_work = pr_branch
+        .clone()
+        .or_else(|| trimmed_str(obj.get("branch_name")));
+    let docs_label = effective_docs_label(&label, tentative_work.as_deref());
+
     if is_blank(obj.get("branch_name")) {
-        if let Some(task) = slug.clone() {
-            let branch = format!("{}/{task}", default_branch_prefix(&label));
+        if let Some(pr) = pr_branch.clone() {
+            set_if_blank(obj, "branch_name", json!(pr));
+        } else if let Some(task) = slug.clone() {
+            let branch = format!("{}/{task}", default_branch_prefix(&docs_label));
             set_if_blank(obj, "branch_name", json!(branch));
         }
     } else if let Some(s) = obj.get("branch_name").and_then(|v| v.as_str()) {
         if let Some(task) = slug.clone().or_else(|| {
-            s.split_once('/').map(|(_, tail)| tail.to_string())
+            s.split_once('/')
+                .map(|(_, tail)| tail.to_string())
                 .filter(|t| !t.is_empty())
         }) {
-            let canon = canonicalize_branch_name(s.to_string(), &label, &task);
+            let canon = canonicalize_branch_name(s.to_string(), &docs_label, &task);
             obj.insert("branch_name".into(), json!(canon));
         }
     }
 
+    let work_branch = trimmed_str(obj.get("branch_name")).or(pr_branch);
+
     if is_blank(obj.get("persist_ref")) {
         if let Some(task) = slug {
-            let docs = default_docs_root(repo, &label)?;
-            set_if_blank(obj, "persist_ref", json!(format!("{docs}/{task}")));
+            let persist = synthesize_persist_ref(repo, work_branch.as_deref(), &task, &docs_label)?;
+            set_if_blank(obj, "persist_ref", json!(persist));
         }
     }
 
-    set_if_blank(obj, "target_branch", obj.get("base_branch").cloned().unwrap_or(json!("main")));
+    set_if_blank(
+        obj,
+        "target_branch",
+        obj.get("base_branch").cloned().unwrap_or(json!("main")),
+    );
 
     Ok(())
 }
@@ -208,6 +324,17 @@ inputs:
   - persist_ref: z
   - base_branch: b
   - branch_name: n
+"#,
+        )
+        .unwrap()
+    }
+
+    fn ppr_def() -> ProcessDef {
+        serde_yaml::from_str(
+            r#"
+inputs:
+  - pr_branch: x
+  - persist_ref: z
 "#,
         )
         .unwrap()
@@ -249,5 +376,138 @@ inputs:
         let mut inputs = json!({"base_branch": ""});
         apply_deterministic_process_defaults(&repo, "feature", &def, &mut inputs).unwrap();
         assert_eq!(inputs["base_branch"], "main");
+    }
+
+    #[test]
+    fn aut337_ppr_rama2_pbi_ref_fills_slug_and_fix_branch() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pr_branch": "fix/aut-337",
+            "pbi_ref": "AUT-337"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["branch_name"], "fix/aut-337");
+        let persist = inputs["persist_ref"].as_str().unwrap();
+        assert!(
+            persist.starts_with("docs/fixes/") && persist.contains("aut-337"),
+            "persist={persist}"
+        );
+        assert_ne!(persist, "docs/features/aut-337");
+        assert_eq!(inputs["tracker_ref"], "AUT-337");
+        assert_eq!(inputs["pbi_ref"], "AUT-337");
+    }
+
+    #[test]
+    fn aut337_ppr_rama2_tracker_ref_does_not_synthesize_feat() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pr_branch": "fix/aut-337",
+            "tracker_ref": "AUT-337"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["branch_name"], "fix/aut-337");
+        assert_ne!(inputs["branch_name"], "feat/aut-337");
+        let persist = inputs["persist_ref"].as_str().unwrap();
+        assert_ne!(persist, "docs/features/aut-337");
+        assert!(
+            persist.starts_with("docs/fixes/") && persist.contains("aut-337"),
+            "persist={persist}"
+        );
+        assert_eq!(inputs["pbi_ref"], "AUT-337");
+    }
+
+    #[test]
+    fn aut337_ppr_rama2_refactor_prefix_preserved() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pr_branch": "refactor/man-59",
+            "pbi_ref": "MAN-59"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["branch_name"], "refactor/man-59");
+        let persist = inputs["persist_ref"].as_str().unwrap();
+        assert!(
+            persist.contains("docs/refactors/") && persist.contains("man-59"),
+            "persist={persist}"
+        );
+        assert_eq!(inputs["tracker_ref"], "MAN-59");
+    }
+
+    #[test]
+    fn aut337_ppr_rama2_feat_prefix_preserved() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pr_branch": "feat/x",
+            "tracker_ref": "AUT-100"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["branch_name"], "feat/x");
+        let persist = inputs["persist_ref"].as_str().unwrap();
+        assert!(
+            persist.starts_with("docs/features/") && persist.ends_with("/x"),
+            "persist={persist}"
+        );
+        assert_eq!(inputs["pbi_ref"], "AUT-100");
+    }
+
+    #[test]
+    fn aut337_ppr_blank_persist_follows_fix_branch() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "branch_name": "fix/aut-337"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["branch_name"], "fix/aut-337");
+        let persist = inputs["persist_ref"].as_str().unwrap();
+        assert!(
+            persist.starts_with("docs/fixes/") && persist.contains("aut-337"),
+            "persist={persist}"
+        );
+        assert_ne!(persist, "docs/features/aut-337");
+    }
+
+    #[test]
+    fn aut337_ppr_rama1_prefilled_anchors_unchanged() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pr_branch": "fix/aut-337",
+            "branch_name": "fix/aut-337",
+            "persist_ref": "docs/fixes/aut-337",
+            "pbi_ref": "AUT-337",
+            "tracker_ref": "AUT-337"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["pr_branch"], "fix/aut-337");
+        assert_eq!(inputs["branch_name"], "fix/aut-337");
+        assert_eq!(inputs["persist_ref"], "docs/fixes/aut-337");
+        assert_eq!(inputs["pbi_ref"], "AUT-337");
+        assert_eq!(inputs["tracker_ref"], "AUT-337");
+    }
+
+    #[test]
+    fn aut337_pbi_ref_path_not_used_as_slug() {
+        let repo = crate::core::repo::find_repo_root().expect("repo");
+        let def = ppr_def();
+        let mut inputs = json!({
+            "pbi_ref": "docs/todos/pending/x.md"
+        });
+        apply_deterministic_process_defaults(&repo, "pull-request-review", &def, &mut inputs)
+            .unwrap();
+        assert_eq!(inputs["pbi_ref"], "docs/todos/pending/x.md");
+        assert!(is_blank(inputs.get("tracker_ref")));
+        assert!(is_blank(inputs.get("branch_name")));
+        assert!(is_blank(inputs.get("persist_ref")));
     }
 }
