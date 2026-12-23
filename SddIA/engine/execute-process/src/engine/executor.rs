@@ -4,10 +4,9 @@ use super::execution_workspace_report;
 use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use super::execution_registry::{
-    active_execution_entry, design_artifacts_ready, hydrate_persist_ref_from_active_execution,
-    lookup_active_execution,
-    load_phase_reports, phase_id_of, persist_phase_reports_atomic, resume_exempt_required_keys,
-    resume_requested, stop_after_from_inputs, upsert_active_execution,
+    design_artifacts_ready, hydrate_persist_ref_from_active_execution, load_phase_reports,
+    phase_id_of, persist_phase_reports_atomic, resume_exempt_required_keys, resume_requested,
+    stop_after_from_inputs,
 };
 use super::workspace_init::{
     is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
@@ -405,31 +404,15 @@ fn flush_active(
     status: &str,
     stop_after: &[String],
 ) {
-    let Some(eid) = execution_id.map(str::trim).filter(|s| !s.is_empty()) else {
-        return;
-    };
-    let Some(ws) = workspace_path.map(str::trim).filter(|s| !s.is_empty()) else {
-        return;
-    };
-    let ws_ledger = crate::engine::diff_seal::path_str_for_json(repo, ws)
-        .unwrap_or_else(|| ws.to_string());
-    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
-        if existing.get("status").and_then(|v| v.as_str()) == Some("cancelled") {
-            return;
-        }
-    }
-    let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
-    let mut entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
-    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
-        for key in ["pid", "pgid", "async", "cancelled_at"] {
-            if let Some(v) = existing.get(key) {
-                entry[key] = v.clone();
-            }
-        }
-    }
-    if let Err(e) = upsert_active_execution(repo, eid, entry) {
-        eprintln!("active-executions.json: {e}");
-    }
+    super::execution_registry::flush_active_execution(
+        repo,
+        process_name,
+        execution_id,
+        workspace_path,
+        inputs,
+        status,
+        stop_after,
+    );
 }
 
 /// AUT-232: ledger `active-executions.json` durante el bucle de fases.

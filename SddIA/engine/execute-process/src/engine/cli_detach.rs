@@ -2,6 +2,11 @@
 
 use super::fractal::{load_fractal_dirs, write_fractal_event};
 use super::workspace::{load_paths_config, resolve_workspaces_root};
+use crate::engine::execution_registry::{
+    active_execution_entry_extended, stop_after_from_inputs, upsert_active_execution,
+    validate_execution_id,
+};
+use crate::engine::process_signals::terminate_process_group;
 use crate::envelope::OrchestratorEnvelope;
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -11,6 +16,7 @@ use std::process::{Command, Stdio};
 use uuid::Uuid;
 
 const DEFAULT_ALLOWLIST: &[&str] = &["pull-request-review"];
+const DETACH_STORE_GRACE_MS: u64 = 500;
 
 pub fn env_truthy(key: &str) -> bool {
     std::env::var(key)
@@ -97,6 +103,32 @@ pub fn spawn_orphan(cmd: &mut Command) -> Result<u32, String> {
     Ok(child.id())
 }
 
+/// AUT-335: indexa la ejecución detach en `active-executions.json` (fail-closed).
+/// `async` permanece ausente (detach ≠ `--async`). `pgid == pid` (líder `process_group(0)`).
+pub(crate) fn register_detach_execution(
+    repo: &Path,
+    process_name: &str,
+    execution_id: &str,
+    workspace_path: &str,
+    persist_ref: Option<&str>,
+    stop_after: &[String],
+    pid: u32,
+) -> Result<(), String> {
+    validate_execution_id(execution_id)?;
+    let entry = active_execution_entry_extended(
+        process_name,
+        workspace_path,
+        persist_ref,
+        "running",
+        stop_after,
+        Some(pid),
+        Some(pid),
+        false,
+        None,
+    );
+    upsert_active_execution(repo, execution_id, entry)
+}
+
 fn child_log_path(repo: &Path, process_name: &str, execution_id: &str) -> Result<PathBuf, String> {
     let cfg = load_paths_config(repo).unwrap_or(json!({}));
     let ws = resolve_workspaces_root(repo, &cfg)
@@ -137,6 +169,9 @@ pub fn maybe_detach(
         .map(|s| s.to_string())
         .unwrap_or_else(|| execution_id.clone());
 
+    validate_execution_id(&execution_id)?;
+    let stop_after = stop_after_from_inputs(process_inputs)?;
+
     let seal = emit_detach_pec(repo, process_name, &execution_id, &correlation_id)?;
     let event_id = seal
         .get("event_id")
@@ -164,6 +199,32 @@ pub fn maybe_detach(
         .stderr(Stdio::from(log_err));
 
     let pid = spawn_orphan(&mut cmd)?;
+    let ws_abs = log_path
+        .parent()
+        .ok_or_else(|| "workspace detach ausente".to_string())?;
+    let ws_rel = crate::engine::diff_seal::path_str_for_json(repo, &ws_abs.to_string_lossy())
+        .filter(|s| !s.starts_with('/'))
+        .unwrap_or_else(|| {
+            format!(".SddIA/workspaces/{process_name}/{execution_id}")
+        });
+    let persist_ref = process_inputs
+        .get("persist_ref")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Err(e) = register_detach_execution(
+        repo,
+        process_name,
+        &execution_id,
+        &ws_rel,
+        persist_ref,
+        &stop_after,
+        pid,
+    ) {
+        let _ = terminate_process_group(pid, DETACH_STORE_GRACE_MS);
+        return Err(e);
+    }
+
     let log_rel = log_path
         .strip_prefix(repo)
         .unwrap_or(&log_path)
@@ -201,7 +262,12 @@ pub fn maybe_detach(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::execution_registry::{
+        lookup_active_execution, ACTIVE_EXECUTIONS_REL,
+    };
+    use std::os::unix::fs::PermissionsExt;
     use std::time::Instant;
+    use tempfile::TempDir;
 
     #[test]
     fn foreground_wins_over_force_and_allowlist() {
@@ -271,5 +337,107 @@ mod tests {
             "padre no debe join al hijo: {elapsed} ms"
         );
         let _ = Command::new("kill").arg(pid.to_string()).status();
+    }
+
+    fn maybe_detach_fn_body(src: &str) -> String {
+        let marker = "pub fn maybe_detach(";
+        let start = src.find(marker).expect("fn maybe_detach");
+        let rest = &src[start..];
+        let brace = rest.find('{').expect("brace");
+        let mut depth = 0i32;
+        for (i, ch) in rest[brace..].char_indices() {
+            if ch == '{' {
+                depth += 1;
+            } else if ch == '}' {
+                depth -= 1;
+                if depth == 0 {
+                    return rest[brace..=brace + i].to_string();
+                }
+            }
+        }
+        panic!("unclosed maybe_detach");
+    }
+
+    #[test]
+    fn aut335_detach_registers_running_with_pid() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut335-detach-reg";
+        let ws = ".SddIA/workspaces/pull-request-review/aut335-detach-reg";
+        register_detach_execution(
+            repo,
+            "pull-request-review",
+            eid,
+            ws,
+            Some("docs/audits/aut-335-lab"),
+            &[],
+            4242,
+        )
+        .expect("register");
+        let got = lookup_active_execution(repo, eid).unwrap().expect("hit");
+        assert_eq!(got["status"], "running");
+        assert_eq!(got["process_name"], "pull-request-review");
+        assert_eq!(got["pid"], 4242);
+        assert_eq!(got["pgid"], 4242);
+        assert_eq!(got["workspace_path"], ws);
+        assert!(got.get("async").is_none(), "detach no marca async");
+        let src = include_str!("cli_detach.rs");
+        let body = maybe_detach_fn_body(src);
+        let spawn = body.find("spawn_orphan").expect("spawn");
+        let register = body.find("register_detach_execution").expect("register");
+        let ack = body.find("\"detached\": true").expect("ack");
+        assert!(spawn < register, "registro tras spawn");
+        assert!(register < ack, "registro antes del ACK");
+    }
+
+    #[test]
+    fn aut335_detach_upsert_fail_closed() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let invalid = register_detach_execution(
+            repo,
+            "pull-request-review",
+            "../x",
+            ".SddIA/workspaces/pull-request-review/x",
+            None,
+            &[],
+            7,
+        );
+        assert!(invalid.is_err(), "id inválido fail-closed");
+        assert!(lookup_active_execution(repo, "../x").unwrap().is_none());
+
+        let path = repo.join(ACTIVE_EXECUTIONS_REL);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"{\"version\":1,\"executions\":{}}").unwrap();
+        let mut perms = std::fs::metadata(&path).unwrap().permissions();
+        perms.set_mode(0o000);
+        std::fs::set_permissions(&path, perms).unwrap();
+        let io_err = register_detach_execution(
+            repo,
+            "pull-request-review",
+            "aut335-detach-io",
+            ".SddIA/workspaces/pull-request-review/aut335-detach-io",
+            None,
+            &[],
+            9,
+        );
+        let mut restore = std::fs::metadata(&path).unwrap().permissions();
+        restore.set_mode(0o644);
+        std::fs::set_permissions(&path, restore).unwrap();
+        assert!(io_err.is_err(), "store ilegible fail-closed");
+
+        let src = include_str!("cli_detach.rs");
+        let body = maybe_detach_fn_body(src);
+        let register = body.find("register_detach_execution").expect("register");
+        let terminate = body.find("terminate_process_group").expect("terminate");
+        let err_ret = body.find("return Err(e)").expect("err");
+        let ack = body.find("success: true").expect("ack success");
+        assert!(register < terminate);
+        assert!(terminate < err_ret);
+        assert!(err_ret < ack, "sin ACK success si el store falla");
+        assert!(
+            body.contains("validate_execution_id"),
+            "validate antes de ACK"
+        );
     }
 }

@@ -16,8 +16,10 @@ use super::telemetry_batch_stub::run_telemetry_batch_stub;
 use super::execution_workspace_report;
 use super::thermodynamic;
 use super::execution_registry::{
-    hydrate_persist_ref_from_active_execution, resume_exempt_required_keys,
+    flush_active_execution, hydrate_persist_ref_from_active_execution,
+    resume_exempt_required_keys, stop_after_from_inputs,
 };
+use super::executor::final_active_status_from_reports;
 use super::workspace::bootstrap_workspace;
 use super::workspace_init::{
     is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
@@ -451,11 +453,55 @@ fn run_execute_suite(
     let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, canonical, &template, &mut inputs_mut, &mut state)?;
 
+    let stop_after = stop_after_from_inputs(&inputs_mut).unwrap_or_default();
+    let suite_ws = state
+        .get("workspace_path")
+        .or_else(|| state.get("workspace").and_then(|w| w.get("workspace_path")))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let suite_eid = state
+        .get("execution_id")
+        .or_else(|| inputs_mut.get("execution_id"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    flush_active_execution(
+        repo,
+        canonical,
+        suite_eid.as_deref(),
+        suite_ws.as_deref(),
+        &inputs_mut,
+        "running",
+        &stop_after,
+    );
+
     let suite_path = repo.join("SddIA/suites").join(format!("{suite_id}.md"));
     if !suite_path.is_file() {
+        flush_active_execution(
+            repo,
+            canonical,
+            suite_eid.as_deref(),
+            suite_ws.as_deref(),
+            &inputs_mut,
+            "failed",
+            &stop_after,
+        );
         return Err(format!("Suite no encontrada: {suite_id}"));
     }
-    let fm = crate::core::parser::parse_frontmatter(&suite_path)?;
+    let fm = match crate::core::parser::parse_frontmatter(&suite_path) {
+        Ok(v) => v,
+        Err(e) => {
+            flush_active_execution(
+                repo,
+                canonical,
+                suite_eid.as_deref(),
+                suite_ws.as_deref(),
+                &inputs_mut,
+                "failed",
+                &stop_after,
+            );
+            return Err(e);
+        }
+    };
     let atomic_nodes = fm
         .get("atomic_nodes")
         .and_then(|v| serde_json::to_value(v).ok())
@@ -553,6 +599,16 @@ fn run_execute_suite(
     }));
     let all_pass = node_reports.iter().all(|n| n.get("verdict") == Some(&json!("pass")));
     let status_code = if all_pass { 0 } else { 1 };
+    let terminal = if all_pass { "completed" } else { "failed" };
+    flush_active_execution(
+        repo,
+        canonical,
+        suite_eid.as_deref(),
+        suite_ws.as_deref(),
+        &inputs_mut,
+        terminal,
+        &stop_after,
+    );
     Ok(OrchestratorEnvelope {
         success: all_pass,
         status_code,
@@ -1178,6 +1234,27 @@ fn run_generic(
     let mut inputs_mut = inputs.clone();
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
 
+    let stop_after = stop_after_from_inputs(&inputs_mut).unwrap_or_default();
+    let workspace_path_str = state
+        .get("workspace_path")
+        .or_else(|| state.get("workspace").and_then(|w| w.get("workspace_path")))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let execution_id_str = state
+        .get("execution_id")
+        .or_else(|| inputs_mut.get("execution_id"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    flush_active_execution(
+        repo,
+        process_name,
+        execution_id_str.as_deref(),
+        workspace_path_str.as_deref(),
+        &inputs_mut,
+        "running",
+        &stop_after,
+    );
+
     let correlation_id = inputs_mut
         .get("correlation_id")
         .and_then(|v| v.as_str())
@@ -1482,6 +1559,21 @@ fn run_generic(
         status_code,
         duration_ms,
         &phase_reports,
+    );
+
+    let cut_for_interrupt = phase_reports.iter().any(|r| {
+        r.get("status").and_then(|v| v.as_str()) == Some("interrupted")
+            || r.get("reason").and_then(|v| v.as_str()) == Some("process_interrupted")
+    });
+    let final_status = final_active_status_from_reports(&phase_reports, cut_for_interrupt);
+    flush_active_execution(
+        repo,
+        process_name,
+        execution_id.as_deref(),
+        workspace_path.as_deref(),
+        &inputs_mut,
+        final_status,
+        &stop_after,
     );
 
     crate::engine::executor::relativize_cycle_paths_in_data(repo, &mut data);
@@ -2007,6 +2099,118 @@ mod tests {
             "pull-request-review",
             &json!({"status": "blocked"})
         ));
+    }
+
+    fn aut335_lab_def() -> ProcessDef {
+        serde_yaml::from_str(
+            "workspace_template: \".SddIA/workspaces/{process_name}/{execution_id}/\"\n",
+        )
+        .unwrap()
+    }
+
+    fn aut335_lab_repo() -> tempfile::TempDir {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let repo = tmp.path();
+        std::fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"eda_fractal":{"telemetry":"telemetry","orchestration":"orchestration","domain":"domain"}}"#,
+        )
+        .unwrap();
+        tmp
+    }
+
+    fn aut335_run_lab(repo: &std::path::Path, eid: &str) -> crate::envelope::OrchestratorEnvelope {
+        let def = aut335_lab_def();
+        let phases = vec![json!({"name": "Lab", "delegates_to": []})];
+        let inputs = json!({
+            "execution_id": eid,
+            "persist_ref": "docs/fixes/aut-335-lab",
+        });
+        run(repo, "aut335-lab", &def, &phases, &inputs).expect("residual run")
+    }
+
+    #[test]
+    fn aut335_residual_run_generic_indexes_execution() {
+        let tmp = aut335_lab_repo();
+        let repo = tmp.path();
+        let eid = "aut335-residual-run";
+        let _env = aut335_run_lab(repo, eid);
+        let got = crate::engine::execution_registry::lookup_active_execution(repo, eid)
+            .unwrap()
+            .expect("lookup hit");
+        assert_eq!(got["process_name"], "aut335-lab");
+        let ws = got["workspace_path"].as_str().unwrap_or("");
+        assert!(!ws.is_empty());
+        assert!(!ws.starts_with('/'), "workspace_path relativo");
+        assert!(ws.contains(eid));
+    }
+
+    #[test]
+    fn aut335_residual_flush_preserves_pid_pgid() {
+        let tmp = aut335_lab_repo();
+        let repo = tmp.path();
+        let eid = "aut335-residual-pid";
+        crate::engine::execution_registry::upsert_active_execution(
+            repo,
+            eid,
+            crate::engine::execution_registry::active_execution_entry_extended(
+                "aut335-lab",
+                ".SddIA/workspaces/aut335-lab/aut335-residual-pid/",
+                Some("docs/fixes/aut-335-lab"),
+                "running",
+                &[],
+                Some(4242),
+                Some(4242),
+                false,
+                None,
+            ),
+        )
+        .unwrap();
+        let _env = aut335_run_lab(repo, eid);
+        let got = crate::engine::execution_registry::lookup_active_execution(repo, eid)
+            .unwrap()
+            .expect("lookup");
+        assert_eq!(got["pid"], 4242);
+        assert_eq!(got["pgid"], 4242);
+
+        let cancelled = "aut335-residual-can";
+        crate::engine::execution_registry::upsert_active_execution(
+            repo,
+            cancelled,
+            crate::engine::execution_registry::active_execution_entry_extended(
+                "aut335-lab",
+                ".SddIA/workspaces/aut335-lab/aut335-residual-can/",
+                None,
+                "cancelled",
+                &[],
+                Some(7),
+                Some(7),
+                false,
+                Some("1"),
+            ),
+        )
+        .unwrap();
+        let _ = aut335_run_lab(repo, cancelled);
+        let kept = crate::engine::execution_registry::lookup_active_execution(repo, cancelled)
+            .unwrap()
+            .expect("cancelled entry");
+        assert_eq!(kept["status"], "cancelled");
+        assert_eq!(kept["pid"], 7);
+    }
+
+    #[test]
+    fn aut335_execution_status_lookup_after_residual() {
+        let tmp = aut335_lab_repo();
+        let repo = tmp.path();
+        let eid = "aut335-f1-residual";
+        let _env = aut335_run_lab(repo, eid);
+        assert!(
+            crate::engine::execution_registry::lookup_active_execution(repo, eid)
+                .unwrap()
+                .is_some(),
+            "F1 lookup post-run"
+        );
     }
 
 }
