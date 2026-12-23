@@ -62,10 +62,10 @@ git_changes:
   - docs/features/execution-status-ppr-verdict-blocking-findings/
 blocking_findings: []
 non_blocking_findings: []
-validated_head_sha: 0e7eb4ca50dfd1ebc2844ce50fcafe6dad5c9e17
+validated_head_sha: cb123a1e18fbdb2d100bbcfa0f4b1d15c74b860a
 validated_base_sha: f43028b047c1b5abcadaba25088c9cd3125da416
-validated_tree_sha: a185707bdadc5c2e47b49d60998f6a30f238ff08
-diff_digest: sha256:ec90b1e5de8af80082b701b5ad1bb1a3e6081d4ec81ee876226bf75cc49da287
+validated_tree_sha: 2dda75c80dc2df038efabeda2d3eb3d48436761a
+diff_digest: sha256:4064da56d7ac198e66072156f8cda8bb83b0513e9568768759a585208aeed0cf
 ---
 
 # Validación — execution-status-ppr-verdict-blocking-findings
