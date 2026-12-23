@@ -1,7 +1,7 @@
 ---
 feature_name: execution-status-ppr-verdict-blocking-findings
-created: "2026-12-23"
-updated: "2026-12-23"
+created: 2026-12-23
+updated: 2026-12-23
 process: feature
 phase: Verificación
 agent: tekton
@@ -13,7 +13,7 @@ tracker_provider: linear
 tracker_ref: AUT-336
 pbi_ref: AUT-336
 document_id: PBI-CORE-QA-PPR-BLOCKING-FINDINGS
-execution_id: "11980d40-d770-4e6f-9fe2-7b04f4035b53"
+execution_id: 11980d40-d770-4e6f-9fe2-7b04f4035b53
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -21,11 +21,11 @@ approval_status: pendiente_ppr
 delivery_state: ready-for-dcc
 pbi_archived: false
 phases_closed:
-  - workspace_init
-  - stabilization
-  - design
-  - execution
-  - verification
+- workspace_init
+- stabilization
+- design
+- execution
+- verification
 checks:
   global: APTO
   branch: APTO
@@ -50,19 +50,22 @@ oracle_evidence:
   oracle_green_log: docs/features/execution-status-ppr-verdict-blocking-findings/oracle-green.log
   custody_execution_md: docs/features/execution-status-ppr-verdict-blocking-findings/execution.md
   custody_implementation_md: docs/features/execution-status-ppr-verdict-blocking-findings/implementation.md
-  verify_compiled_capsules: "success=true; binary_count=crate_count; stale_count=0; missing_count=0"
-  aut336_lib: "11 passed"
-  sddia_qa_lib: "passed"
-  cli_ppr_rector: "blocked_phase=Pre-check CI remoto; blocking_findings=[friction_id:remote_ci_checks_pending]"
+  verify_compiled_capsules: success=true; binary_count=crate_count; stale_count=0; missing_count=0
+  aut336_lib: 11 passed
+  sddia_qa_lib: passed
+  cli_ppr_rector: blocked_phase=Pre-check CI remoto; blocking_findings=[friction_id:remote_ci_checks_pending]
 git_changes:
   branch: feat/execution-status-ppr-verdict-blocking-findings
   base: main
   paths:
-    - SddIA/tools/sddia-qa/src/execution_status.rs
-    - docs/features/execution-status-ppr-verdict-blocking-findings/
+  - SddIA/tools/sddia-qa/src/execution_status.rs
+  - docs/features/execution-status-ppr-verdict-blocking-findings/
 blocking_findings: []
 non_blocking_findings: []
-validated_head_sha: b05aa36e62699f69ab759003a495ed6f296790fd
+validated_head_sha: 0e7eb4ca50dfd1ebc2844ce50fcafe6dad5c9e17
+validated_base_sha: f43028b047c1b5abcadaba25088c9cd3125da416
+validated_tree_sha: a185707bdadc5c2e47b49d60998f6a30f238ff08
+diff_digest: sha256:ec90b1e5de8af80082b701b5ad1bb1a3e6081d4ec81ee876226bf75cc49da287
 ---
 
 # Validación — execution-status-ppr-verdict-blocking-findings
