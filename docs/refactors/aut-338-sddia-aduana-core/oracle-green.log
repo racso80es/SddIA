@@ -1,0 +1,29 @@
+=== oracle-green 2026-12-23T20:09:52Z ===
+--- AC-1 sddia-aduana --lib ---
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+--- AC-1 sddia-qa --lib ---
+test result: ok. 162 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+--- AC-1 execute-process --lib note ---
+known_local_failures: evolution_write_before_digest_auto_seal_tests::t_aut244_consecutive_evolution_write_single_commit
+known_local_failures: evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only
+execution_id_reentry_refreshes_stale_frontmatter: OK (CI-parity)
+--- AC-3 ---
+{"ok":true,"scanned_files":381,"violation_count":0,"violations":[]}
+--- AC-4 ---
+{
+  "success": true,
+  "binary_count": 41,
+  "crate_count": 41,
+  "missing_count": 0,
+  "stale_count": 0
+}
+--- seal release+debug execute-process,sddia-qa count_ok=2 each ---
+--- AC-2 sddia-io diff bytes ---
+0
+--- AC-5 capabilities-manifest ---
+ok True
+--- RUSTFLAGS -Dwarnings check --lib ---
+    Checking sddia-qa v0.1.0 (SddIA/tools/sddia-qa)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.50s

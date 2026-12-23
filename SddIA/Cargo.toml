@@ -35,6 +35,7 @@ default-members = [
     "daemons/telegram-watcher",
     "ecosystem-health",
     "engine/execute-process",
+    "engine/sddia-aduana",
     "engine/sddia-process-guard",
     "engine/sddia-telemetry-rollup",
     "infrastructure/adapters/external_capsule_event_adapter",

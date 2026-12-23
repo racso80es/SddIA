@@ -9,6 +9,7 @@ name = "execute-process"
 path = "src/main.rs"
 
 [dependencies]
+sddia-aduana = { path = "../sddia-aduana" }
 sddia-io = { path = "../../sddia-io" }
 file-tracker-adapter = { path = "../../tools/file-tracker-adapter" }
 sddia-ecosystem-health = { path = "../../ecosystem-health" }
