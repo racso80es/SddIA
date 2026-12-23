@@ -63,7 +63,9 @@ non_blocking_findings:
 - ORACLE_GREEN_LOG_SUMMARIZED
 - DOCS_AUDITS_AUT337_OUTSIDE_DOCS_FIXES
 validated_base_sha: bf332b99120f5e79d62139d5f6acee1e9cf06fbc
-validated_head_sha: 504a430582009c56e3144f6811410318726a9ab5
+validated_head_sha: 271dc5b962f285c24e8f75e859723974f8f9bbb9
+validated_tree_sha: 85a95c7b85692b39257e175a0033a8aa7464c208
+diff_digest: sha256:294199615ecb4f2ed0449f997bf5d99812c40223ab4176b68ed2e01cf35467ea
 ---
 
 # Validación — AUT-337 (Argos / Verificación)
