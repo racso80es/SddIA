@@ -274,6 +274,7 @@ fn run_main() -> Result<OrchestratorEnvelope, String> {
         return Err("--parse-frontmatter debe usarse sin otros flags de orquestación".into());
     }
     let repo = find_repo_root()?;
+    execute_process::engine::ports_orchestrator::boot_aduana_ports();
     load_hierarchical_env(&repo)?;
     if forge_mode {
         let data = materialize_by_inputs(&repo, &process_inputs)?;

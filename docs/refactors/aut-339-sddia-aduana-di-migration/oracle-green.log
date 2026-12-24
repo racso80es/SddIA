@@ -1,0 +1,31 @@
+# AUT-339 oracle-green — corrida fresca ide-reconcile (DA-2 sanitizado)
+
+## RUSTFLAGS="-Dwarnings" cargo check --lib (timeout 180s)
+crates: sddia-aduana, execute-process, sddia-qa
+exit_code: 0
+
+## cargo test --lib (timeout 300s, --test-threads=4)
+execute-process: 1334 passed; 0 failed; 1 ignored; finished 28.42s
+  aut233_event_1_eda_sink_publishes_process_fractured: ok
+  ac14_title_updates_frontmatter_not_filename: ok
+  execution_id_reentry_refreshes_stale_frontmatter: ok
+sddia-aduana: 95 passed; 0 failed; finished 4.60s
+  aut233_vaccines (proc_1, proc_2, wd_1, nofire_*, cancel_1): ok
+  invoke_capability x4 under_1ms: ok
+sddia-qa: 162 passed; 0 failed; finished 0.68s
+
+## sellado --seal-capsules (execute-process + sddia-qa)
+release: count_ok 2
+debug: count_ok 2
+
+## gate-no-env-bypass --json
+ok: true
+violation_count: 0
+
+## verify-compiled-capsules (KA-TOR-01, post-sellado)
+success: true
+binary_count: 41
+crate_count: 41
+stale_count: 0
+missing_count: 0
+profiles_checked: ["release", "debug"]

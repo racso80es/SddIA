@@ -1,14 +1,14 @@
-//! Composition root MAN-30 — adapters productivos; sin lógica de umbral en este crate salvo cableado.
-
-pub mod adapters;
-pub mod child_registry;
-mod composition;
-pub mod hooks;
+pub mod adapters {
+    pub use sddia_aduana::engine::execution_guard::adapters::*;
+}
+pub mod child_registry {
+    pub use sddia_aduana::engine::execution_guard::child_registry::*;
+}
+pub mod hooks {
+    pub use sddia_aduana::engine::execution_guard::hooks::*;
+}
 
 pub use hooks::{ExecutionGuardSession, FractureHookResult};
 
 #[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod aut233_vaccines;
+mod aut233_event_1_execute_process;
