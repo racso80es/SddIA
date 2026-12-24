@@ -5463,6 +5463,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sddia-invoke"
+version = "0.1.0"
+dependencies = [
+ "sddia-aduana",
+ "sddia-io",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+]
+
+[[package]]
 name = "sddia-io"
 version = "0.1.0"
 dependencies = [
