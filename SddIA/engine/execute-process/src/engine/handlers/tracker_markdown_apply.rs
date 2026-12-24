@@ -645,7 +645,7 @@ mod tests {
     }
 
     fn fixture_pbi(repo: &Path, tracker_ref: &str, extra_fm: &str) -> PathBuf {
-        cleanup_test_pbis(repo);
+        // Sin cleanup global: en `--lib` paralelo borraba PBI-TEST-* de otros hilos (ac14_*).
         let dir = repo.join("docs/todos/pending");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(format!("PBI-TEST-{}.md", Uuid::new_v4()));

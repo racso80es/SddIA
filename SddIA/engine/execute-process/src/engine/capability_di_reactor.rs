@@ -229,6 +229,7 @@ fn emit_di_resolved(repo: &Path, request_event_id: &str, outcome: &ChainOutcome)
 
 /// Procesa eventos `CapabilityDi_Requested` pendientes (helper test/CI).
 pub fn drain_di_reactor_once(repo: &Path, process_def: &ProcessDef) -> Result<Value, String> {
+    super::ports_orchestrator::boot_aduana_ports();
     let mut batch: Vec<(Value, Option<PathBuf>)> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     if let Ok(rows) = crate::engine::eda_port::load_domain_ecsts(repo, 500) {

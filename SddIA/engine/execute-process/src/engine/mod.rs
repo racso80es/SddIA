@@ -59,6 +59,7 @@ pub mod ecst_validation;
 pub mod execution_workspace_report;
 pub mod execution_registry;
 pub mod execution_guard;
+pub mod ports_orchestrator;
 pub mod executor;
 pub mod fractal;
     pub mod enrich_fracture_pbi_kaizen;
@@ -162,6 +163,7 @@ pub fn run_process(
     process_name: &str,
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
+    ports_orchestrator::boot_aduana_ports();
     let (canonical, process_def, phases) = load_process_def(repo, process_name)?;
 
     if let Err(deny) =

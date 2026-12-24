@@ -379,6 +379,7 @@ pub fn invoke_tool_for_process(
     payload: &Value,
     process_name: Option<&str>,
 ) -> Result<Value, String> {
+    super::ports_orchestrator::boot_aduana_ports();
     if tool_name == "file-tracker-adapter" {
         return file_tracker_adapter::dispatch(repo, payload);
     }
@@ -579,6 +580,7 @@ pub fn invoke_shell_executor(
 }
 
 pub fn invoke_action(repo: &Path, action_name: &str, action_inputs: &Value) -> Result<Value, String> {
+    super::ports_orchestrator::boot_aduana_ports();
     if let Some(data) = actions::try_run_native(repo, action_name, action_inputs)? {
         return Ok(data);
     }

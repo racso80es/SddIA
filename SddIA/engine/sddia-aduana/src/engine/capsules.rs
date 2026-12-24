@@ -123,6 +123,11 @@ pub fn invoke_capsule_subprocess(
     ))
 }
 
+pub struct CapsuleInvokeResult {
+    pub exit_code: i32,
+    pub body: Value,
+}
+
 pub fn parse_capsule_stdout(stdout: &str) -> Result<Value, String> {
     let line = stdout.lines().last().unwrap_or("").trim();
     if line.is_empty() {

@@ -106,7 +106,7 @@ where
                         kind,
                         FractureKindDto::ProcessStalled | FractureKindDto::HardCapExceeded
                     ) {
-                        crate::engine::process_signals::request_cooperative_cancel();
+                        crate::engine::cancel_flag::request_cooperative_cancel();
                     }
                 }
             }

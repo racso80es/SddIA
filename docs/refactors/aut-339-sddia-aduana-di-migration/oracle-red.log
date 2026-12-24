@@ -1,0 +1,36 @@
+# AUT-339 Ola 0 — oracle-red (baseline pre-mutación productiva)
+# execution_id: 9d9e5f15-1b14-4b18-9bd8-38057eab7081
+# branch: refactor/aut-339-sddia-aduana-di-migration @ d2852a66
+
+## F1 runtime-concurrency-status
+safe_to_mutate: true
+mutating_active: []
+debug_target_active: []
+git_index_lock: false
+
+## F2 repo-baseline-status
+porcelain_count: 2
+porcelain_paths: docs/audits/AUT-339.md, docs/refactors/aut-339-sddia-aduana-di-migration/
+stash@{0}: ecc8dcdf intact
+
+## Inventario sddia-aduana/src/engine (sin DI/guard/peaje/fachada)
+capsule_digest.rs capsule_paths.rs capsules.rs mod.rs
+invoke_capability: ausente (git grep vacío)
+
+## Módulos DI aún en execute-process/src/engine
+cerbero_di_rbac cerbero_di_envelope capability_di_* thermodynamic execution_telemetry_peaje execution_guard/
+
+## gate-no-env-bypass --json (baseline)
+ok: true violation_count: 0
+LEGACY L13-L17 L28 apuntan a execute-process (pendiente sync T4)
+
+## diff SddIA/sddia-io/
+vacío (sin cambios en árbol)
+
+## cargo test --lib (sandbox; nota: execute-process/sddia-qa pueden fallar por entorno)
+sddia-aduana: 13 passed 0 failed
+execute-process: 124 failed en sandbox (1288 passed)
+sddia-qa: 31 failed en sandbox (131 passed)
+
+## execute-process/Cargo.toml
+sin cambios previstos en este baseline

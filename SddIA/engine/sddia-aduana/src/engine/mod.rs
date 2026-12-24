@@ -1,3 +1,16 @@
+pub mod cancel_flag;
+pub mod capability_di_gate;
+pub mod capability_di_output_validator;
+pub mod capability_di_resolver;
 pub mod capsule_digest;
 pub mod capsule_paths;
 pub mod capsules;
+pub mod cerbero_di_envelope;
+pub mod cerbero_di_rbac;
+pub mod execution_guard;
+pub mod execution_telemetry_peaje;
+pub mod fractal_dirs;
+pub mod invoke_capability;
+pub mod ports;
+pub mod radamanto_cfg;
+pub mod thermodynamic;

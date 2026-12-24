@@ -62,9 +62,11 @@ impl GuardEventSinkPort for EdaGuardEventSink {
             "payload": payload,
             "delivery_state": {},
         });
-        sddia_eda_catalog::stamp_published_event(&self.repo, &mut stamped)
+        crate::engine::ports::ports()
+            .stamp_published_event(&self.repo, &mut stamped)
             .map_err(|e| GuardSinkError::Emit(format!("stamp Process_Fractured: {e}")))?;
-        crate::engine::eda_port::publish_ecst(&self.repo, "pending", &stamped)
+        crate::engine::ports::ports()
+            .publish_ecst(&self.repo, "pending", &stamped)
             .map_err(|e| GuardSinkError::Emit(format!("publish Process_Fractured: {e}")))?;
         Ok(())
     }

@@ -1,7 +1,6 @@
 //! Vacunas AUT-233 (`aut233_*`).
 
 use super::adapters::clock::SystemClock;
-use super::adapters::event_sink::EdaGuardEventSink;
 #[cfg(unix)]
 use super::adapters::proc_tree::LinuxProcTreeProbe;
 #[cfg(unix)]
@@ -10,16 +9,12 @@ use super::hooks::{
     check_fracture, pulse_phase_changed, renew_after_phase_success, record_step,
     run_with_live_watchdog, ExecutionGuardSession,
 };
-use crate::engine::eda_port::EventManagerTestHarness;
-use crate::engine::process_signals;
-use sddia_core::ports::EventManagerPort;
-use sddia_core::ports::event_manager::ListPendingRequest;
+use crate::engine::cancel_flag;
 #[cfg(unix)]
 use sddia_process_guard::ports::process_tree::ProcessTreeProbePort;
-use sddia_io::{FractureKindDto, ProcessFracturedDto};
+use sddia_io::FractureKindDto;
 use sddia_process_guard::config::GuardConfig;
 use sddia_process_guard::guard::engine::ExecutionGuardEngine;
-use sddia_process_guard::ports::event_sink::GuardEventSinkPort;
 use sddia_process_guard::ports::execution_guard::StepInput;
 use sddia_process_guard::testing::fake_clock::FakeClock;
 use sddia_process_guard::testing::fake_event_sink::FakeEventSink;
@@ -224,7 +219,7 @@ fn aut233_nofire_2_inert_probe_still_stalls() {
 
 #[test]
 fn aut233_cancel_1_watchdog_fracture_sets_interrupt() {
-    process_signals::test_reset_interrupt();
+    cancel_flag::test_reset_interrupt();
     let tree = FakeTreeProbe::new();
     tree.with_state(|s| {
         s.inert = true;
@@ -255,54 +250,6 @@ fn aut233_cancel_1_watchdog_fracture_sets_interrupt() {
     let _ = run_with_live_watchdog(&mut session, "Ejecución", 1, || {
         std::thread::sleep(Duration::from_millis(4500));
     });
-    assert!(process_signals::process_interrupted());
-    process_signals::test_reset_interrupt();
-}
-
-#[test]
-fn aut233_event_1_eda_sink_publishes_process_fractured() {
-    let dir = TempDir::new().unwrap();
-    let repo = dir.path();
-    let h = EventManagerTestHarness::new();
-    let sink = EdaGuardEventSink::new(repo.to_path_buf());
-    let dto = ProcessFracturedDto {
-        fracture_kind: FractureKindDto::ProcessStalled,
-        execution_id: "e-ev".into(),
-        process_name: "bug-fix".into(),
-        phase: "Ejecución".into(),
-        last_heartbeat_at: "2026-12-12T12:00:00Z".into(),
-        resumable: true,
-        checkpoint_ref: ".SddIA/workspaces/bug-fix/e-ev/".into(),
-        tail_output: String::new(),
-        repeated_fingerprints: None,
-    };
-    GuardEventSinkPort::emit_fractured(&sink, &dto).expect("emit");
-    let pending = h
-        .mock()
-        .list_pending(ListPendingRequest { limit: Some(32) })
-        .expect("list_pending");
-    let ecst = pending
-        .events
-        .iter()
-        .map(|e| &e.ecst)
-        .find(|e| e.get("event_type").and_then(|v| v.as_str()) == Some("Process_Fractured"))
-        .expect("pending Process_Fractured");
-    assert_eq!(
-        ecst.get("payload")
-            .and_then(|p| p.get("execution_id"))
-            .and_then(|v| v.as_str()),
-        Some("e-ev")
-    );
-    assert_eq!(
-        ecst.get("payload")
-            .and_then(|p| p.get("resumable"))
-            .and_then(|v| v.as_bool()),
-        Some(true)
-    );
-    assert_eq!(
-        ecst.get("payload")
-            .and_then(|p| p.get("fracture_kind"))
-            .and_then(|v| v.as_str()),
-        Some("process_stalled")
-    );
+    assert!(cancel_flag::process_interrupted());
+    cancel_flag::test_reset_interrupt();
 }

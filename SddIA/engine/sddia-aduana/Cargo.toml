@@ -9,12 +9,18 @@ name = "sddia_aduana"
 path = "src/lib.rs"
 
 [dependencies]
+sddia-process-guard = { path = "../sddia-process-guard" }
+sddia-io = { path = "../../sddia-io" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_yaml = "0.9"
 regex = "1.10"
 sha2 = "0.10"
 hex = "0.4"
+chrono = { version = "0.4", features = ["clock"] }
+uuid = { version = "1", features = ["v4"] }
+jsonschema = { version = "0.26", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.10"
+libc = "0.2"
