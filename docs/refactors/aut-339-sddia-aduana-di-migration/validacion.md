@@ -23,7 +23,7 @@ non_blocking_findings:
 - invoke_capability_with_runtime sin watchdog (solo dobles)
 - sellado previo 41/perfil fue contingente si otros ELF ya estaban alineados
 validated_base_sha: d2852a661b1a59f05600b1fc4a46e5a57a351887
-validated_head_sha: 25e231d9682be2df3511085050fd5d2486677197
-validated_tree_sha: 670df8fb9a6236a3e1dd7b66ac9cfbfba494a29f
-diff_digest: sha256:7f596059de084ab7a3cbf7ece5b46b3d92ce28302f7b21be7d63536d9d88c1a0
+validated_head_sha: cb44ac0f866dd67c5b7bec8a83dd76652b4e7cab
+validated_tree_sha: ef1cc0b7d18ef3aed0c205484aa79acb48ed3f72
+diff_digest: sha256:6b9c5be493e72d7510cde3ed2a08eb6f498f3175de448fe5dc8be150a2bed499
 ---
