@@ -1,7 +1,7 @@
 ---
 feature_name: sddia-invoke
-created: "2026-12-24"
-updated: "2026-12-24T18:10:39Z"
+created: 2026-12-24
+updated: 2026-12-24T18:10:39Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-340
 pbi_ref: AUT-340
 document_id: PBI-CORE-MOTOR-OLA1-SDDIA-INVOKE-BIN
-execution_id: "99f6961d-999f-48a5-aa68-36d042d3ec28"
-refinement_execution_id: "841f4a71-b48a-41c3-aad6-ffb0deccbc4f"
+execution_id: 99f6961d-999f-48a5-aa68-36d042d3ec28
+refinement_execution_id: 841f4a71-b48a-41c3-aad6-ffb0deccbc4f
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -56,10 +56,10 @@ oracle_evidence:
   custody_execution_md: docs/features/sddia-invoke/execution.md
   custody_implementation_md: docs/features/sddia-invoke/implementation.md
   verify_process_integrity: OK
-  run_cargo_test_sddia_invoke: 'exit=0 ok=true; 16 lib + 2 cli_contract passed'
-  verify_compiled_capsules: 'success=true; binary_count==crate_count; missing_count=0; stale_count=0; slug sddia-invoke presente'
-  capabilities_manifest: 'exit=0; compiled_capsules.items incluye slug sddia-invoke; 0 rutas absolutas de host en JSON'
-  ka_tor_01_live: 'binary_count==crate_count; stale_count=0; missing_count=0; success=true'
+  run_cargo_test_sddia_invoke: exit=0 ok=true; 16 lib + 2 cli_contract passed
+  verify_compiled_capsules: success=true; binary_count==crate_count; missing_count=0; stale_count=0; slug sddia-invoke presente
+  capabilities_manifest: exit=0; compiled_capsules.items incluye slug sddia-invoke; 0 rutas absolutas de host en JSON
+  ka_tor_01_live: binary_count==crate_count; stale_count=0; missing_count=0; success=true
 git_changes:
   branch: feat/sddia-invoke
   base: main
@@ -73,16 +73,20 @@ git_changes:
   porcelain_observed:
   - ' M SddIA/Cargo.lock'
   - ' M SddIA/Cargo.toml'
-  - '?? SddIA/engine/sddia-invoke/'
-  - '?? docs/audits/AUT-340.md'
-  - '?? docs/features/sddia-invoke/'
+  - ?? SddIA/engine/sddia-invoke/
+  - ?? docs/audits/AUT-340.md
+  - ?? docs/features/sddia-invoke/
 blocking_findings: []
 non_blocking_findings:
 - 'Porcelain de ciclo IDE sin commits Tekton (execution.md: sin git commit en turno IDE); superficie acotada al crate + workspace + persist_ref + audit AUT-340.'
-- 'tests/cli_contract.rs cubre flag desconocido y kinds duales; slug NFT ilegal cubierto en dispatch::nft_invalid_slug_errors_without_dispatch.'
-- 'serde_yaml declarado en Cargo.toml del crate como auxiliar de serialización del frontmatter NFT (tipo serde_yaml::Value de parse_frontmatter).'
-- 'Argos no materializó validated_*_sha / diff_digest en esta sesión — no inventados.'
-- 'Smoke ELF sddia-invoke vía MCP run_check denegado por whitelist Cerbero; AC-2 cerrado con sddia-qa run-cargo-test.'
+- tests/cli_contract.rs cubre flag desconocido y kinds duales; slug NFT ilegal cubierto en dispatch::nft_invalid_slug_errors_without_dispatch.
+- serde_yaml declarado en Cargo.toml del crate como auxiliar de serialización del frontmatter NFT (tipo serde_yaml::Value de parse_frontmatter).
+- Argos no materializó validated_*_sha / diff_digest en esta sesión — no inventados.
+- Smoke ELF sddia-invoke vía MCP run_check denegado por whitelist Cerbero; AC-2 cerrado con sddia-qa run-cargo-test.
+validated_base_sha: 8bdfcf502fbf8c8d9e575192b51f7c2a94bdb7bb
+validated_head_sha: 20435a0d774164ab8b8d7b06c7d3f73a18c2644e
+validated_tree_sha: 7f355fb57f50db10d4350ac184b251a1877d33f5
+diff_digest: sha256:5c147afc3af97b2594f1f5f2f3f82b3b81d48c72a11678b76207cc975919d0c1
 ---
 
 # Validación — sddia-invoke (`AUT-340`)
