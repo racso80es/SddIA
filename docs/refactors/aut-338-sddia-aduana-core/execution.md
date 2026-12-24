@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-338-sddia-aduana-core
 created: "2026-12-23"
 process: refactorization
@@ -6,10 +7,9 @@ agent: tekton
 phase: execution-ide
 persist_ref: docs/refactors/aut-338-sddia-aduana-core
 tracker_ref: AUT-338
-execution_id: "0923ca58-715a-464d-a9df-ec8505ec743f"
 branch_name: refactor/aut-338-sddia-aduana-core
+execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
 ---
-
 # Execution — aut-338-sddia-aduana-core (Tekton, turno 2/2)
 
 ## Fases cerradas

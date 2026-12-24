@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-338-sddia-aduana-core
 created: "2026-12-23"
 process: refactorization
@@ -21,7 +22,6 @@ persist_ref: docs/refactors/aut-338-sddia-aduana-core
 tracker_ref: AUT-338
 pbi_ref: AUT-338
 document_id: PBI-CORE-MOTOR-OLA1-SDDIA-ADUANA-CORE
-execution_id: "0923ca58-715a-464d-a9df-ec8505ec743f"
 refinement_execution_id: "ecc372d4-50db-4a84-be08-9168cdb545a0"
 agent: dedalo
 phase: diseno-refactor
@@ -29,8 +29,8 @@ status: blueprint-ready
 norm_ref: features-documentation-pattern
 related_refs: ["AUT-335", "AUT-336", "AUT-337", "MAN-36", "KA-TOR-01"]
 project_slug: core
+execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
 ---
-
 # Plan — aut-338-sddia-aduana-core (`AUT-338`)
 
 Blueprint alineado a `spec.md`. Una tarea ≈ un commit vía `skill:git-manager`. Tekton marca forja en `execution.md`. Alcance = Motor Ola 1 **(1/4)**. **No** reabrir laudos `L-*`. Git exclusivamente `skill:git-manager`. Oráculos `sddia-qa` / `cargo` vía `skill:shell-executor`.

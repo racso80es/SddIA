@@ -1,7 +1,7 @@
 ---
 feature_name: aut-338-sddia-aduana-core
-created: "2026-12-23"
-updated: "2026-12-23T21:45:00Z"
+created: "2026-12-24"
+updated: "2026-12-24T06:53:32Z"
 process: refactorization
 phase: Verificación
 agent: argos
@@ -13,26 +13,25 @@ tracker_provider: linear
 tracker_ref: AUT-338
 pbi_ref: AUT-338
 document_id: PBI-CORE-MOTOR-OLA1-SDDIA-ADUANA-CORE
-execution_id: "0923ca58-715a-464d-a9df-ec8505ec743f"
 norm_ref: features-documentation-pattern
-global: NO_APTO
-verdict: fail
-approval_status: no_apto
-delivery_state: blocked-ac1
+global: APTO
+verdict: ok
+approval_status: apto
+delivery_state: verified
 pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine+mcp-git-status
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-23T21:33:49Z; verify-process-integrity: OK; session TECH=APTO GIT=APTO"
-git_evidence_digest: "0fea8f4d5d17735d30bb6e62e18f40c2"
+formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-24T06:53:32Z; verify-process-integrity: OK; session TECH=APTO GIT=APTO"
+git_evidence_digest: "f79f1504ca85464ef871997aa351c0f0"
 checks:
-  global: NO_APTO
+  global: APTO
   branch: APTO
   git_changes: APTO
   TECH_FORMAL_EXECUTE_PROCESS: APTO
   GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
   RBAC_AUTHORING_KM_POLICY: APTO
-  AC-1: NO_APTO
+  AC-1: APTO
   AC-2: APTO
   AC-3: APTO
   AC-4: APTO
@@ -50,18 +49,28 @@ oracle_evidence:
   oracle_red_log: docs/refactors/aut-338-sddia-aduana-core/oracle-red.log
   oracle_green_log: docs/refactors/aut-338-sddia-aduana-core/oracle-green.log
   sddia_aduana_lib: "13 passed; exit 0"
+  execute_process_lib: "1412 passed; 0 failed; 1 ignored; exit 0"
   sddia_qa_lib: "162 passed; exit 0"
-  execute_process_lib: "1408 passed; 4 failed; 1 ignored; exit 101"
   gate_no_env_bypass: "ok: true; violation_count: 0; scanned_files: 381"
   verify_compiled_capsules: "success: true; binary_count: 41; crate_count: 41; missing_count: 0; stale_count: 0"
   envelope_serializes_exit_code_field: passed
 git_changes:
   branch: refactor/aut-338-sddia-aduana-core
   base: main
-  source: mcp-git-manager-status
-  head_sha_fs: e0a4b62d9be685e6e54682d2eddca7f4a3f49ef6
-  base_sha_fs: e0a4b62d9be685e6e54682d2eddca7f4a3f49ef6
-  paths:
+  source: mcp-git-manager-status+repo-baseline-status+evolution-correlato
+  head_sha: dbde9b114bbab5e0ab5242c37792bac9e2b074d9
+  base_sha: 237c0fb04dbb6624ebd42ad69d4f9ec0ecee0737
+  porcelain_paths:
+  - docs/refactors/aut-338-sddia-aduana-core/clarify.md
+  - docs/refactors/aut-338-sddia-aduana-core/execution.md
+  - docs/refactors/aut-338-sddia-aduana-core/implementation.md
+  - docs/refactors/aut-338-sddia-aduana-core/objectives.md
+  - docs/refactors/aut-338-sddia-aduana-core/oracle-green.log
+  - docs/refactors/aut-338-sddia-aduana-core/plan.md
+  - docs/refactors/aut-338-sddia-aduana-core/spec.md
+  - docs/refactors/aut-338-sddia-aduana-core/validacion.md
+  - docs/refactors/aut-338-sddia-aduana-core/_agent_handoff.md
+  delivery_paths:
   - SddIA/Cargo.lock
   - SddIA/Cargo.toml
   - SddIA/engine/execute-process/Cargo.toml
@@ -74,58 +83,60 @@ git_changes:
   - SddIA/engine/execute-process/src/engine/capsules.rs
   - SddIA/engine/execute-process/src/envelope.rs
   - SddIA/engine/sddia-aduana/
+  - SddIA/evolution/425e2d28-c56c-4cb2-afc0-7490d4291817.md
   - docs/audits/AUT-338.md
   - docs/refactors/aut-338-sddia-aduana-core/
-blocking_findings:
-- "AC-1 K-LIB-GREEN: sddia-qa run-cargo-test --json -- -p execute-process --lib → exit 101; 1408 passed; 4 failed; 1 ignored. Fallos: engine::handlers::aiua_stimulus::tests::{lab_mock_empty_memories_yields_duration_and_thought_id, lab_mock_overlay_delegar_habito_does_not_join_ingest, lab_mock_overlay_intent_dispatches_domain_without_tqm, lab_rate_limited_primary_falls_back_to_gemini}. Mensaje: memory provider config: capability_di.bindings ausente en Cúmulo. El oráculo PBI exige los tres --lib en verde."
+blocking_findings: []
 non_blocking_findings:
-- "Ola 0 oracle-red.log registró 2 fallos distintos en execute-process --lib (evolution_write_before_digest_auto_seal_tests). En Argos esos 6 tests del filtro pasan (exit 0). No sustituyen el rojo actual de AC-1."
-- "Los 4 tests aiua escriben un Cúmulo de fixture sin capability_di.bindings y solo se ejecutan si existen ELF debug (lancedb-memory-adapter, llm-router, antigravity-cli-executor) bajo SddIA/target/debug. Esos binarios están presentes. handlers/aiua_stimulus.rs y memory_provider_resolve.rs no figuran en el porcelain de esta entrega."
-- "verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0 (run_check no expone env). El JSON devolvió success: true y stale_count: 0."
-- "Rama y main apuntan al mismo SHA e0a4b62d…; la entrega sigue en worktree (sin commit de forja). git_changes copia porcelain git-manager de esta sesión."
-- "Correlato evolution AUT-338 ausente en esta fase; corresponde a DCC si el gate lo exige."
+- "verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0 (run_check no expone env). El JSON devolvió success: true, stale_count: 0 y binary_count == crate_count == 41."
+- "Ola 0 oracle-red.log registró 2 fallos en execute-process --lib (evolution_write_before_digest_auto_seal_tests). En esta sesión Argos la suite --lib cierra 1412 passed, 0 failed, exit 0."
+- "La auditoría Argos previa (2026-12-23) marcó AC-1 NO_APTO por 4 tests aiua_stimulus (capability_di.bindings). En esta sesión esos fallos no se reproducen; el oráculo PBI de los tres --lib está en verde."
+- "execution.md de Tekton aún cita 2 fallos locales de execute-process; la evidencia viva de esta verificación los sustituye."
+- "git-manager diff_name_only no está expuesto en MCP/run_check; AC-2 sddia-io se acredita con porcelain vacío de ese árbol, correlato evolution sin paths sddia-io y lectura viva de SddIA/sddia-io."
+execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
 ---
-
 # Validación — aut-338-sddia-aduana-core (`AUT-338`)
 
-Argos / Verificación. Evidence Bridge `prosthesis_subprocess` @ `2026-12-23T21:33:49Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; digest `0fea8f4d5d17735d30bb6e62e18f40c2`). **Global: NO_APTO** por AC-1.
+Argos / Verificación. Evidence Bridge `prosthesis_subprocess` @ `2026-12-24T06:53:32Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; digest `f79f1504ca85464ef871997aa351c0f0`). **Global: APTO**.
+
+PBI leído: `PBI-CORE-MOTOR-OLA1-SDDIA-ADUANA-CORE` (refine `ecc372d4-50db-4a84-be08-9168cdb545a0`). Semilla: extraer núcleo puro de Aduana a crate lib `SddIA/engine/sddia-aduana`, reexports y compatibilidad `sddia-qa`; `sddia-io` intacto.
 
 ## Criterios de aceptación
 
 | AC | Estado | Evidencia |
 |----|--------|-----------|
-| AC-1 `K-LIB-GREEN` | **NO_APTO** | Live: `sddia-aduana --lib` 13 passed exit 0; `sddia-qa --lib` 162 passed exit 0; `execute-process --lib` **exit 101**, 1408 passed, 4 failed, 1 ignored. |
-| AC-2 `K-DEPS-IO` | APTO | `SddIA/engine/sddia-aduana/Cargo.toml` solo serde/serde_json/serde_yaml/regex/sha2/hex + tempfile dev; porcelain sin `SddIA/sddia-io/`. |
-| AC-3 `K-NO-ENV-BYPASS` | APTO | Live `gate-no-env-bypass --json`: `ok: true`, `violation_count: 0`, `scanned_files: 381`. `LEGACY_SKIP_PENDING_DI` sin filas nuevas de `sddia-aduana`. |
+| AC-1 `K-LIB-GREEN` | APTO | Live `sddia-qa run-cargo-test --json`: `sddia-aduana --lib` 13 passed exit 0; `execute-process --lib` 1412 passed, 0 failed, 1 ignored, exit 0; `sddia-qa --lib` 162 passed exit 0. |
+| AC-2 `K-DEPS-IO` | APTO | `SddIA/engine/sddia-aduana/Cargo.toml` solo serde/serde_json/serde_yaml/regex/sha2/hex + tempfile dev. `Cargo.lock` paquete `sddia-aduana` con las mismas deps. Porcelain y correlato evolution sin `SddIA/sddia-io/`. |
+| AC-3 `K-NO-ENV-BYPASS` | APTO | Live `gate-no-env-bypass --json`: `ok: true`, `violation_count: 0`, `scanned_files: 381`. `LEGACY_SKIP_PENDING_DI` sin filas `sddia-aduana`. |
 | AC-4 `K-KA-TOR-01` | APTO | Live `verify-compiled-capsules --json`: `success: true`, `binary_count == crate_count == 41`, `missing_count: 0`, `stale_count: 0`. Crate lib sin `src/main.rs`. |
-| AC-5 `K-CLI-DA2` | APTO | Test `envelope_serializes_exit_code_field` verde en crate nuevo; JSON de gates con paths relativos (`SddIA/target/...`). |
+| AC-5 `K-CLI-DA2` | APTO | Test `envelope_serializes_exit_code_field` verde en crate nuevo. JSON de gates con paths relativos (`SddIA/target/...`). |
 | AC-6 `K-REEXPORT` | APTO | `sddia-qa --lib` 162 passed; `sddia-qa/Cargo.toml` sigue `execute-process` por path; shims `pub use sddia_aduana::…`. |
 
 ## Aduana Evidence Bridge + KM
 
 | Check | Estado | Nota |
 |-------|--------|------|
-| TECH_FORMAL_EXECUTE_PROCESS | APTO | Copia handoff machine: `formal_execute_process: true`; `verify-process-integrity: OK` |
-| GIT_EVIDENCE_VIA_GIT_MANAGER | APTO | Copia bridge; `git_manager_invoked: true`; digest `0fea8f4d…`. Porcelain MCP `git_status` de esta sesión. |
+| TECH_FORMAL_EXECUTE_PROCESS | APTO | Copia handoff machine: `formal_execute_process: true`; `verify-process-integrity: OK`; source `prosthesis_subprocess`. |
+| GIT_EVIDENCE_VIA_GIT_MANAGER | APTO | Copia bridge; `git_manager_invoked: true`; digest `f79f1504…`. Porcelain MCP `git_status` + `repo-baseline-status --json`. |
 | RBAC_AUTHORING_KM_POLICY | APTO | `docs/todos/pending/` vacío; sin ficheros AUT-338 bajo `docs/todos/**`; Argos no escribe KM. |
-| branch | APTO | `.git/HEAD` → `refs/heads/refactor/aut-338-sddia-aduana-core` |
-| git_changes | APTO | Porcelain alineado al corpus: crate nuevo, shims orquestador, lock/workspace, persist_ref. `sddia-io` y `sddia-qa` ausentes del diff. |
+| branch | APTO | `.git/HEAD` → `refs/heads/refactor/aut-338-sddia-aduana-core`; HEAD `dbde9b11…` ≠ main `237c0fb0…`. |
+| git_changes | APTO | Worktree sucio solo en persist_ref. Forja materializada: crate nuevo, shims orquestador, lock/workspace, correlato evolution. `sddia-io` y `sddia-qa` ausentes del porcelain. |
 
 ## Auditoría estructural (path-assert)
 
 - Crate `SddIA/engine/sddia-aduana` presente; `src/main.rs` ausente; `lib.rs` exporta `core`/`engine`/`envelope`.
-- Corpus L-MOVE materializado; shims en `execute-process` para env/paths/repo/digest/paths/envelope.
+- Corpus L-MOVE materializado; shims en `execute-process` para env/env_parse/paths/repo/digest/capsule_paths/envelope.
 - D-SPLIT: `sddia-aduana::engine::capsules` contiene spawn/parse/wasmtime; `execute-process` retiene F5/Cerbero/tracker/`invoke_git_manager*`.
 - D-PATHS: `capsule_paths` usa `crate::core::paths::load_paths_config`; `workspace.rs` permanece con `pub use crate::core::paths::load_paths_config`.
 - D-FM: helper local `parse_frontmatter` en `capsule_paths.rs`.
+- D-LAB: tests de anclaje serializados con `CapsuleAnchorEnvGuard` (sin `eda_port`).
 - `SddIA/Cargo.toml` `default-members` incluye `engine/sddia-aduana`; `execute-process` declara path-dep `sddia-aduana`.
+- Módulos movidos del crate nuevo no importan `execute_process`.
 
 ## Coherencia documental
 
-Cascada presente: `objectives.md`, `clarify.md`, `spec.md`, `plan.md`, `implementation.md`, `execution.md`, `oracle-red.log`, `oracle-green.log`, `validacion.md`. Frontmatter YAML en la cascada. `tracker.provider: linear` → `pbi_archived: false`.
-
-Tekton dejó `validacion.md` en `PENDIENTE_ARGOS` / AC-1 `PARCIAL`. Esa cifra no era el oráculo vivo de esta sesión Argos.
+Cascada presente: `objectives.md`, `clarify.md`, `spec.md`, `plan.md`, `implementation.md`, `execution.md`, `oracle-red.log`, `oracle-green.log`, `validacion.md`. Frontmatter YAML en la cascada. `tracker.provider: linear` → `pbi_archived: false`. Correlato evolution `425e2d28-c56c-4cb2-afc0-7490d4291817` cubre el material SddIA de la extracción.
 
 ## Veredicto
 
-**fail** — AC-1 no cumple el oráculo de los tres `--lib` en verde. El resto de AC, KA-TOR-01, reexport QA y aduana Evidence Bridge (TECH/GIT/KM/branch/git_changes) están APTO. No apto para DCC hasta cerrar AC-1.
+**ok** — AC-1..AC-6, KA-TOR-01, reexport QA y aduana Evidence Bridge (TECH/GIT/KM/branch/git_changes) están APTO. Entrega apta para cierre documental / DCC.

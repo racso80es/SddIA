@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-338-sddia-aduana-core
 created: "2026-12-23"
 process: refactorization
@@ -6,9 +7,8 @@ agent: tekton
 phase: execution-ide
 persist_ref: docs/refactors/aut-338-sddia-aduana-core
 tracker_ref: AUT-338
-execution_id: "0923ca58-715a-464d-a9df-ec8505ec743f"
+execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
 ---
-
 # Implementation — aut-338-sddia-aduana-core
 
 ## Árbol final

@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-338-sddia-aduana-core
 created: "2026-12-23"
 process: refactorization
@@ -9,7 +10,6 @@ persist_ref: docs/refactors/aut-338-sddia-aduana-core
 tracker_ref: AUT-338
 pbi_ref: AUT-338
 document_id: PBI-CORE-MOTOR-OLA1-SDDIA-ADUANA-CORE
-execution_id: "0923ca58-715a-464d-a9df-ec8505ec743f"
 refinement_execution_id: "ecc372d4-50db-4a84-be08-9168cdb545a0"
 scope: "sddia-aduana, execute-process reexport, sddia-qa compat, sddia-io intacto"
 agent: dedalo
@@ -18,8 +18,8 @@ status: design-ready
 norm_ref: features-documentation-pattern
 related_refs: ["AUT-335", "AUT-336", "AUT-337", "MAN-36", "KA-TOR-01"]
 project_slug: core
+execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
 ---
-
 # Especificación técnica — aut-338-sddia-aduana-core (`AUT-338`)
 
 Decisiones bloqueadas: laudos `L-*` de `clarify.md`. Esta spec fija el cómo: crate lib, corpus de traslado, mecanismos `L-RESIDUAL`, partición de `capsules.rs`, reexport y oráculos. El alcance permanece el de Mayeuta. Baseline HEAD de diseño: crate `SddIA/engine/sddia-aduana` **ausente** (`fs_list` → `No such file or directory`).
