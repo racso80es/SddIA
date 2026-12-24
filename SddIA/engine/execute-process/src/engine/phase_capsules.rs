@@ -3224,6 +3224,45 @@ mod evolution_write_before_digest_auto_seal_tests {
             .unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Identidad de laboratorio para `git-manager commit -m` (sin `-c` ni mutar `.git/config`).
+    struct LabGitIdentityGuard {
+        prev: [Option<String>; 4],
+    }
+
+    impl LabGitIdentityGuard {
+        const KEYS: [&'static str; 4] = [
+            "GIT_AUTHOR_NAME",
+            "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_NAME",
+            "GIT_COMMITTER_EMAIL",
+        ];
+
+        fn enter(name: &str, email: &str) -> Self {
+            let prev = [
+                std::env::var(Self::KEYS[0]).ok(),
+                std::env::var(Self::KEYS[1]).ok(),
+                std::env::var(Self::KEYS[2]).ok(),
+                std::env::var(Self::KEYS[3]).ok(),
+            ];
+            std::env::set_var(Self::KEYS[0], name);
+            std::env::set_var(Self::KEYS[1], email);
+            std::env::set_var(Self::KEYS[2], name);
+            std::env::set_var(Self::KEYS[3], email);
+            Self { prev }
+        }
+    }
+
+    impl Drop for LabGitIdentityGuard {
+        fn drop(&mut self) {
+            for (key, prev) in Self::KEYS.iter().zip(self.prev.iter()) {
+                match prev {
+                    Some(v) => std::env::set_var(key, v),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
+    }
+
     fn repo_root() -> PathBuf {
         let mut here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         here.pop();
@@ -3345,6 +3384,7 @@ mod evolution_write_before_digest_auto_seal_tests {
     #[test]
     fn t_auto_1_auto_seal_writes_and_commits_evolution_only() {
         let _guard = env_lock();
+        let _identity = LabGitIdentityGuard::enter("aut213", "aut213@test");
         let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
         let root = repo_root();
         let qa = root.join("SddIA/target/debug/sddia-qa");
@@ -3363,23 +3403,7 @@ mod evolution_write_before_digest_auto_seal_tests {
                 .expect("worktree")
                 .success()
         );
-        // AUT-331: identidad local en worktree aislado (prosthesis MCP sin HOME/GIT_*).
-        assert!(
-            Command::new("git")
-                .args(["config", "user.name", "aut213"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.name")
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .args(["config", "user.email", "aut213@test"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.email")
-                .success()
-        );
+        // AUT-342: identidad solo vía -c en commit; no mutar .git/config del repo raíz.
         let target_dst = path.join("SddIA/target");
         if target_dst.exists() {
             let _ = fs::remove_dir_all(&target_dst);
@@ -3488,6 +3512,7 @@ mod evolution_write_before_digest_auto_seal_tests {
     #[test]
     fn t_aut244_consecutive_evolution_write_single_commit() {
         let _guard = env_lock();
+        let _identity = LabGitIdentityGuard::enter("aut244", "aut244@test");
         let _ = std::env::remove_var("SDDIA_LAB_SKIP_EVOLUTION_WRITE");
         let root = repo_root();
         let qa = root.join("SddIA/target/debug/sddia-qa");
@@ -3513,23 +3538,7 @@ mod evolution_write_before_digest_auto_seal_tests {
                 .expect("worktree")
                 .success()
         );
-        // AUT-331: identidad local en worktree aislado (prosthesis MCP sin HOME/GIT_*).
-        assert!(
-            Command::new("git")
-                .args(["config", "user.name", "aut244"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.name")
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .args(["config", "user.email", "aut244@test"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.email")
-                .success()
-        );
+        // AUT-342: identidad solo vía -c en commit; no mutar .git/config del repo raíz.
         let target_dst = path.join("SddIA/target");
         if target_dst.exists() {
             let _ = fs::remove_dir_all(&target_dst);

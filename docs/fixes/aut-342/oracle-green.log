@@ -1,0 +1,40 @@
+# oracle-green AUT-342
+generated_utc: 2026-12-24
+agent: tekton
+execution_id: 807066a3-3245-4fd4-9851-7918415d2f36
+oracle: MCP run_check executable SddIA/target/release/sddia-qa
+
+## aiua_stimulus::tests
+comando: sddia-qa run-cargo-test --json -- -p execute-process --lib aiua_stimulus::tests
+exit_code: 0
+running 11 tests
+lab_mock_empty_memories_yields_duration_and_thought_id ... ok
+lab_mock_overlay_delegar_habito_does_not_join_ingest ... ok
+lab_mock_overlay_intent_dispatches_domain_without_tqm ... ok
+lab_rate_limited_primary_falls_back_to_gemini ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1417 filtered out; finished in 1.60s
+
+## memory_provider_resolve::
+comando: sddia-qa run-cargo-test --json -- -p execute-process --lib memory_provider_resolve::
+exit_code: 0
+running 7 tests
+ac1_oracle_no_hardcoded_adapter_in_productive_surfaces ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1421 filtered out; finished in 0.00s
+
+## evolution_write_before_digest_auto_seal
+comando: sddia-qa run-cargo-test --json -- -p execute-process --lib evolution_write_before_digest_auto_seal
+exit_code: 0
+running 6 tests
+t_auto_1_auto_seal_writes_and_commits_evolution_only ... ok
+t_aut244_consecutive_evolution_write_single_commit ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1422 filtered out; finished in 4.07s
+
+## snapshot [user] .git/config
+T3 pre-suite: seccion [user] ausente; repositoryformatversion = 0; sin extensions.worktreeConfig
+T3 post-suite: seccion [user] ausente; identico al snapshot pre-suite
+T0 inicio Tekton: [user] name=aut244 email=aut244@test (fuga Diseño; documentada en oracle-red.log)
+
+## porcelain MCP git_status post-T3
+ M SddIA/engine/execute-process/src/engine/phase_capsules.rs
+?? docs/audits/AUT-342.md
+Cargo.toml execute-process: sin delta de dependencias (lectura MCP).

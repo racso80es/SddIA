@@ -556,6 +556,13 @@ mod tests {
         p.is_file().then_some(p)
     }
 
+    fn seed_capability_bindings(repo: &Path) {
+        let src = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../SddIA/core/capability-bindings.md");
+        fs::copy(src, repo.join("SddIA/core/capability-bindings.md"))
+            .expect("copy capability-bindings");
+    }
+
     fn copy_bin(src: &std::path::Path, dest_dir: &Path, name: &str) {
         fs::create_dir_all(dest_dir).unwrap();
         fs::copy(src, dest_dir.join(name)).unwrap();
@@ -662,10 +669,12 @@ mod tests {
             r#"{
   "directories": {"conscience": "SddIA/conscience"},
   "paths": {"vectorStore": ".SddIA/vector_store/"},
-  "eda_bus": {"pending": "pending"}
+  "eda_bus": {"pending": "pending"},
+  "capability_di": {"bindings": "SddIA/core/capability-bindings.md"}
 }"#,
         )
         .unwrap();
+        seed_capability_bindings(repo);
         fs::write(repo.join("SddIA/conscience/aiua_core.md"), "# GENOMA\nley").unwrap();
         copy_bin(&graph, &repo.join("SddIA/target/debug"), "lancedb-memory-adapter");
         if !copy_router_stack(repo) {
@@ -735,10 +744,12 @@ mod tests {
   "directories": {"conscience": "SddIA/conscience", "events": "SddIA/events", "suites": "SddIA/suites"},
   "paths": {"vectorStore": ".SddIA/vector_store/"},
   "eda_bus": {"pending": "pending"},
-  "eda_fractal": {"domain": "domain"}
+  "eda_fractal": {"domain": "domain"},
+  "capability_di": {"bindings": "SddIA/core/capability-bindings.md"}
 }"#,
         )
         .unwrap();
+        seed_capability_bindings(repo);
         let class = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../../SddIA/events/domain/aiua-process-requested.md");
         fs::copy(
@@ -795,10 +806,12 @@ mod tests {
   "directories": {"conscience": "SddIA/conscience", "events": "SddIA/events", "suites": "SddIA/suites"},
   "paths": {"vectorStore": ".SddIA/vector_store/"},
   "eda_bus": {"pending": "pending"},
-  "eda_fractal": {"domain": "domain"}
+  "eda_fractal": {"domain": "domain"},
+  "capability_di": {"bindings": "SddIA/core/capability-bindings.md"}
 }"#,
         )
         .unwrap();
+        seed_capability_bindings(repo);
         let class_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../SddIA/events/domain");
         fs::copy(
             class_dir.join("user-preference-change-requested.md"),
@@ -864,10 +877,12 @@ mod tests {
             r#"{
   "directories": {"conscience": "SddIA/conscience"},
   "paths": {"vectorStore": ".SddIA/vector_store/"},
-  "eda_bus": {"pending": "pending"}
+  "eda_bus": {"pending": "pending"},
+  "capability_di": {"bindings": "SddIA/core/capability-bindings.md"}
 }"#,
         )
         .unwrap();
+        seed_capability_bindings(repo);
         fs::write(repo.join("SddIA/conscience/aiua_core.md"), "# GENOMA\nley").unwrap();
         copy_bin(&graph, &repo.join("SddIA/target/debug"), "lancedb-memory-adapter");
         copy_bin(&router, &repo.join("SddIA/target/debug"), "llm-router");
