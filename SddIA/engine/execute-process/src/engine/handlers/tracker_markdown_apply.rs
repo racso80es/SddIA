@@ -623,27 +623,6 @@ mod tests {
         }
     }
 
-    fn cleanup_test_pbis(repo: &Path) {
-        let dir = repo.join("docs/todos/pending");
-        if let Ok(rd) = fs::read_dir(&dir) {
-            for ent in rd.flatten() {
-                let name = ent.file_name().to_string_lossy().to_string();
-                if name.starts_with("PBI-TEST-") && name.ends_with(".md") {
-                    let _ = fs::remove_file(ent.path());
-                }
-            }
-        }
-        let done = repo.join("docs/todos/done");
-        if let Ok(rd) = fs::read_dir(&done) {
-            for ent in rd.flatten() {
-                let name = ent.file_name().to_string_lossy().to_string();
-                if name.starts_with("PBI-TEST-") && name.ends_with(".md") {
-                    let _ = fs::remove_file(ent.path());
-                }
-            }
-        }
-    }
-
     fn fixture_pbi(repo: &Path, tracker_ref: &str, extra_fm: &str) -> PathBuf {
         // Sin cleanup global: en `--lib` paralelo borraba PBI-TEST-* de otros hilos (ac14_*).
         let dir = repo.join("docs/todos/pending");
