@@ -4,9 +4,11 @@ use super::actions;
 use super::capsule_paths;
 use sddia_io::outbound_lab::lab_mock_outbound_enabled;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+
+pub use sddia_aduana::engine::capsules::{
+    has_wasmtime, invoke_capsule_subprocess, parse_capsule_stdout,
+};
 
 pub use capsule_paths::{
     anchor_enabled, compute_capsule_source_digest, resolve_capsule_native,
@@ -117,67 +119,6 @@ fn shell_wasm_followup(wasm_err: &str, native_available: bool) -> ShellWasmFollo
     }
 }
 
-pub struct CapsuleInvokeResult {
-    pub exit_code: i32,
-    pub body: Value,
-}
-
-fn wasmtime_candidate_paths() -> Vec<PathBuf> {
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("WASMTIME") {
-        candidates.push(PathBuf::from(p));
-    }
-    candidates.push(PathBuf::from("wasmtime"));
-    if let Ok(home) = std::env::var("HOME") {
-        candidates.push(PathBuf::from(format!("{home}/.wasmtime/bin/wasmtime")));
-        candidates.push(PathBuf::from(format!("{home}/.cargo/bin/wasmtime")));
-        candidates.push(PathBuf::from(format!("{home}/.local/bin/wasmtime")));
-    }
-    candidates.push(PathBuf::from("/usr/local/bin/wasmtime"));
-    candidates
-}
-
-fn wasmtime_executable() -> Option<PathBuf> {
-    for c in wasmtime_candidate_paths() {
-        let looks_ok = if c.as_os_str() == "wasmtime" {
-            Command::new("wasmtime")
-                .arg("--version")
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false)
-        } else {
-            c.is_file()
-                && Command::new(&c)
-                    .arg("--version")
-                    .output()
-                    .map(|o| o.status.success())
-                    .unwrap_or(false)
-        };
-        if looks_ok {
-            return Some(if c.as_os_str() == "wasmtime" {
-                PathBuf::from("wasmtime")
-            } else {
-                c
-            });
-        }
-    }
-    None
-}
-
-fn has_wasmtime() -> bool {
-    wasmtime_executable().is_some()
-}
-
-/// wasmtime no hereda el entorno del host; reenvía `SDDIA_*` (lab mock, repo root, etc.).
-fn inject_wasmtime_sddia_env(cmd: &mut Command) {
-    for key in std::env::vars()
-        .map(|(k, _)| k)
-        .filter(|k| k.starts_with("SDDIA_"))
-    {
-        cmd.arg("--env").arg(key);
-    }
-}
-
 fn index_contains_capsule(index_path: &Path, name: &str) -> bool {
     let Ok(text) = std::fs::read_to_string(index_path) else {
         return false;
@@ -262,67 +203,9 @@ fn shell_wasm_marker_err(kind: &str, blob: &str) -> Option<String> {
     }
 }
 
-pub fn invoke_capsule_subprocess(
-    repo: &Path,
-    kind: &str,
-    path: &Path,
-    stdin_payload: &str,
-) -> Result<(String, String, i32), String> {
-    let wt = wasmtime_executable();
-    let (kind, bin): (&str, PathBuf) = if kind == "wasm" {
-        if wt.is_some() {
-            ("wasm", path.to_path_buf())
-        } else if let Some(name) = path.file_stem().and_then(|s| s.to_str()) {
-            match capsule_paths::resolve_capsule_native(repo, name) {
-                Some(n) => ("native", n),
-                None => {
-                    return Err(
-                        "wasmtime not in PATH; install wasmtime to run WASI capsules".into(),
-                    );
-                }
-            }
-        } else {
-            return Err("wasmtime not in PATH; install wasmtime to run WASI capsules".into());
-        }
-    } else {
-        (kind, path.to_path_buf())
-    };
-    let mut cmd = if kind == "wasm" {
-        let wt = wt.expect("wasm kind implies wasmtime_executable");
-        let mut c = Command::new(wt);
-        c.arg("run");
-        inject_wasmtime_sddia_env(&mut c);
-        c.args(["--dir=.", &bin.to_string_lossy()]);
-        c
-    } else {
-        Command::new(&bin)
-    };
-    cmd.current_dir(repo)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("spawn capsule: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(stdin_payload.as_bytes())
-            .map_err(|e| format!("stdin capsule: {e}"))?;
-    }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("wait capsule: {e}"))?;
-    Ok((
-        String::from_utf8_lossy(&out.stdout).trim().to_string(),
-        String::from_utf8_lossy(&out.stderr).to_string(),
-        out.status.code().unwrap_or(1),
-    ))
-}
-
-pub fn parse_capsule_stdout(stdout: &str) -> Result<Value, String> {
-    let line = stdout.lines().last().unwrap_or("").trim();
-    if line.is_empty() {
-        return Err("cápsula sin salida".into());
-    }
-    serde_json::from_str(line).map_err(|e| format!("JSON cápsula inválido: {e}"))
+pub struct CapsuleInvokeResult {
+    pub exit_code: i32,
+    pub body: Value,
 }
 
 fn unwrap_git_manager_body(body: &Value) -> Result<Value, String> {
@@ -450,7 +333,7 @@ fn invoke_capsule_json_labeled(
     let result = finalize_capsule_body(body, rc);
 
     if prefer_wasm
-        && kind.as_str() == "wasm"
+        && &kind == "wasm"
         && capsule_paths::resolve_capsule_native(repo, name).is_some()
         && (result.body.get("success") != Some(&json!(true)) || result.exit_code != 0)
     {
@@ -607,7 +490,7 @@ pub fn invoke_git_manager_for(
     }
 
     let (kind, path) = resolve_capsule(capsule_repo, "git-manager", true, "skill")?;
-    if kind.as_str() == "wasm" {
+    if kind == "wasm" {
         let (stdout, stderr, _) =
             invoke_capsule_subprocess(capsule_repo, "wasm", &path, &stdin_payload)?;
         if blob_contains_markers(&format!("{stderr}\n{stdout}"), GIT_MANAGER_NATIVE_FALLBACK_MARKERS)
@@ -677,7 +560,7 @@ pub fn invoke_shell_executor(
     }
 
     let (kind, path) = resolve_capsule(repo, "shell-executor", true, "skill")?;
-    if kind.as_str() == "wasm" {
+    if kind == "wasm" {
         match run_shell(repo, "wasm", &path, &stdin_payload) {
             Ok(v) => return Ok(v),
             Err(e) => {
@@ -713,52 +596,6 @@ pub fn invoke_action(repo: &Path, action_name: &str, action_inputs: &Value) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn wasmtime_candidates_include_home_dot_wasmtime() {
-        let Ok(home) = std::env::var("HOME") else {
-            return;
-        };
-        let want = PathBuf::from(format!("{home}/.wasmtime/bin/wasmtime"));
-        assert!(
-            wasmtime_candidate_paths().contains(&want),
-            "GitHub Desktop PATH no incluye ~/.wasmtime/bin"
-        );
-    }
-
-    #[test]
-    fn tool_invoke_error_message_surfaces_linear_auth_code() {
-        let body = json!({
-            "success": false,
-            "message": "LINEAR_API_TOKEN ausente",
-            "error": { "code": "LINEAR_AUTH_MISSING", "message": "LINEAR_API_TOKEN ausente" }
-        });
-        assert_eq!(tool_invoke_error_message(&body), "LINEAR_AUTH_MISSING");
-        let blob = capsule_failure_blob(&body);
-        assert!(blob_contains_markers(&blob, WASM_NATIVE_FALLBACK_MARKERS));
-    }
-
-    #[test]
-    fn aut52_tool_invoke_error_message_includes_linear_transport_detail() {
-        let body = json!({
-            "success": false,
-            "error": {
-                "code": "LINEAR_TRANSPORT",
-                "message": "http-status-503: upstream unavailable"
-            }
-        });
-        assert_eq!(
-            tool_invoke_error_message(&body),
-            "LINEAR_TRANSPORT: http-status-503: upstream unavailable"
-        );
-    }
-
-    #[test]
-    fn parse_capsule_last_line_json() {
-        let stdout = "log line\n{\"success\":true,\"data\":{}}\n";
-        let v = parse_capsule_stdout(stdout).unwrap();
-        assert_eq!(v.get("success"), Some(&json!(true)));
-    }
 
     #[test]
     fn finalize_capsule_respects_exit_code_field() {

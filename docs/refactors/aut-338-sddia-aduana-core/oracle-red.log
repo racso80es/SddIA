@@ -1,0 +1,46 @@
+=== T0 oracle-red baseline 2026-12-23T19:23:18Z ===
+--- engine listing (expect no sddia-aduana) ---
+execute-process
+execute-process.md
+sddia-process-guard
+sddia-telemetry-rollup
+--- cargo test -p sddia-aduana --lib (expect fail) ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   SddIA/tools/wasi-poc/Cargo.toml
+workspace: SddIA/Cargo.toml
+error: package ID specification `sddia-aduana` did not match any packages
+--- cargo test -p execute-process --lib baseline ---
+
+---- engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only stdout ----
+
+thread 'engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only' (215973) panicked at engine/execute-process/src/engine/phase_capsules.rs:3367:9:
+assertion failed: Command::new("git").args(["config", "user.name",
+                            "aut213"]).current_dir(&path).status().expect("git config user.name").success()
+
+
+failures:
+    engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_aut244_consecutive_evolution_write_single_commit
+    engine::phase_capsules::evolution_write_before_digest_auto_seal_tests::t_auto_1_auto_seal_writes_and_commits_evolution_only
+
+test result: FAILED. 1425 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 36.88s
+
+error: test failed, to rerun pass `-p execute-process --lib`
+--- cargo test -p sddia-qa --lib baseline ---
+test repo_baseline_status::tests::aut329_rename_emits_destination_path ... ok
+test repo_baseline_status::tests::aut329_untracked_lists_exact_relative_path ... ok
+test verify_tools_index::tests::aut257_verify_tools_index_json_mismatch ... ok
+test verify_tools_index::tests::aut257_verify_tools_index_json_ok ... ok
+test verify_tools_index::tests::aut266_should_prune_walk_dir_stems_and_workspaces ... ok
+test repo_baseline_status::tests::aut329_truncation_sets_porcelain_truncated ... ok
+test verify_compiled_capsules::tests::check_binary_freshness_detects_stale_witness_and_newer_source ... ok
+test verify_tools_index::tests::aut266_prunes_sddia_workspaces ... ok
+test verify_tools_index::tests::aut266_prunes_target_git_node_modules ... ok
+test verify_tools_index::tests::aut266_detects_legacy_tools_intact ... ok
+test verify_compiled_capsules::tests::path_dep_of_non_live_organ_newer_than_binary_is_stale ... ok
+test verify_capability_contracts::tests::repo_capability_contracts_pass_qa_gate ... ok
+
+test result: ok. 162 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+--- gate-no-env-bypass ---
+{"ok":true,"scanned_files":370,"violation_count":0,"violations":[]}
+--- git diff sddia-io ---

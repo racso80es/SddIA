@@ -1,0 +1,20 @@
+[package]
+name = "sddia-aduana"
+version = "0.1.0"
+edition = "2021"
+description = "Núcleo puro Aduana — env, Cúmulo, KA-TOR, envelope, spawn cápsula"
+
+[lib]
+name = "sddia_aduana"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serde_yaml = "0.9"
+regex = "1.10"
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+tempfile = "3.10"
