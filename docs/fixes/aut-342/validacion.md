@@ -64,7 +64,9 @@ non_blocking_findings:
 - DOCS_AUDITS_AUT342_DIRTY
 - RESIDUAL_LAB_WORKTREE_DIRS_UNDER_TARGET
 validated_base_sha: e0a4b62d9be685e6e54682d2eddca7f4a3f49ef6
-validated_head_sha: fd6af99dd2261a418d18a620d5609e7b5a5a2093
+validated_head_sha: fd1fe2a205857072cfeeedd0ba826c3bc125461c
+validated_tree_sha: e474275b7c30ac305418740245136dbeaed650be
+diff_digest: sha256:11bbf5c6a8ee4907a61987eefb232cfb85e97b4e6dedaaf8227b15bf43ccfa0f
 ---
 
 # Validación — AUT-342 (Argos / Verificación)
