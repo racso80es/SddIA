@@ -1,7 +1,7 @@
 ---
 feature_name: aut-338-sddia-aduana-core
-created: "2026-12-24"
-updated: "2026-12-24T06:53:32Z"
+created: 2026-12-24
+updated: 2026-12-24T06:53:32Z
 process: refactorization
 phase: Verificación
 agent: argos
@@ -22,8 +22,8 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+handoff-machine+mcp-git-status
 formal_execute_process: true
-formal_evidence_detail: "handoff machine prosthesis_subprocess @ 2026-12-24T06:53:32Z; verify-process-integrity: OK; session TECH=APTO GIT=APTO"
-git_evidence_digest: "f79f1504ca85464ef871997aa351c0f0"
+formal_evidence_detail: 'handoff machine prosthesis_subprocess @ 2026-12-24T06:53:32Z; verify-process-integrity: OK; session TECH=APTO GIT=APTO'
+git_evidence_digest: f79f1504ca85464ef871997aa351c0f0
 checks:
   global: APTO
   branch: APTO
@@ -48,11 +48,11 @@ checks:
 oracle_evidence:
   oracle_red_log: docs/refactors/aut-338-sddia-aduana-core/oracle-red.log
   oracle_green_log: docs/refactors/aut-338-sddia-aduana-core/oracle-green.log
-  sddia_aduana_lib: "13 passed; exit 0"
-  execute_process_lib: "1412 passed; 0 failed; 1 ignored; exit 0"
-  sddia_qa_lib: "162 passed; exit 0"
-  gate_no_env_bypass: "ok: true; violation_count: 0; scanned_files: 381"
-  verify_compiled_capsules: "success: true; binary_count: 41; crate_count: 41; missing_count: 0; stale_count: 0"
+  sddia_aduana_lib: 13 passed; exit 0
+  execute_process_lib: 1412 passed; 0 failed; 1 ignored; exit 0
+  sddia_qa_lib: 162 passed; exit 0
+  gate_no_env_bypass: 'ok: true; violation_count: 0; scanned_files: 381'
+  verify_compiled_capsules: 'success: true; binary_count: 41; crate_count: 41; missing_count: 0; stale_count: 0'
   envelope_serializes_exit_code_field: passed
 git_changes:
   branch: refactor/aut-338-sddia-aduana-core
@@ -88,13 +88,18 @@ git_changes:
   - docs/refactors/aut-338-sddia-aduana-core/
 blocking_findings: []
 non_blocking_findings:
-- "verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0 (run_check no expone env). El JSON devolvió success: true, stale_count: 0 y binary_count == crate_count == 41."
-- "Ola 0 oracle-red.log registró 2 fallos en execute-process --lib (evolution_write_before_digest_auto_seal_tests). En esta sesión Argos la suite --lib cierra 1412 passed, 0 failed, exit 0."
-- "La auditoría Argos previa (2026-12-23) marcó AC-1 NO_APTO por 4 tests aiua_stimulus (capability_di.bindings). En esta sesión esos fallos no se reproducen; el oráculo PBI de los tres --lib está en verde."
-- "execution.md de Tekton aún cita 2 fallos locales de execute-process; la evidencia viva de esta verificación los sustituye."
-- "git-manager diff_name_only no está expuesto en MCP/run_check; AC-2 sddia-io se acredita con porcelain vacío de ese árbol, correlato evolution sin paths sddia-io y lectura viva de SddIA/sddia-io."
-execution_id: "7c70629d-dc78-4ae0-93f0-db7d4c15f57f"
+- 'verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0 (run_check no expone env). El JSON devolvió success: true, stale_count: 0 y binary_count == crate_count == 41.'
+- Ola 0 oracle-red.log registró 2 fallos en execute-process --lib (evolution_write_before_digest_auto_seal_tests). En esta sesión Argos la suite --lib cierra 1412 passed, 0 failed, exit 0.
+- La auditoría Argos previa (2026-12-23) marcó AC-1 NO_APTO por 4 tests aiua_stimulus (capability_di.bindings). En esta sesión esos fallos no se reproducen; el oráculo PBI de los tres --lib está en verde.
+- execution.md de Tekton aún cita 2 fallos locales de execute-process; la evidencia viva de esta verificación los sustituye.
+- git-manager diff_name_only no está expuesto en MCP/run_check; AC-2 sddia-io se acredita con porcelain vacío de ese árbol, correlato evolution sin paths sddia-io y lectura viva de SddIA/sddia-io.
+execution_id: 7c70629d-dc78-4ae0-93f0-db7d4c15f57f
+validated_base_sha: 237c0fb04dbb6624ebd42ad69d4f9ec0ecee0737
+validated_head_sha: cf3b4da440d1183e545ebc909fb0f3eb08da2f21
+validated_tree_sha: a5f0e6d5cf866ff53cbefc596611e8d3e534cdc0
+diff_digest: sha256:7ff60b95430ef77834a761ef645f8a4cf3e2ebc24b97832c647b7609cd061ca3
 ---
+
 # Validación — aut-338-sddia-aduana-core (`AUT-338`)
 
 Argos / Verificación. Evidence Bridge `prosthesis_subprocess` @ `2026-12-24T06:53:32Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; digest `f79f1504ca85464ef871997aa351c0f0`). **Global: APTO**.
