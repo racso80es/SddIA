@@ -1,0 +1,94 @@
+AUT-342 T0 / Ola 0 — evidencia real Tekton 2026-12-24
+persist_ref: docs/fixes/aut-342
+execution_id: 807066a3-3245-4fd4-9851-7918415d2f36
+rama: fix/aut-342
+
+=== Porcelain al iniciar Ejecución (MCP git_status) ===
+ M SddIA/engine/execute-process/src/engine/handlers/aiua_stimulus.rs
+ M SddIA/engine/execute-process/src/engine/phase_capsules.rs
+?? docs/audits/AUT-342.md
+?? docs/fixes/aut-342/
+
+=== Snapshot [user] .git/config al iniciar Tekton (fs_read) ===
+repositoryformatversion = 0
+[user]
+	name = aut244
+	email = aut244@test
+(fuga Diseño AUT-342 / Dedalo; identidad de operador ya sustituida)
+
+=== Canal PBI ===
+- fs_read AUT-342: File not found
+- fs_read AUT-342.md: File not found
+- .SddIA/state/tracker-outbound/AUT-342.jsonl: solo metadatos refine/lifecycle/bug-fix (cuerpo Linear no materializado)
+- Ancla: semilla runtime + objectives.md + spec.md + plan.md + árbol vivo
+
+=== Diseño (spec.md, Dedalo 2026-12-23) — rojo (a) histórico ===
+SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aiua_stimulus::tests
+# Diseño: 7 passed; 4 failed
+# lab_mock_empty_memories_yields_duration_and_thought_id  L688  memory provider config: capability_di.bindings ausente en Cúmulo
+# lab_mock_overlay_intent_dispatches_domain_without_tqm   L765  idem
+# lab_mock_overlay_delegar_habito_does_not_join_ingest    L827  idem
+# lab_rate_limited_primary_falls_back_to_gemini           L886  idem
+# Diseño (b): evolution_write_before_digest_auto_seal → 6 passed; .git/config [user] aut244
+
+=== T0 vivo Tekton — oráculo (a) ===
+Comando: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aiua_stimulus::tests
+El rojo Diseño (4 failed) NO es reproducible en este árbol: al iniciar Tekton, aiua_stimulus.rs ya estaba modificado (T1 sembrado: capability_di.bindings + seed_capability_bindings).
+
+{"argv":["test","-p","execute-process","--lib","aiua_stimulus::tests"],"exit_code":0,"ok":true}
+running 11 tests
+... all ok ...
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1417 filtered out; finished in 1.47s
+
+=== T0 vivo Tekton — oráculo (b) corrida 1 (pre-D8; D6 parcial concurrente) ===
+Comando: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib evolution_write_before_digest_auto_seal
+exit_code: 101
+
+thread '...t_auto_1_auto_seal_writes_and_commits_evolution_only' panicked:
+assertion `left == right` failed
+  left: Some(false)
+ right: Some(true)
+
+thread '...t_aut244_consecutive_evolution_write_single_commit' panicked at phase_capsules.rs:3565:9:
+assertion `left == right` failed: primera pasada debe materializar: {"delegates_to":["tool:sddia-qa"],"exitCode":0,"friction_id":"F-DCC-EVOLUTION-WRITE-REQUIRED","handler":"evolution-write-prereq","intent_mode":"synthetic","message":"evolution-write OK pero commit SddIA/evolution/ falló: Author identity unknown\n\n*** Please tell me who you are.\n\nRun\n\n  git config --global user.email \"you@example.com\"\n  git config --global user.name \"Your Name\"\n\nto set your account's default identity.\nOmit --global to set the identity only in this repository.\n\nfatal: unable to auto-detect email address (got 'racso@racso-mint-portatil.(none)')","phase_name":"Materializar evolution","status":"blocked","wrote":false}
+  left: Some(false)
+ right: Some(true)
+
+failures:
+    t_aut244_consecutive_evolution_write_single_commit
+    t_auto_1_auto_seal_writes_and_commits_evolution_only
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 1422 filtered out; finished in 3.68s
+
+Tras corrida 1, fs_read .git/config: bloque [user] AUSENTE (ya no aut244).
+
+=== T0 vivo Tekton — oráculo (b) corrida 2 (D6 completo en disco, D8 aún ausente) ===
+Mismo comando. Finished test profile 0.89s (sin recompilar cambios D8).
+exit_code: 101
+t_auto_1: wrote Some(false) vs Some(true); evolution-write OK (alta / EVOL_OK / probe aut213) pero commit identity unknown.
+t_aut244: mismo patrón de fallo wrote false.
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 1422 filtered out; finished in 6.75s
+
+.git/config tras corrida 2: sin sección [user]. repositoryformatversion = 0. Sin extensions.worktreeConfig.
+
+=== Anclas de código leídas en T0 ===
+(a) aiua_stimulus.rs tests: T1 ya presente al arranque Tekton.
+  helper seed_capability_bindings copia CARGO_MANIFEST_DIR/../../../SddIA/core/capability-bindings.md
+  cuatro JSON Cúmulo declaran "capability_di": {"bindings": "SddIA/core/capability-bindings.md"}
+  invoke_aiua_core_* conservan Cúmulo mínimo sin capability_di.
+
+(b) phase_capsules.rs evolution_write_before_digest_auto_seal_tests:
+  t_auto_1: git config user.* retirado; probe commit usa git -c user.email=aut213@test -c user.name=aut213
+  t_aut244: en primera lectura Tekton AÚN tenía git config user.name aut244 / user.email aut244@test;
+            en relectura posterior el bloque git config ya estaba retirado (comentario AUT-342) y probe usa -c.
+  Falta D8: no hay guard RAII GIT_AUTHOR_* / GIT_COMMITTER_*. git-manager commit -m sin -c. Por eso wrote:false / Author identity unknown al retirar la fuga de .git/config.
+
+=== Oráculo regresión DI (T0/T1) ===
+SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib memory_provider_resolve::
+running 7 tests ... ok
+test result: ok. 7 passed; 0 failed
+incluye ac1_oracle_no_hardcoded_adapter_in_productive_surfaces
+
+=== Conclusión T0 ===
+Ola 0 rojo (a) histórico capturado en Diseño; no re-ejecutable sin revertir T1 ya presente.
+Ola 0 (b) vivo: suite auto-seal ROJA 4 passed / 2 failed porque D6 sin D8 deja git-manager sin identidad y no muta [user].
+Siguiente: completar D8 (guard GIT_* bajo env_lock) y re-oráculo T3.

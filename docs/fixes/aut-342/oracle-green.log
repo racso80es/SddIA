@@ -1,0 +1,31 @@
+# oracle-green AUT-342
+generated_utc: 2026-12-24T06:02:10Z
+
+## aiua_stimulus::tests
+result: ok — 11 passed; 0 failed (subset includes 4 lab_mock* with ELF debug present)
+
+## evolution_write_before_digest_auto_seal_tests
+result: ok — 6 passed; 0 failed
+
+## execute-process --lib
+result: ok — 1427 passed; 0 failed; 1 ignored
+
+## RUSTFLAGS=-Dwarnings cargo check -p execute-process --lib
+result: ok
+
+## git config anti-contaminación post evolution module
+local user.name: absent
+local user.email: absent
+effective user.name: racso80es
+effective user.email: racso80es@gmail.com
+
+## KA-TOR-01 verify-compiled-capsules
+success: true
+binary_count == crate_count: 41 == 41
+stale_count: 0
+missing_count: 0
+
+## ELF debug (preserved)
+lancedb-memory-adapter: present
+llm-router: present
+antigravity-cli-executor: present

@@ -3363,23 +3363,7 @@ mod evolution_write_before_digest_auto_seal_tests {
                 .expect("worktree")
                 .success()
         );
-        // AUT-331: identidad local en worktree aislado (prosthesis MCP sin HOME/GIT_*).
-        assert!(
-            Command::new("git")
-                .args(["config", "user.name", "aut213"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.name")
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .args(["config", "user.email", "aut213@test"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.email")
-                .success()
-        );
+        // AUT-342: identidad solo vía -c en commit; no mutar .git/config del repo raíz.
         let target_dst = path.join("SddIA/target");
         if target_dst.exists() {
             let _ = fs::remove_dir_all(&target_dst);
@@ -3513,23 +3497,7 @@ mod evolution_write_before_digest_auto_seal_tests {
                 .expect("worktree")
                 .success()
         );
-        // AUT-331: identidad local en worktree aislado (prosthesis MCP sin HOME/GIT_*).
-        assert!(
-            Command::new("git")
-                .args(["config", "user.name", "aut244"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.name")
-                .success()
-        );
-        assert!(
-            Command::new("git")
-                .args(["config", "user.email", "aut244@test"])
-                .current_dir(&path)
-                .status()
-                .expect("git config user.email")
-                .success()
-        );
+        // AUT-342: identidad solo vía -c en commit; no mutar .git/config del repo raíz.
         let target_dst = path.join("SddIA/target");
         if target_dst.exists() {
             let _ = fs::remove_dir_all(&target_dst);
