@@ -12,11 +12,15 @@ AC-5: "APTO"
 AC-6: "APTO"
 oracle_evidence: "docs/refactors/aut-339-sddia-aduana-di-migration/oracle-green.log"
 checks:
-  result:
-    lib_sddia_aduana: "APTO"
-    lib_execute_process: "APTO"
-    lib_sddia_qa: "APTO"
-    gate_no_env_bypass: "APTO"
-    ka_tor_01: "APTO"
-non_blocking_findings: "ac14 paralelo: carrera cleanup_test_pbis corregida en test helper; invoke_capability_with_runtime sin watchdog (solo dobles); sellado previo 41/perfil fue contingente si otros ELF ya estaban alineados"
+  lib_sddia_aduana: "APTO"
+  lib_execute_process: "APTO"
+  lib_sddia_qa: "APTO"
+  gate_no_env_bypass: "APTO"
+  ka_tor_01: "APTO"
+blocking_findings: []
+non_blocking_findings:
+  - "ac14 paralelo: carrera cleanup_test_pbis corregida en test helper"
+  - "invoke_capability_with_runtime sin watchdog (solo dobles)"
+  - "sellado previo 41/perfil fue contingente si otros ELF ya estaban alineados"
 ---
+
