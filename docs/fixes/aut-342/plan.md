@@ -17,16 +17,16 @@ purpose: Blueprint — higiene tests execute-process AUT-342 (DI memoria + ident
 phases:
   - id: t0-ola0-red
     name: Ola 0 oráculos en rojo
-    status: pending
+    status: done
   - id: t1-aiua-capability-di
     name: Sembrar capability_di en tests aiua_stimulus
-    status: pending
+    status: done
   - id: t2-autoseal-git-identity
     name: Aislar identidad git en tests auto-seal
-    status: pending
+    status: done
   - id: t3-verify-close
     name: Oráculos verdes y cierre documental de ejecución
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-342

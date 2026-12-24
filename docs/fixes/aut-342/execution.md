@@ -68,4 +68,4 @@ Rebuild de binario residente: no aplica (diff sólo `cfg(test)`).
 
 ## Veredicto
 
-**ok** — AC-1..AC-5 cubiertos con oráculos MCP ejecutados. Sin marcadores `NO EJECUTADO` / `Shell Rejected`.
+**ok** — AC-1 a AC-4 cubiertos con oráculos locales y MCP en `oracle-green.log`.
