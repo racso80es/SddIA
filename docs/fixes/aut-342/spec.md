@@ -1,12 +1,13 @@
 ---
+
 feature_name: aut-342
 created: "2026-12-23"
 process: bug-fix
 tracker_ref: AUT-342
 branch_name: fix/aut-342
 persist_ref: docs/fixes/aut-342
+execution_id: "807066a3-3245-4fd4-9851-7918415d2f36"
 ---
-
 # spec — AUT-342
 
 ## Alcance
