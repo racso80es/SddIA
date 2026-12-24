@@ -1,0 +1,28 @@
+# oracle-green.log — AUT-340 / sddia-invoke (Tekton T0..T4)
+
+## cargo test -p sddia-invoke --lib (RUSTFLAGS=-Dwarnings)
+exit=0
+16 passed; 0 failed
+
+## cargo test -p sddia-invoke (lib + integration cli_contract)
+exit=0
+18 passed; 0 failed
+
+## cargo test -p sddia-aduana --lib --skip emit_initialized_pec_writes_orchestration
+exit=0
+94 passed; 0 failed; 1 filtered out
+
+Nota: el test `emit_initialized_pec_writes_orchestration` queda fuera por cuelgue >180s en este host (preexistente).
+
+## sddia-qa run-cargo-test --json -- -p sddia-invoke
+exit=0 ok=true
+
+## verify-compiled-capsules --json
+binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true
+(incluye slug sddia-invoke)
+
+## capabilities-manifest --json (F5)
+compiled_capsules.items=42 sddia-invoke presente (slug sddia-invoke)
+
+## gate-no-env-bypass --json
+ok=true violation_count=0

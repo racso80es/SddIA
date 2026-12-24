@@ -36,6 +36,7 @@ default-members = [
     "ecosystem-health",
     "engine/execute-process",
     "engine/sddia-aduana",
+    "engine/sddia-invoke",
     "engine/sddia-process-guard",
     "engine/sddia-telemetry-rollup",
     "infrastructure/adapters/external_capsule_event_adapter",

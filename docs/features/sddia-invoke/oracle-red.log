@@ -1,0 +1,81 @@
+T0 Ola 0 — oracle-red.log
+branch: feat/sddia-invoke
+head_short: 8bdfcf50
+KA-TOR-01 baseline: binary_count=41 crate_count=41 stale_count=0 missing_count=0 success=true
+SddIA/engine/sddia-invoke: absent (ENOENT)
+
+--- CMD: <REPO_ROOT>/SddIA/target/release/sddia-qa run-cargo-test --json -- -p sddia-invoke ---
+exit=101
+{"argv":["test","-p","sddia-invoke"],"exit_code":101,"ok":false,"stderr_tail":"warning: profiles for the non root package will be ignored, specify profiles at the workspace root:\npackage:   <REPO_ROOT>/SddIA/tools/wasi-poc/Cargo.toml\nworkspace: <REPO_ROOT>/SddIA/Cargo.toml\nerror: package ID specification `sddia-invoke` did not match any packages\n","stdout_tail":""}
+
+
+--- CMD: <REPO_ROOT>/SddIA/target/release/sddia-qa verify-compiled-capsules --json ---
+exit=0
+{
+  "binary_count": 41,
+  "build_hint": "cd SddIA && CARGO_TARGET_DIR=$PWD/target cargo build --workspace",
+  "crate_count": 41,
+  "found": [
+    {
+      "binary": "SddIA/target/release/antigravity-cli-executor",
+      "crate_path": "SddIA/skills/antigravity-cli-executor",
+      "name": "antigravity-cli-executor"
+    },
+    {
+      "binary": "SddIA/target/release/bus-operator",
+      "crate_path": "SddIA/skills/bus-operator",
+      "name": "bus-operator"
+    },
+    {
+      "binary": "SddIA/target/release/cryptography-manager",
+      "crate_path": "SddIA/skills/cryptography-manager",
+      "name": "cryptography-manager"
+    },
+    {
+      "binary": "SddIA/target/release/email-watcher",
+      "crate_path": "SddIA/daemons/email-watcher",
+      "name": "email-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/ephemeral-cache-purger",
+      "crate_path": "SddIA/tools/ephemeral-cache-purger",
+      "name": "ephemeral-cache-purger"
+    },
+    {
+      "binary": "SddIA/target/release/event-bus-audit",
+      "crate_path": "SddIA/tools/event-bus-audit",
+      "name": "event-bus-audit"
+    },
+    {
+      "binary": "SddIA/target/release/event-watcher",
+      "crate_path": "SddIA/daemons/event-watcher",
+      "name": "event-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/execute-process",
+      "crate_path": "SddIA/engine/execute-process",
+      "name": "execute-process"
+    },
+    {
+      "binary": "SddIA/target/release/file-tracker-adapter",
+      "crate_path": "SddIA/tools/file-tracker-adapter",
+      "name": "file-tracker-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/filesystem-manager",
+      "crate_path": "SddIA/skills/filesystem-manager",
+      "name": "filesystem-manager"
+    },
+    {
+      "binary": "SddIA/target/release/gemini-http-infer",
+      "crate_path": "SddIA/tools/gemini-http-infer",
+      "name": "gemini-http-infer"
+    },
+    {
+      "binary": "SddIA/target/release/git-manager",
+      "crate_path": "SddIA/skills/git-manager",
+
+--- CMD: <REPO_ROOT>/SddIA/target/release/sddia-qa capabilities-manifest --json ---
+exit=0
+{"compiled_capsules":{"items":[{"elf_rel":"SddIA/target/release/antigravity-cli-executor","io_contracts":["llm.infer"],"mode":"sync","origin":"core","slug":"antigravity-cli-executor","uuid":"d8b07e6f-1cc0-4b6f-a789-02ade10471f5","version":"1.0.0"},{"elf_rel":"SddIA/target/release/bus-operator","io_contracts":["bus.route"],"mode":"sync","origin":"core","slug":"bus-operator","uuid":"c8e1f4a2-6b3d-4f9e-a1c0-2d7e8f9a0b1c","version":"1.0.0"},{"elf_rel":"SddIA/target/release/cryptography-manager","io_contracts":[],"mode":"sync","origin":"core","slug":"cryptography-manager","uuid":"f2fb2857-39cf-4d40-b8b9-8e99f1caa7d0","version":"1.0.0"},{"elf_rel":"SddIA/target/release/email-watcher","io_contracts":[],"mode":"sync","origin":"core","slug":"email-watcher","uuid":"773a11e7-3a42-4eba-a383-79dd6ef8c263","version":"1.0.0"},{"elf_rel":"SddIA/target/release/ephemeral-cache-purger","io_contracts":[],"mode":"sync","origin":"core","slug":"ephemeral-cache-purger","uuid":"8929eeea-5e5b-402a-aafa-4a9b429acaec","version":"1.0.0"},{"elf_rel":"SddIA/target/release/event-bus-audit","io_contracts":["qa.probe"],"mode":"sync","origin":"core","slug":"event-bus-audit","uuid":"31fce110-1622-489c-a816-112849e22adb","version":"1.0.0"},{"elf_rel":"SddIA/target/release/event-watcher","io_contracts":[],"mode":"sync","origin":"core","slug":"event-watcher","uuid":"f995cc89-22a7-488d-9b25-ddb1e5e3a4a4","version":"1.2.1"},{"elf_rel":"SddIA/target/release/execute-process","io_contracts":["sddia.execute-process.subscribe-events.output/1.0.0"],"mode":"sync","origin":"core","slug":"execute-process","uuid":"f1e2d3c4-b5a6-4789-b012-cdef34567890","version":"1.2.0"},{"elf_rel":"SddIA/target/release/file-tracker-adapter","io_contracts":[],"mode":"sync","origin":"core","slug":"file-tracker-adapter","uuid":"066a4f33-d3c4-5cab-8af7-a20b1aa6a83d","version":"0.1.0"},{"elf_rel":"SddIA/target/release/filesystem-manager","io_contracts":["doc.closure","fs.persist"],"mode":"sync","origin":"core","slug":"filesystem-manager"
+sddia-invoke in manifest: False
