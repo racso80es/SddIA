@@ -203,3 +203,183 @@ fn sddia_run_wrapper_runs_qa_shell_vacuna_in_isolation() {
     assert_eq!(code, 0, "stderr={stderr} stdout={stdout}");
     assert!(stdout.contains("OK sddia-run-orchestrator-resolve"));
 }
+
+fn copy_elf(src: &str, dest: &Path) {
+    std::fs::copy(src, dest).expect("copy elf");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+fn fixture_invoke_elves(tmp: &TempDir) -> PathBuf {
+    let repo = tmp.path().join("repo");
+    let debug = repo.join("SddIA/target/debug");
+    let release = repo.join("SddIA/target/release");
+    std::fs::create_dir_all(&debug).expect("debug dir");
+    std::fs::create_dir_all(&release).expect("release dir");
+    for p in [&debug, &release] {
+        copy_elf("/bin/true", &p.join("sddia-invoke"));
+        copy_elf("/bin/true", &p.join("execute-process"));
+    }
+    Command::new("touch")
+        .args(["-d", "2020-01-01 00:00:00"])
+        .arg(release.join("sddia-invoke"))
+        .status()
+        .ok();
+    Command::new("touch")
+        .args(["-d", "2024-01-01 00:00:00"])
+        .arg(debug.join("sddia-invoke"))
+        .status()
+        .ok();
+    repo
+}
+
+fn install_wrapper_fixture(ws: &Path, repo: &Path) {
+    let scripts = repo.join("SddIA/scripts/common");
+    std::fs::create_dir_all(&scripts).expect("scripts");
+    std::fs::copy(
+        ws.join("SddIA/scripts/common/sddia_shell_lib.sh"),
+        scripts.join("sddia_shell_lib.sh"),
+    )
+    .expect("copy lib");
+    std::fs::copy(ws.join("sddia-run.sh"), repo.join("sddia-run.sh")).expect("copy wrapper");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            repo.join("sddia-run.sh"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn sddia_run_wrapper_invoke_prefer_release_when_stale_gate_off() {
+    let ws = workspace_repo_root();
+    let tmp = TempDir::new().expect("tmpdir");
+    let synthetic = fixture_invoke_elves(&tmp);
+    let release = synthetic.join("SddIA/target/release/sddia-invoke");
+    let script = format!(
+        r#"
+set -euo pipefail
+{lib}
+unset SDDIA_INVOKE_BIN || true
+SDDIA_ALLOW_STALE_RUNTIME=0 _sddia_resolve_invoke "{syn}" || exit 1
+[[ "$SDDIA_INVOKE_BIN" == "{release}" ]] || {{ echo "got=$SDDIA_INVOKE_BIN"; exit 1; }}
+echo OK_INVOKE_RELEASE
+"#,
+        lib = source_lib(&ws),
+        syn = synthetic.display(),
+        release = release.display(),
+    );
+    let (code, stdout, stderr) = bash_run(&ws, &script, &[("SDDIA_ALLOW_STALE_RUNTIME", "0")]);
+    assert_eq!(code, 0, "stderr={stderr} stdout={stdout}");
+    assert!(stdout.contains("OK_INVOKE_RELEASE"));
+}
+
+#[test]
+fn sddia_run_wrapper_dispatches_capability_flags_to_invoke() {
+    let ws = workspace_repo_root();
+    let tmp = TempDir::new().expect("tmpdir");
+    let repo = tmp.path().join("repo");
+    let debug = repo.join("SddIA/target/debug");
+    let release = repo.join("SddIA/target/release");
+    std::fs::create_dir_all(&debug).unwrap();
+    std::fs::create_dir_all(&release).unwrap();
+    copy_elf("/bin/true", &release.join("execute-process"));
+    copy_elf("/bin/true", &debug.join("execute-process"));
+    copy_elf("/bin/echo", &release.join("sddia-invoke"));
+    copy_elf("/bin/echo", &debug.join("sddia-invoke"));
+    install_wrapper_fixture(&ws, &repo);
+
+    for flag in ["--tool", "--skill", "--action", "--nft"] {
+        let script = format!(
+            r#"
+set -euo pipefail
+cd "{repo}"
+unset SDDIA_EXECUTE_PROCESS_BIN SDDIA_INVOKE_BIN || true
+out="$(SDDIA_ALLOW_STALE_RUNTIME=0 ./sddia-run.sh {flag} demo-cap)"
+printf '%s' "$out" | grep -q -- '{flag} demo-cap' || {{ echo "dispatch miss flag={flag} out=$out"; exit 1; }}
+echo OK_DISPATCH_{flag}
+"#,
+            repo = repo.display(),
+            flag = flag,
+        );
+        let (code, stdout, stderr) = bash_run(&ws, &script, &[("SDDIA_ALLOW_STALE_RUNTIME", "0")]);
+        assert_eq!(code, 0, "flag={flag} stderr={stderr} stdout={stdout}");
+        assert!(stdout.contains(&format!("OK_DISPATCH_{flag}")));
+    }
+}
+
+#[test]
+fn sddia_run_wrapper_keeps_process_on_orchestrator() {
+    let ws = workspace_repo_root();
+    let tmp = TempDir::new().expect("tmpdir");
+    let repo = tmp.path().join("repo");
+    let debug = repo.join("SddIA/target/debug");
+    let release = repo.join("SddIA/target/release");
+    std::fs::create_dir_all(&debug).unwrap();
+    std::fs::create_dir_all(&release).unwrap();
+    copy_elf("/bin/echo", &release.join("execute-process"));
+    copy_elf("/bin/echo", &debug.join("execute-process"));
+    copy_elf("/bin/true", &release.join("sddia-invoke"));
+    copy_elf("/bin/true", &debug.join("sddia-invoke"));
+    install_wrapper_fixture(&ws, &repo);
+
+    let script = format!(
+        r#"
+set -euo pipefail
+cd "{repo}"
+unset SDDIA_EXECUTE_PROCESS_BIN SDDIA_INVOKE_BIN || true
+out="$(SDDIA_ALLOW_STALE_RUNTIME=0 ./sddia-run.sh --process accept-pr --inputs '{{}}')"
+printf '%s' "$out" | grep -q -- '--process accept-pr' || {{ echo "process not on orchestrator: $out"; exit 1; }}
+echo OK_PROCESS_ORCH
+"#,
+        repo = repo.display(),
+    );
+    let (code, stdout, stderr) = bash_run(&ws, &script, &[("SDDIA_ALLOW_STALE_RUNTIME", "0")]);
+    assert_eq!(code, 0, "stderr={stderr} stdout={stdout}");
+    assert!(stdout.contains("OK_PROCESS_ORCH"));
+}
+
+#[test]
+fn sddia_run_wrapper_live_skill_flag_not_unknown_argument() {
+    let ws = workspace_repo_root();
+    let script = format!(
+        r#"
+set -euo pipefail
+cd "{ws}"
+out="$(SDDIA_ALLOW_STALE_RUNTIME=0 ./sddia-run.sh --skill 2>&1)" || true
+printf '%s' "$out" | grep -q 'argumento desconocido: --skill' && {{ echo "skill still unknown: $out"; exit 1; }}
+echo OK_LIVE_SKILL_ROUTED
+"#,
+        ws = ws.display(),
+    );
+    let (code, stdout, stderr) = bash_run(&ws, &script, &[("SDDIA_ALLOW_STALE_RUNTIME", "0")]);
+    assert_eq!(code, 0, "stderr={stderr} stdout={stdout}");
+    assert!(stdout.contains("OK_LIVE_SKILL_ROUTED"));
+}
+
+#[test]
+fn execute_process_tool_flag_still_accepted_for_retrocompat() {
+    let ws = workspace_repo_root();
+    let script = format!(
+        r#"
+set -euo pipefail
+cd "{ws}"
+bin="SddIA/target/release/execute-process"
+[[ -x "$bin" ]] || bin="SddIA/target/debug/execute-process"
+out="$("$bin" --tool 2>&1)" || true
+printf '%s' "$out" | grep -q 'argumento desconocido: --tool' && {{ echo "tool flag lost: $out"; exit 1; }}
+printf '%s' "$out" | grep -q -- '--tool requiere valor' || {{ echo "unexpected tool error: $out"; exit 1; }}
+echo OK_RETRO_TOOL
+"#,
+        ws = ws.display(),
+    );
+    let (code, stdout, stderr) = bash_run(&ws, &script, &[("SDDIA_ALLOW_STALE_RUNTIME", "0")]);
+    assert_eq!(code, 0, "stderr={stderr} stdout={stdout}");
+    assert!(stdout.contains("OK_RETRO_TOOL"));
+}

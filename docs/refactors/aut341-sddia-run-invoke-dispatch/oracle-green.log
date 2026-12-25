@@ -1,0 +1,46 @@
+# AUT-341 oracle-green (DA-2 sanitizado)
+
+## RUSTFLAGS="-Dwarnings" cargo test --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-invoke -p sddia-qa --lib
+execute-process: 1339 passed; 0 failed; 1 ignored
+sddia-invoke: 16 passed; 0 failed
+sddia-qa: 162 passed; 0 failed
+exit_code: 0
+nota: SDDIA_LLM_ACTIVE_PROVIDER=cursor en el entorno del test contamina sanitized_config::aut293_readable_mutable_roundtrip_tempfile; la corrida verde se hizo sin esa variable.
+
+## wrapper / despacho
+sddia_run_wrapper_dispatches_capability_flags_to_invoke: ok
+sddia_run_wrapper_keeps_process_on_orchestrator: ok
+sddia_run_wrapper_live_skill_flag_not_unknown_argument: ok
+execute_process_tool_flag_still_accepted_for_retrocompat: ok
+./sddia-run.sh --skill -> sddia-invoke JSON "--skill requiere valor"
+./sddia-run.sh --tool -> sddia-invoke JSON "--tool requiere valor"
+./sddia-run.sh --action -> sddia-invoke JSON "--action requiere valor"
+./sddia-run.sh --nft -> sddia-invoke JSON "--nft requiere valor"
+./sddia-run.sh --parse-frontmatter objectives.md -> execute-process exit 0
+execute-process --tool -> "--tool requiere valor"
+execute-process --action -> "--action requiere valor"
+
+## gate-no-env-bypass --json
+ok: true
+violation_count: 0
+
+## cargo build --release -p execute-process -p sddia-invoke -p sddia-qa
+exit_code: 0
+Cargo.lock mutado: no
+
+## sellado --seal-capsules
+release: count_ok 3 names execute-process,sddia-invoke,sddia-qa write_witness true
+debug: count_ok 3 names execute-process,sddia-invoke,sddia-qa profile debug write_witness true
+
+## verify-compiled-capsules (KA-TOR-01)
+success: true
+binary_count == crate_count
+stale_count: 0
+missing_count: 0
+profiles_checked: ["release", "debug"]
+
+## alcance
+sddia-io diff: vacio
+lancedb-memory-adapter diff: vacio
+invoke_git_manager*: intacto
+P7: 0 handlers nuevos; 0 deps nuevas en execute-process/Cargo.toml

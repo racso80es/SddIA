@@ -1,0 +1,21 @@
+=== T0 oracle-red AUT-341 ===
+baseline_sha: 0573b26d
+branch: refactor/aut341-sddia-run-invoke-dispatch
+--- sddia-run.sh --skill git-manager --inputs '{}' ---
+SKILL_EXIT=1
+{"success":false,"status_code":1,"error":"argumento desconocido: --skill","exitCode":1}
+--- sddia-run.sh --nft demo --inputs '{}' ---
+NFT_EXIT=1
+{"success":false,"status_code":1,"error":"argumento desconocido: --nft","exitCode":1}
+--- sddia-run.sh --tool (sin valor; hoy execute-process) ---
+TOOL_EXIT=1
+--tool requiere valor
+--- sddia-run.sh --action (sin valor; hoy execute-process) ---
+ACTION_EXIT=1
+--action requiere valor
+--- wrapper probe ---
+sddia-run.sh contains sddia-invoke: False
+sddia_shell_lib.sh contains _sddia_resolve_invoke: False
+sddia_shell_lib.sh contains --skill dispatch: False
+--- verdict ---
+RED: lanzador canonico no despacha --skill|--nft hacia sddia-invoke; --tool|--action siguen en execute-process.

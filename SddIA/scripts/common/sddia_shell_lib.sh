@@ -88,6 +88,101 @@ _sddia_resolve_orchestrator() {
   return 1
 }
 
+# AUT-341: pin de sddia-invoke fuera de la raíz de instancia se descarta.
+_sddia_discard_foreign_invoke_pin() {
+  local repo_root="$1"
+  [[ -n "${SDDIA_INVOKE_BIN:-}" ]] || return 0
+  local pin_dir pin_base abs_pin abs_root
+  pin_dir="$(dirname "$SDDIA_INVOKE_BIN")"
+  pin_base="$(basename "$SDDIA_INVOKE_BIN")"
+  if ! cd "$pin_dir" 2>/dev/null; then
+    echo "[CONFIG] SDDIA_INVOKE_BIN pin_dir inexistente (${pin_dir}); ignorado" >&2
+    unset SDDIA_INVOKE_BIN
+    return 0
+  fi
+  abs_pin="$(pwd)/$pin_base"
+  cd - >/dev/null 2>&1 || true
+  abs_root="$(cd "$repo_root" && pwd)"
+  if [[ "$abs_pin" != "$abs_root"/* ]]; then
+    echo "[CONFIG] SDDIA_INVOKE_BIN fuera de ${abs_root}; ignorado" >&2
+    unset SDDIA_INVOKE_BIN
+  fi
+}
+
+# AUT-341: misma política release/debug + SDDIA_ALLOW_STALE_RUNTIME que el orquestador.
+_sddia_resolve_invoke() {
+  local repo_root="$1"
+  if [[ -n "${SDDIA_INVOKE_BIN:-}" ]]; then
+    SDDIA_INVOKE_BIN="$(cd "$(dirname "$SDDIA_INVOKE_BIN")" && pwd)/$(basename "$SDDIA_INVOKE_BIN")"
+    if ! _sddia_is_native_elf "$SDDIA_INVOKE_BIN"; then
+      echo "[ERROR] SDDIA_INVOKE_BIN no es un binario ELF nativo ejecutable: $SDDIA_INVOKE_BIN" >&2
+      return 1
+    fi
+    export SDDIA_INVOKE_BIN
+    return 0
+  fi
+  local debug_bin release_bin
+  debug_bin="$repo_root/SddIA/target/debug/sddia-invoke"
+  release_bin="$repo_root/SddIA/target/release/sddia-invoke"
+  local d_ok=0 r_ok=0
+  if _sddia_is_native_elf "$debug_bin"; then d_ok=1; fi
+  if _sddia_is_native_elf "$release_bin"; then r_ok=1; fi
+  if [[ "$d_ok" -eq 1 && "$r_ok" -eq 1 ]]; then
+    local allow_stale=0
+    case "$(printf '%s' "${SDDIA_ALLOW_STALE_RUNTIME:-}" | tr '[:upper:]' '[:lower:]')" in
+      1|true|yes|on) allow_stale=1 ;;
+    esac
+    if [[ "$allow_stale" -eq 0 ]]; then
+      SDDIA_INVOKE_BIN="$release_bin"
+    else
+      local dm rm_
+      dm="$(_sddia_elf_mtime "$debug_bin")"
+      rm_="$(_sddia_elf_mtime "$release_bin")"
+      if [[ -n "$dm" && -n "$rm_" && "$dm" -gt "$rm_" ]]; then
+        SDDIA_INVOKE_BIN="$debug_bin"
+      else
+        SDDIA_INVOKE_BIN="$release_bin"
+      fi
+    fi
+    export SDDIA_INVOKE_BIN
+    return 0
+  fi
+  if [[ "$d_ok" -eq 1 ]]; then
+    SDDIA_INVOKE_BIN="$debug_bin"
+    export SDDIA_INVOKE_BIN
+    return 0
+  fi
+  if [[ "$r_ok" -eq 1 ]]; then
+    SDDIA_INVOKE_BIN="$release_bin"
+    export SDDIA_INVOKE_BIN
+    return 0
+  fi
+  echo "[ERROR] binario sddia-invoke no encontrado. Compilar: cd SddIA && cargo build -p sddia-invoke" >&2
+  return 1
+}
+
+# AUT-341: flags de orquestación ganan; si no, --skill|--tool|--action|--nft → invoke.
+_sddia_cli_wants_invoke() {
+  local arg wants_invoke=0 wants_orch=0
+  for arg in "$@"; do
+    case "$arg" in
+      --process|--process=*|--forge|--emit-shell-env|--parse-frontmatter)
+        wants_orch=1
+        ;;
+      --skill|--skill=*|--tool|--tool=*|--action|--action=*|--nft|--nft=*)
+        wants_invoke=1
+        ;;
+    esac
+  done
+  if [[ "$wants_orch" -eq 1 ]]; then
+    return 1
+  fi
+  if [[ "$wants_invoke" -eq 1 ]]; then
+    return 0
+  fi
+  return 1
+}
+
 # GitHub Desktop / GUI git: PATH mínimo (/usr/bin:/bin). wasmtime vive en ~/.wasmtime/bin.
 _sddia_augment_operator_path() {
   local extra
