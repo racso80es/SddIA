@@ -2,6 +2,7 @@ pub mod cli;
 pub mod dispatch;
 pub mod inputs;
 pub mod nft_ready;
+pub mod ports;
 
 use serde_json::Value;
 

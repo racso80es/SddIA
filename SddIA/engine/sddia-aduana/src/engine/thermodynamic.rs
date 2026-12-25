@@ -599,14 +599,12 @@ mod tests {
         let seal = emit_initialized_pec(repo, "feature", "11111111-1111-4111-8111-111111111111")
             .expect("pec");
         let orch_id = seal.get("event_id").and_then(|v| v.as_str()).unwrap();
-        let ev = ports_impl
-            .fractal_events
-            .lock()
-            .unwrap()
+        let events = ports_impl.fractal_events.lock().unwrap();
+        let ev = events
             .iter()
             .find(|e| e.get("event_id").and_then(|v| v.as_str()) == Some(orch_id))
             .cloned()
-            .or_else(|| ports_impl.fractal_events.lock().unwrap().last().cloned())
+            .or_else(|| events.last().cloned())
             .expect("stored event");
         assert_eq!(ev["event_type"], "Process_Execution_Completed");
         assert_eq!(ev["payload"]["cycle_phase"], "awaiting_agents");

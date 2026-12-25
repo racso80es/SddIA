@@ -5467,6 +5467,9 @@ name = "sddia-invoke"
 version = "0.1.0"
 dependencies = [
  "sddia-aduana",
+ "sddia-core",
+ "sddia-eda-catalog",
+ "sddia-event-manager-host",
  "sddia-io",
  "serde",
  "serde_json",

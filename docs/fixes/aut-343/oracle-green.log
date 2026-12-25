@@ -1,0 +1,50 @@
+# oracle-green.log — AUT-343 (fix/aut-343)
+
+## cargo test --lib (blast radius)
+
+```text
+$ CARGO_TARGET_DIR=SddIA/target RUSTFLAGS="-Dwarnings" cargo test -p sddia-aduana -p sddia-invoke --lib
+sddia-aduana: 94 passed; 1 failed (engine::execution_telemetry_peaje::tests::provider_usage_from_runtime_response — preexistente en main @857d7cf2, sin install_ports_for_test)
+emit_initialized_pec_writes_orchestration: ok (~0.03s, paralelo --test-threads=default, sin --skip)
+sddia-invoke: 16 passed; 0 failed
+```
+
+## cargo build --release (-p blast + rebuild workspace para KA-TOR)
+
+```text
+-p sddia-invoke -p execute-process -p sddia-qa: ok
+cargo build --manifest-path SddIA/Cargo.toml --release (42 miembros): ok
+```
+
+## seal-capsules (write_genome: false, write_witness: true)
+
+```text
+release: 42/42 sealed
+debug (profile: "debug"): 42/42 sealed
+```
+
+## verify-compiled-capsules (KA-TOR-01)
+
+```text
+success: true
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+```
+
+## sddia-invoke stderr (frío)
+
+```text
+$ SDDIA_ALLOW_STALE_RUNTIME=0 ./sddia-run.sh --tool cryptography-manager --inputs '{"operation":"GENERATE_UUID"}'
+exit: 0
+stderr: sin [THERMODYNAMIC-TOLL-EMERGENCY] (solo línea [CONFIG] jerarquía .env)
+```
+
+## Diff scope
+
+```text
+SddIA/sddia-io/: 0 B
+sddia-core / lancedb-memory-adapter: sin cambios
+P7: sin handlers nuevos en execute-process; ports en sddia-invoke únicamente
+```
