@@ -67,7 +67,9 @@ non_blocking_findings:
 - PRIOR_ARGOS_NO_APTO_THEN_DOC_REMEDIATION
 - PERSIST_DOCS_DIRTY_POST_COMMIT_05b2e0e9
 validated_base_sha: a6cbaff183bfffc77b6bcfaec477bce62d6fd67c
-validated_head_sha: 05b2e0e93ef8d09b45d43eac9350218e9f6be399
+validated_head_sha: 1077ab64bff916f8d6a7ba636d426c90d372b5a1
+validated_tree_sha: 474694a0c2c995c99e39049aadb7dd8edd67f4e2
+diff_digest: sha256:2e7c5cb36fba99ab99480db358acccfd5257417aa16efe22a96ae5516d9715bc
 ---
 
 # Validación — AUT-344 (Argos / Verificación)
