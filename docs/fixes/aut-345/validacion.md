@@ -75,7 +75,9 @@ non_blocking_findings:
 - EVOLUTION_CORRELATE_PENDING_DCC
 - EXECUTE_PROCESS_LIB_SUITE_NOT_RERUN_FULL
 validated_base_sha: b5779a1adff25c586d0668eea43170f172c6f0a1
-validated_head_sha: ecdbf63b050d2c9c38d5c53024f2a44015224d9a
+validated_head_sha: 5fc52c14a15ff7b8b030875401568bfcaf269898
+validated_tree_sha: 9fe3fd73a9c97c520012fcc2c0f1e9d2e070b262
+diff_digest: sha256:e9ae62bd8d8aaf52d6b07caeade4dfa7bd98b0b330be35260aecccd21e1cdc4d
 ---
 
 # Validación — AUT-345 (Argos / Verificación)
