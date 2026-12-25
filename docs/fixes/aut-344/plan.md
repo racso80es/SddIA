@@ -54,7 +54,7 @@ phases:
     delegates_to: ["agent:tekton", "skill:filesystem-manager"]
   - id: t3_no_apto_blocks_dcc
     name: "Freno NO_APTO → no delivery_close"
-    intent: "Predicado D7; barrera executor validation_no_apto; invoke DCC blocked validacion_not_apto sin snapshot/evolution."
+    intent: "Predicado D7; barrera executor validation_no_apto (P7 sin phase_capsules.rs); Cierre de entrega blocked validacion_not_apto sin snapshot/evolution."
     delegates_to: ["agent:tekton", "skill:filesystem-manager"]
   - id: t4_verify_close
     name: "Vacunas, rebuild y oráculos verdes"
@@ -69,7 +69,7 @@ phases:
 | **T0** | Baseline + `oracle-red.log` **antes** de editar `.rs`. Evidencia: `fs_read` de `cli_async.rs` `run_resume`, `execution_registry.rs` (exempt/flush/entry), ambos `run_generic`, `lifecycle_phase_action.rs`, invoke DCC; índice sin `project_slug`; workspace sync sin `async_inputs.json`; tests `aut237_`/`aut279_`/`aut75_argos` verdes y 0 `aut344_`. | AC-1, AC-4, AC-5 |
 | **T1** | D1–D4: persistir slug, snapshot sync, hydrate en `run_resume` + ambos `run_generic`. Vacunas flush/hydrate/snapshot. | AC-1, AC-2, AC-3 |
 | **T2** | D5–D6: ampliar `resume_exempt_required_keys`; call-sites executor/residual; regresión AUT-237. | AC-4 |
-| **T3** | D7–D10: predicado + barrera + cinturón invoke DCC. Vacunas NO_APTO / APTO. | AC-5, AC-6 |
+| **T3** | D7–D8 + D10 (P7: D9 descartado). Vacunas NO_APTO / APTO (`aut344_` ×11). | AC-5, AC-6 |
 | **T4** | Vacunas `aut344_` completas; regresión citada; rebuild `execute-process` debug+release; KA-TOR-01; `implementation.md` / `execution.md`. Git sólo git-manager. Cero `docs/todos/`. Cero mutación de genoma. | AC-1..AC-7 |
 
 ## Orden

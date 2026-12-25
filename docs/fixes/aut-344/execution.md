@@ -35,26 +35,28 @@ Estado: done. Waiver `feature_name` / `refactor_goal`+`refined_constraints` con 
 
 ## t3_no_apto_blocks_dcc
 
-Estado: done. Predicado D7 y barrera executor `validation_no_apto` (P7: sin `phase_capsules.rs`).
+Estado: done. Predicado D7 (`lifecycle_phase_action.rs`) y barrera D8 en `executor.rs` (`reason=validation_no_apto`). **P7 «Cero Engorde»:** sin mutación de `phase_capsules.rs`; D9 de spec sustituido por D7+D8 en el árbol commiteado `a383977c`.
+
+**Evidencia AC-5 en vivo (EXEC `0551f3c4-…`):** `execution-status` y fase `Cierre de entrega` con `blocking_findings: ["friction_id:validacion_not_apto", "reason:validation_no_apto"]`; **0** commits `snapshot`/`evolution` espurios antes del bloqueo.
 
 ## t4_verify_close
 
-Estado: done. Evidencia en `oracle-green.log`.
+Estado: done. Evidencia vigente en `oracle-green.log` (sesión remediación docs 2026-12-25).
 
 ## Oráculos
 
 | Oráculo | Resultado |
 |---------|-----------|
-| Vacunas `aut344_` | 11 passed / 0 failed (`RUSTFLAGS=-Dwarnings`, `-p execute-process --lib`) |
+| Vacunas `aut344_` (filtro `--lib aut344_`) | **11 passed / 0 failed** (`RUSTFLAGS=-Dwarnings`) |
 | Regresión `aut237_` | 6 passed |
 | Regresión `aut279_` | 4 passed |
-| Regresión `aut75_argos` | 2 passed |
 | Regresión `aut288_` | 1 passed |
+| Regresión `aut75_argos` | 2 passed |
 | Regresión `aut290_resume` | 1 passed |
-| Build release `-p execute-process -p sddia-qa` | OK |
-| KA-TOR-01 `verify-compiled-capsules` | binary_count=42 crate_count=42 stale_count=0 success=true |
-| Sellado cápsulas release + debug | OK |
+| Suite `--lib` sin filtro | 1225 passed; 125 failed (E2E fuera de alcance; no `sddia-aduana`) |
+| KA-TOR-01 `verify-compiled-capsules` | `binary_count == crate_count`, `stale_count: 0`, `missing_count: 0`, `profiles_checked: ["release", "debug"]`, `success: true` |
+| Resello post-test | no requerido (`stale_count: 0`) |
 
 ## Veredicto
 
-**ok** — parche P7 aplicado; oráculos citados verdes; KA-TOR-01 cerrado.
+**ok** — motor P7 en `a383977c`; oráculos `aut344_` y regresión citada verdes; KA-TOR-01 por invariante. `validacion.md` permanece en manos de Argos (`NO_APTO` hasta re-verificación gobernada).

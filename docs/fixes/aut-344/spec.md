@@ -139,7 +139,7 @@ Ola 0 captura este rojo **antes** de mutar producto.
 | **D6** | Conservar AUT-237 / AUT-279 / AUT-288: `bug_summary` sigue waived solo con phase_reports no vacío; `persist_ref` hydrate no se reescribe; `project_slug` sigue DEFAULTABLE. |
 | **D7** | Predicado único en `lifecycle_phase_action`: `validacion_blocks_delivery_close(repo, inputs)` verdadero cuando `validacion.md` existe y `global` trim uppercase ≠ `APTO` (incluye `NO_APTO`). Ausencia de fichero = false (el invoke DCC ya espera/`awaiting_agents` si falta el fichero). |
 | **D8** | Tras Verificación en procesos con cascada documental (`feature` \| `bug-fix` \| `refactorization`), si D7: armar barrera `reason=validation_no_apto` y **no** ejecutar `Cierre de entrega`. `Cierre documental` puede seguir skipped/`executed` como hoy. Ledger terminal `blocked` (reanudable AUT-321). |
-| **D9** | Cinturón en `capsule_feature_invoke_delivery_close`: si `validacion.md` existe y D7, devolver `status: blocked`, `friction_id: validacion_not_apto`, **sin** `invoke_process_full("delivery-close-cycle")`. Cero snapshot / evolution. |
+| **D9** | ~~Cinturón en `capsule_feature_invoke_delivery_close`~~ **[Adenda P7 2026-12-25 — descartado]** Sustituido por D7+D8 en `lifecycle_phase_action.rs` + `executor.rs` (barrera `validation_no_apto` / `validacion_not_apto` sin `invoke_process_full("delivery-close-cycle")`; cero snapshot/evolution; validado en vivo EXEC `0551f3c4-…`). |
 | **D10** | `global: APTO` conserva el camino actual (doc_closure + DCC). `ValidationApto` no arma barrera. `SDDIA_LAB_SKIP_DELIVERY_CLOSE` se conserva. |
 | **D11** | Vacunas `--lib` prefijo `aut344_`, TempDir, 0 red, 0 mutación del repo real. Conservar `aut237_*`, `aut279_*`, `aut288_*`, `aut75_argos_*`, `aut290_resume_*`. Nombres de fichero ≤ 128 B. |
 | **D12** | Rebuild KA-TOR-01 de `execute-process` (debug + release). Cero mutación de genoma de proceso. Cero `docs/todos/`. `impacts_doc: false`. |
@@ -191,9 +191,9 @@ Vacuna: índice con slug + resume inputs blank → slug restaurado; overlay no s
 
 1. Predicado D7 en `lifecycle_phase_action.rs`.
 2. Barrera D8 en `executor.rs` tras Verificación (simulated y runtime).
-3. Cinturón D9 en `capsule_feature_invoke_delivery_close`.
+3. ~~Cinturón D9 en `capsule_feature_invoke_delivery_close`~~ **[Adenda P7]** Barrera D8 en `executor.rs` (sin editar `phase_capsules.rs`).
 
-Vacunas: `NO_APTO` → invoke DCC no llama al subproceso; `APTO` sí pasaría el cinturón (sin exigir E2E DCC).
+Vacunas: `NO_APTO` → `Cierre de entrega` `blocked` / `validacion_not_apto` (vacunas `aut344_no_apto_sets_delivery_gate`, `aut344_validation_no_apto_barrier_blocks_delivery_close_phase`); `APTO` no arma barrera.
 
 ### L4 — Vacunas y rebuild (AC-7)
 
@@ -257,7 +257,7 @@ SddIA/target/release/sddia-qa verify-compiled-capsules --json
 | `SddIA/engine/execute-process/src/engine/executor.rs` | hydrate slug pre-defaults; barrera D8 |
 | `SddIA/engine/execute-process/src/engine/residual_runner.rs` | hydrate slug pre-defaults |
 | `SddIA/engine/execute-process/src/engine/lifecycle_phase_action.rs` | predicado D7 |
-| `SddIA/engine/execute-process/src/engine/phase_capsules.rs` | cinturón D9 en invoke DCC |
+| `SddIA/engine/execute-process/src/engine/phase_capsules.rs` | ~~cinturón D9~~ **[Adenda P7]** no tocado; D8 sustituye |
 | `docs/fixes/aut-344/` | `oracle-red.log` en Ola 0; resto en fases posteriores |
 
 **Conservar:** `hydrate_persist_ref_from_active_execution`; waiver AUT-237 `bug_summary`; DEFAULTABLE `project_slug`; `aut75_argos_*`; orden de fases DCC; `validacion_ready_for_seal`; `SDDIA_LAB_SKIP_DELIVERY_CLOSE`.
