@@ -338,6 +338,28 @@ pub(crate) fn ppr_verdict_aprobado(repo: &Path, state: &Value, inputs: &Value) -
     false
 }
 
+
+fn ppr_ran_docs_only_path(state: &Value, inputs: &Value) -> bool {
+    let docs = |v: &Value| {
+        v.get("qa_profile")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            == Some(PROFILE_DOCS_ONLY)
+    };
+    if docs(inputs) || docs(state) {
+        return true;
+    }
+    if let Some(reports) = state.get("phase_reports").and_then(|v| v.as_array()) {
+        for phase in reports {
+            let handler = phase.get("handler").and_then(|v| v.as_str()).unwrap_or("");
+            if handler == "qa-profile-skip" || handler == "ppr-documental-deterministic" {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<PathBuf, String> {
     // AUT-182 AC-1/2: fail-closed si phase_reports muestran fase previa failed/blocked.
     if let Some(reports) = state.get("phase_reports").and_then(|v| v.as_array()) {
@@ -365,11 +387,22 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
             .map_err(|e| format!("verify_diff_digest: {e}"))?;
     }
     let tree_sha = tree_sha_for_commit(repo, &head_sha)?;
-    let qa_profile = state
+    let mut qa_profile = state
         .get("qa_profile")
         .and_then(|v| v.as_str())
         .or_else(|| inputs.get("qa_profile").and_then(|v| v.as_str()))
-        .unwrap_or(PROFILE_FULL);
+        .unwrap_or(PROFILE_FULL)
+        .to_string();
+    // AUT-345 D6: no sellar docs-only sobre delta activo.
+    if qa_profile == PROFILE_DOCS_ONLY {
+        let delta = super::qa_profile::delta_class_for_branch(repo, &branch);
+        if delta == super::qa_profile::DELTA_ACTIVE {
+            if ppr_ran_docs_only_path(state, inputs) {
+                return Err("docs-only attestation refused on active delta".into());
+            }
+            qa_profile = PROFILE_FULL.to_string();
+        }
+    }
     let correlation_id = str_field(inputs, "correlation_id")
         .or_else(|| str_field(state, "correlation_id"))
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
@@ -1453,5 +1486,46 @@ mod tests {
         });
         let err = try_write_from_ppr(repo, &state, &inputs).expect_err("must block docs-only");
         assert!(err.contains("verify_diff_digest"), "err={err}");
+    }
+
+    #[test]
+    fn aut345_attestation_refuses_docs_only_on_active() {
+        let (tmp, _tree) = init_repo_with_branch("feat/aut345-attest");
+        let repo = tmp.path();
+        let persist = repo.join(feat("aut345-attest"));
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            "---\nglobal: APTO\nppr_verdict: aprobado\n---\n\n# v\n",
+        )
+        .unwrap();
+        fs::write(
+            persist.join("execution.md"),
+            "---\nverdict: ok\nstatus: complete\n---\n\n# e\n",
+        )
+        .unwrap();
+        let state = json!({
+            "verdict": "aprobado",
+            "qa_profile": PROFILE_DOCS_ONLY,
+            "phase_reports": [
+                {"phase_name": "Triaje documental", "status": "executed", "handler": "ppr-documental-deterministic"},
+                {"phase_name": "Veredicto y bloqueo", "status": "executed", "handler": "qa-profile-skip"}
+            ]
+        });
+        let inputs = json!({
+            "pr_branch": "feat/aut345-attest",
+            "persist_ref": feat("aut345-attest"),
+            "qa_profile": PROFILE_DOCS_ONLY
+        });
+        let err = try_write_from_ppr(repo, &state, &inputs).expect_err("docs-only+active");
+        assert!(
+            err.contains("docs-only") || err.contains("verify_diff_digest") || err.contains("active"),
+            "err={err}"
+        );
+        let path = attestation_path_for_branch(repo, "feat/aut345-attest");
+        if path.is_file() {
+            let doc: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+            assert_ne!(doc["qa_profile"], PROFILE_DOCS_ONLY);
+        }
     }
 }

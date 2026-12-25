@@ -1,0 +1,90 @@
+# Ola 0 — oráculos en rojo AUT-345 (KZ-PRM-01)
+# timestamp: 2026-12-25T11:20Z
+# persist_ref: docs/fixes/aut-345 (PersistKind::Fix; sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-345 → canonical: docs/fixes/aut-345, legacy_alias: false)
+# PBI canal: .SddIA/state/tracker-outbound/AUT-345.jsonl (cuerpo Linear no materializado como fichero local)
+# ejecucion: 5fb312ce-c3c4-475f-9c58-6113efe01e46 process_name=bug-fix
+# baseline git (MCP git_status → git-manager):
+#   ?? docs/audits/AUT-345.md
+#   ?? docs/fixes/aut-345/
+# oraculo tests: SddIA/target/release/sddia-qa (basename sddia-qa)
+
+## D1 — watcher copia qa_profile docs-only sobre delta activo
+
+route_domain_core.rs assemble PPR (pre-parche):
+- author = eda-bus-watcher
+- si payload.qa_profile existe: process_inputs.qa_profile = payload (copia ciega)
+- 0 clasificacion de paths de payload.branch vs origin/main
+- code_diff fijo origin/main...HEAD (HEAD del watcher, no la rama del PR)
+
+pre_push_gate.sh handle_pre_push_pr_open (pre-parche):
+- paths=$(delta_paths_for_push "$remote_sha" "$local_sha")  ← incremental, no origin/main...local_sha
+- delta_class=$(delta_class_for_paths "$paths")
+- passive → qa_profile=docs-only
+
+hook_common.sh (pre-parche):
+- path_is_passive: docs/* pasivo; README.md activo; *.md raiz pasivo salvo SddIA/ y .SddIA/
+- delta_class_for_paths vacio → passive
+- delta_paths_for_push PR OPEN con remote_sha no-cero: git diff --name-only remote_sha..local_sha
+
+timing .SddIA/proofs/hook-timings/hook-timings.jsonl:
+- 2026-12-25T07:44:30Z rama refactor/aut341-sddia-run-invoke-dispatch delta_class=passive attestation_hit=false
+- 2026-12-25T07:44:53Z misma rama delta_class=passive attestation_hit=true
+
+PPR 19234e8d-9c2f-44ec-bee6-fa64c1f870a8 execution_report.json:
+- branch refactor/aut341-sddia-run-invoke-dispatch
+- Triaje documental handler ppr-documental-deterministic qa_profile=docs-only
+- Certificacion RBAC / Veredicto / Cosecha Kaizen handler qa-profile-skip
+- Handoff materializacion skipped reason=qa_profile_docs_only
+- status_code 0
+
+qa_attestation.rs validate_attestation_value:
+- docs-only + delta_class=active → docs-only blocked with active delta → qa_attestation_profile_blocked
+- resolve_delta_class fail-closed active si falta
+
+## D2 — cli-detach B1/B2 y cadaver running
+
+cli_detach.rs maybe_detach (pre-parche):
+- PEC/ACK usan correlation_id (fallback execution_id)
+- hijo reparsea argv original sin --detach
+- env hijo: SDDIA_CLI_FOREGROUND=1, SDDIA_CLI_DETACH=0, SDDIA_DETACHED_EXECUTION_ID
+- 0 SDDIA_DETACHED_CORRELATION_ID
+- registro running+pid ANTES del ACK (AUT-335 intacto)
+
+workspace.rs bootstrap_workspace (pre-parche):
+- honra SDDIA_DETACHED_EXECUTION_ID
+- 0 lectura de correlacion
+
+main.rs catch_unwind(run_main) (pre-parche):
+- Ok(Err) / panic → envelope de fallo
+- 0 upsert ledger failed si hijo detach aborta tras ACK y antes de fase
+
+execution_registry.rs:
+- active_execution_entry* sin death_reason ni correlation_id
+
+F1 727f8de1-4875-4cb3-a7e7-f11cf64cc9a0:
+- indice: status=running process_name=bug-fix SIN death_reason
+- sddia-qa execution-status --json --execution-id 727f8de1-4875-4cb3-a7e7-f11cf64cc9a0:
+  {"success":true,"lifecycle":{"process_alive":false,"is_terminal":false},"verdict":null,"blocked_phase":null,"blocking_findings":[],"entry":{"status":"running"}}
+  SIN clave death_reason
+- workspace execution_report.json: ausente
+
+## Oraculos actuales (verdes de regresion; cero vacuna aut345_)
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut335_
+running 8 tests — 8 passed; 0 failed; 1343 filtered out
+
+cmd: ... -p sddia-qa --lib aut336_
+running 11 tests — 11 passed; 0 failed; 151 filtered out
+
+cmd: ... -p execute-process --lib aut178_
+running 5 tests — 5 passed; 0 failed; 1346 filtered out
+
+cmd: ... -p execute-process --lib aut345_
+running 0 tests — 0 passed; 0 failed; 1351 filtered out
+
+cmd: ... -p sddia-qa --lib aut345_
+running 0 tests — 0 passed; 0 failed; 162 filtered out
+
+## Veredicto Ola 0
+
+ROJO documentado. Fuentes de producto aun no mutadas en este paso.
