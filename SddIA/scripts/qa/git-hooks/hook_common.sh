@@ -156,11 +156,27 @@ delta_paths_for_push() {
   git_run diff --name-only "${local_sha}"
 }
 
+delta_paths_vs_main() {
+  local local_sha="$1"
+  if [[ -z "$local_sha" ]] || is_delete_push "$local_sha"; then
+    return 0
+  fi
+  if git_run rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+    git_run diff --name-only "origin/main...${local_sha}"
+    return 0
+  fi
+  if git_run rev-parse --verify --quiet main >/dev/null 2>&1; then
+    git_run diff --name-only "main...${local_sha}"
+    return 0
+  fi
+  return 1
+}
+
 delta_class_for_paths() {
   local paths="$1"
   local path
   if [[ -z "${paths//[[:space:]]/}" ]]; then
-    printf 'passive'
+    printf 'active'
     return 0
   fi
   while IFS= read -r path; do

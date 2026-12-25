@@ -1951,9 +1951,13 @@ pub(crate) fn assemble_domain_process_subscriber_inputs(
                 json!(event.get("event_id").and_then(|v| v.as_str()).unwrap_or("")),
             );
             process_inputs.insert("author".into(), json!("eda-bus-watcher"));
-            if let Some(profile) = super::qa_profile::qa_profile_from_event_payload(event) {
-                process_inputs.insert("qa_profile".into(), json!(profile));
-            }
+            let payload_profile = super::qa_profile::qa_profile_from_event_payload(event);
+            let resolved = super::qa_profile::resolve_dispatch_qa_profile(
+                repo,
+                branch,
+                payload_profile.as_deref(),
+            );
+            process_inputs.insert("qa_profile".into(), json!(resolved));
             let pr_url = payload_obj.get("pr_url").and_then(|v| v.as_str());
             if let Some(url) = pr_url.map(str::trim).filter(|s| !s.is_empty()) {
                 process_inputs.insert("pr_url".into(), json!(url));

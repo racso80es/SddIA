@@ -301,6 +301,67 @@ pub fn upsert_active_execution(
     })
 }
 
+
+/// D11: death_reason corto, sin rutas absolutas de host, tope 512 B.
+pub fn sanitize_death_reason(raw: &str) -> String {
+    let s = raw.trim().replace('\n', " ").replace('\r', " ");
+    let mut cleaned = String::new();
+    for token in s.split_whitespace() {
+        if token.starts_with('/') || token.contains(":\\") {
+            cleaned.push_str("<path>");
+        } else {
+            cleaned.push_str(token);
+        }
+        cleaned.push(' ');
+    }
+    let mut out = cleaned.trim().to_string();
+    if out.is_empty() {
+        out = "process_not_alive".into();
+    }
+    if out.len() > 512 {
+        let mut end = 512;
+        while end > 0 && !out.is_char_boundary(end) {
+            end -= 1;
+        }
+        out.truncate(end);
+    }
+    out
+}
+
+/// D10: aborto detach pre-fase. No pisa cancelled ni terminal ya escrito.
+pub fn mark_running_failed_pre_phase(
+    repo: &Path,
+    execution_id: &str,
+    reason: &str,
+) -> Result<(), String> {
+    let eid = execution_id.trim();
+    validate_execution_id(eid)?;
+    let Some(existing) = lookup_active_execution(repo, eid)? else {
+        return Ok(());
+    };
+    let status = existing.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    if status != "running" {
+        return Ok(());
+    }
+    if let Some(ws) = existing.get("workspace_path").and_then(|v| v.as_str()) {
+        let ws_fs = workspace_fs_path(repo, ws);
+        match load_phase_reports(&ws_fs.to_string_lossy()) {
+            Ok(Some(arr)) if !arr.is_empty() => return Ok(()),
+            _ => {}
+        }
+    }
+    let death = sanitize_death_reason(reason);
+    update_active_execution_fields(
+        repo,
+        eid,
+        &json!({
+            "status": "failed",
+            "death_reason": death,
+        }),
+    )?;
+    Ok(())
+}
+
 /// Fusiona campos en una entrada existente preservando metadatos no incluidos en `patch`.
 pub fn update_active_execution_fields(
     repo: &Path,
@@ -556,7 +617,7 @@ pub(crate) fn flush_active_execution(
     let mut entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
     let existing = lookup_active_execution(repo, eid).ok().flatten();
     if let Some(existing) = existing.as_ref() {
-        for key in ["pid", "pgid", "async", "cancelled_at"] {
+        for key in ["pid", "pgid", "async", "cancelled_at", "death_reason"] {
             if let Some(v) = existing.get(key) {
                 entry[key] = v.clone();
             }

@@ -249,6 +249,62 @@ fn project_execution_diagnostics(repo: &Path, entry: &Value, status: &str) -> (V
     )
 }
 
+
+fn execution_report_error(ws_dir: &Path) -> Option<String> {
+    let doc = read_json_file(&ws_dir.join("execution_report.json"))?;
+    doc.get("error")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            doc.get("phases")
+                .and_then(|v| v.as_array())
+                .and_then(|phases| {
+                    phases.iter().rev().find_map(|p| {
+                        if phase_status(p) == Some("failed") {
+                            p.get("message")
+                                .or_else(|| p.get("error"))
+                                .and_then(|v| v.as_str())
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(str::to_string)
+                        } else {
+                            None
+                        }
+                    })
+                })
+        })
+}
+
+/// D12: death_reason solo si running && !process_alive; si no, null.
+fn project_death_reason(repo: &Path, entry: &Value, status: &str, process_alive: bool) -> Value {
+    if status != "running" || process_alive {
+        return Value::Null;
+    }
+    let from_index = entry
+        .get("death_reason")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let from_report = resolve_workspace_dir(repo, entry).and_then(|ws| execution_report_error(&ws));
+    let raw = from_index
+        .or(from_report)
+        .unwrap_or_else(|| "process_not_alive".to_string());
+    let sanitized = sanitize_owned(repo, &raw);
+    let clipped = if sanitized.len() > 512 {
+        let mut end = 512;
+        while end > 0 && !sanitized.is_char_boundary(end) {
+            end -= 1;
+        }
+        sanitized[..end].to_string()
+    } else {
+        sanitized
+    };
+    Value::String(clipped)
+}
+
 fn success_payload(repo: &Path, eid: &str, entry: &Value) -> Result<Value, ExecutionStatusError> {
     let status = entry
         .get("status")
@@ -263,15 +319,22 @@ fn success_payload(repo: &Path, eid: &str, entry: &Value) -> Result<Value, Execu
     let sanitized = sanitize_value(repo, entry.clone());
     let (verdict, blocked_phase, blocking_findings) =
         project_execution_diagnostics(repo, entry, &status);
+    let lifecycle = lifecycle_flags(&status, pgid, pid);
+    let process_alive = lifecycle
+        .get("process_alive")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let death_reason = project_death_reason(repo, entry, &status, process_alive);
     let body = json!({
         "schema_version": "1.0.0",
         "success": true,
         "execution_id": eid,
         "entry": sanitized,
-        "lifecycle": lifecycle_flags(&status, pgid, pid),
+        "lifecycle": lifecycle,
         "verdict": verdict,
         "blocked_phase": blocked_phase,
         "blocking_findings": blocking_findings,
+        "death_reason": death_reason,
         "output_schema": { "$id": SCHEMA_ID },
     });
     let raw = serde_json::to_string(&body).unwrap_or_default();
@@ -908,5 +971,102 @@ mod tests {
         assert_eq!(body["verdict"], Value::Null);
         assert_eq!(body["blocked_phase"], Value::Null);
         assert_eq!(body["blocking_findings"], json!([]));
+    }
+
+    fn seed_indexed_pid(
+        repo: &Path,
+        eid: &str,
+        process_name: &str,
+        ws: &str,
+        persist_ref: &str,
+        status: &str,
+        pid: u32,
+    ) {
+        assert_name_budget(eid);
+        let entry = active_execution_entry_extended(
+            process_name,
+            ws,
+            Some(persist_ref),
+            status,
+            &[],
+            Some(pid),
+            Some(pid),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+    }
+
+    #[test]
+    fn aut345_execution_status_death_reason_when_running_dead() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut345-dead-run";
+        let ws = ".SddIA/workspaces/bug-fix/aut345-dead/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        let abs = repo.join("secret/host-path").to_string_lossy().to_string();
+        write_ws_file(
+            &ws_dir,
+            "execution_report.json",
+            &serde_json::to_vec(&json!({"error": abs, "phases": []})).unwrap(),
+        );
+        let trap = format!("TRAP_DETACHED_TOKEN_345 {}", repo.join("trap/abs").display());
+        write_ws_file(&ws_dir, "detached.log", trap.as_bytes());
+        seed_indexed(repo, eid, "bug-fix", ws, "docs/fixes/aut-345", "running");
+        let body = collect_ok(repo, eid);
+        assert_eq!(body["lifecycle"]["process_alive"], false);
+        let reason = body["death_reason"].as_str().expect("death_reason");
+        assert!(!reason.is_empty());
+        let raw = serde_json::to_string(&body).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw), "{raw}");
+        assert!(!raw.contains(&abs), "{raw}");
+        assert!(!raw.contains("TRAP_DETACHED_TOKEN_345"), "{raw}");
+        assert_eq!(body["verdict"], Value::Null);
+        assert_eq!(body["blocked_phase"], Value::Null);
+        assert_eq!(body["blocking_findings"], json!([]));
+        let src = include_str!("execution_status.rs");
+        assert!(!src.contains("detached.log") || src.contains("aut336_detached_log_ignored"));
+        // product path must not read detached.log
+        let prod = src.split("#[cfg(test)]").next().unwrap();
+        assert!(!prod.contains("detached.log"));
+    }
+
+    #[test]
+    fn aut345_execution_status_death_reason_null_when_alive_or_terminal() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws_done = ".SddIA/workspaces/feature/aut345-done/";
+        fs::create_dir_all(repo.join(ws_done)).unwrap();
+        seed_indexed(
+            repo,
+            "aut345-completed",
+            "feature",
+            ws_done,
+            "docs/features/x",
+            "completed",
+        );
+        let done = collect_ok(repo, "aut345-completed");
+        assert_eq!(done["death_reason"], Value::Null);
+
+        let ws_run = ".SddIA/workspaces/feature/aut345-alive/";
+        fs::create_dir_all(repo.join(ws_run)).unwrap();
+        let pid = std::process::id();
+        seed_indexed_pid(
+            repo,
+            "aut345-alive",
+            "feature",
+            ws_run,
+            "docs/features/x",
+            "running",
+            pid,
+        );
+        let alive = collect_ok(repo, "aut345-alive");
+        if alive["lifecycle"]["process_alive"] == true {
+            assert_eq!(alive["death_reason"], Value::Null);
+        }
+        assert!(alive.get("death_reason").is_some());
+        assert_eq!(alive["verdict"], Value::Null);
+        assert_eq!(alive["blocking_findings"], json!([]));
     }
 }

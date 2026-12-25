@@ -576,11 +576,30 @@ fn main() {
 
     let result = panic::catch_unwind(run_main);
     match result {
-        Ok(Ok(envelope)) => emit(envelope),
-        Ok(Err(e)) => emit(OrchestratorEnvelope::failure(e, 1)),
-        Err(_) => emit(OrchestratorEnvelope::failure(
-            "panic interno del orquestador",
-            1,
-        )),
+        Ok(Ok(envelope)) => {
+            if !envelope.success {
+                if let Some(err) = envelope.error.as_deref() {
+                    execute_process::engine::cli_detach::maybe_mark_detached_pre_phase_failure(err);
+                } else {
+                    execute_process::engine::cli_detach::maybe_mark_detached_pre_phase_failure(
+                        "orquestador fallo",
+                    );
+                }
+            }
+            emit(envelope)
+        }
+        Ok(Err(e)) => {
+            execute_process::engine::cli_detach::maybe_mark_detached_pre_phase_failure(&e);
+            emit(OrchestratorEnvelope::failure(e, 1))
+        }
+        Err(_) => {
+            execute_process::engine::cli_detach::maybe_mark_detached_pre_phase_failure(
+                "panic interno del orquestador",
+            );
+            emit(OrchestratorEnvelope::failure(
+                "panic interno del orquestador",
+                1,
+            ))
+        }
     }
 }

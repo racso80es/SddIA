@@ -1156,6 +1156,9 @@ pub fn run_generic(
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
+    if process_name == "pull-request-review" {
+        super::qa_profile::upgrade_ppr_docs_only_if_branch_active(repo, &mut inputs);
+    }
     hydrate_persist_ref_from_active_execution(repo, &mut inputs)?;
     hydrate_project_slug_from_active_execution(repo, &mut inputs)?;
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;

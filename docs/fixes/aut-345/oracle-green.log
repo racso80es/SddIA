@@ -1,0 +1,84 @@
+# Oráculos post-parche AUT-345
+# timestamp: 2026-12-25T11:12:55Z  (sesión Tekton ejecución 5fb312ce-c3c4-475f-9c58-6113efe01e46)
+# vía: MCP run_check executable SddIA/target/release/sddia-qa
+# nota: run-cargo-test compiló perfil test/debug de las fuentes nuevas; no reconstruye las cápsulas release.
+
+## Vacunas aut345_
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut345_
+running 10 tests — 10 passed; 0 failed; 1351 filtered out
+- aut345_empty_paths_fail_closed_active
+- aut345_hook_d7_origin_main_and_empty_active
+- aut345_path_is_passive_mirrors_hook
+- aut345_detach_propagates_correlation_id
+- aut345_detach_child_marks_failed_pre_phase
+- aut345_watcher_unresolved_delta_fail_closed_full
+- aut345_ppr_upgrades_docs_only_when_branch_active
+- aut345_watcher_overrides_docs_only_on_active_delta
+- aut345_attestation_refuses_docs_only_on_active
+- aut345_watcher_keeps_docs_only_on_passive_delta
+
+cmd: ... -p sddia-qa --lib aut345_
+running 2 tests — 2 passed; 0 failed; 162 filtered out
+- aut345_execution_status_death_reason_when_running_dead
+- aut345_execution_status_death_reason_null_when_alive_or_terminal
+
+## Regresión
+
+cmd: ... -p execute-process --lib aut335_
+running 8 tests — 8 passed; 0 failed
+
+cmd: ... -p sddia-qa --lib aut336_
+running 11 tests — 11 passed; 0 failed
+(incluye aut336_detached_log_ignored y aut336_running_status_sentinels)
+
+cmd: ... -p execute-process --lib aut178_
+running 5 tests — 5 passed; 0 failed
+
+## F1 vivo (binario release pre-parche)
+
+cmd: sddia-qa execution-status --json --execution-id 727f8de1-4875-4cb3-a7e7-f11cf64cc9a0
+success true; status running; process_alive false; SIN clave death_reason
+Causa: cápsula release sddia-qa stale (source_drift). El lector parcheado solo corre en perfil test.
+
+## KA-TOR-01
+
+cmd: sddia-qa verify-compiled-capsules --json
+success: false; stale_count: 2
+- execute-process:source_drift
+- sddia-qa:source_drift
+profiles_checked: release, debug
+missing_count: 0
+
+## Rebuild
+
+cmd: cargo build --manifest-path SddIA/Cargo.toml --workspace
+NO EJECUTADO / Shell Rejected — CERBERO_DENY: executable not in whitelist
+
+cmd: cargo build --release --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa
+NO EJECUTADO / Shell Rejected — CERBERO_DENY: executable not in whitelist
+
+## Veredicto oráculos
+
+Vacunas y regresión citadas: verdes.
+KA-TOR-01 rebuild + verify-compiled-capsules: rojo / no materializado.
+
+## Re-validación IDE Tekton (2026-12-25T11:16:23Z)
+
+cmd: CARGO_TARGET_DIR=SddIA/target RUSTFLAGS=-Dwarnings cargo test -p execute-process -p sddia-qa --lib
+execute-process: 1360 passed; 0 failed; 1 ignored
+sddia-qa: 164 passed; 0 failed
+filtro aut345_: 12 passed (10 execute-process + 2 sddia-qa)
+
+cmd: cargo build --release -p execute-process -p sddia-qa
+exit: 0
+
+cmd: execute-process --seal-capsules names=[execute-process,sddia-qa] write_genome=false write_witness=true profile=release
+count_ok=2 count_err=0
+
+cmd: execute-process --seal-capsules ... profile=debug
+count_ok=2 count_err=0
+
+cmd: sddia-qa verify-compiled-capsules --json
+success=true binary_count=42 crate_count=42 stale_count=0 missing_count=0
+

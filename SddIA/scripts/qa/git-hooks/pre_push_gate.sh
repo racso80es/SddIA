@@ -18,7 +18,7 @@ run_evolution_gate() {
 handle_pre_push_pr_open() {
   local branch="$1" local_sha="$2" remote_sha="$3"
   local paths delta_class qa_profile qa_payload persist_ref
-  paths=$(delta_paths_for_push "$remote_sha" "$local_sha" || true)
+  paths=$(delta_paths_vs_main "$local_sha" || true)
   delta_class=$(delta_class_for_paths "$paths")
   HOOK_TIMING_DELTA_CLASS="$delta_class"
   if [[ "$delta_class" == "passive" ]]; then
@@ -149,7 +149,7 @@ main() {
   for entry in "${branch_shas[@]}"; do
     IFS='|' read -r branch local_sha remote_sha <<< "$entry"
     timing_branch="$branch"
-    paths=$(delta_paths_for_push "$remote_sha" "$local_sha" || true)
+    paths=$(delta_paths_vs_main "$local_sha" || true)
     delta_class=$(delta_class_for_paths "$paths")
     HOOK_TIMING_DELTA_CLASS="$delta_class"
     if [[ "$delta_class" == "passive" ]]; then

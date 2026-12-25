@@ -146,6 +146,19 @@ pub fn bootstrap_workspace(
         })
         .unwrap_or_else(|| Uuid::new_v4().to_string());
 
+    let correlation_id = process_inputs
+        .get("correlation_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("SDDIA_DETACHED_CORRELATION_ID")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+
     let ws_abs = if let Some(existing) = process_inputs
         .get("workspace_path")
         .and_then(|v| v.as_str())
@@ -174,6 +187,30 @@ pub fn bootstrap_workspace(
     if let Some(obj) = process_inputs.as_object_mut() {
         obj.insert("execution_id".into(), Value::String(execution_id.clone()));
         obj.insert("workspace_path".into(), Value::String(ws_str.clone()));
+        if let Some(cid) = correlation_id.as_ref() {
+            let blank = obj
+                .get("correlation_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_none();
+            if blank {
+                obj.insert("correlation_id".into(), Value::String(cid.clone()));
+            }
+        }
+    }
+    if let Some(obj) = state.as_object_mut() {
+        if let Some(cid) = correlation_id.as_ref() {
+            let blank = obj
+                .get("correlation_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_none();
+            if blank {
+                obj.insert("correlation_id".into(), Value::String(cid.clone()));
+            }
+        }
     }
 
     Ok(json!({

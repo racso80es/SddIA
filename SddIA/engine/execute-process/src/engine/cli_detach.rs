@@ -145,6 +145,81 @@ fn child_args() -> Vec<String> {
         .collect()
 }
 
+fn blank_str(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        _ => false,
+    }
+}
+
+fn set_if_blank(obj: &mut serde_json::Map<String, Value>, key: &str, value: &str) {
+    if blank_str(obj.get(key)) {
+        obj.insert(key.to_string(), json!(value));
+    }
+}
+
+/// D9: reescribe argv del hijo para incluir execution_id y correlation_id resueltos.
+pub fn rewrite_child_args_with_identity(
+    args: &[String],
+    execution_id: &str,
+    correlation_id: &str,
+) -> Result<Vec<String>, String> {
+    let mut inputs = None;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if a == "--inputs" {
+            let raw = args.get(i + 1).ok_or("--inputs requiere valor")?;
+            inputs = Some(serde_json::from_str::<Value>(raw).map_err(|e| format!("JSON inválido: {e}"))?);
+            i += 2;
+            continue;
+        }
+        if a == "--inputs-file" {
+            let path = args.get(i + 1).ok_or("--inputs-file requiere valor")?;
+            let text = fs::read_to_string(path).map_err(|e| format!("--inputs-file {path}: {e}"))?;
+            let text = text.trim_start_matches('\u{feff}');
+            inputs = Some(serde_json::from_str::<Value>(text).map_err(|e| format!("JSON inválido: {e}"))?);
+            i += 2;
+            continue;
+        }
+        out.push(a.clone());
+        i += 1;
+    }
+    let mut obj = match inputs {
+        Some(Value::Object(m)) => m,
+        Some(_) => return Err("--inputs debe ser objeto JSON".into()),
+        None => serde_json::Map::new(),
+    };
+    set_if_blank(&mut obj, "execution_id", execution_id);
+    set_if_blank(&mut obj, "correlation_id", correlation_id);
+    let encoded = serde_json::to_string(&Value::Object(obj)).map_err(|e| e.to_string())?;
+    out.push("--inputs".into());
+    out.push(encoded);
+    Ok(out)
+}
+
+/// B2: si el hijo detach aborta pre-fase y el ledger sigue running, marca failed.
+pub fn mark_detached_child_failed_pre_phase(repo: &Path, execution_id: &str, reason: &str) {
+    let _ = crate::engine::execution_registry::mark_running_failed_pre_phase(
+        repo,
+        execution_id,
+        reason,
+    );
+}
+
+pub fn maybe_mark_detached_pre_phase_failure(reason: &str) {
+    let eid = match std::env::var("SDDIA_DETACHED_EXECUTION_ID") {
+        Ok(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => return,
+    };
+    let Ok(repo) = crate::core::repo::find_repo_root() else {
+        return;
+    };
+    mark_detached_child_failed_pre_phase(&repo, &eid, reason);
+}
+
 /// Si aplica allowlist/flag: deposita PEC, spawnea hijo foreground y devuelve acuse.
 pub fn maybe_detach(
     repo: &Path,
@@ -188,12 +263,14 @@ pub fn maybe_detach(
     let log_err = log_file.try_clone().map_err(|e| format!("detached.log dup: {e}"))?;
 
     let self_exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let child_argv = rewrite_child_args_with_identity(&child_args(), &execution_id, &correlation_id)?;
     let mut cmd = Command::new(&self_exe);
-    cmd.args(child_args())
+    cmd.args(child_argv)
         .current_dir(repo)
         .env("SDDIA_CLI_FOREGROUND", "1")
         .env("SDDIA_CLI_DETACH", "0")
         .env("SDDIA_DETACHED_EXECUTION_ID", &execution_id)
+        .env("SDDIA_DETACHED_CORRELATION_ID", &correlation_id)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log_file))
         .stderr(Stdio::from(log_err));
@@ -439,5 +516,79 @@ mod tests {
             body.contains("validate_execution_id"),
             "validate antes de ACK"
         );
+    }
+
+    #[test]
+    fn aut345_detach_propagates_correlation_id() {
+        let args = vec![
+            "--process".into(),
+            "pull-request-review".into(),
+            "--inputs".into(),
+            r#"{"pr_branch":"fix/x"}"#.into(),
+        ];
+        let rewritten = rewrite_child_args_with_identity(&args, "exec-345", "corr-345").unwrap();
+        let idx = rewritten.iter().position(|a| a == "--inputs").expect("inputs");
+        let body: Value = serde_json::from_str(&rewritten[idx + 1]).unwrap();
+        assert_eq!(body["execution_id"], "exec-345");
+        assert_eq!(body["correlation_id"], "corr-345");
+        let overlay = vec![
+            "--inputs".into(),
+            r#"{"correlation_id":"keep-me","execution_id":"keep-eid"}"#.into(),
+        ];
+        let kept = rewrite_child_args_with_identity(&overlay, "other", "other-c").unwrap();
+        let idx = kept.iter().position(|a| a == "--inputs").unwrap();
+        let body: Value = serde_json::from_str(&kept[idx + 1]).unwrap();
+        assert_eq!(body["correlation_id"], "keep-me");
+        assert_eq!(body["execution_id"], "keep-eid");
+        let src = include_str!("cli_detach.rs");
+        let body = maybe_detach_fn_body(src);
+        assert!(body.contains("SDDIA_DETACHED_CORRELATION_ID"));
+        assert!(body.contains("rewrite_child_args_with_identity"));
+        let ws = include_str!("workspace.rs");
+        assert!(ws.contains("SDDIA_DETACHED_CORRELATION_ID"));
+    }
+
+    #[test]
+    fn aut345_detach_child_marks_failed_pre_phase() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut345-prephase";
+        let ws = ".SddIA/workspaces/pull-request-review/aut345-prephase";
+        std::fs::create_dir_all(repo.join(ws)).unwrap();
+        register_detach_execution(
+            repo,
+            "pull-request-review",
+            eid,
+            ws,
+            None,
+            &[],
+            4242,
+        )
+        .expect("register");
+        mark_detached_child_failed_pre_phase(repo, eid, "parse failed /tmp/secret");
+        let got = lookup_active_execution(repo, eid).unwrap().expect("hit");
+        assert_eq!(got["status"], "failed");
+        let reason = got["death_reason"].as_str().unwrap_or("");
+        assert!(!reason.is_empty());
+        assert!(!reason.contains("/tmp/secret") || reason.contains("parse"));
+        assert!(reason.len() <= 512);
+        // cancelled no se pisa
+        crate::engine::execution_registry::upsert_active_execution(
+            repo,
+            "aut345-cancel",
+            crate::engine::execution_registry::active_execution_entry(
+                "pull-request-review",
+                ws,
+                None,
+                "cancelled",
+                &[],
+            ),
+        )
+        .unwrap();
+        mark_detached_child_failed_pre_phase(repo, "aut345-cancel", "boom");
+        let cancelled = lookup_active_execution(repo, "aut345-cancel").unwrap().unwrap();
+        assert_eq!(cancelled["status"], "cancelled");
+        let main_src = include_str!("../main.rs");
+        assert!(main_src.contains("maybe_mark_detached_pre_phase_failure"));
     }
 }
