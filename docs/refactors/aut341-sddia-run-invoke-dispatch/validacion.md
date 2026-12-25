@@ -42,9 +42,9 @@ non_blocking_findings:
 - sddia-invoke emite THERMODYNAMIC-TOLL-EMERGENCY aduana ports not installed
 - cargo test --lib con SDDIA_LLM_ACTIVE_PROVIDER=cursor contamina aut293 roundtrip
 validated_base_sha: 0573b26d108d86417eb0113202a2c4dc55ffc053
-validated_head_sha: 7549415afe9ef7f2c14f8c6569c17585fcb00149
-validated_tree_sha: 9dc3304551e542f9be051921742502bc7058eb6f
-diff_digest: sha256:8724693d6004f2f3d4ab1190c9127ffb8aafa8149f635cb2785f4ac74e1ed169
+validated_head_sha: 0cb34978eb68f3e2a493a11f9ebc3229c7c56119
+validated_tree_sha: 8224b7d3bc6aac381d9058b0fb6bd0950743b46c
+diff_digest: sha256:86fc7a80f86c09079a6a21a920d364b03ae292807654a1383876ddcb787ef408
 ---
 
 # Validacion — aut341-sddia-run-invoke-dispatch (AUT-341)
