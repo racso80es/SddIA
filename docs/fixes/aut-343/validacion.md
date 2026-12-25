@@ -9,7 +9,7 @@ pbi_ref: AUT-343
 process: bug-fix
 execution_id: bf72f7a4-0fd7-48b9-bb5d-5c3cc4c47388
 validated_base_sha: 857d7cf2d9eaeb863ad81f2870a5effc11c79cce
-validated_head_sha: HEAD
+validated_head_sha: 71cdb680479b51e24dea5ad07e041b2d8c633d5b
 checks:
   AC-1: APTO
   AC-2: APTO
