@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-344
 created: "2026-12-25"
 process: bug-fix
@@ -7,7 +8,6 @@ branch_name: fix/aut-344
 persist_ref: docs/fixes/aut-344
 pbi_ref: AUT-344
 tracker_ref: AUT-344
-execution_id: "0551f3c4-4c4f-463a-88f5-cb00961e0e86"
 agent: tekton
 status: executed
 verdict: ok
@@ -17,8 +17,8 @@ phases_closed:
   - t2_resume_exempt_seeds
   - t3_no_apto_blocks_dcc
   - t4_verify_close
+execution_id: "52d9f653-40fd-45ec-a2ff-47acd6544287"
 ---
-
 # Ejecución — AUT-344
 
 ## t0_ola0_red

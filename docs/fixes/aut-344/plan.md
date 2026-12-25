@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-344
 created: "2026-12-25"
 process: bug-fix
@@ -6,7 +7,6 @@ branch_name: fix/aut-344
 persist_ref: docs/fixes/aut-344
 tracker_ref: AUT-344
 pbi_ref: AUT-344
-execution_id: "0551f3c4-4c4f-463a-88f5-cb00961e0e86"
 agent: dedalo
 phase: design
 status: blueprint-ready
@@ -30,8 +30,8 @@ phases:
   - id: t4_verify_close
     name: Vacunas, rebuild y oráculos verdes
     status: done
+execution_id: "52d9f653-40fd-45ec-a2ff-47acd6544287"
 ---
-
 # Plan — AUT-344
 
 Blueprint alineado a `spec.md`. Un commit por tarea vía `skill:git-manager`. Tekton marca forja en `execution.md`.
