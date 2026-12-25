@@ -17,7 +17,7 @@ use super::execution_workspace_report;
 use super::thermodynamic;
 use super::execution_registry::{
     flush_active_execution, hydrate_persist_ref_from_active_execution,
-    resume_exempt_required_keys, stop_after_from_inputs,
+    hydrate_project_slug_from_active_execution, resume_exempt_required_keys, stop_after_from_inputs,
 };
 use super::executor::final_active_status_from_reports;
 use super::workspace::bootstrap_workspace;
@@ -1212,6 +1212,7 @@ fn run_generic(
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
     hydrate_persist_ref_from_active_execution(repo, &mut inputs)?;
+    hydrate_project_slug_from_active_execution(repo, &mut inputs)?;
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
     let template = workspace_template(process_def)?;
     let optional = resume_exempt_required_keys(repo, process_name, &template, &inputs);

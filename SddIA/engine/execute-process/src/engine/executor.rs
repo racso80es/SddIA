@@ -4,8 +4,9 @@ use super::execution_workspace_report;
 use super::thermodynamic;
 use super::workspace::bootstrap_workspace;
 use super::execution_registry::{
-    design_artifacts_ready, hydrate_persist_ref_from_active_execution, load_phase_reports,
-    phase_id_of, persist_phase_reports_atomic, resume_exempt_required_keys, resume_requested,
+    design_artifacts_ready, hydrate_persist_ref_from_active_execution,
+    hydrate_project_slug_from_active_execution, load_phase_reports, phase_id_of,
+    persist_phase_reports_atomic, resume_exempt_required_keys, resume_requested,
     stop_after_from_inputs,
 };
 use super::workspace_init::{
@@ -316,6 +317,18 @@ fn skipped_barrier_entry_reason(phase: &Value, prior_status: &str, reason: &str)
     })
 }
 
+fn blocked_validation_no_apto_delivery_entry(phase: &Value) -> Value {
+    json!({
+        "phase_name": phase.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+        "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
+        "status": "blocked",
+        "handler": "feature-delivery-close",
+        "friction_id": "validacion_not_apto",
+        "reason": "validation_no_apto",
+        "skipped": false,
+    })
+}
+
 fn barrier_from_phase_entry(
     entry: &Value,
     agent_only: bool,
@@ -417,7 +430,9 @@ fn flush_active(
 
 /// AUT-232: ledger `active-executions.json` durante el bucle de fases.
 pub(crate) fn idx_active_status_from_barrier(barrier_prior: bool, barrier_reason: &str) -> &'static str {
-    if barrier_prior
+    if barrier_prior && barrier_reason == "validation_no_apto" {
+        "blocked"
+    } else if barrier_prior
         && (barrier_reason == "stop_after" || barrier_reason == "prior_agent_phase_not_executed")
     {
         "awaiting_agents"
@@ -1142,6 +1157,7 @@ pub fn run_generic(
 ) -> Result<OrchestratorEnvelope, String> {
     let mut inputs = process_inputs.clone();
     hydrate_persist_ref_from_active_execution(repo, &mut inputs)?;
+    hydrate_project_slug_from_active_execution(repo, &mut inputs)?;
     apply_deterministic_process_defaults(repo, process_name, process_def, &mut inputs)?;
     let template = workspace_template(process_def)?;
     let optional = resume_exempt_required_keys(repo, process_name, &template, &inputs);
@@ -1244,20 +1260,45 @@ pub fn run_generic(
             break;
         }
         if let Some(prior) = barrier_prior.as_deref() {
-            let skip = if agent_only {
-                true
-            } else if verification_allowed_despite_barrier(phase_name, process_name, repo, &inputs_mut)
-            {
-                false
+            if barrier_reason == "validation_no_apto" {
+                if phase_name == "Cierre de entrega" {
+                    let mut blocked = blocked_validation_no_apto_delivery_entry(phase);
+                    attach_phase_id(&mut blocked, phase);
+                    phase_reports[idx] = blocked;
+                    flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
+                    continue;
+                }
+                if phase_name != "Cierre documental en rama" {
+                    let skip = agent_only || is_verify_or_close_phase(phase_name);
+                    if skip {
+                        let mut skipped =
+                            skipped_barrier_entry_reason(phase, prior, barrier_reason);
+                        attach_phase_id(&mut skipped, phase);
+                        phase_reports[idx] = skipped;
+                        flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
+                        continue;
+                    }
+                }
             } else {
-                is_verify_or_close_phase(phase_name)
-            };
-            if skip {
-                let mut skipped = skipped_barrier_entry_reason(phase, prior, barrier_reason);
-                attach_phase_id(&mut skipped, phase);
-                phase_reports[idx] = skipped;
-                flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
-                continue;
+                let skip = if agent_only {
+                    true
+                } else if verification_allowed_despite_barrier(
+                    phase_name,
+                    process_name,
+                    repo,
+                    &inputs_mut,
+                ) {
+                    false
+                } else {
+                    is_verify_or_close_phase(phase_name)
+                };
+                if skip {
+                    let mut skipped = skipped_barrier_entry_reason(phase, prior, barrier_reason);
+                    attach_phase_id(&mut skipped, phase);
+                    phase_reports[idx] = skipped;
+                    flush_reports(repo, workspace_path_str.as_deref(), &phase_reports);
+                    continue;
+                }
             }
         }
 
@@ -1455,6 +1496,19 @@ pub fn run_generic(
                 barrier_prior = Some(prior);
                 barrier_reason = reason;
             }
+        }
+        if phase_name == "Verificación"
+            && process_has_doc_cascade_delivery(process_name)
+            && super::lifecycle_phase_action::validacion_blocks_delivery_close(repo, &inputs_mut)
+        {
+            barrier_prior = Some(
+                entry
+                    .get("status")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("executed")
+                    .to_string(),
+            );
+            barrier_reason = "validation_no_apto";
         }
         if entry_is_interrupted(&entry) || super::process_signals::process_interrupted() {
             let mut fixed = entry;
@@ -2738,5 +2792,30 @@ mod tests {
         let exec_prior = json!({"phase_id": "execution", "status": "blocked"});
         let gate = resume_skip_or_block(repo, "bug-fix", &execution, &exec_prior, &inputs);
         assert!(gate.is_ok());
+    }
+
+    #[test]
+    fn aut344_validation_no_apto_barrier_blocks_delivery_close_phase() {
+        let phase = json!({
+            "name": "Cierre de entrega",
+            "delegates_to": ["action:delivery-close-cycle"]
+        });
+        let blocked = blocked_validation_no_apto_delivery_entry(&phase);
+        assert_eq!(blocked["status"], "blocked");
+        assert_eq!(blocked["friction_id"], "validacion_not_apto");
+        assert_eq!(blocked["reason"], "validation_no_apto");
+        let reports = vec![
+            json!({"phase_name": "Verificación", "status": "executed"}),
+            json!({"phase_name": "Cierre documental en rama", "status": "executed", "skipped": true}),
+            blocked,
+        ];
+        assert_eq!(final_active_status_from_reports(&reports, false), "blocked");
+        assert_eq!(
+            idx_active_status_from_barrier(true, "validation_no_apto"),
+            "blocked"
+        );
+        let src = include_str!("executor.rs");
+        assert!(src.contains("validacion_blocks_delivery_close"));
+        assert!(src.contains("validation_no_apto"));
     }
 }

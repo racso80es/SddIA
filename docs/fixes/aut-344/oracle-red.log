@@ -1,0 +1,76 @@
+# Ola 0 — oráculos en rojo AUT-344 (KZ-PRM-01)
+# timestamp: 2026-12-25T09:54Z
+# persist_ref: docs/fixes/aut-344 (PersistKind::Fix; sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-344)
+# PBI canal: .SddIA/state/tracker-outbound/AUT-344.jsonl (cuerpo Linear no materializado como fichero local)
+# ejecucion: 0551f3c4-4c4f-463a-88f5-cb00961e0e86 process_name=bug-fix status=running SIN async / SIN pid
+# workspace: agent_stream.ndjson, heartbeat.json, phase_reports.json — SIN async_inputs.json
+# baseline git (MCP git_status → git-manager):
+#   ?? docs/audits/AUT-344.md
+#   ?? docs/fixes/aut-344/
+# oraculo tests: SddIA/target/release/sddia-qa (basename sddia-qa; PATH bare no encontrado)
+
+## D1 — run_resume sync pierde project_slug
+
+cli_async.rs run_resume (pre-parche):
+- async_inputs.json ausente → inputs = {}
+- overlay CLI opcional
+- inyecta resume=true + execution_id
+- hydrate_persist_ref_from_active_execution (AUT-279) — SI
+- hydrate project_slug — NO existe
+- run_process sin slug → agent_runtime no resuelve project_root → payload sin mcp_servers (has_mcp / use_mcp=False)
+
+execution_registry.rs (pre-parche):
+- active_execution_entry* NO declara project_slug
+- flush_active_execution copia persist_ref y NO project_slug
+- resume_exempt_required_keys: solo process_name=="bug-fix" → ["bug_summary"]; feature/refactorization → []
+- hydrate_persist_ref_from_active_execution existe; hydrate_project_slug_from_active_execution NO existe
+
+executor.rs / residual_runner.rs run_generic (pre-parche):
+- orden: hydrate persist_ref → defaults → resume_exempt_required_keys → validate_process_inputs_ex
+- SIN hydrate project_slug antes de defaults
+
+indice vivo .SddIA/state/active-executions.json:
+- 420 entradas
+- 0 con clave project_slug
+- esta ejecucion 0551f3c4-…: persist_ref=docs/fixes/aut-344, sin project_slug, sin async, sin pid
+
+resume feature sin feature_name / refactorization sin semillas: INPUT_VALIDATION (waiver ciego fuera de bug-fix)
+
+## D2 — ValidationNoApto no frena delivery_close
+
+lifecycle_phase_action.rs maybe_apply_validation_from_validacion:
+- global != APTO → LifecycleMilestone::ValidationNoApto (tracker In Progress)
+- NO arma barrera de fases; validacion_blocks_delivery_close NO existe
+
+executor.rs:
+- tras Verificacion aplica lifecycle_validation y el bucle CONTINUA
+- Cierre documental / Cierre de entrega siguen si no hay barrera agent-only
+
+phase_capsules.rs:
+- capsule_feature_pbi_archive: global != APTO → status executed + skipped (no corta DCC)
+- capsule_feature_invoke_delivery_close: solo exige que exista validacion.md; luego invoke_process_full("delivery-close-cycle")
+- NO exige global APTO; snapshot/evolution de DCC ocurren antes del sello diff
+
+## Oraculos actuales (verdes de regresion; cero vacuna aut344_)
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut237_
+running 6 tests — 6 passed; 0 failed; 1334 filtered out
+
+cmd: ... aut279_
+running 4 tests — 4 passed; 0 failed; 1336 filtered out
+
+cmd: ... aut75_argos
+running 2 tests — 2 passed; 0 failed; 1338 filtered out
+
+cmd: ... aut288_
+running 1 test — 1 passed; 0 failed; 1339 filtered out
+
+cmd: ... aut290_resume
+running 1 test — 1 passed; 0 failed; 1339 filtered out
+
+cmd: ... aut344_
+running 0 tests — 0 passed; 0 failed; 1340 filtered out
+
+## Veredicto Ola 0
+
+ROJO documentado. Fuentes de producto aun no mutadas en este paso.
