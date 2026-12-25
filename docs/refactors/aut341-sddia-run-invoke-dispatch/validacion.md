@@ -1,6 +1,6 @@
 ---
 feature_name: aut341-sddia-run-invoke-dispatch
-created: "2026-12-25"
+created: 2026-12-25
 process: refactorization
 phase: Verificacion
 agent: argos
@@ -10,8 +10,8 @@ persist_ref: docs/refactors/aut341-sddia-run-invoke-dispatch
 tracker_ref: AUT-341
 pbi_ref: AUT-341
 document_id: PBI-CORE-MOTOR-OLA1-SDDIA-RUN-ROUTING
-execution_id: "44646ba9-19b9-4536-af28-e11e74f70d3c"
-refinement_execution_id: "1a8b033b-093a-4c00-8238-9e67a7d6c11c"
+execution_id: 44646ba9-19b9-4536-af28-e11e74f70d3c
+refinement_execution_id: 1a8b033b-093a-4c00-8238-9e67a7d6c11c
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -31,18 +31,20 @@ checks:
   gate_no_env_bypass: APTO
   ka_tor_01: APTO
 git_changes:
-  - sddia-run.sh
-  - SddIA/scripts/common/sddia_shell_lib.sh
-  - SddIA/engine/execute-process/src/main.rs
-  - SddIA/engine/execute-process/src/engine/sddia_run_wrapper_tests.rs
-  - docs/audits/AUT-341.md
-  - docs/refactors/aut341-sddia-run-invoke-dispatch/
+- sddia-run.sh
+- SddIA/scripts/common/sddia_shell_lib.sh
+- SddIA/engine/execute-process/src/main.rs
+- SddIA/engine/execute-process/src/engine/sddia_run_wrapper_tests.rs
+- docs/audits/AUT-341.md
+- docs/refactors/aut341-sddia-run-invoke-dispatch/
 blocking_findings: []
 non_blocking_findings:
-  - "sddia-invoke emite THERMODYNAMIC-TOLL-EMERGENCY aduana ports not installed"
-  - "cargo test --lib con SDDIA_LLM_ACTIVE_PROVIDER=cursor contamina aut293 roundtrip"
-validated_base_sha: "0573b26d108d86417eb0113202a2c4dc55ffc053"
-validated_head_sha: "a36436a6f4d10adc3b9a66ecf98007bfa20be9f7"
+- sddia-invoke emite THERMODYNAMIC-TOLL-EMERGENCY aduana ports not installed
+- cargo test --lib con SDDIA_LLM_ACTIVE_PROVIDER=cursor contamina aut293 roundtrip
+validated_base_sha: 0573b26d108d86417eb0113202a2c4dc55ffc053
+validated_head_sha: 7549415afe9ef7f2c14f8c6569c17585fcb00149
+validated_tree_sha: 9dc3304551e542f9be051921742502bc7058eb6f
+diff_digest: sha256:8724693d6004f2f3d4ab1190c9127ffb8aafa8149f635cb2785f4ac74e1ed169
 ---
 
 # Validacion — aut341-sddia-run-invoke-dispatch (AUT-341)
