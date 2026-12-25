@@ -9,7 +9,7 @@ pbi_ref: AUT-343
 process: bug-fix
 execution_id: bf72f7a4-0fd7-48b9-bb5d-5c3cc4c47388
 validated_base_sha: 857d7cf2d9eaeb863ad81f2870a5effc11c79cce
-validated_head_sha: 301a3d66ec5ecf7b89392a458fadc0b443e42317
+validated_head_sha: 290b70e0ef343e3ccec06c864de07458d932aa14
 checks:
   AC-1: APTO
   AC-2: APTO
@@ -22,8 +22,8 @@ non_blocking_findings:
 - PROVIDER_USAGE_TEST_FAILS_ON_MAIN_BASELINE
 - BUG_FIX_ORCHESTRATOR_RESUME_TERMINAL_AFTER_AGENT_TIMEOUT
 - EXECUTE_PROCESS_LIB_SUITE_NOT_RERUN_FULL
-validated_tree_sha: 18936c96263169fe31428c6dc3fd5b6b8ac6bbab
-diff_digest: sha256:6e3e77cc9a470b531f02e4af79df4c79e83aa3bec56e3b0e7663b948eab39eb0
+validated_tree_sha: 2e1cda545d2b7c137bab50497f2a628d7a165beb
+diff_digest: sha256:45b0d7a9c196706367cfc0794abd49d03d2b14e82069375f6bd5d8d343024cdc
 ---
 
 # Validación — AUT-343
