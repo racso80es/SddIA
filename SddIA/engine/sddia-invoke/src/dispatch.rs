@@ -36,6 +36,7 @@ fn run_cli_inner<D: CapabilityDispatch>(
     dispatch: &D,
     argv: &[String],
 ) -> Result<i32, String> {
+    crate::ports::boot_aduana_ports();
     let cli = crate::cli::parse_cli(argv)?;
     let payload = resolve_payload(&cli, argv)?;
     let repo = find_repo_root()?;

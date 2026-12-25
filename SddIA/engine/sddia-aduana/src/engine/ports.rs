@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 #[cfg(test)]
-use std::sync::Mutex;
+use std::cell::RefCell;
 
 pub type ProcessDef = std::collections::HashMap<String, serde_yaml::Value>;
 
@@ -137,7 +137,9 @@ impl AduanaPorts for NoopPorts {
 static PORTS: OnceLock<Arc<dyn AduanaPorts>> = OnceLock::new();
 
 #[cfg(test)]
-static TEST_PORTS: Mutex<Option<Arc<dyn AduanaPorts>>> = Mutex::new(None);
+thread_local! {
+    static TEST_PORTS: RefCell<Option<Arc<dyn AduanaPorts>>> = const { RefCell::new(None) };
+}
 
 pub fn install_ports(ports: Arc<dyn AduanaPorts>) {
     let _ = PORTS.set(ports);
@@ -145,12 +147,12 @@ pub fn install_ports(ports: Arc<dyn AduanaPorts>) {
 
 #[cfg(test)]
 pub fn install_ports_for_test(ports: Arc<dyn AduanaPorts>) {
-    *TEST_PORTS.lock().unwrap() = Some(ports);
+    TEST_PORTS.with(|slot| *slot.borrow_mut() = Some(ports));
 }
 
 pub fn ports() -> Arc<dyn AduanaPorts> {
     #[cfg(test)]
-    if let Some(p) = TEST_PORTS.lock().unwrap().clone() {
+    if let Some(p) = TEST_PORTS.with(|slot| slot.borrow().clone()) {
         return p;
     }
     PORTS
