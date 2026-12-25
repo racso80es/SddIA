@@ -8,8 +8,8 @@ use crate::envelope::OrchestratorEnvelope;
 use crate::engine::diff_seal::path_str_for_json;
 use crate::engine::execution_registry::{
     active_execution_entry_extended, hydrate_persist_ref_from_active_execution,
-    lookup_active_execution, stop_after_from_inputs, update_active_execution_fields,
-    upsert_active_execution, validate_execution_id,
+    hydrate_project_slug_from_active_execution, lookup_active_execution, stop_after_from_inputs,
+    update_active_execution_fields, upsert_active_execution, validate_execution_id,
 };
 use crate::engine::process_signals::terminate_process_group;
 use crate::engine::run_process;
@@ -353,6 +353,9 @@ pub fn run_resume(repo: &Path, args: &[String], flags: &LifecycleCliFlags) -> Or
     if let Err(e) = hydrate_persist_ref_from_active_execution(repo, &mut inputs) {
         return envelope_error("STORE_ERROR", &e, None);
     }
+    if let Err(e) = hydrate_project_slug_from_active_execution(repo, &mut inputs) {
+        return envelope_error("STORE_ERROR", &e, None);
+    }
     if flags.async_boot {
         return run_async_boot_with_inputs(repo, args, &process_name, flags, Some(inputs));
     }
@@ -478,7 +481,7 @@ fn run_async_boot_with_inputs(
     });
     let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
     let stop_after = stop_after_from_inputs(&inputs).unwrap_or_default();
-    let entry = active_execution_entry_extended(
+    let mut entry = active_execution_entry_extended(
         &canonical,
         &ws_ledger,
         pref,
@@ -489,6 +492,14 @@ fn run_async_boot_with_inputs(
         true,
         None,
     );
+    if let Some(slug) = inputs
+        .get("project_slug")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        entry["project_slug"] = json!(slug);
+    }
     if let Err(e) = upsert_active_execution(repo, &eid, entry) {
         let _ = terminate_process_group(pgid, DEFAULT_GRACE_MS);
         return envelope_error("STORE_ERROR", &e, None);
@@ -795,5 +806,19 @@ mod tests {
             .and_then(|d| d.get("error_code"))
             .and_then(|v| v.as_str());
         assert_ne!(code, Some("ILLEGAL_STATE_TRANSITION"));
+    }
+
+    #[test]
+    fn aut344_run_resume_calls_hydrate_project_slug() {
+        let src = include_str!("cli_async.rs");
+        let start = src.find("pub fn run_resume(").expect("run_resume");
+        let body = &src[start..];
+        let persist = body
+            .find("hydrate_persist_ref_from_active_execution")
+            .expect("persist hydrate");
+        let slug = body
+            .find("hydrate_project_slug_from_active_execution")
+            .expect("slug hydrate");
+        assert!(persist < slug);
     }
 }

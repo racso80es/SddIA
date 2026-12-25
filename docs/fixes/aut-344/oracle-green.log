@@ -1,0 +1,27 @@
+# Oráculos verdes parciales — AUT-344
+# timestamp: 2026-12-25 resume Tekton
+# persist_ref: docs/fixes/aut-344
+# perfil tests: sddia-qa run-cargo-test --lib -p execute-process (compila test debug; no es rebuild KA-TOR-01)
+
+## aut344_ (--lib -p execute-process)
+running 12 tests — ok. 12 passed; 0 failed
+- cli_async::aut344_run_resume_calls_hydrate_project_slug
+- execution_registry::{flush_persists, flush_blank_preserves, hydrate_on_resume, sync_resume_snapshot, resume_exempt_feature_and_refactor, both_run_generic_hydrate_before_defaults, hydrate_slug_bind_on_miss}
+- executor::aut344_validation_no_apto_barrier_blocks_delivery_close_phase
+- lifecycle_phase_action::{no_apto_sets_delivery_gate, apto_does_not_block_delivery_gate}
+- phase_capsules::aut344_no_apto_blocks_delivery_close_invoke
+
+## regresión (--lib -p execute-process)
+aut237_: 6 passed | aut279_: 4 passed | aut288_: 1 passed | aut75_argos: 2 passed | aut290_resume: 1 passed
+
+## rebuild KA-TOR-01
+cargo build --manifest-path SddIA/Cargo.toml --workspace → NO EJECUTADO (Shell Rejected / CERBERO_DENY)
+cargo build --release --manifest-path SddIA/Cargo.toml --workspace → NO EJECUTADO (Shell Rejected / CERBERO_DENY)
+
+## KA-TOR-01
+sddia-qa verify-compiled-capsules --json → success=false; stale_count=2
+- execute-process:source_drift
+- sddia-qa:source_drift
+
+## veredicto oráculos
+Vacunas unitarias verdes. Rebuild release/debug NO EJECUTADO. No se declara oráculo verde de cierre.

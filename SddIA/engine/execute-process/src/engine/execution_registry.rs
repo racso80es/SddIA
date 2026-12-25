@@ -103,16 +103,22 @@ pub fn resume_exempt_required_keys(
     workspace_template: &str,
     inputs: &Value,
 ) -> Vec<&'static str> {
-    if process_name != "bug-fix" || !resume_requested(inputs) {
+    if !resume_requested(inputs) {
         return Vec::new();
     }
+    let keys: Vec<&'static str> = match process_name {
+        "bug-fix" => vec!["bug_summary"],
+        "feature" => vec!["feature_name"],
+        "refactorization" => vec!["refactor_goal", "refined_constraints"],
+        _ => return Vec::new(),
+    };
     let Some(ws) =
         resolve_workspace_path_for_seed_waiver(repo, process_name, workspace_template, inputs)
     else {
         return Vec::new();
     };
     if workspace_initialized_for_seed_waiver(&ws) {
-        vec!["bug_summary"]
+        keys
     } else {
         Vec::new()
     }
@@ -282,6 +288,14 @@ pub fn upsert_active_execution(
             .get_mut("executions")
             .and_then(|v| v.as_object_mut())
             .ok_or_else(|| "active-executions.json inválido".to_string())?;
+        let mut entry = entry;
+        if usable_project_slug_from_value(entry.get("project_slug")).is_none() {
+            if let Some(existing) = executions.get(eid) {
+                if let Some(prev) = usable_project_slug_from_value(existing.get("project_slug")) {
+                    entry["project_slug"] = json!(prev);
+                }
+            }
+        }
         executions.insert(eid.to_string(), entry);
         Ok(())
     })
@@ -380,6 +394,97 @@ pub fn hydrate_persist_ref_from_active_execution(
     Ok(())
 }
 
+fn usable_project_slug_str(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+}
+
+fn usable_project_slug_from_value(v: Option<&Value>) -> Option<String> {
+    usable_project_slug_str(v.and_then(|x| x.as_str()))
+}
+
+fn project_slug_input_blank(inputs: &Value) -> bool {
+    usable_project_slug_from_value(inputs.get("project_slug")).is_none()
+}
+
+fn stamp_project_slug_on_entry(entry: &mut Value, incoming: Option<&str>, prior: Option<&Value>) {
+    let slug = usable_project_slug_str(incoming).or_else(|| {
+        prior.and_then(|e| usable_project_slug_from_value(e.get("project_slug")))
+    });
+    if let Some(s) = slug {
+        entry["project_slug"] = json!(s);
+    }
+}
+
+fn workspace_fs_path(repo: &Path, ws: &str) -> PathBuf {
+    let p = Path::new(ws);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        repo.join(ws)
+    }
+}
+
+/// D2: snapshot de resume para corridas síncronas. No pisa `async_inputs.json` ya escrito.
+pub(crate) fn maybe_write_sync_resume_snapshot(workspace_abs: &Path, inputs: &Value) {
+    if !inputs.is_object() {
+        return;
+    }
+    if !workspace_abs.is_dir() {
+        return;
+    }
+    let name = "async_inputs.json";
+    debug_assert!(name.len() <= 128);
+    let path = workspace_abs.join(name);
+    if path.is_file() {
+        return;
+    }
+    let tmp_name = "async_inputs.json.tmp";
+    if tmp_name.len() > 128 {
+        return;
+    }
+    let tmp = workspace_abs.join(tmp_name);
+    if let Ok(body) = serde_json::to_vec_pretty(inputs) {
+        if fs::write(&tmp, &body).is_ok() {
+            let _ = fs::rename(&tmp, &path);
+        }
+    }
+}
+
+/// AUT-344: con `resume` y `project_slug` en blanco, copia el slug usable del índice activo.
+/// Ausencia de id, de entrada o de slug = no-op. Fallo de lectura o JSON del índice = `Err`.
+pub fn hydrate_project_slug_from_active_execution(
+    repo: &Path,
+    inputs: &mut Value,
+) -> Result<(), String> {
+    if !resume_requested(inputs) {
+        return Ok(());
+    }
+    let Some(eid) = inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return Ok(());
+    };
+    if !project_slug_input_blank(inputs) {
+        return Ok(());
+    }
+    let Some(entry) = lookup_active_execution(repo, eid)? else {
+        return Ok(());
+    };
+    let Some(slug) = usable_project_slug_from_value(entry.get("project_slug")) else {
+        return Ok(());
+    };
+    let obj = inputs
+        .as_object_mut()
+        .ok_or_else(|| "process_inputs debe ser objeto JSON".to_string())?;
+    obj.insert("project_slug".to_string(), json!(slug));
+    Ok(())
+}
+
 pub fn active_execution_entry(
     process_name: &str,
     workspace_path: &str,
@@ -449,13 +554,20 @@ pub(crate) fn flush_active_execution(
     }
     let pref = inputs.get("persist_ref").and_then(|v| v.as_str());
     let mut entry = active_execution_entry(process_name, &ws_ledger, pref, status, stop_after);
-    if let Ok(Some(existing)) = lookup_active_execution(repo, eid) {
+    let existing = lookup_active_execution(repo, eid).ok().flatten();
+    if let Some(existing) = existing.as_ref() {
         for key in ["pid", "pgid", "async", "cancelled_at"] {
             if let Some(v) = existing.get(key) {
                 entry[key] = v.clone();
             }
         }
     }
+    stamp_project_slug_on_entry(
+        &mut entry,
+        inputs.get("project_slug").and_then(|v| v.as_str()),
+        existing.as_ref(),
+    );
+    maybe_write_sync_resume_snapshot(&workspace_fs_path(repo, ws), inputs);
     if let Err(e) = upsert_active_execution(repo, eid, entry) {
         eprintln!("active-executions.json: {e}");
     }
@@ -884,5 +996,255 @@ mod tests {
                 .expect("defaults call");
             assert!(hydrate < defaults);
         }
+    }
+
+    fn write_ws_reports(repo: &Path, process: &str, eid: &str) -> std::path::PathBuf {
+        let ws = repo.join(format!(".SddIA/workspaces/{process}/{eid}"));
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(
+            ws.join("phase_reports.json"),
+            r#"[{"phase_id":"workspace_init","status":"executed"}]"#,
+        )
+        .unwrap();
+        ws
+    }
+
+    #[test]
+    fn aut344_flush_persists_project_slug() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut344-flush-slug";
+        let ws = ".SddIA/workspaces/bug-fix/aut344-flush-slug";
+        fs::create_dir_all(repo.join(ws)).unwrap();
+        flush_active_execution(
+            repo,
+            "bug-fix",
+            Some(eid),
+            Some(ws),
+            &json!({"persist_ref": "docs/fixes/aut-344", "project_slug": " core "}),
+            "running",
+            &[],
+        );
+        let got = lookup_active_execution(repo, eid).unwrap().unwrap();
+        assert_eq!(got["project_slug"], "core");
+    }
+
+    #[test]
+    fn aut344_flush_blank_slug_preserves_prior() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut344-flush-keep";
+        let ws = ".SddIA/workspaces/bug-fix/aut344-flush-keep";
+        fs::create_dir_all(repo.join(ws)).unwrap();
+        flush_active_execution(
+            repo,
+            "bug-fix",
+            Some(eid),
+            Some(ws),
+            &json!({"project_slug": "core"}),
+            "running",
+            &[],
+        );
+        flush_active_execution(
+            repo,
+            "bug-fix",
+            Some(eid),
+            Some(ws),
+            &json!({"project_slug": "  "}),
+            "awaiting_agents",
+            &[],
+        );
+        let got = lookup_active_execution(repo, eid).unwrap().unwrap();
+        assert_eq!(got["project_slug"], "core");
+        assert_eq!(got["status"], "awaiting_agents");
+    }
+
+    #[test]
+    fn aut344_hydrate_project_slug_on_resume() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut344-hydrate-slug";
+        write_index(
+            repo,
+            &format!(
+                r#"{{"version":1,"executions":{{"{eid}":{{"process_name":"bug-fix","workspace_path":"ws","persist_ref":"docs/fixes/aut-344","project_slug":"core","status":"blocked","stop_after":[]}}}}}}"#
+            ),
+        );
+        let mut blank = json!({
+            "resume": true,
+            "execution_id": eid,
+            "project_slug": "   "
+        });
+        hydrate_project_slug_from_active_execution(repo, &mut blank).unwrap();
+        assert_eq!(blank["project_slug"], "core");
+
+        let mut overlay = json!({
+            "resume": true,
+            "execution_id": eid,
+            "project_slug": "piloto"
+        });
+        hydrate_project_slug_from_active_execution(repo, &mut overlay).unwrap();
+        assert_eq!(overlay["project_slug"], "piloto");
+
+        let mut missing = json!({"resume": true, "execution_id": "no-such"});
+        hydrate_project_slug_from_active_execution(repo, &mut missing).unwrap();
+        assert!(missing.get("project_slug").is_none());
+    }
+
+    #[test]
+    fn aut344_sync_resume_snapshot_written() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut344-snap";
+        let ws_rel = ".SddIA/workspaces/bug-fix/aut344-snap";
+        let ws = repo.join(ws_rel);
+        fs::create_dir_all(&ws).unwrap();
+        let snap = ws.join("async_inputs.json");
+        assert!(snap.file_name().unwrap().len() <= 128);
+        flush_active_execution(
+            repo,
+            "bug-fix",
+            Some(eid),
+            Some(ws_rel),
+            &json!({"project_slug": "core", "persist_ref": "docs/fixes/aut-344"}),
+            "running",
+            &[],
+        );
+        assert!(snap.is_file());
+        let body: Value = serde_json::from_str(&fs::read_to_string(&snap).unwrap()).unwrap();
+        assert_eq!(body["project_slug"], "core");
+        fs::write(&snap, r#"{"project_slug":"keep-me"}"#).unwrap();
+        flush_active_execution(
+            repo,
+            "bug-fix",
+            Some(eid),
+            Some(ws_rel),
+            &json!({"project_slug": "other"}),
+            "running",
+            &[],
+        );
+        let kept: Value = serde_json::from_str(&fs::read_to_string(&snap).unwrap()).unwrap();
+        assert_eq!(kept["project_slug"], "keep-me");
+    }
+
+    #[test]
+    fn aut344_resume_exempt_feature_and_refactor_seeds() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let tpl = ".SddIA/workspaces/{process_name}/{execution_id}/";
+
+        let feat_eid = "aut344-feat-exempt";
+        let feat_resume = json!({"resume": true, "execution_id": feat_eid});
+        assert!(
+            resume_exempt_required_keys(repo, "feature", tpl, &feat_resume).is_empty(),
+            "feature sin init = fail-closed"
+        );
+        write_ws_reports(repo, "feature", feat_eid);
+        assert_eq!(
+            resume_exempt_required_keys(repo, "feature", tpl, &feat_resume),
+            vec!["feature_name"]
+        );
+
+        let ref_eid = "aut344-ref-exempt";
+        let ref_resume = json!({"resume": true, "execution_id": ref_eid});
+        assert!(resume_exempt_required_keys(repo, "refactorization", tpl, &ref_resume).is_empty());
+        write_ws_reports(repo, "refactorization", ref_eid);
+        assert_eq!(
+            resume_exempt_required_keys(repo, "refactorization", tpl, &ref_resume),
+            vec!["refactor_goal", "refined_constraints"]
+        );
+
+        let bug_eid = "aut344-bug-exempt";
+        write_ws_reports(repo, "bug-fix", bug_eid);
+        assert_eq!(
+            resume_exempt_required_keys(
+                repo,
+                "bug-fix",
+                tpl,
+                &json!({"resume": true, "execution_id": bug_eid})
+            ),
+            vec!["bug_summary"]
+        );
+        assert!(resume_exempt_required_keys(
+            repo,
+            "feature",
+            tpl,
+            &json!({"execution_id": feat_eid})
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn aut344_both_run_generic_hydrate_slug_before_defaults() {
+        let executor = include_str!("executor.rs");
+        let residual = include_str!("residual_runner.rs");
+        for src in [executor, residual] {
+            let body = run_generic_fn_body(src);
+            let persist = body
+                .find("hydrate_persist_ref_from_active_execution")
+                .expect("hydrate persist");
+            let slug = body
+                .find("hydrate_project_slug_from_active_execution")
+                .expect("hydrate slug");
+            let defaults = body
+                .find("apply_deterministic_process_defaults")
+                .expect("defaults call");
+            assert!(persist < slug, "persist_ref hydrate before slug");
+            assert!(slug < defaults, "slug hydrate before defaults");
+        }
+    }
+
+    #[test]
+    fn aut344_hydrate_slug_then_bind_or_blank_on_miss() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        let client = repo.join("client-demo");
+        fs::create_dir_all(client.join(".git")).unwrap();
+        fs::create_dir_all(client.join(".SddIA")).unwrap();
+        let feat_root = PersistKind::Feature.canonical_root();
+        let fix_root = PersistKind::Fix.canonical_root();
+        fs::write(
+            client.join(".SddIA/project.md"),
+            format!(
+                "---\nid: demo\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/demo.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.0.0\"\ncodex_slug: codex-software-engineering\ndocs_layout:\n  features: {feat_root}\n  fixes: {fix_root}\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# demo\n"
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(repo.join(".SddIA/projects")).unwrap();
+        fs::write(
+            repo.join(".SddIA/projects/demo.md"),
+            format!(
+                "---\nid: demo\nuuid: \"{uuid}\"\nproject_root: \"{}\"\nmanifest_ref: .SddIA/project.md\ncodex_slug: codex-software-engineering\nstatus: active\n---\n\n# demo\n",
+                client.display()
+            ),
+        )
+        .unwrap();
+
+        let eid = "aut344-bind";
+        write_index(
+            repo,
+            &format!(
+                r#"{{"version":1,"executions":{{"{eid}":{{"project_slug":"demo","status":"blocked"}}}}}}"#
+            ),
+        );
+        let mut inputs = json!({"resume": true, "execution_id": eid});
+        hydrate_project_slug_from_active_execution(repo, &mut inputs).unwrap();
+        assert_eq!(inputs["project_slug"], "demo");
+        let bound = crate::engine::project_binding::bind(repo, &inputs)
+            .unwrap()
+            .expect("bind with hydrated slug");
+        assert_eq!(bound.slug, "demo");
+
+        write_index(
+            repo,
+            r#"{"version":1,"executions":{"aut344-miss":{"status":"blocked"}}}"#,
+        );
+        let mut miss = json!({"resume": true, "execution_id": "aut344-miss"});
+        hydrate_project_slug_from_active_execution(repo, &mut miss).unwrap();
+        assert!(miss.get("project_slug").is_none());
+        assert!(crate::engine::project_binding::bind(repo, &miss)
+            .unwrap()
+            .is_none());
     }
 }

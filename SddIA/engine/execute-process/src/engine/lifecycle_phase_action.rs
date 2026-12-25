@@ -114,6 +114,21 @@ fn read_validacion_global(repo: &Path, inputs: &Value) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// AUT-344 D7: `validacion.md` existe y `global` trim uppercase ≠ `APTO`.
+/// Ausencia de fichero = false (el invoke DCC ya espera si falta el fichero).
+pub fn validacion_blocks_delivery_close(repo: &Path, inputs: &Value) -> bool {
+    let Some(dir) = persist_ref_from_inputs(repo, inputs) else {
+        return false;
+    };
+    if !dir.join("validacion.md").is_file() {
+        return false;
+    }
+    match read_validacion_global(repo, inputs) {
+        Some(g) => g.trim().to_uppercase() != "APTO",
+        None => true,
+    }
+}
+
 pub fn build_cycle_payload(repo: &Path, inputs: &Value) -> Value {
     let mut payload = json!({});
     for key in [
@@ -779,5 +794,36 @@ mod tests {
         assert_eq!(req["state_name"], "In Review");
         assert_eq!(req["team_key"], "AUT");
         assert!(req.get("state_key").is_none());
+    }
+
+    #[test]
+    fn aut344_apto_does_not_block_delivery_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let persist = fix("aut344-apto");
+        write_file(
+            root,
+            &art(&persist, "validacion.md"),
+            "---\nglobal: APTO\n---\n\n# v\n",
+        );
+        let inputs = json!({ "persist_ref": persist });
+        assert!(!validacion_blocks_delivery_close(root, &inputs));
+        let missing = json!({ "persist_ref": persist });
+        let empty = tempfile::tempdir().unwrap();
+        assert!(!validacion_blocks_delivery_close(empty.path(), &missing));
+    }
+
+    #[test]
+    fn aut344_no_apto_sets_delivery_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let persist = fix("aut344-noapto-gate");
+        write_file(
+            root,
+            &art(&persist, "validacion.md"),
+            "---\nglobal: NO_APTO\n---\n\n# v\n",
+        );
+        let inputs = json!({ "persist_ref": persist });
+        assert!(validacion_blocks_delivery_close(root, &inputs));
     }
 }
