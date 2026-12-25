@@ -3,7 +3,9 @@ use sddia_io::read_capsule_json_from_args;
 use execute_process::core::parser::parse_frontmatter;
 use execute_process::core::repo::find_repo_root;
 use execute_process::core::resolver::normalize_request;
-use execute_process::engine::capsules::{invoke_action, invoke_tool_capsule_json};
+use execute_process::engine::actions::try_run_native;
+use execute_process::engine::capsules::invoke_action;
+use sddia_aduana::{invoke_capability, CapabilityKind, InvokeCapabilityRequest};
 use execute_process::engine::eda_coverage;
 use execute_process::engine::verify_process_integrity;
 use execute_process::envelope::{emit, OrchestratorEnvelope};
@@ -231,14 +233,39 @@ fn parse_args() -> Result<(Option<String>, Option<String>, Option<String>, bool,
     }
 }
 
+fn invoke_cli_capability(
+    repo: &std::path::Path,
+    kind: CapabilityKind,
+    name: &str,
+    payload: &Value,
+    prefer_native: bool,
+) -> Result<sddia_aduana::InvokeCapabilityResult, String> {
+    execute_process::engine::ports_orchestrator::boot_aduana_ports();
+    let policies: [String; 0] = [];
+    let req = InvokeCapabilityRequest {
+        repo,
+        kind,
+        name,
+        payload,
+        process_name: Some("execute-process"),
+        process_inputs: payload,
+        requester_policies: &policies,
+        workspace_path: None,
+        execution_id: None,
+        prefer_wasm: !prefer_native,
+    };
+    invoke_capability(&req)
+}
+
 fn run_tool_cli(tool_name: &str, prefer_native: bool, process_inputs: &Value) -> Result<i32, String> {
     let repo = find_repo_root()?;
     load_hierarchical_env(&repo)?;
-    let result = invoke_tool_capsule_json(
+    let result = invoke_cli_capability(
         &repo,
+        CapabilityKind::Tool,
         tool_name,
         process_inputs,
-        !prefer_native,
+        prefer_native,
     )?;
     println!(
         "{}",
@@ -249,21 +276,63 @@ fn run_tool_cli(tool_name: &str, prefer_native: bool, process_inputs: &Value) ->
 
 fn run_action_cli(action_name: &str, action_inputs: &Value) -> Result<(), String> {
     let repo = find_repo_root()?;
+    execute_process::engine::ports_orchestrator::boot_aduana_ports();
     load_hierarchical_env(&repo)?;
-    match invoke_action(&repo, action_name, action_inputs) {
-        Ok(data) => {
+    if let Some(data) = try_run_native(&repo, action_name, action_inputs)? {
+        emit(OrchestratorEnvelope {
+            success: true,
+            status_code: 0,
+            data: Some(data),
+            error: None,
+            execution_report: None,
+            exit_code: 0,
+        });
+    }
+    match invoke_cli_capability(
+        &repo,
+        CapabilityKind::Action,
+        action_name,
+        action_inputs,
+        false,
+    ) {
+        Ok(result)
+            if result.exit_code == 0
+                && result.body.get("success") != Some(&serde_json::json!(false)) =>
+        {
+            let inner = result.body.get("data").cloned().unwrap_or(result.body);
             emit(OrchestratorEnvelope {
                 success: true,
                 status_code: 0,
-                data: Some(data),
+                data: Some(inner),
                 error: None,
                 execution_report: None,
                 exit_code: 0,
             });
         }
-        Err(e) => {
-            emit(OrchestratorEnvelope::failure(e, 1));
+        Ok(result) => {
+            let msg = result
+                .body
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("invoke_capability action failed")
+                .to_string();
+            emit(OrchestratorEnvelope::failure(msg, result.exit_code.max(1)));
         }
+        Err(_) => match invoke_action(&repo, action_name, action_inputs) {
+            Ok(data) => {
+                emit(OrchestratorEnvelope {
+                    success: true,
+                    status_code: 0,
+                    data: Some(data),
+                    error: None,
+                    execution_report: None,
+                    exit_code: 0,
+                });
+            }
+            Err(e) => {
+                emit(OrchestratorEnvelope::failure(e, 1));
+            }
+        },
     }
 }
 
