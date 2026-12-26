@@ -297,11 +297,7 @@ impl DualArtifactStore for DualInMemoryBackend {
         envelope.integrity.state_sha256 = state_h;
         envelope.integrity.narrative_sha256 = narr_h;
 
-        if req.locator.kind.paired {
-            g.narratives.insert(key.clone(), req.narrative_md);
-        } else {
-            g.narratives.insert(key.clone(), req.narrative_md);
-        }
+        g.narratives.insert(key.clone(), req.narrative_md);
         g.legacy_narrative_only.remove(&key);
         g.envelopes.insert(key, envelope.clone());
         Ok(DualWriteResult { envelope })

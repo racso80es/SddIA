@@ -1,0 +1,35 @@
+# AUT-347 oracle-green — pre-resume Tekton Tiempo 2
+# execution_id: 31b7d05b-8abd-4711-8e7d-82bac786ec2b
+
+## AC-5
+test embedding::deps_guard::memory_cargo_has_no_network_ml_deps ... ok
+test embedding::contract_tests::suite_passes_on_local_hashing ... ok
+test models::evolution_node::tests::test_evolution_event_sha256_id ... ok
+test services::inference_binding::tests::empty_input_is_rejected ... ok
+test services::inference_binding::tests::embedding_is_nonzero_nonconstant_and_repeatable ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+## clippy
+workspace: SddIA/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+
+## KA-TOR-01
+  "binary_count": 42,
+  "crate_count": 42,
+  "missing_count": 0,
+  "stale_count": 0,
+  "success": true
+
+## sddia-io diff
+bytes=0
+
+## DCC Gate 0 (host, timeout 900)
+verify-tools-index: OK
+verify-process-integrity: OK
+verify-compiled-capsules: OK 42/42
+gate-no-env-bypass + dotenv scans: violation_count 0
+test-vault-literal-dotenv-load: OK
+delivery_close --lib (56 filtered): 56 passed; 0 failed
+exit: 0

@@ -1,3 +1,6 @@
+use crate::embedding::{
+    EmbeddingDescriptor, EmbeddingError, EmbeddingPort, EMBEDDING_PROVIDER_LOCAL_HASHING,
+};
 use crate::error::MemoryStoreError;
 use crate::models::evolution_node::EvolutionEvent;
 use crate::{EMBEDDING_DIM, EmbeddingGenerator};
@@ -78,6 +81,49 @@ impl SemanticInference for LocalHashingEmbedder {
     fn embed_event(&self, event: &mut EvolutionEvent) -> Result<(), Self::Error> {
         event.embedding = Some(self.generate_embedding(&event.payload)?);
         Ok(())
+    }
+}
+
+fn map_hashing_error(err: MemoryStoreError) -> EmbeddingError {
+    match err {
+        MemoryStoreError::EmbeddingFailed { reason } if reason.contains("empty") => {
+            EmbeddingError::EmptyInput
+        }
+        MemoryStoreError::DimensionMismatch { expected, actual } => {
+            EmbeddingError::DimensionMismatch { expected, actual }
+        }
+        MemoryStoreError::EmbeddingFailed { reason } => EmbeddingError::InvalidResponse { reason },
+        other => EmbeddingError::InvalidResponse {
+            reason: other.to_string(),
+        },
+    }
+}
+
+impl EmbeddingPort for LocalHashingEmbedder {
+    fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+        let v = hashing_embed(text).map_err(map_hashing_error)?;
+        let dim = EMBEDDING_DIM;
+        if v.len() != dim {
+            return Err(EmbeddingError::DimensionMismatch {
+                expected: dim,
+                actual: v.len(),
+            });
+        }
+        if !v.iter().all(|x| x.is_finite()) || v.iter().all(|x| *x == 0.0) {
+            return Err(EmbeddingError::InvalidResponse {
+                reason: "non-finite or zero vector".into(),
+            });
+        }
+        Ok(v)
+    }
+
+    fn descriptor(&self) -> EmbeddingDescriptor {
+        EmbeddingDescriptor {
+            provider: EMBEDDING_PROVIDER_LOCAL_HASHING.into(),
+            model: EMBEDDING_MODEL.into(),
+            dim: EMBEDDING_DIM,
+            norm: EMBEDDING_NORM.into(),
+        }
     }
 }
 
