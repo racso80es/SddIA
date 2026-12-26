@@ -57,7 +57,7 @@ oracle_evidence:
   argos_embedding_filter: 13 passed (ports::embedding)
   verify_process_integrity: OK (Argos re-ejecutó sddia-qa)
   verify_tools_index: OK (Argos re-ejecutó sddia-qa)
-  verify_compiled_capsules: 'binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true (Argos re-ejecutó)'
+  verify_compiled_capsules: binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true (Argos re-ejecutó)
   ka_tor_01: binary_count==crate_count; stale_count=0; missing_count=0; success=true
   dcc_pre_pr_suite: exit=0; delivery_close 56 passed (custody Tekton oracle-green.log)
   gate_no_env_bypass: violation_count=0 (Argos re-ejecutó)
@@ -89,13 +89,15 @@ git_changes:
 blocking_findings: []
 non_blocking_findings:
 - 'oracle-red.log: oráculos AC-2/AC-3/AC-5 en baseline devolvieron 0 tests y EXIT=0; el rojo de Ola 0 queda anclado en grep EmbeddingPort EXIT=1. No bloquea ACs actuales.'
-- 'Argos no reinyectó RUSTFLAGS=-Dwarnings (run-cargo-test no expone env); tests --lib 10+43 verdes y crate memoria recompiló en esta sesión. Custody Tekton declara el comando AC-5 exacto.'
-- 'Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io; custody oracle-green bytes=0.'
-- 'Ajustes clippy en cycle_artifact_store/{contract_suite,dual_store}.rs fuera del layout §3; implementation.md los declara desbloqueo de gate.'
+- Argos no reinyectó RUSTFLAGS=-Dwarnings (run-cargo-test no expone env); tests --lib 10+43 verdes y crate memoria recompiló en esta sesión. Custody Tekton declara el comando AC-5 exacto.
+- Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io; custody oracle-green bytes=0.
+- Ajustes clippy en cycle_artifact_store/{contract_suite,dual_store}.rs fuera del layout §3; implementation.md los declara desbloqueo de gate.
 - 'verify-diff-digest: persist aún untracked (merge-base==head add7e77c); Argos no inventa diff_digest ni tree SHA.'
-- 'Porcelain sin docs/todos/**; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-347.'
+- Porcelain sin docs/todos/**; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-347.
 validated_base_sha: add7e77c7950a0f681e5f1771e06c967670abe93
-validated_head_sha: add7e77c7950a0f681e5f1771e06c967670abe93
+validated_head_sha: d385115ff8e634deaa2667ebbe67589f4932194d
+validated_tree_sha: 5aaaca192c74f50f35142d47ac7ee4ef0908b3a6
+diff_digest: sha256:17856248d4edef7e3103557c1cef947063a5cd25639cc38b1b19e82fe080091e
 ---
 
 # Validación — embedding-port-contract (`AUT-347`)
