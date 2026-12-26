@@ -1,6 +1,6 @@
 use lancedb::arrow::arrow_array::builder::{FixedSizeListBuilder, Float32Builder, StringBuilder, UInt16Builder};
 use lancedb::arrow::arrow_array::cast::AsArray;
-use lancedb::arrow::arrow_array::types::Float32Type;
+use lancedb::arrow::arrow_array::types::{Float32Type, UInt16Type};
 use lancedb::arrow::arrow_array::{RecordBatch, RecordBatchIterator};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
 use futures::TryStreamExt;
@@ -9,11 +9,13 @@ use lancedb::table::{CompactionOptions, Duration, OptimizeAction};
 use sddia_core_memory::error::MemoryStoreError;
 use sddia_core_memory::models::evolution_node::{EvolutionEvent, SpatialPolarity};
 use sddia_core_memory::ports::EvolutionStore;
-use sddia_core_memory::services::inference_binding::{
-    validate_embedding_dim, LocalHashingEmbedder, SemanticInference, EMBEDDING_MODEL,
-    EMBEDDING_NORM,
+use sddia_core_memory::embedding::{
+    assert_rows_compatible_with_port, EmbeddingDescriptor, EmbeddingError, EmbeddingPort,
 };
+use sddia_core_memory::services::inference_binding::validate_embedding_dim;
 use sddia_core_memory::EMBEDDING_DIM;
+#[cfg(test)]
+use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -109,7 +111,22 @@ fn embedding_dim_of(schema: &Schema) -> Result<usize, MemoryStoreError> {
     }
 }
 
-fn event_to_batch(event: &EvolutionEvent, embedding: &[f32]) -> Result<RecordBatch, MemoryStoreError> {
+fn map_embedding_guard(err: EmbeddingError) -> MemoryStoreError {
+    match err {
+        EmbeddingError::DimensionMismatch { expected, actual } => {
+            MemoryStoreError::DimensionMismatch { expected, actual }
+        }
+        other => MemoryStoreError::EmbeddingFailed {
+            reason: other.to_string(),
+        },
+    }
+}
+
+fn event_to_batch(
+    event: &EvolutionEvent,
+    embedding: &[f32],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
     validate_embedding_dim(embedding)?;
     let schema = evolution_schema();
     let mut id = StringBuilder::new();
@@ -131,11 +148,11 @@ fn event_to_batch(event: &EvolutionEvent, embedding: &[f32]) -> Result<RecordBat
     let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
     list.append(true);
     let mut model = StringBuilder::new();
-    model.append_value(EMBEDDING_MODEL);
+    model.append_value(&stamp.model);
     let mut dim = UInt16Builder::new();
-    dim.append_value(EMBEDDING_DIM as u16);
+    dim.append_value(stamp.dim as u16);
     let mut norm = StringBuilder::new();
-    norm.append_value(EMBEDDING_NORM);
+    norm.append_value(&stamp.norm);
     RecordBatch::try_new(
         schema,
         vec![
@@ -213,12 +230,21 @@ fn is_zero_or_missing(embedding: &Option<Vec<f32>>) -> bool {
     }
 }
 
+pub struct EvolutionReindexReport {
+    pub reindexed_count: usize,
+    pub skipped_homogeneous: usize,
+}
+
 pub struct LanceDbEvolutionAdapter {
     db: lancedb::Connection,
+    embedder: Arc<dyn EmbeddingPort>,
 }
 
 impl LanceDbEvolutionAdapter {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
+    pub fn open_with_embedder(
+        path: impl AsRef<Path>,
+        embedder: Arc<dyn EmbeddingPort>,
+    ) -> Result<Self, MemoryStoreError> {
         let path = path.as_ref();
         std::fs::create_dir_all(path).map_err(|e| MemoryStoreError::Io {
             reason: e.to_string(),
@@ -229,9 +255,14 @@ impl LanceDbEvolutionAdapter {
         let db = rt()
             .block_on(async { lancedb::connect(uri).execute().await })
             .map_err(map_lance)?;
-        let adapter = Self { db };
+        let adapter = Self { db, embedder };
         rt().block_on(adapter.ensure_table())?;
         Ok(adapter)
+    }
+
+    #[cfg(test)]
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
+        Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
     }
 
     pub fn row_count(&self) -> Result<usize, MemoryStoreError> {
@@ -305,19 +336,141 @@ impl LanceDbEvolutionAdapter {
         }
     }
 
+    async fn collect_stamp_rows(
+        &self,
+    ) -> Result<Vec<(String, u16, usize)>, MemoryStoreError> {
+        let table = self
+            .db
+            .open_table(TABLE_EVOLUTION)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let n = table.count_rows(None).await.map_err(map_lance)?;
+        if n == 0 {
+            return Ok(vec![]);
+        }
+        let stream = table.query().execute().await.map_err(map_lance)?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(map_lance)?;
+        Self::stamp_rows_from_batches(&batches)
+    }
+
+    fn stamp_rows_from_batches(
+        batches: &[RecordBatch],
+    ) -> Result<Vec<(String, u16, usize)>, MemoryStoreError> {
+        let mut rows = Vec::new();
+        for batch in batches {
+            let model = batch
+                .column_by_name("embedding_model")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding_model".into(),
+                })?
+                .as_string::<i32>();
+            let dim = batch
+                .column_by_name("embedding_dim")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding_dim".into(),
+                })?
+                .as_primitive::<UInt16Type>();
+            let embedding = batch
+                .column_by_name("embedding")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding".into(),
+                })?
+                .as_fixed_size_list();
+            for i in 0..batch.num_rows() {
+                let values = embedding.value(i);
+                let floats = values.as_primitive::<Float32Type>();
+                rows.push((
+                    model.value(i).to_string(),
+                    dim.value(i),
+                    floats.len(),
+                ));
+            }
+        }
+        Ok(rows)
+    }
+
+    pub fn reindex_embeddings(&self, dry_run: bool) -> Result<EvolutionReindexReport, MemoryStoreError> {
+        let desc = self.embedder.descriptor();
+        let table = rt().block_on(async {
+            self.db
+                .open_table(TABLE_EVOLUTION)
+                .execute()
+                .await
+                .map_err(map_lance)
+        })?;
+        let stream = rt().block_on(async {
+            table.query().execute().await.map_err(map_lance)
+        })?;
+        let batches: Vec<RecordBatch> = rt()
+            .block_on(async { stream.try_collect().await.map_err(map_lance) })?;
+        let events = batches_to_events(&batches)?;
+        let stamps = Self::stamp_rows_from_batches(&batches)?;
+        if events.len() != stamps.len() {
+            return Err(MemoryStoreError::StoreCorrupt {
+                reason: "event/stamp row count mismatch".into(),
+            });
+        }
+        let mut reindexed_count = 0usize;
+        let mut skipped_homogeneous = 0usize;
+        for (mut event, (model, dim, _)) in events.into_iter().zip(stamps) {
+            let heterogeneous = model != desc.model || dim as usize != desc.dim;
+            if !heterogeneous {
+                skipped_homogeneous += 1;
+                continue;
+            }
+            reindexed_count += 1;
+            if dry_run {
+                continue;
+            }
+            let embedding = self
+                .embedder
+                .embed_text(&event.payload)
+                .map_err(map_embedding_guard)?;
+            event.embedding = Some(embedding);
+            rt().block_on(self.upsert_unchecked(event))?;
+        }
+        Ok(EvolutionReindexReport {
+            reindexed_count,
+            skipped_homogeneous,
+        })
+    }
+
     async fn upsert(&self, mut event: EvolutionEvent) -> Result<(), MemoryStoreError> {
+        let stamps = self.collect_stamp_rows().await?;
+        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+            .map_err(map_embedding_guard)?;
+        self.upsert_body(&mut event).await?;
+        self.merge_event(event).await
+    }
+
+    async fn upsert_unchecked(&self, mut event: EvolutionEvent) -> Result<(), MemoryStoreError> {
+        self.upsert_body(&mut event).await?;
+        self.merge_event(event).await
+    }
+
+    async fn upsert_body(&self, event: &mut EvolutionEvent) -> Result<(), MemoryStoreError> {
         if is_zero_or_missing(&event.embedding) {
-            LocalHashingEmbedder.embed_event(&mut event)?;
+            let vec = self
+                .embedder
+                .embed_text(&event.payload)
+                .map_err(map_embedding_guard)?;
+            event.embedding = Some(vec);
         } else if let Some(v) = event.embedding.as_ref() {
             validate_embedding_dim(v)?;
         }
+        Ok(())
+    }
+
+    async fn merge_event(&self, event: EvolutionEvent) -> Result<(), MemoryStoreError> {
         let embedding = event.embedding.clone().ok_or_else(|| {
             MemoryStoreError::EmbeddingFailed {
                 reason: "embedding missing after generate".into(),
             }
         })?;
+        let stamp = self.embedder.descriptor();
         let schema = evolution_schema();
-        let batch = event_to_batch(&event, &embedding)?;
+        let batch = event_to_batch(&event, &embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
         let table = self
             .db
@@ -369,6 +522,9 @@ impl LanceDbEvolutionAdapter {
         if n == 0 {
             return Ok(vec![]);
         }
+        let stamps = self.collect_stamp_rows().await?;
+        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+            .map_err(map_embedding_guard)?;
         let stream = table
             .query()
             .nearest_to(query)

@@ -1,0 +1,24 @@
+# AUT-348 MEM3-P2 — oracle-green (pre-resume-execution)
+# execution_id: 78bcbec2-3fdb-4677-bcc2-51c9733cf0b3
+# branch: feat/mem3-p2-semantic-adapter-reindex @ e1887e18 (sin commit en turno Tekton)
+
+## AC-5 cargo test --lib (6 paquetes, RUSTFLAGS=-Dwarnings, 0 red)
+cmd: CARGO_TARGET_DIR=<REPO_ROOT>/SddIA/target RUSTFLAGS="-Dwarnings" cargo test --manifest-path <REPO_ROOT>/SddIA/Cargo.toml -p gemini-http-embed -p lancedb-memory-adapter -p sddia-infrastructure-lancedb-atoms -p sddia-infrastructure-lancedb-evolution -p sddia-infrastructure-lancedb-thought -p sddia-infrastructure-lancedb-preferences --lib
+totals: 47 passed; 0 failed (4+13+9+8+7+6 por crate)
+exit: 0
+
+## P7 diff gates
+git diff --stat -- <REPO_ROOT>/SddIA/sddia-io/ → vacío (0 B)
+git diff --stat -- <REPO_ROOT>/SddIA/engine/execute-process/ → vacío (0 handlers)
+
+## KA-TOR-01 (invariante, post rebuild 42 stale + seal release/debug)
+cmd: SDDIA_ALLOW_STALE_RUNTIME=0 sddia-qa verify-compiled-capsules --json
+invariante: binary_count == crate_count; stale_count: 0; missing_count: 0; success: true
+
+## seal-capsules
+release: count_ok=42 count_err=0 write_witness=true write_genome=false
+debug profile=debug: count_ok=42 count_err=0
+
+## builds satélite
+lancedb-memory-adapter release: Finished (selectivo -p)
+lancedb-memory-adapter debug: Finished (selectivo -p)

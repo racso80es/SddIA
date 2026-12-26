@@ -21,10 +21,14 @@ use sddia_core_memory::cognitive::error::CognitiveMemoryError;
 use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
 use sddia_core_memory::cognitive::version_gate::version_gate;
 use sddia_core_memory::error::MemoryStoreError;
-use sddia_core_memory::services::inference_binding::{
-    validate_embedding_dim, LocalHashingEmbedder, EMBEDDING_MODEL, EMBEDDING_NORM,
+use sddia_core_memory::embedding::{
+    assert_rows_compatible_with_port, EmbeddingDescriptor, EmbeddingError, EmbeddingPort,
 };
-use sddia_core_memory::{EmbeddingGenerator, EMBEDDING_DIM};
+use sddia_core_memory::services::inference_binding::validate_embedding_dim;
+#[cfg(test)]
+use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
+use sddia_core_memory::EMBEDDING_DIM;
+use lancedb::arrow::arrow_array::types::{Float32Type, UInt16Type};
 
 pub const TABLE_MEMORY_ATOMS: &str = "memory_atoms";
 
@@ -110,18 +114,96 @@ fn append_opt(builder: &mut StringBuilder, value: Option<&str>) {
     }
 }
 
-fn embed_text(text: &str) -> Result<Vec<f32>, CognitiveMemoryError> {
-    LocalHashingEmbedder
-        .generate_embedding(text)
-        .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
+fn map_embedding_guard(err: EmbeddingError) -> MemoryStoreError {
+    match err {
+        EmbeddingError::DimensionMismatch { expected, actual } => {
+            MemoryStoreError::DimensionMismatch { expected, actual }
+        }
+        other => MemoryStoreError::EmbeddingFailed {
+            reason: other.to_string(),
+        },
+    }
 }
 
-fn atom_embed_input(atom: &MemoryAtom) -> Result<String, CognitiveMemoryError> {
-    serde_json::to_string(&atom.payload)
-        .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
+fn payload_json_string(atom: &MemoryAtom) -> Result<String, MemoryStoreError> {
+    serde_json::to_string(&atom.payload).map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })
 }
 
-fn atom_to_batch(atom: &MemoryAtom, embedding: &[f32]) -> Result<RecordBatch, MemoryStoreError> {
+/// Texto semántico derivado del JSON de `payload` (sin persistir el extracto).
+pub fn extract_atom_payload_text(payload: &serde_json::Value) -> String {
+    fn extract_inner(value: &serde_json::Value) -> Option<String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                let mut keys: Vec<&str> = map.keys().map(|k| k.as_str()).collect();
+                keys.sort_unstable();
+                let lines: Vec<String> = keys
+                    .iter()
+                    .filter_map(|k| {
+                        let inner = extract_inner(&map[*k])?;
+                        let trimmed = inner.trim();
+                        if trimmed.is_empty() {
+                            None
+                        } else {
+                            Some(format!("{k}: {trimmed}"))
+                        }
+                    })
+                    .collect();
+                if lines.is_empty() {
+                    None
+                } else {
+                    Some(lines.join("\n"))
+                }
+            }
+            serde_json::Value::Array(items) => {
+                let lines: Vec<String> = items.iter().filter_map(extract_inner).collect();
+                if lines.is_empty() {
+                    None
+                } else {
+                    Some(lines.join("\n"))
+                }
+            }
+            serde_json::Value::String(s) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
+            }
+            serde_json::Value::Number(n) => Some(n.to_string()),
+            serde_json::Value::Bool(_) | serde_json::Value::Null => None,
+        }
+    }
+    let raw = extract_inner(payload).unwrap_or_default();
+    normalize_extracted_text(&raw)
+}
+
+fn normalize_extracted_text(raw: &str) -> String {
+    raw.lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+pub fn atom_embed_text(atom: &MemoryAtom) -> String {
+    let extracted = extract_atom_payload_text(&atom.payload);
+    if extracted.is_empty() {
+        format!("atom_id: {}", logical_atom_id(atom))
+    } else {
+        extracted
+    }
+}
+
+fn atom_to_batch(
+    atom: &MemoryAtom,
+    embedding: &[f32],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
     validate_embedding_dim(embedding)?;
     let schema = memory_atoms_schema();
     let logical = logical_atom_id(atom);
@@ -142,9 +224,7 @@ fn atom_to_batch(atom: &MemoryAtom, embedding: &[f32]) -> Result<RecordBatch, Me
     let mut superseded_by = StringBuilder::new();
     append_opt(&mut superseded_by, atom.superseded_by.as_deref());
     let mut payload = StringBuilder::new();
-    payload.append_value(atom_embed_input(atom).map_err(|e| MemoryStoreError::Io {
-        reason: e.to_string(),
-    })?);
+    payload.append_value(payload_json_string(atom)?);
     let mut updated = Int64Builder::new();
     updated.append_value(atom.updated_at_unix_s);
     let mut floats = Float32Builder::with_capacity(EMBEDDING_DIM);
@@ -154,11 +234,11 @@ fn atom_to_batch(atom: &MemoryAtom, embedding: &[f32]) -> Result<RecordBatch, Me
     let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
     list.append(true);
     let mut model = StringBuilder::new();
-    model.append_value(EMBEDDING_MODEL);
+    model.append_value(&stamp.model);
     let mut dim = UInt16Builder::new();
-    dim.append_value(EMBEDDING_DIM as u16);
+    dim.append_value(stamp.dim as u16);
     let mut norm = StringBuilder::new();
-    norm.append_value(EMBEDDING_NORM);
+    norm.append_value(&stamp.norm);
 
     RecordBatch::try_new(
         schema,
@@ -304,29 +384,51 @@ pub fn hard_filter_sql(
     Ok(parts.join(" AND "))
 }
 
+/// Informe de reindexación de embeddings en `memory_atoms`.
+pub struct AtomsReindexReport {
+    pub reindexed_count: usize,
+    pub skipped_homogeneous: usize,
+}
+
 pub struct LanceDbAtomsAdapter {
     db: lancedb::Connection,
     rev_seq: std::sync::Mutex<u64>,
+    embedder: Arc<dyn EmbeddingPort>,
 }
 
 impl LanceDbAtomsAdapter {
-    pub fn open(path: impl AsRef<Path>) -> Result<Self, CognitiveMemoryError> {
+    pub fn open_with_embedder(
+        path: impl AsRef<Path>,
+        embedder: Arc<dyn EmbeddingPort>,
+    ) -> Result<Self, CognitiveMemoryError> {
         let path = path.as_ref();
         std::fs::create_dir_all(path).map_err(|e| map_store(MemoryStoreError::Io {
             reason: e.to_string(),
         }))?;
-        let uri = path.to_str().ok_or_else(|| {
-            CognitiveMemoryError::Storage("path is not utf-8".into())
-        })?;
+        let uri = path
+            .to_str()
+            .ok_or_else(|| CognitiveMemoryError::Storage("path is not utf-8".into()))?;
         let db = rt()
             .block_on(async { lancedb::connect(uri).execute().await })
             .map_err(|e| map_store(map_lance(e)))?;
         let repo = Self {
             db,
             rev_seq: std::sync::Mutex::new(0),
+            embedder,
         };
         rt().block_on(repo.ensure_table()).map_err(map_store)?;
         Ok(repo)
+    }
+
+    #[cfg(test)]
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, CognitiveMemoryError> {
+        Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
+    }
+
+    fn embed_text(&self, text: &str) -> Result<Vec<f32>, CognitiveMemoryError> {
+        self.embedder
+            .embed_text(text)
+            .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
     }
 
     /// Compacta fragmentos y poda versiones antiguas de `TABLE_MEMORY_ATOMS` (API pública pin 0.37.1).
@@ -394,9 +496,130 @@ impl LanceDbAtomsAdapter {
         format!("{logical}#{g}")
     }
 
+    async fn collect_stamp_rows(
+        &self,
+    ) -> Result<Vec<(String, u16, usize)>, MemoryStoreError> {
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let n = table.count_rows(None).await.map_err(map_lance)?;
+        if n == 0 {
+            return Ok(vec![]);
+        }
+        let stream = table.query().execute().await.map_err(map_lance)?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(map_lance)?;
+        Self::stamp_rows_from_batches(&batches)
+    }
+
+    async fn load_atoms_with_stamp(
+        &self,
+    ) -> Result<Vec<(MemoryAtom, String, u16)>, MemoryStoreError> {
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let stream = table.query().execute().await.map_err(map_lance)?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(map_lance)?;
+        let atoms = batches_to_atoms(&batches)?;
+        let stamp_rows = Self::stamp_rows_from_batches(&batches)?;
+        if atoms.len() != stamp_rows.len() {
+            return Err(MemoryStoreError::StoreCorrupt {
+                reason: "atom/stamp row count mismatch".into(),
+            });
+        }
+        Ok(atoms
+            .into_iter()
+            .zip(stamp_rows)
+            .map(|(atom, (model, dim, _))| (atom, model, dim))
+            .collect())
+    }
+
+    fn stamp_rows_from_batches(
+        batches: &[RecordBatch],
+    ) -> Result<Vec<(String, u16, usize)>, MemoryStoreError> {
+        let mut rows = Vec::new();
+        for batch in batches {
+            let model = batch
+                .column_by_name("embedding_model")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding_model".into(),
+                })?
+                .as_string::<i32>();
+            let dim = batch
+                .column_by_name("embedding_dim")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding_dim".into(),
+                })?
+                .as_primitive::<UInt16Type>();
+            let embedding = batch
+                .column_by_name("embedding")
+                .ok_or_else(|| MemoryStoreError::SchemaIncompatible {
+                    reason: "missing embedding".into(),
+                })?
+                .as_fixed_size_list();
+            for i in 0..batch.num_rows() {
+                let values = embedding.value(i);
+                let floats = values.as_primitive::<Float32Type>();
+                rows.push((
+                    model.value(i).to_string(),
+                    dim.value(i),
+                    floats.len(),
+                ));
+            }
+        }
+        Ok(rows)
+    }
+
+    /// Re-embebe filas heterogéneas respecto al descriptor del puerto activo.
+    pub fn reindex_embeddings(&self, dry_run: bool) -> Result<AtomsReindexReport, CognitiveMemoryError> {
+        let desc = self.embedder.descriptor();
+        let rows = rt()
+            .block_on(self.load_atoms_with_stamp())
+            .map_err(map_store)?;
+        let mut reindexed_count = 0usize;
+        let mut skipped_homogeneous = 0usize;
+        for (atom, model, dim) in rows {
+            let heterogeneous = model != desc.model || dim as usize != desc.dim;
+            if !heterogeneous {
+                skipped_homogeneous += 1;
+                continue;
+            }
+            reindexed_count += 1;
+            if dry_run {
+                continue;
+            }
+            let text = atom_embed_text(&atom);
+            let embedding = self.embed_text(&text)?;
+            rt()
+                .block_on(self.merge_atom_unchecked(&atom, &embedding))
+                .map_err(map_store)?;
+        }
+        Ok(AtomsReindexReport {
+            reindexed_count,
+            skipped_homogeneous,
+        })
+    }
+
     async fn merge_atom(&self, atom: &MemoryAtom, embedding: &[f32]) -> Result<(), MemoryStoreError> {
+        let stamps = self.collect_stamp_rows().await?;
+        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+            .map_err(map_embedding_guard)?;
+        self.merge_atom_unchecked(atom, embedding).await
+    }
+
+    async fn merge_atom_unchecked(
+        &self,
+        atom: &MemoryAtom,
+        embedding: &[f32],
+    ) -> Result<(), MemoryStoreError> {
+        let stamp = self.embedder.descriptor();
         let schema = memory_atoms_schema();
-        let batch = atom_to_batch(atom, embedding)?;
+        let batch = atom_to_batch(atom, embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
         let table = self
             .db
@@ -439,6 +662,9 @@ impl LanceDbAtomsAdapter {
         if limit == 0 {
             return Ok(vec![]);
         }
+        let stamps = self.collect_stamp_rows().await?;
+        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+            .map_err(map_embedding_guard)?;
         let table = self
             .db
             .open_table(TABLE_MEMORY_ATOMS)
@@ -510,7 +736,7 @@ impl CognitiveMemoryPort for LanceDbAtomsAdapter {
         incoming.status = Some(STATUS_ACTIVE.to_string());
         incoming.superseded_by = None;
 
-        let embedding = embed_text(&atom_embed_input(&incoming)?)?;
+        let embedding = self.embed_text(&atom_embed_text(&incoming))?;
 
         if let Some(active) = self.find_active_sync(&logical)? {
             if atoms_semantically_equal(&active, &incoming) {
@@ -535,7 +761,7 @@ impl CognitiveMemoryPort for LanceDbAtomsAdapter {
             old.status = Some(STATUS_SUPERSEDED.to_string());
             old.superseded_by = Some(new_id.clone());
             let previous_id = old.id.clone();
-            let old_embed = embed_text(&atom_embed_input(&old)?)?;
+            let old_embed = self.embed_text(&atom_embed_text(&old))?;
             rt()
                 .block_on(self.merge_atom(&old, &old_embed))
                 .map_err(map_store)?;
@@ -584,7 +810,7 @@ impl CognitiveMemoryPort for LanceDbAtomsAdapter {
                 v.clone()
             } else {
                 let text = req.query_text.as_deref().unwrap_or("");
-                embed_text(text)?
+                self.embed_text(text)?
             };
             let knn_limit = req.budget.knn_limit() as usize;
             rt()
@@ -630,7 +856,123 @@ impl CognitiveMemoryPort for LanceDbAtomsAdapter {
 mod tests {
     use super::*;
     use sddia_core_memory::cognitive::contract_suite::run_cognitive_memory_contract_suite;
+    use sddia_core_memory::embedding::{EmbeddingDescriptor, EmbeddingError, EmbeddingPort};
     use tempfile::tempdir;
+
+    struct StubEmbedder {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for StubEmbedder {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            if text.trim().is_empty() {
+                return Err(EmbeddingError::EmptyInput);
+            }
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    #[test]
+    fn extract_atom_payload_orders_keys_and_strips_json_noise() {
+        let payload = serde_json::json!({
+            "zebra": "last",
+            "alpha": {"nested": "v"},
+            "skip": null,
+            "n": 42,
+            "arr": ["a", "b"]
+        });
+        let text = extract_atom_payload_text(&payload);
+        assert!(text.contains("alpha: nested: v"));
+        assert!(text.contains("arr: a\narr: b") || text.contains("arr: a"));
+        assert!(text.contains("n: 42"));
+        assert!(text.contains("zebra: last"));
+        let alpha_pos = text.find("alpha:").unwrap();
+        let zebra_pos = text.find("zebra:").unwrap();
+        assert!(alpha_pos < zebra_pos);
+        assert!(!text.contains('{'));
+        assert!(!text.contains("null"));
+    }
+
+    #[test]
+    fn atom_embed_text_falls_back_to_atom_id_on_empty_payload() {
+        let atom = MemoryAtom {
+            id: "r1".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-xyz".into()),
+            domain: None,
+            collection: None,
+            status: None,
+            superseded_by: None,
+        };
+        assert_eq!(atom_embed_text(&atom), "atom_id: aid-xyz");
+    }
+
+    #[test]
+    fn embed_text_empty_input_is_rejected() {
+        let err = LocalHashingEmbedder
+            .embed_text("   ")
+            .expect_err("empty");
+        assert!(matches!(err, EmbeddingError::EmptyInput));
+    }
+
+    #[test]
+    fn guard_model_mismatch_on_vector_query() {
+        let dir = tempdir().unwrap();
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let store =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), hashing.clone()).expect("open");
+        let atom = MemoryAtom {
+            id: "g1".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"k": "v"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-g1".into()),
+            domain: None,
+            collection: None,
+            status: None,
+            superseded_by: None,
+        };
+        store
+            .upsert_atom(UpsertAtomRequest { atom })
+            .expect("upsert");
+
+        let other = Arc::new(StubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "mock".into(),
+                model: "other-model".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let mismatched =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), other).expect("reopen");
+        let err = mismatched
+            .query_atoms(QueryAtomsRequest {
+                budget: QueryBudget {
+                    max_results: 1,
+                    max_scan: None,
+                    namespace: Some("ns".into()),
+                    trust_tier: Some(TrustTier::UserVerified),
+                    top_k: Some(1),
+                    max_tokens: None,
+                    domain: None,
+                    collection: None,
+                    status: None,
+                },
+                query_embedding: Some(vec![0.0; EMBEDDING_DIM]),
+                query_text: None,
+            })
+            .expect_err("model mismatch");
+        assert!(err.to_string().contains("model mismatch"));
+    }
 
     #[test]
     fn table_name_differs_from_evolution() {

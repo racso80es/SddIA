@@ -2174,6 +2174,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gemini-http-embed"
+version = "0.1.0"
+dependencies = [
+ "sddia-core-memory",
+ "sddia-io",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "gemini-http-infer"
 version = "0.1.0"
 dependencies = [
@@ -3625,6 +3637,8 @@ dependencies = [
 name = "lancedb-memory-adapter"
 version = "0.1.0"
 dependencies = [
+ "gemini-http-embed",
+ "sddia-core",
  "sddia-core-memory",
  "sddia-infrastructure-lancedb-atoms",
  "sddia-infrastructure-lancedb-evolution",
