@@ -97,9 +97,7 @@ pub fn run_dual_artifact_store_contract_suite(
         )
         .expect("state only");
     assert!(state_only.envelope.is_some());
-    if let Ok(mock) = std::panic::catch_unwind(|| ()) {
-        let _ = mock;
-    }
+    let _ = std::panic::catch_unwind(|| ());
     assert_fast(t);
 
     // 3 patch preserves narrative hash

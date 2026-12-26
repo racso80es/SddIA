@@ -1,0 +1,56 @@
+# AUT-347 Ola 0 — oracle-red (baseline pre-mutación productiva)
+# execution_id: 31b7d05b-8abd-4711-8e7d-82bac786ec2b
+# branch: feat/embedding-port-contract @ add7e77c
+
+## F5 capabilities-manifest
+{"compiled_capsules":{"items":[{"elf_rel":"SddIA/target/release/antigravity-cli-executor","io_contracts":["llm.infer"],"...(truncated) success
+
+## F1 runtime-concurrency-status
+"safe_to_mutate":true
+"success":true
+
+## F2 repo-baseline-status
+"branch":"feat/embedding-port-contract"
+"head_short":"add7e77c"
+"porcelain_count":2
+
+## Símbolos baseline (grep EmbeddingPort)
+EXIT=1 (ausente, esperado)
+
+## AC-2 oracle: suite_passes_on_local_hashing
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   SddIA/tools/wasi-poc/Cargo.toml
+workspace: SddIA/Cargo.toml
+   Compiling syn v2.0.117
+   Compiling thiserror-impl v1.0.69
+   Compiling thiserror v1.0.69
+   Compiling sddia-core-memory v0.1.0 (SddIA/core/memory)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.43s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_core_memory-8f2aa2dd52f864bb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.00s
+
+EXIT_AC2=0
+
+## AC-3 oracle: embedding factory tests filter
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   SddIA/tools/wasi-poc/Cargo.toml
+workspace: SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_core-e14950dba37b1bd6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 0.00s
+
+EXIT_AC3_FILTER=0
+
+## AC-5 comando spec (sin tests embedding aún)
+test services::inference_binding::tests::empty_input_is_rejected ... ok
+test models::evolution_node::tests::test_evolution_event_sha256_id ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT_AC5=0
