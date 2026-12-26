@@ -1,0 +1,27 @@
+# oracle-green.log — mem3-p3-bounded-query-qa-reindex (AUT-349)
+# captured: 2026-12-26T21:30:00Z (host T4 cierre Tekton)
+# baseline main: 11a8db4f
+
+## AC-5 lib tests (RUSTFLAGS=-Dwarnings)
+CARGO_TARGET_DIR=SddIA/target RUSTFLAGS="-Dwarnings" cargo test --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --lib
+execute-process: test result: ok. 1367 passed; 0 failed; 1 ignored
+sddia-qa: test result: ok. 171 passed; 0 failed; 0 ignored
+
+## Auxiliar satélite (spec T2)
+CARGO_TARGET_DIR=SddIA/target RUSTFLAGS="-Dwarnings" cargo test --manifest-path SddIA/Cargo.toml -p lancedb-memory-adapter --lib
+lancedb-memory-adapter: 22 passed; 0 failed (post cambios store.embedding_status)
+
+## KA-TOR-01 (sddia-qa verify-compiled-capsules --json)
+binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true
+(seal release+debug: execute-process, sddia-qa, lancedb-memory-adapter + witness refresh 42/42 tras Cargo.lock)
+
+## F5 post
+verify-tools-index --json: success=true findings_count=0
+
+## P7
+git diff origin/main -- SddIA/sddia-io/: 0 bytes
+git diff origin/main -- SddIA/core/memory/: 0 bytes
+sddia-qa/Cargo.toml: 0 deps lancedb|arrow|tokio
+
+## Evento L-EVENT
+entity-manager update vector-memory-indexed → version 1.2.0; OPTIONAL embedding_model; handoff_version 1.2.0

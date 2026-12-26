@@ -15,8 +15,10 @@ pub const SCHEMA_VERSION: &str = "1.0.0";
 
 const ACTION_COMPACT: &str = "compact_versions";
 const ACTION_IMPORT: &str = "import_legacy";
+const ACTION_REINDEX: &str = "reindex";
 const OP_COMPACT: &str = "evolution.compact_versions";
 const OP_IMPORT: &str = "evolution.import_legacy";
+const OP_REINDEX: &str = "reindex";
 const TABLE_ALL: &str = "all";
 
 fn strip_tool_prefix(tool_id: &str) -> &str {
@@ -68,9 +70,10 @@ pub fn normalize_actions(request: &Value) -> Result<Vec<&'static str>, String> {
         let mapped = match s {
             ACTION_COMPACT => ACTION_COMPACT,
             ACTION_IMPORT => ACTION_IMPORT,
+            ACTION_REINDEX => ACTION_REINDEX,
             other => {
                 return Err(format!(
-                    "action desconocida: '{other}' (admitidas: compact_versions|import_legacy)"
+                    "action desconocida: '{other}' (admitidas: compact_versions|import_legacy|reindex)"
                 ));
             }
         };
@@ -79,9 +82,21 @@ pub fn normalize_actions(request: &Value) -> Result<Vec<&'static str>, String> {
         }
     }
     if out.contains(&ACTION_IMPORT) && out.contains(&ACTION_COMPACT) {
-        return Ok(vec![ACTION_IMPORT, ACTION_COMPACT]);
+        let import_idx = out.iter().position(|a| *a == ACTION_IMPORT).unwrap();
+        let compact_idx = out.iter().position(|a| *a == ACTION_COMPACT).unwrap();
+        if compact_idx < import_idx {
+            out.swap(compact_idx, import_idx);
+        }
     }
     Ok(out)
+}
+
+pub fn validate_dry_run(request: &Value) -> Result<bool, String> {
+    match request.get("dry_run") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(v)) => Ok(*v),
+        Some(_) => Err("dry_run debe ser bool".into()),
+    }
 }
 
 /// `table` omitido en maintain → `all`. Inválido → fail-closed.
@@ -118,13 +133,26 @@ fn validate_legacy_json_rel(request: &Value) -> Result<Option<String>, String> {
     }
 }
 
-fn build_action_envelope(action: &str, legacy_json_rel: Option<&str>, table: &str) -> Value {
+fn build_action_envelope(
+    action: &str,
+    legacy_json_rel: Option<&str>,
+    table: &str,
+    dry_run: bool,
+) -> Value {
     match action {
         ACTION_COMPACT => json!({
             "request": {
                 "operation": OP_COMPACT,
                 "repository_path": ".",
                 "table": table,
+            }
+        }),
+        ACTION_REINDEX => json!({
+            "request": {
+                "operation": OP_REINDEX,
+                "repository_path": ".",
+                "table": table,
+                "dry_run": dry_run,
             }
         }),
         ACTION_IMPORT => {
@@ -147,6 +175,7 @@ fn operation_for(action: &str) -> &'static str {
     match action {
         ACTION_COMPACT => OP_COMPACT,
         ACTION_IMPORT => OP_IMPORT,
+        ACTION_REINDEX => OP_REINDEX,
         _ => "unknown",
     }
 }
@@ -233,6 +262,13 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
         }
     };
 
+    let dry_run = match validate_dry_run(&request) {
+        Ok(v) => v,
+        Err(e) => {
+            return emit(repo, fail_body(Value::Null, None, &e));
+        }
+    };
+
     let tool_id = match resolve_memory_tool_id(repo, CAP_EVOLUTION_STORE) {
         Ok(id) => id,
         Err(msg) => {
@@ -249,7 +285,7 @@ pub fn run(repo: &Path, args: &[String]) -> i32 {
 
     for action in &actions {
         let op = operation_for(action);
-        let envelope = build_action_envelope(action, legacy_rel.as_deref(), table);
+        let envelope = build_action_envelope(action, legacy_rel.as_deref(), table, dry_run);
         match invoke_tool_capsule_json(repo, &tool_id, &envelope, false) {
             Ok(cap) => {
                 let ok = capsule_ok(cap.exit_code, &cap.body);
@@ -414,11 +450,11 @@ mod tests {
 
     #[test]
     fn build_envelopes_ops() {
-        let compact = build_action_envelope(ACTION_COMPACT, None, TABLE_ALL);
+        let compact = build_action_envelope(ACTION_COMPACT, None, TABLE_ALL, false);
         assert_eq!(compact["request"]["operation"], OP_COMPACT);
         assert_eq!(compact["request"]["repository_path"], ".");
         assert_eq!(compact["request"]["table"], TABLE_ALL);
-        let import = build_action_envelope(ACTION_IMPORT, Some(".SddIA/vector_store/evolution"), TABLE_ALL);
+        let import = build_action_envelope(ACTION_IMPORT, Some(".SddIA/vector_store/evolution"), TABLE_ALL, false);
         assert_eq!(import["request"]["operation"], OP_IMPORT);
         assert_eq!(
             import["request"]["legacy_json_rel"],
@@ -431,7 +467,7 @@ mod tests {
         let req = json!({ "table": "memory_atoms" });
         let table = validate_table(&req).expect("table");
         assert_eq!(table, "memory_atoms");
-        let compact = build_action_envelope(ACTION_COMPACT, None, table);
+        let compact = build_action_envelope(ACTION_COMPACT, None, table, false);
         assert_eq!(compact["request"]["table"], "memory_atoms");
         assert_eq!(compact["request"]["operation"], OP_COMPACT);
         let omitted = validate_table(&json!({})).expect("default table");
@@ -445,5 +481,41 @@ mod tests {
             let t = l.trim();
             t.starts_with("use ") && t.contains("lancedb")
         }));
+    }
+
+    #[test]
+    fn ac3_normalize_actions_admits_reindex() {
+        let req = json!({ "actions": ["reindex"] });
+        let acts = normalize_actions(&req).expect("reindex admitido");
+        assert_eq!(acts, vec!["reindex"]);
+    }
+
+    #[test]
+    fn ac3_preferences_table_fail_closed() {
+        let req = json!({ "table": "preferences" });
+        let err = validate_table(&req).expect_err("preferences");
+        assert!(err.contains("table desconocida"), "{err}");
+    }
+
+    #[test]
+    fn ac3_reindex_envelope_propagates_table_and_dry_run() {
+        let env = build_action_envelope(ACTION_REINDEX, None, TABLE_ALL, true);
+        assert_eq!(env["request"]["operation"], OP_REINDEX);
+        assert_eq!(env["request"]["repository_path"], ".");
+        assert_eq!(env["request"]["table"], TABLE_ALL);
+        assert_eq!(env["request"]["dry_run"], true);
+        let omitted = validate_table(&json!({})).expect("default table");
+        assert_eq!(omitted, TABLE_ALL);
+        assert!(!validate_dry_run(&json!({})).unwrap());
+        assert!(validate_dry_run(&json!({"dry_run": "yes"})).is_err());
+    }
+
+    #[test]
+    fn ac3_reindex_keeps_first_appearance_with_import_compact_rule() {
+        let req = json!({
+            "actions": ["reindex", "compact_versions", "import_legacy"]
+        });
+        let acts = normalize_actions(&req).expect("mixed");
+        assert_eq!(acts, vec![ACTION_REINDEX, ACTION_IMPORT, ACTION_COMPACT]);
     }
 }

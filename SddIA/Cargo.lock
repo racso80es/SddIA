@@ -3637,7 +3637,9 @@ dependencies = [
 name = "lancedb-memory-adapter"
 version = "0.1.0"
 dependencies = [
+ "futures",
  "gemini-http-embed",
+ "lancedb",
  "sddia-core",
  "sddia-core-memory",
  "sddia-infrastructure-lancedb-atoms",
@@ -3647,6 +3649,7 @@ dependencies = [
  "sddia-io",
  "serde_json",
  "tempfile",
+ "tokio",
  "user-preference-core",
 ]
 

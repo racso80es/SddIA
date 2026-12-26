@@ -35,6 +35,8 @@ impl EvolutionIngestPort for MockEvolutionIngestPort {
                 "record_id": record_id,
                 "store_backend": "lancedb",
                 "table": "evolution",
+                "embedding_model": "synthetic-model-x",
+                "embedding_dim": 128,
             }));
         }
         map.insert(
@@ -49,6 +51,8 @@ impl EvolutionIngestPort for MockEvolutionIngestPort {
             "record_id": record_id,
             "store_backend": "lancedb",
             "table": "evolution",
+            "embedding_model": "synthetic-model-x",
+            "embedding_dim": 128,
         }))
     }
 }
@@ -147,6 +151,11 @@ fn memory_evolution_ingest_publishes_vector_memory_indexed_once() {
             payload.get("record_class").and_then(|v| v.as_str()),
             Some("evolution")
         );
+        assert_eq!(
+            payload.get("embedding_model").and_then(|v| v.as_str()),
+            Some("synthetic-model-x")
+        );
+        assert_eq!(payload.get("embedding_dim").and_then(|v| v.as_u64()), Some(128));
         let store_path = payload
             .get("store_path")
             .and_then(|v| v.as_str())
