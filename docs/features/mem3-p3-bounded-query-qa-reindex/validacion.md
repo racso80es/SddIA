@@ -1,7 +1,7 @@
 ---
 feature_name: mem3-p3-bounded-query-qa-reindex
-created: "2026-12-26"
-updated: "2026-12-26T21:35:00Z"
+created: 2026-12-26
+updated: 2026-12-26T21:35:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-349
 pbi_ref: AUT-349
 document_id: PBI-CORE-MEM3-P3-BOUNDED-QUERY-QA-REINDEX
-execution_id: "d63f0e08-b078-4085-95c2-cf982b9e3dc1"
-refinement_execution_id: "016586a2-ae05-421b-89a7-f8aab0e5ee56"
+execution_id: d63f0e08-b078-4085-95c2-cf982b9e3dc1
+refinement_execution_id: 016586a2-ae05-421b-89a7-f8aab0e5ee56
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -107,20 +107,24 @@ git_changes:
   - ' M SddIA/tools/lancedb-memory-adapter/src/lib.rs'
   - ' M SddIA/tools/sddia-qa/src/memory_maintain.rs'
   - ' M SddIA/tools/sddia-qa/src/memory_store_status.rs'
-  - '?? docs/audits/AUT-349.md'
-  - '?? docs/features/mem3-p3-bounded-query-qa-reindex/'
+  - ?? docs/audits/AUT-349.md
+  - ?? docs/features/mem3-p3-bounded-query-qa-reindex/
 blocking_findings: []
 non_blocking_findings:
-- 'PBI semilla declara radio KA-TOR-01 de 2 binarios; Dedalo L-CAPSULE amplió al satélite. Done = invariante 42/42, stale/missing 0, no el literal 2.'
-- 'oracle-green.log es resumen T4 host; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).'
-- 'Argos no reinyectó RUSTFLAGS=-Dwarnings (run-cargo-test no expone env). Custody Tekton declara el comando AC-5 exacto; Argos re-ejecutó --lib execute-process 1367 y sddia-qa 171.'
-- 'Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io. git-manager como ejecutable no se invocó como tool.'
-- 'HEAD permanece 11a8db4f (= origin/main); entrega aún sin commits. Porcelain sucio es esperado en Verificación pre-DCC.'
-- '.SddIA/observability/map-snapshot.json aparece en porcelain (compile-ecosystem-map-snapshot @ 2026-12-26T21:29:35Z); ruido de runtime, fuera de touchpoints de spec §8.'
-- 'execution_report.json de la primera pasada feature aún registra Ejecución blocked; execution.md vivo declara verdict ok tras resume T4.'
-- 'Clippy -D warnings no re-ejecutado por Argos (cargo clippy fuera de whitelist).'
+- PBI semilla declara radio KA-TOR-01 de 2 binarios; Dedalo L-CAPSULE amplió al satélite. Done = invariante 42/42, stale/missing 0, no el literal 2.
+- oracle-green.log es resumen T4 host; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).
+- Argos no reinyectó RUSTFLAGS=-Dwarnings (run-cargo-test no expone env). Custody Tekton declara el comando AC-5 exacto; Argos re-ejecutó --lib execute-process 1367 y sddia-qa 171.
+- Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io. git-manager como ejecutable no se invocó como tool.
+- HEAD permanece 11a8db4f (= origin/main); entrega aún sin commits. Porcelain sucio es esperado en Verificación pre-DCC.
+- .SddIA/observability/map-snapshot.json aparece en porcelain (compile-ecosystem-map-snapshot @ 2026-12-26T21:29:35Z); ruido de runtime, fuera de touchpoints de spec §8.
+- execution_report.json de la primera pasada feature aún registra Ejecución blocked; execution.md vivo declara verdict ok tras resume T4.
+- Clippy -D warnings no re-ejecutado por Argos (cargo clippy fuera de whitelist).
 - 'verify-diff-digest skipped: persist aún sucio y HEAD=merge_base; Argos no inventa validated_tree_sha ni diff_digest.'
-- 'Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-349; Argos 0 writes KM.'
+- Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-349; Argos 0 writes KM.
+validated_base_sha: 11a8db4fe1f836747f24687a7fb6b95e17b8db76
+validated_head_sha: 6b1f87fb992c9d7af4b12383bec88dc760ea4f70
+validated_tree_sha: a878d156126341c541b214e94693fc7890dec092
+diff_digest: sha256:c5f832a1ccea82641a595abde19a19eaa899425b7f712389f6d8f1251afacb4e
 ---
 
 # Validación — mem3-p3-bounded-query-qa-reindex (`AUT-349`)
