@@ -1,7 +1,7 @@
 ---
 feature_name: mem3-p2-semantic-adapter-reindex
-created: "2026-12-26"
-updated: "2026-12-26T21:25:00Z"
+created: 2026-12-26
+updated: 2026-12-26T21:25:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-348
 pbi_ref: AUT-348
 document_id: PBI-CORE-MEM3-P2-SEMANTIC-ADAPTER-REINDEX
-execution_id: "0cdb9013-4992-48b0-9aff-368e22d34223"
-refinement_execution_id: "8759eb30-555c-4ae1-bf3f-e60aac9ed7ca"
+execution_id: 0cdb9013-4992-48b0-9aff-368e22d34223
+refinement_execution_id: 8759eb30-555c-4ae1-bf3f-e60aac9ed7ca
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -52,21 +52,21 @@ checks:
 oracle_evidence:
   oracle_red_log: docs/features/mem3-p2-semantic-adapter-reindex/oracle-red.log
   oracle_green_log: docs/features/mem3-p2-semantic-adapter-reindex/oracle-green.log
-  argos_gemini_http_embed_lib: "4 passed (sddia-qa run-cargo-test --json -- -p gemini-http-embed --lib)"
-  argos_lancedb_memory_adapter_lib: "19 passed incl. ac3_product_sources_exclude_local_hashing_embedder, ac4_reindex_*, ENV_LOCK env_key"
-  argos_lancedb_atoms_lib: "11 passed incl. guard_model_mismatch_on_vector_query + guard_dimension_mismatch_on_vector_query_from_stamp_column + reindex_embeddings_selective_dry_run_idempotent_preserves_fields"
-  argos_lancedb_evolution_lib: "11 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column"
-  argos_lancedb_thought_lib: "9 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column"
-  argos_lancedb_preferences_lib: "10 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column"
-  argos_ac5_lib_total: "64 passed; 0 failed (4+19+11+11+9+10) re-ejecución Argos post T4.3"
-  argos_execute_process_aiua_stimulus: "11 passed; 0 failed (sddia-qa run-cargo-test --json -- -p execute-process --lib aiua_stimulus)"
-  verify_process_integrity: "OK (Argos re-ejecutó sddia-qa)"
-  verify_tools_index: "OK (Argos re-ejecutó sddia-qa)"
-  verify_compiled_capsules: "binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true (Argos re-ejecutó)"
-  ka_tor_01: "binary_count==crate_count; stale_count=0; missing_count=0; success=true"
-  gate_no_env_bypass: "OK (408 ficheros; violation_count=0; Argos re-ejecutó)"
-  dcc_pre_pr_suite: "no materializado; bash run-dcc-pre-pr-validation-suite.sh denegado por whitelist"
-  verify_diff_digest: "ok=false; falta sello validated_base_sha; head f8a40f8c merge_base e1887e18; Argos no inventa tree SHA ni diff_digest"
+  argos_gemini_http_embed_lib: 4 passed (sddia-qa run-cargo-test --json -- -p gemini-http-embed --lib)
+  argos_lancedb_memory_adapter_lib: 19 passed incl. ac3_product_sources_exclude_local_hashing_embedder, ac4_reindex_*, ENV_LOCK env_key
+  argos_lancedb_atoms_lib: 11 passed incl. guard_model_mismatch_on_vector_query + guard_dimension_mismatch_on_vector_query_from_stamp_column + reindex_embeddings_selective_dry_run_idempotent_preserves_fields
+  argos_lancedb_evolution_lib: 11 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column
+  argos_lancedb_thought_lib: 9 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column
+  argos_lancedb_preferences_lib: 10 passed incl. guard_model_mismatch + guard_dimension_mismatch_on_vector_query_from_stamp_column
+  argos_ac5_lib_total: 64 passed; 0 failed (4+19+11+11+9+10) re-ejecución Argos post T4.3
+  argos_execute_process_aiua_stimulus: 11 passed; 0 failed (sddia-qa run-cargo-test --json -- -p execute-process --lib aiua_stimulus)
+  verify_process_integrity: OK (Argos re-ejecutó sddia-qa)
+  verify_tools_index: OK (Argos re-ejecutó sddia-qa)
+  verify_compiled_capsules: binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true (Argos re-ejecutó)
+  ka_tor_01: binary_count==crate_count; stale_count=0; missing_count=0; success=true
+  gate_no_env_bypass: OK (408 ficheros; violation_count=0; Argos re-ejecutó)
+  dcc_pre_pr_suite: no materializado; bash run-dcc-pre-pr-validation-suite.sh denegado por whitelist
+  verify_diff_digest: ok=false; falta sello validated_base_sha; head f8a40f8c merge_base e1887e18; Argos no inventa tree SHA ni diff_digest
 git_changes:
   branch: feat/mem3-p2-semantic-adapter-reindex
   base: main
@@ -109,22 +109,27 @@ git_changes:
 blocking_findings: []
 non_blocking_findings:
 - 'AC-1: suite contractual verde con SDDIA_LAB_MOCK_OUTBOUND; el oráculo de spec pedía servidor mock local + SDDIA_LAB_MOCK_GEMINI_URL. El mock in-process es función pura del texto y no usa red externa.'
-- 'gemini-http-embed no implementa :batchEmbedContents; embed_batch usa el default del puerto (bucle embed_text).'
+- gemini-http-embed no implementa :batchEmbedContents; embed_batch usa el default del puerto (bucle embed_text).
 - 'AC-2: tests de clave OS≻ bóveda y Debug redactado verdes; no hay test que capture stdout del satélite contra fuga de secreto sintético. ENV_LOCK en env_key.rs serializa tests que mutan GEMINI_API_KEY.'
 - 'AC-3: include_str del satélite corta en el primer #[cfg(test)]; en los 4 repos ese marcador es el import de test cerca de la cabecera, así que el tramo escaneado es corto. Argos contrastó el árbol: LocalHashingEmbedder solo en import cfg(test), open() cfg(test) y módulo tests; rutas productivas usan open_with_embedder + assert_rows_compatible_with_port.'
-- 'reindex de tabla explícita ausente (no all) responde skipped en lugar de error (spec §8.2). El AC-4 del PBI exige skipped en modo all.'
+- reindex de tabla explícita ausente (no all) responde skipped en lugar de error (spec §8.2). El AC-4 del PBI exige skipped en modo all.
 - 'Satélite: opt-in ollama devuelve error fijo; no registra builder. L-OLLAMA secundario respecto a AC-1…AC-5.'
 - 'spec §10: guard.rs añadido en SddIA/core/memory (kernel); touchpoint declarado fuera salvo recompilación. Función pura; no introduce HTTP. Cargo.toml de sddia-core-memory sigue sin deps de red/ML.'
 - 'T3.7: lancedb-memory-adapter.md no documenta la op reindex.'
 - 'execution.md declara HEAD e1887e18 en T4 previo; repo-baseline-status Argos: HEAD f8a40f8c.'
-- 'oracle-green.log incluye stdout AC-5 T4.3 (64 tests) + JSON KA-TOR + aiua_stimulus 11 passed; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).'
+- oracle-green.log incluye stdout AC-5 T4.3 (64 tests) + JSON KA-TOR + aiua_stimulus 11 passed; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).
 - 'Argos no reinyectó RUSTFLAGS=-Dwarnings (run-cargo-test no expone env). Custody Tekton declara el comando AC-5 exacto; Argos re-ejecutó los 6 --lib: 64 passed.'
-- 'Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io. git-manager como ejecutable denegado por whitelist.'
-- 'Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-348.'
+- Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/; porcelain MCP y repo-baseline-status no listan sddia-io. git-manager como ejecutable denegado por whitelist.
+- Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-348.
 - 'handlers/mod.rs lista 32 pub mod; porcelain execute-process solo aiua_stimulus.rs (fixture lab #[cfg(test)]). Cargo.toml execute-process: 26 deps. P7: 0 handlers nuevos observados.'
 - 'verify-diff-digest: persist aún sucio; Argos no inventa validated_tree_sha ni diff_digest.'
 - 'REGRESSION_EXECUTE_PROCESS_LAB: Argos re-ejecutó aiua_stimulus 11 passed tras fixture SDDIA_EMBEDDING_PROVIDER=local-hashing.'
+validated_base_sha: e1887e18d06808e7cc65dadd2e92497acfcd294e
+validated_head_sha: f7ba7a42410e97ded52dad4f1ae21ce98073ef19
+validated_tree_sha: 0f7f902f0dbb6edf4b10f29386370cb5c7f5a6c8
+diff_digest: sha256:e47ec9bc59cd064cb440a915681a39317edc91a3cc11a96f28b160200797e967
 ---
+
 # Validación — mem3-p2-semantic-adapter-reindex (`AUT-348`)
 
 Argos / Verificación. Evidence Bridge `native_state` @ `2026-12-26T20:17:32Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; notes `handoff-git-apto; handoff-formal-scan; idempotent-hit`). Session inject: source `native_state`, TECH/GIT APTO. **Global: APTO** · **verdict: ok**.
