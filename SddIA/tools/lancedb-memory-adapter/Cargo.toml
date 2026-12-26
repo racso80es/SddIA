@@ -4,13 +4,19 @@ version = "0.1.0"
 edition = "2021"
 description = "Satélite nativo unificado de memoria vectorial LanceDB (evolution, preferences, thought)"
 
+[lib]
+name = "lancedb_memory_adapter"
+path = "src/lib.rs"
+
 [[bin]]
 name = "lancedb-memory-adapter"
 path = "src/main.rs"
 
 [dependencies]
 sddia-io = { path = "../../sddia-io" }
+sddia-core = { path = "../../sddia-core" }
 sddia-core-memory = { path = "../../core/memory" }
+gemini-http-embed = { path = "../gemini-http-embed" }
 user-preference-core = { path = "../../user-preference-core" }
 sddia-infrastructure-lancedb-evolution = { path = "../../infrastructure/adapters/lancedb_evolution_repo" }
 sddia-infrastructure-lancedb-preferences = { path = "../../infrastructure/adapters/lancedb_preferences_repo" }

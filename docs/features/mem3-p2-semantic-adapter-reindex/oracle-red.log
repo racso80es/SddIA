@@ -1,0 +1,6 @@
+=== AC-5 pre-implementation 2026-12-26T09:34:28Z ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   <REPO_ROOT>/SddIA/tools/wasi-poc/Cargo.toml
+workspace: <REPO_ROOT>/SddIA/Cargo.toml
+error: package ID specification `gemini-http-embed` did not match any packages
+EXIT=101

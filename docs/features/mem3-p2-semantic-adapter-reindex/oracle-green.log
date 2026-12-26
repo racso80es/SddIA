@@ -1,0 +1,466 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   <REPO_ROOT>/SddIA/tools/wasi-poc/Cargo.toml
+workspace: <REPO_ROOT>/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.61s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/gemini_http_embed-0e5c623ab116e85b)
+
+running 4 tests
+test tests::cargo_toml_forbids_orchestrator_deps ... ok
+test tests::api_key_redacted_in_debug ... ok
+test tests::contract_suite_passes_on_deterministic_lab_mock ... ok
+test tests::empty_input_is_empty_error ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/lancedb_memory_adapter-a182e3b2f82aa4d8)
+
+running 18 tests
+test env_key::tests::os_gemini_key_wins_over_vault ... ok
+test tests::aut334_satellite_dispatches_table_invalid_fails_closed ... ok
+test env_key::tests::vault_gemini_key_when_os_absent ... ok
+test tests::aut334_satellite_omitted_table_defaults_evolution ... ok
+test tests::aut334_satellite_dispatches_table_all ... ok
+test tests::evolution_compact_versions_op_is_idempotent ... ok
+test tests::ac4_reindex_all_skips_missing_tables ... ok
+test tests::aut334_satellite_dispatches_table_memory_atoms ... ok
+test tests::evolution_import_legacy_retains_json_and_rejects_absolute ... ok
+test tests::required_operation_rejects_empty ... ok
+test tests::ac4_reindex_evolution_dry_run_idempotent_and_compacts ... ok
+test tests::ac4_reindex_memory_atoms_preserves_atom_fields ... ok
+test tests::evolution_ingest_telemetry_is_idempotent ... ok
+test tests::reindex_operation_dispatches_via_run_homogeneous_noop ... ok
+test tests::preferences_roundtrip_put_query_and_purge ... ok
+test tests::thought_store_and_search_roundtrip ... ok
+test tests::atoms_upsert_query_supersede_roundtrip ... ok
+test tests::ac4_reindex_thought_and_preferences_tables ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_atoms-2f2b5dd87cdb00b1)
+
+running 10 tests
+test tests::embed_text_empty_input_is_rejected ... ok
+test tests::hybrid_requires_trust_tier ... ok
+test tests::atom_embed_text_falls_back_to_atom_id_on_empty_payload ... ok
+test tests::extract_atom_payload_orders_keys_and_strips_json_noise ... ok
+test tests::table_name_differs_from_evolution ... ok
+test tests::guard_model_mismatch_on_vector_query ... ok
+test tests::aut334_atoms_compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::atoms_roundtrip_upsert_and_query ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+test tests::contract_suite_on_lancedb_adapter ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_evolution-7fd224cffcc03500)
+
+running 9 tests
+test tests::evolution_schema_fields_are_canonical ... ok
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::schema_mismatch_is_rejected ... ok
+test tests::evolution_roundtrip_after_reopen ... ok
+test tests::compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::import_legacy_json_is_idempotent ... ok
+test tests::aut334_import_skips_existing_ids_without_new_versions ... ok
+test tests::duplicate_ids_are_idempotent ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_preferences-029ed980c1038f5e)
+
+running 8 tests
+test tests::table_exists_false_when_path_missing ... ok
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::preferences_roundtrip_after_reopen ... ok
+test tests::duplicate_revision_ids_are_idempotent ... ok
+test tests::migrate_preserves_json_and_filter_parity ... ok
+test tests::knn_omits_revoked_even_if_vector_near ... ok
+test tests::preferences_knn_orders_known_vectors ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_thought-89caf9e0e72de19a)
+
+running 7 tests
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::schema_mismatch_is_rejected ... ok
+test tests::thought_roundtrip_after_reopen ... ok
+test tests::aut334_thought_compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::thought_knn_orders_known_vectors ... ok
+test tests::thought_children_filtered_by_parent ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+
+## KA-TOR-01 verify-compiled-capsules (post seal lancedb-memory-adapter release+debug)
+{
+  "binary_count": 42,
+  "build_hint": "cd SddIA && CARGO_TARGET_DIR=$PWD/target cargo build --workspace",
+  "crate_count": 42,
+  "found": [
+    {
+      "binary": "SddIA/target/release/antigravity-cli-executor",
+      "crate_path": "SddIA/skills/antigravity-cli-executor",
+      "name": "antigravity-cli-executor"
+    },
+    {
+      "binary": "SddIA/target/release/bus-operator",
+      "crate_path": "SddIA/skills/bus-operator",
+      "name": "bus-operator"
+    },
+    {
+      "binary": "SddIA/target/release/cryptography-manager",
+      "crate_path": "SddIA/skills/cryptography-manager",
+      "name": "cryptography-manager"
+    },
+    {
+      "binary": "SddIA/target/release/email-watcher",
+      "crate_path": "SddIA/daemons/email-watcher",
+      "name": "email-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/ephemeral-cache-purger",
+      "crate_path": "SddIA/tools/ephemeral-cache-purger",
+      "name": "ephemeral-cache-purger"
+    },
+    {
+      "binary": "SddIA/target/release/event-bus-audit",
+      "crate_path": "SddIA/tools/event-bus-audit",
+      "name": "event-bus-audit"
+    },
+    {
+      "binary": "SddIA/target/release/event-watcher",
+      "crate_path": "SddIA/daemons/event-watcher",
+      "name": "event-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/execute-process",
+      "crate_path": "SddIA/engine/execute-process",
+      "name": "execute-process"
+    },
+    {
+      "binary": "SddIA/target/release/file-tracker-adapter",
+      "crate_path": "SddIA/tools/file-tracker-adapter",
+      "name": "file-tracker-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/filesystem-manager",
+      "crate_path": "SddIA/skills/filesystem-manager",
+      "name": "filesystem-manager"
+    },
+    {
+      "binary": "SddIA/target/release/gemini-http-infer",
+      "crate_path": "SddIA/tools/gemini-http-infer",
+      "name": "gemini-http-infer"
+    },
+    {
+      "binary": "SddIA/target/release/git-manager",
+      "crate_path": "SddIA/skills/git-manager",
+      "name": "git-manager"
+    },
+    {
+      "binary": "SddIA/target/release/github-bridge-watcher",
+      "crate_path": "SddIA/daemons/github-bridge-watcher",
+      "name": "github-bridge-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/github-raw-fetcher",
+      "crate_path": "SddIA/tools/github-raw-fetcher",
+      "name": "github-raw-fetcher"
+    },
+    {
+      "binary": "SddIA/target/release/io-choke",
+      "crate_path": "SddIA/tools/io-choke",
+      "name": "io-choke"
+    },
+    {
+      "binary": "SddIA/target/release/iota-immutable-publisher",
+      "crate_path": "SddIA/tools/iota-immutable-publisher",
+      "name": "iota-immutable-publisher"
+    },
+    {
+      "binary": "SddIA/target/release/iota-publish-relay",
+      "crate_path": "SddIA/daemons/iota-publish-relay",
+      "name": "iota-publish-relay"
+    },
+    {
+      "binary": "SddIA/target/release/kalma2-bridge",
+      "crate_path": "SddIA/interfaces/kalma2-bridge",
+      "name": "kalma2-bridge"
+    },
+    {
+      "binary": "SddIA/target/release/lancedb-memory-adapter",
+      "crate_path": "SddIA/tools/lancedb-memory-adapter",
+      "name": "lancedb-memory-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/linear-bridge-watcher",
+      "crate_path": "SddIA/daemons/linear-bridge-watcher",
+      "name": "linear-bridge-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/linear-tracker-adapter",
+      "crate_path": "SddIA/tools/linear-tracker-adapter",
+      "name": "linear-tracker-adapter"
+    },
+    {
+      "binary": "SddIA/target/release/llm-router",
+      "crate_path": "SddIA/tools/llm-router",
+      "name": "llm-router"
+    },
+    {
+      "binary": "SddIA/target/release/manage-event-receipt",
+      "crate_path": "SddIA/tools/manage-event-receipt",
+      "name": "manage-event-receipt"
+    },
+    {
+      "binary": "SddIA/target/release/markdown-table-editor",
+      "crate_path": "SddIA/tools/markdown-table-editor",
+      "name": "markdown-table-editor"
+    },
+    {
+      "binary": "SddIA/target/release/mayeuta-llm",
+      "crate_path": "SddIA/skills/mayeuta-llm",
+      "name": "mayeuta-llm"
+    },
+    {
+      "binary": "SddIA/target/release/read-event-subscriptions",
+      "crate_path": "SddIA/tools/read-event-subscriptions",
+      "name": "read-event-subscriptions"
+    },
+    {
+      "binary": "SddIA/target/release/repo-retention-purger",
+      "crate_path": "SddIA/tools/repo-retention-purger",
+      "name": "repo-retention-purger"
+    },
+    {
+      "binary": "SddIA/target/release/sandbox-breacher",
+      "crate_path": "SddIA/tools/sandbox-breacher",
+      "name": "sandbox-breacher"
+    },
+    {
+      "binary": "SddIA/target/release/schema-corruptor",
+      "crate_path": "SddIA/tools/schema-corruptor",
+      "name": "schema-corruptor"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-artifacts",
+      "crate_path": "SddIA/tools/sddia-artifacts",
+      "name": "sddia-artifacts"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-evolution-register",
+      "crate_path": "SddIA/skills/sddia-evolution-register",
+      "name": "sddia-evolution-register"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-invoke",
+      "crate_path": "SddIA/engine/sddia-invoke",
+      "name": "sddia-invoke"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-qa",
+      "crate_path": "SddIA/tools/sddia-qa",
+      "name": "sddia-qa"
+    },
+    {
+      "binary": "SddIA/target/release/sddia-workspace-server",
+      "crate_path": "SddIA/tools/sddia-workspace-server",
+      "name": "sddia-workspace-server"
+    },
+    {
+      "binary": "SddIA/target/release/send-telegram-notification",
+      "crate_path": "SddIA/tools/send-telegram-notification",
+      "name": "send-telegram-notification"
+    },
+    {
+      "binary": "SddIA/target/release/shell-executor",
+      "crate_path": "SddIA/skills/shell-executor",
+      "name": "shell-executor"
+    },
+    {
+      "binary": "SddIA/target/release/sw-cycle-persist",
+      "crate_path": "SddIA/tools/sw-cycle-persist",
+      "name": "sw-cycle-persist"
+    },
+    {
+      "binary": "SddIA/target/release/telegram-gateway",
+      "crate_path": "SddIA/tools/telegram-gateway",
+      "name": "telegram-gateway"
+    },
+    {
+      "binary": "SddIA/target/release/telegram-watcher",
+      "crate_path": "SddIA/daemons/telegram-watcher",
+      "name": "telegram-watcher"
+    },
+    {
+      "binary": "SddIA/target/release/transit-event-payload",
+      "crate_path": "SddIA/tools/transit-event-payload",
+      "name": "transit-event-payload"
+    },
+    {
+      "binary": "SddIA/target/release/user-preference-store",
+      "crate_path": "SddIA/skills/user-preference-store",
+      "name": "user-preference-store"
+    },
+    {
+      "binary": "SddIA/target/release/wasi-poc",
+      "crate_path": "SddIA/tools/wasi-poc",
+      "name": "wasi-poc"
+    }
+  ],
+  "missing": [],
+  "missing_count": 0,
+  "orphan_profile_hints": [],
+  "profiles_checked": [
+    "release",
+    "debug"
+  ],
+  "stale": [],
+  "stale_count": 0,
+  "success": true
+}
+
+## REGRESSION_EXECUTE_PROCESS_LAB — aiua_stimulus (RUSTFLAGS=-Dwarnings)
+cmd: CARGO_TARGET_DIR=<REPO_ROOT>/SddIA/target RUSTFLAGS="-Dwarnings" cargo test --manifest-path <REPO_ROOT>/SddIA/Cargo.toml -p execute-process --lib aiua_stimulus
+running 11 tests
+test engine::handlers::aiua_stimulus::tests::lab_mock_empty_memories_yields_duration_and_thought_id ... ok
+test engine::handlers::aiua_stimulus::tests::lab_mock_overlay_intent_dispatches_domain_without_tqm ... ok
+test engine::handlers::aiua_stimulus::tests::lab_mock_overlay_delegar_habito_does_not_join_ingest ... ok
+test engine::handlers::aiua_stimulus::tests::lab_rate_limited_primary_falls_back_to_gemini ... ok
+test result: ok. 11 passed; 0 failed
+exit: 0
+fixture: SDDIA_EMBEDDING_PROVIDER=local-hashing (LabLocalHashingEmbeddingGuard en #[cfg(test)] aiua_stimulus.rs)
+
+## KA-TOR-01 post seal execute-process + sddia-qa (release+debug witnesses)
+seal: execute-process count_ok=1 release; count_ok=1 debug; sddia-qa count_ok=1 release; count_ok=1 debug (write_genome=false write_witness=true)
+{
+  "binary_count": 42,
+  "crate_count": 42,
+  "missing_count": 0,
+  "stale_count": 0,
+  "success": true
+}
+
+## T4.3 — Remediación AC-3 (ModelMismatch + DimensionMismatch ×4 + include_str + ENV_LOCK)
+cmd: CARGO_TARGET_DIR=<REPO_ROOT>/SddIA/target RUSTFLAGS="-Dwarnings" cargo test --manifest-path <REPO_ROOT>/SddIA/Cargo.toml -p gemini-http-embed -p lancedb-memory-adapter -p sddia-infrastructure-lancedb-atoms -p sddia-infrastructure-lancedb-evolution -p sddia-infrastructure-lancedb-thought -p sddia-infrastructure-lancedb-preferences --lib
+tests nombrados AC-3: guard_model_mismatch_on_vector_query (×4); guard_dimension_mismatch_on_vector_query_from_stamp_column (×4); ac3_product_sources_exclude_local_hashing_embedder; env_key con ENV_LOCK (paralelo sin --test-threads=1).
+total: 64 passed (4+19+11+11+10+9); 0 failed.
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   <REPO_ROOT>/SddIA/tools/wasi-poc/Cargo.toml
+workspace: <REPO_ROOT>/SddIA/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.23s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/gemini_http_embed-0e5c623ab116e85b)
+
+running 4 tests
+test tests::cargo_toml_forbids_orchestrator_deps ... ok
+test tests::empty_input_is_empty_error ... ok
+test tests::api_key_redacted_in_debug ... ok
+test tests::contract_suite_passes_on_deterministic_lab_mock ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/lancedb_memory_adapter-a182e3b2f82aa4d8)
+
+running 19 tests
+test tests::ac3_product_sources_exclude_local_hashing_embedder ... ok
+test env_key::tests::vault_gemini_key_when_os_absent ... ok
+test env_key::tests::os_gemini_key_wins_over_vault ... ok
+test tests::aut334_satellite_dispatches_table_invalid_fails_closed ... ok
+test tests::aut334_satellite_omitted_table_defaults_evolution ... ok
+test tests::aut334_satellite_dispatches_table_all ... ok
+test tests::aut334_satellite_dispatches_table_memory_atoms ... ok
+test tests::ac4_reindex_all_skips_missing_tables ... ok
+test tests::evolution_compact_versions_op_is_idempotent ... ok
+test tests::evolution_import_legacy_retains_json_and_rejects_absolute ... ok
+test tests::required_operation_rejects_empty ... ok
+test tests::ac4_reindex_memory_atoms_preserves_atom_fields ... ok
+test tests::ac4_reindex_evolution_dry_run_idempotent_and_compacts ... ok
+test tests::evolution_ingest_telemetry_is_idempotent ... ok
+test tests::reindex_operation_dispatches_via_run_homogeneous_noop ... ok
+test tests::preferences_roundtrip_put_query_and_purge ... ok
+test tests::atoms_upsert_query_supersede_roundtrip ... ok
+test tests::thought_store_and_search_roundtrip ... ok
+test tests::ac4_reindex_thought_and_preferences_tables ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.89s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_atoms-2f2b5dd87cdb00b1)
+
+running 11 tests
+test tests::embed_text_empty_input_is_rejected ... ok
+test tests::hybrid_requires_trust_tier ... ok
+test tests::atom_embed_text_falls_back_to_atom_id_on_empty_payload ... ok
+test tests::extract_atom_payload_orders_keys_and_strips_json_noise ... ok
+test tests::table_name_differs_from_evolution ... ok
+test tests::guard_model_mismatch_on_vector_query ... ok
+test tests::aut334_atoms_compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::guard_dimension_mismatch_on_vector_query_from_stamp_column ... ok
+test tests::atoms_roundtrip_upsert_and_query ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+test tests::contract_suite_on_lancedb_adapter ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.98s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_evolution-7fd224cffcc03500)
+
+running 11 tests
+test tests::evolution_schema_fields_are_canonical ... ok
+test tests::guard_model_mismatch_on_vector_query ... ok
+test tests::evolution_roundtrip_after_reopen ... ok
+test tests::compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::aut334_import_skips_existing_ids_without_new_versions ... ok
+test tests::import_legacy_json_is_idempotent ... ok
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::schema_mismatch_is_rejected ... ok
+test tests::duplicate_ids_are_idempotent ... ok
+test tests::guard_dimension_mismatch_on_vector_query_from_stamp_column ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_preferences-029ed980c1038f5e)
+
+running 10 tests
+test tests::guard_model_mismatch_on_vector_query ... ok
+test tests::table_exists_false_when_path_missing ... ok
+test tests::preferences_roundtrip_after_reopen ... ok
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::duplicate_revision_ids_are_idempotent ... ok
+test tests::guard_dimension_mismatch_on_vector_query_from_stamp_column ... ok
+test tests::migrate_preserves_json_and_filter_parity ... ok
+test tests::knn_omits_revoked_even_if_vector_near ... ok
+test tests::preferences_knn_orders_known_vectors ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_infrastructure_lancedb_thought-89caf9e0e72de19a)
+
+running 9 tests
+test tests::schema_mismatch_is_rejected ... ok
+test tests::wrong_vector_dimension_is_rejected ... ok
+test tests::guard_model_mismatch_on_vector_query ... ok
+test tests::aut334_thought_compact_versions_is_idempotent_and_preserves_rows ... ok
+test tests::thought_roundtrip_after_reopen ... ok
+test tests::guard_dimension_mismatch_on_vector_query_from_stamp_column ... ok
+test tests::thought_knn_orders_known_vectors ... ok
+test tests::thought_children_filtered_by_parent ... ok
+test tests::reindex_embeddings_selective_dry_run_idempotent_preserves_fields ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+## KA-TOR-01 post seal lancedb-memory-adapter (T4.3 release+debug)
+seal: lancedb-memory-adapter count_ok=1 release; count_ok=1 debug (write_genome=false write_witness=true)
+source_sha256: sha256:73a36ac265195b9a372a2a7ff7486faedecaad1ad711ddf5da96273aeeca80c7
+{
+  "binary_count": 42,
+  "crate_count": 42,
+  "missing_count": 0,
+  "stale_count": 0,
+  "success": true
+}
+

@@ -1,0 +1,18 @@
+[package]
+name = "gemini-http-embed"
+version = "0.1.0"
+edition = "2021"
+description = "HTTP EmbeddingPort adapter for gemini-embedding-001 @ 384 (lib-only, P7)"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+sddia-core-memory = { path = "../../core/memory" }
+sddia-io = { path = "../../sddia-io" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = { version = "2", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3.10"

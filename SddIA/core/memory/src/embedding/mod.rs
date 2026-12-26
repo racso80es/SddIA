@@ -3,11 +3,13 @@
 pub mod contract_suite;
 pub mod descriptor;
 pub mod error;
+pub mod guard;
 pub mod port;
 
 pub use contract_suite::embedding_contract_suite;
 pub use descriptor::EmbeddingDescriptor;
 pub use error::EmbeddingError;
+pub use guard::assert_rows_compatible_with_port;
 pub use port::EmbeddingPort;
 
 /// Id canónico del proveedor hashing local (**L-HASH**).
