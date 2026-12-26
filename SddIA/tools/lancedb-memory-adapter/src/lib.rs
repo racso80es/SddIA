@@ -742,8 +742,42 @@ pub fn run(doc: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sddia_core_memory::cognitive::contract::{
+        GetAtomRequest, MemoryAtom, TrustTier, UpsertAtomRequest,
+    };
+    use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
+    use sddia_core_memory::embedding::{EmbeddingDescriptor, EmbeddingError, EmbeddingPort};
+    use sddia_core_memory::EMBEDDING_DIM;
+    use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
+    use sddia_core_memory::models::evolution_node::{EvolutionEvent, SpatialPolarity};
+    use std::sync::Arc;
     use tempfile::tempdir;
-    use user_preference_core::{PreferenceAuthority, PreferenceStatus, ScopeType};
+    use user_preference_core::{PreferenceAuthority, PreferenceStatus, ScopeType, UserPreferenceStore};
+
+    struct ReindexTargetStub {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for ReindexTargetStub {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn reindex_target_port() -> Arc<dyn EmbeddingPort> {
+        Arc::new(ReindexTargetStub {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: "gemini-embedding-001".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        })
+    }
 
     fn fixture_repo() -> tempfile::TempDir {
         let dir = tempdir().unwrap();
@@ -1070,5 +1104,247 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(found["memories"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ac4_reindex_evolution_dry_run_idempotent_and_compacts() {
+        let dir = fixture_repo();
+        let repo = dir.path();
+        let uri = resolve_lancedb_path(repo).unwrap();
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbEvolutionAdapter::open_with_embedder(&uri, legacy).unwrap();
+        adapter
+            .store_event(EvolutionEvent {
+                id: "evt-ac4".into(),
+                polarity: SpatialPolarity::EfficientSymmetry,
+                payload: "ac4-evolution".into(),
+                operational_metadata: json!({"k": 1}),
+                embedding: None,
+            })
+            .unwrap();
+        let target = reindex_target_port();
+        let dry = reindex_one_table(repo, TABLE_EVOLUTION, true, target.clone()).unwrap();
+        assert_eq!(dry["reindexed_count"], 1);
+        assert_eq!(dry["compacted"], false);
+        assert_eq!(dry["dry_run"], true);
+
+        let real = reindex_one_table(repo, TABLE_EVOLUTION, false, target.clone()).unwrap();
+        assert_eq!(real["reindexed_count"], 1);
+        assert_eq!(real["compacted"], true);
+
+        let again = reindex_one_table(repo, TABLE_EVOLUTION, false, target).unwrap();
+        assert_eq!(again["reindexed_count"], 0);
+        assert_eq!(again["skipped_homogeneous"], 1);
+
+        let reopened = LanceDbEvolutionAdapter::open_with_embedder(&uri, reindex_target_port()).unwrap();
+        let got = reopened.get_event_by_id("evt-ac4").unwrap().unwrap();
+        assert_eq!(got.payload, "ac4-evolution");
+        assert_eq!(got.operational_metadata["k"], json!(1));
+    }
+
+    #[test]
+    fn ac4_reindex_memory_atoms_preserves_atom_fields() {
+        let dir = fixture_repo();
+        let repo = dir.path();
+        let uri = resolve_lancedb_path(repo).unwrap();
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let store = LanceDbAtomsAdapter::open_with_embedder(&uri, legacy).unwrap();
+        store
+            .upsert_atom(UpsertAtomRequest {
+                atom: MemoryAtom {
+                    id: "rev-ac4".into(),
+                    namespace: "ns".into(),
+                    trust_tier: TrustTier::UserVerified,
+                    payload: json!({"marker": "ac4"}),
+                    updated_at_unix_s: 0,
+                    atom_id: Some("aid-ac4".into()),
+                    domain: None,
+                    collection: None,
+                    status: None,
+                    superseded_by: None,
+                },
+            })
+            .unwrap();
+        let before = store
+            .get_atom(GetAtomRequest {
+                id: "rev-ac4".into(),
+            })
+            .unwrap();
+        let updated_at = before.updated_at_unix_s;
+        let target = reindex_target_port();
+        let out = reindex_one_table(repo, TABLE_MEMORY_ATOMS, false, target.clone()).unwrap();
+        assert_eq!(out["reindexed_count"], 1);
+        let store2 = LanceDbAtomsAdapter::open_with_embedder(&uri, target).unwrap();
+        let got = store2
+            .get_atom(GetAtomRequest {
+                id: "rev-ac4".into(),
+            })
+            .unwrap();
+        assert_eq!(got.updated_at_unix_s, updated_at);
+        assert_eq!(got.payload["marker"], json!("ac4"));
+        assert_eq!(got.atom_id.as_deref(), Some("aid-ac4"));
+    }
+
+    #[test]
+    fn ac4_reindex_thought_and_preferences_tables() {
+        let dir = fixture_repo();
+        let repo = dir.path();
+        let uri = resolve_lancedb_path(repo).unwrap();
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let thought = LanceDbThoughtRepo::open_with_embedder(&uri, legacy.clone()).unwrap();
+        let node = ThoughtNode::new(
+            None,
+            "ac4-thought".into(),
+            json!({"status": "ACTIVE"}),
+            None,
+        );
+        let node_id = node.node_id.clone();
+        thought.store_thought(node).unwrap();
+
+        let pref_adapter = LanceDbPreferenceAdapter::open_with_embedder(&uri, legacy).unwrap();
+        let pref = UserPreference {
+            preference_id: String::new(),
+            revision_id: String::new(),
+            subject_kind: "topic".into(),
+            subject_key: "ac4-subject".into(),
+            predicate: "mute".into(),
+            value: json!({"muted": false}),
+            scope_type: ScopeType::Global,
+            scope_id: None,
+            status: PreferenceStatus::Active,
+            authority: PreferenceAuthority::ExplicitUser,
+            sensitivity: "internal".into(),
+            valid_from: None,
+            valid_until: None,
+            supersedes: None,
+            provenance: json!({}),
+            recorded_at: "2026-09-08T12:00:00Z".into(),
+            embedding: None,
+        };
+        UserPreferenceStore::put_revision(&pref_adapter, pref).unwrap();
+
+        let target = reindex_target_port();
+        let thought_out = reindex_one_table(repo, TABLE_THOUGHT, false, target.clone()).unwrap();
+        assert_eq!(thought_out["reindexed_count"], 1);
+        let pref_out = reindex_one_table(repo, TABLE_PREFERENCES, false, target.clone()).unwrap();
+        assert_eq!(pref_out["reindexed_count"], 1);
+
+        let thought_repo =
+            LanceDbThoughtRepo::open_with_embedder(&uri, reindex_target_port()).unwrap();
+        let got = thought_repo.get_thought_by_id(&node_id).unwrap().expect("thought");
+        assert_eq!(got.content, "ac4-thought");
+
+        let pref_repo =
+            LanceDbPreferenceAdapter::open_with_embedder(&uri, reindex_target_port()).unwrap();
+        assert_eq!(pref_repo.count_rows().unwrap(), 1);
+    }
+
+    #[test]
+    fn ac4_reindex_all_skips_missing_tables() {
+        let dir = fixture_repo();
+        let repo = dir.path();
+        let uri = resolve_lancedb_path(repo).unwrap();
+        let legacy = Arc::new(LocalHashingEmbedder);
+        LanceDbEvolutionAdapter::open_with_embedder(&uri, legacy)
+            .unwrap()
+            .store_event(EvolutionEvent {
+                id: "evt-all".into(),
+                polarity: SpatialPolarity::EfficientSymmetry,
+                payload: "only-evolution".into(),
+                operational_metadata: json!({}),
+                embedding: None,
+            })
+            .unwrap();
+
+        let target = reindex_target_port();
+        let out = op_reindex(
+            repo,
+            &json!({
+                "table": "all",
+                "dry_run": true
+            }),
+            target,
+        )
+        .unwrap();
+        assert_eq!(out["table"], "all");
+        let tables = out["tables"].as_array().unwrap();
+        assert_eq!(tables.len(), 4);
+        let mut skipped = 0usize;
+        let mut reindexed = 0usize;
+        for entry in tables {
+            if entry["skipped"].as_bool() == Some(true) {
+                skipped += 1;
+                assert_eq!(entry["reindexed_count"], 0);
+            } else if entry["table"] == TABLE_EVOLUTION {
+                assert_eq!(entry["reindexed_count"], 1);
+                reindexed += 1;
+            }
+        }
+        assert_eq!(skipped, 3);
+        assert_eq!(reindexed, 1);
+    }
+
+    #[test]
+    fn reindex_operation_dispatches_via_run_homogeneous_noop() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        run(&json!({
+            "operation": "evolution.store",
+            "repository_path": &repo_s,
+            "event": {
+                "id": "evt-run-reindex",
+                "polarity": "EfficientSymmetry",
+                "payload": "homogeneous",
+                "operational_metadata": {}
+            }
+        }))
+        .unwrap();
+        let out = run(&json!({
+            "operation": "reindex",
+            "repository_path": &repo_s,
+            "table": "evolution",
+            "dry_run": false
+        }))
+        .unwrap();
+        assert_eq!(out["operation"], "reindex");
+        assert_eq!(out["reindexed_count"], 0);
+        assert_eq!(out["skipped_homogeneous"], 1);
+        assert_eq!(out["compacted"], true);
+    }
+
+    fn production_rust_section(src: &str) -> &str {
+        src.split("#[cfg(test)]").next().unwrap_or(src)
+    }
+
+    /// AC-3: sin `LocalHashingEmbedder` en tramo productivo (antes del primer `#[cfg(test)]`).
+    #[test]
+    fn ac3_product_sources_exclude_local_hashing_embedder() {
+        let sources: &[(&str, &str)] = &[
+            (
+                "lancedb_atoms_repo",
+                include_str!("../../../infrastructure/adapters/lancedb_atoms_repo/src/lib.rs"),
+            ),
+            (
+                "lancedb_evolution_repo",
+                include_str!("../../../infrastructure/adapters/lancedb_evolution_repo/src/lib.rs"),
+            ),
+            (
+                "lancedb_thought_repo",
+                include_str!("../../../infrastructure/adapters/lancedb_thought_repo/src/lib.rs"),
+            ),
+            (
+                "lancedb_preferences_repo",
+                include_str!("../../../infrastructure/adapters/lancedb_preferences_repo/src/lib.rs"),
+            ),
+            ("lancedb-memory-adapter lib", include_str!("lib.rs")),
+            ("lancedb-memory-adapter main", include_str!("main.rs")),
+        ];
+        for (label, src) in sources {
+            let product = production_rust_section(src);
+            assert!(
+                !product.contains("LocalHashingEmbedder"),
+                "{label}: LocalHashingEmbedder en tramo productivo"
+            );
+        }
     }
 }

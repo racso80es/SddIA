@@ -648,8 +648,26 @@ pub fn import_legacy_evolution_json(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lancedb::arrow::arrow_array::Array;
     use serde_json::json;
+    use sddia_core_memory::embedding::{EmbeddingDescriptor, EmbeddingError, EmbeddingPort};
+    use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
+    use std::sync::Arc;
     use tempfile::tempdir;
+
+    struct ReindexTargetStub {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for ReindexTargetStub {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
 
     fn fixture_vec(first: f32) -> Vec<f32> {
         let mut v = vec![0.0f32; EMBEDDING_DIM];
@@ -865,5 +883,184 @@ mod tests {
                 "embedding_norm",
             ]
         );
+    }
+
+    #[test]
+    fn reindex_embeddings_selective_dry_run_idempotent_preserves_fields() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let legacy_adapter =
+            LanceDbEvolutionAdapter::open_with_embedder(&path, legacy).expect("open legacy");
+        let event_legacy = EvolutionEvent {
+            id: "evt-legacy".into(),
+            polarity: SpatialPolarity::StructuralFracture,
+            payload: "legacy-payload".into(),
+            operational_metadata: json!({"source": "reindex-test"}),
+            embedding: None,
+        };
+        legacy_adapter.store_event(event_legacy.clone()).expect("seed legacy");
+
+        legacy_adapter
+            .store_event(EvolutionEvent {
+                id: "evt-legacy-b".into(),
+                polarity: SpatialPolarity::EfficientSymmetry,
+                payload: "second-legacy".into(),
+                operational_metadata: json!({"source": "second"}),
+                embedding: None,
+            })
+            .expect("seed second legacy");
+
+        let target = Arc::new(ReindexTargetStub {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: "gemini-embedding-001".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let target_adapter =
+            LanceDbEvolutionAdapter::open_with_embedder(&path, target).expect("open target");
+
+        let dry = target_adapter.reindex_embeddings(true).expect("dry_run");
+        assert_eq!(dry.reindexed_count, 2);
+        assert_eq!(dry.skipped_homogeneous, 0);
+
+        let still_legacy = target_adapter.get_event_by_id("evt-legacy").unwrap().unwrap();
+        assert_eq!(still_legacy.payload, "legacy-payload");
+        assert_eq!(still_legacy.polarity, SpatialPolarity::StructuralFracture);
+        assert_eq!(still_legacy.operational_metadata["source"], json!("reindex-test"));
+
+        let applied = target_adapter.reindex_embeddings(false).expect("apply");
+        assert_eq!(applied.reindexed_count, 2);
+        let second = target_adapter.reindex_embeddings(false).expect("idempotent");
+        assert_eq!(second.reindexed_count, 0);
+        assert_eq!(second.skipped_homogeneous, 2);
+
+        let got = target_adapter.get_event_by_id("evt-legacy").unwrap().unwrap();
+        assert_eq!(got.id, "evt-legacy");
+        assert_eq!(got.payload, event_legacy.payload);
+        assert_eq!(got.polarity, event_legacy.polarity);
+        assert_eq!(got.operational_metadata, event_legacy.operational_metadata);
+    }
+
+    struct GuardStubEmbedder {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for GuardStubEmbedder {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn event_to_batch_dim_column(
+        event: &EvolutionEvent,
+        embedding: &[f32],
+        stamp: &EmbeddingDescriptor,
+        dim_column: u16,
+    ) -> Result<RecordBatch, MemoryStoreError> {
+        let batch = event_to_batch(event, embedding, stamp)?;
+        let schema = evolution_schema();
+        let idx = schema.index_of("embedding_dim").map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let mut cols: Vec<Arc<dyn Array>> = batch.columns().to_vec();
+        let mut dim = UInt16Builder::new();
+        dim.append_value(dim_column);
+        cols[idx] = Arc::new(dim.finish());
+        RecordBatch::try_new(schema, cols).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })
+    }
+
+    #[test]
+    fn guard_model_mismatch_on_vector_query() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbEvolutionAdapter::open_with_embedder(&path, hashing).unwrap();
+        adapter
+            .store_event(EvolutionEvent {
+                id: "g1".into(),
+                polarity: SpatialPolarity::EfficientSymmetry,
+                payload: "p".into(),
+                operational_metadata: json!({}),
+                embedding: None,
+            })
+            .unwrap();
+        let other = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "mock".into(),
+                model: "other-model".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbEvolutionAdapter::open_with_embedder(&path, other).unwrap();
+        let err = probe
+            .search_similar_events(&vec![0.0; EMBEDDING_DIM], 1)
+            .unwrap_err();
+        assert!(err.to_string().contains("model mismatch"));
+    }
+
+    #[test]
+    fn guard_dimension_mismatch_on_vector_query_from_stamp_column() {
+        const WRONG_DIM: u16 = 128;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbEvolutionAdapter::open_with_embedder(&path, hashing.clone()).unwrap();
+        adapter
+            .store_event(EvolutionEvent {
+                id: "g-dim".into(),
+                polarity: SpatialPolarity::EfficientSymmetry,
+                payload: "p".into(),
+                operational_metadata: json!({}),
+                embedding: None,
+            })
+            .unwrap();
+        let event = adapter.get_event_by_id("g-dim").unwrap().unwrap();
+        let embedding = event.embedding.clone().expect("vec");
+        let stamp = hashing.descriptor();
+        let corrupt =
+            event_to_batch_dim_column(&event, &embedding, &stamp, WRONG_DIM).expect("batch");
+        rt().block_on(async {
+            let db = lancedb::connect(path.to_str().unwrap())
+                .execute()
+                .await
+                .unwrap();
+            let table = db.open_table(TABLE_EVOLUTION).execute().await.unwrap();
+            let schema = evolution_schema();
+            let reader = RecordBatchIterator::new(vec![Ok(corrupt)].into_iter(), schema);
+            let mut merge = table.merge_insert(&["id"]);
+            merge
+                .when_matched_update_all(None)
+                .when_not_matched_insert_all();
+            merge.execute(Box::new(reader)).await.unwrap();
+        });
+        let same_model = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: stamp.model.clone(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbEvolutionAdapter::open_with_embedder(&path, same_model).unwrap();
+        let err = probe
+            .search_similar_events(&vec![0.0; EMBEDDING_DIM], 1)
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            MemoryStoreError::DimensionMismatch {
+                expected: 384,
+                actual: 128
+            }
+        ));
     }
 }

@@ -493,7 +493,30 @@ pub fn try_action(repo: &Path, action_name: &str, inputs: &Value) -> Result<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sddia_core::ports::embedding::{ENV_EMBEDDING_PROVIDER, PROVIDER_LOCAL_HASHING};
     use tempfile::tempdir;
+
+    /// Satélite fail-closed: exige `SDDIA_EMBEDDING_PROVIDER=local-hashing` (ver `resolve_embedding_port`).
+    struct LabLocalHashingEmbeddingGuard {
+        prev: Option<String>,
+    }
+
+    impl LabLocalHashingEmbeddingGuard {
+        fn enter() -> Self {
+            let prev = std::env::var(ENV_EMBEDDING_PROVIDER).ok();
+            std::env::set_var(ENV_EMBEDDING_PROVIDER, PROVIDER_LOCAL_HASHING);
+            Self { prev }
+        }
+    }
+
+    impl Drop for LabLocalHashingEmbeddingGuard {
+        fn drop(&mut self) {
+            match self.prev.take() {
+                Some(v) => std::env::set_var(ENV_EMBEDDING_PROVIDER, v),
+                None => std::env::remove_var(ENV_EMBEDDING_PROVIDER),
+            }
+        }
+    }
 
     #[test]
     fn invoke_aiua_core_concatenates_genome() {
@@ -680,6 +703,7 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
+        let _embed = LabLocalHashingEmbeddingGuard::enter();
         let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
         std::env::remove_var("SDDIA_LAB_MOCK_AIUA_INTENT");
@@ -762,6 +786,7 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
+        let _embed = LabLocalHashingEmbeddingGuard::enter();
         let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
         std::env::set_var(
@@ -823,6 +848,7 @@ mod tests {
         if !copy_router_stack(repo) {
             return;
         }
+        let _embed = LabLocalHashingEmbeddingGuard::enter();
         let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
         let prev_intent = std::env::var("SDDIA_LAB_MOCK_AIUA_INTENT").ok();
         std::env::set_var(
@@ -897,6 +923,7 @@ mod tests {
             "gemini-http-infer",
             r#"printf '%s\n' '{"success":true,"exitCode":0,"result":{"text":"ok-gemini","telemetry_receipt":{"provider":"gemini-http-infer"}}}'"#,
         );
+        let _embed = LabLocalHashingEmbeddingGuard::enter();
         let out = run(repo, &json!({"prompt": "latido fallback", "model": "lab-flash"}));
         let env = out.expect("latido fallback rate_limited");
         assert!(env.success);

@@ -1,4 +1,5 @@
 ---
+
 feature_name: mem3-p2-semantic-adapter-reindex
 created: "2026-12-26"
 updated: "2026-12-26"
@@ -9,7 +10,6 @@ branch_name: feat/mem3-p2-semantic-adapter-reindex
 persist_ref: docs/features/mem3-p2-semantic-adapter-reindex
 pbi_ref: AUT-348
 document_id: PBI-CORE-MEM3-P2-SEMANTIC-ADAPTER-REINDEX
-execution_id: "78bcbec2-3fdb-4677-bcc2-51c9733cf0b3"
 refinement_execution_id: "8759eb30-555c-4ae1-bf3f-e60aac9ed7ca"
 norm_ref: features-documentation-pattern
 agent: dedalo
@@ -22,8 +22,8 @@ depends_on:
   - AUT-347
 baseline_sha: e1887e18
 tracker_channel: "linear:AUT-348"
+execution_id: "0cdb9013-4992-48b0-9aff-368e22d34223"
 ---
-
 # Especificación técnica — mem3-p2-semantic-adapter-reindex
 
 Entrada: `objectives.md` + `clarify.md` (laudos L-*) + semilla **PBI-CORE-MEM3-P2-SEMANTIC-ADAPTER-REINDEX** / canal **AUT-348** (refine `8759eb30-…`, verdict `refined`, `open_questions: []`).

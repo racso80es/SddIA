@@ -529,8 +529,26 @@ impl ThoughtGraphRepository for LanceDbThoughtRepo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lancedb::arrow::arrow_array::Array;
     use serde_json::json;
+    use sddia_core_memory::embedding::{EmbeddingDescriptor, EmbeddingError, EmbeddingPort};
+    use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
+    use std::sync::Arc;
     use tempfile::tempdir;
+
+    struct ReindexTargetStub {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for ReindexTargetStub {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
 
     fn fixture_vec(first: f32, second: f32) -> Vec<f32> {
         let mut v = vec![0.0f32; EMBEDDING_DIM];
@@ -665,5 +683,154 @@ mod tests {
         let got = repo.get_thought_by_id(&id).unwrap().expect("row");
         assert_eq!(got.content, "aut334-compact");
         assert_eq!(got.node_id, id);
+    }
+
+    #[test]
+    fn reindex_embeddings_selective_dry_run_idempotent_preserves_fields() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let legacy_repo =
+            LanceDbThoughtRepo::open_with_embedder(&path, legacy).expect("open legacy");
+        let legacy_node = node("legacy-thought", Some("root"), fixture_vec(0.1, 0.2));
+        let legacy_id = legacy_node.node_id.clone();
+        legacy_repo.store_thought(legacy_node).expect("seed legacy");
+
+        let legacy_b = node("legacy-thought-b", None, fixture_vec(0.5, 0.6));
+        legacy_repo.store_thought(legacy_b).expect("seed second legacy");
+
+        let target = Arc::new(ReindexTargetStub {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: "gemini-embedding-001".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let target_repo = LanceDbThoughtRepo::open_with_embedder(&path, target).expect("open target");
+
+        let dry = target_repo.reindex_embeddings(true).expect("dry_run");
+        assert_eq!(dry.reindexed_count, 2);
+        assert_eq!(dry.skipped_homogeneous, 0);
+
+        let unchanged = target_repo.get_thought_by_id(&legacy_id).unwrap().expect("row");
+        assert_eq!(unchanged.content, "legacy-thought");
+
+        let applied = target_repo.reindex_embeddings(false).expect("apply");
+        assert_eq!(applied.reindexed_count, 2);
+        let second = target_repo.reindex_embeddings(false).expect("idempotent");
+        assert_eq!(second.reindexed_count, 0);
+        assert_eq!(second.skipped_homogeneous, 2);
+
+        let got = target_repo.get_thought_by_id(&legacy_id).unwrap().expect("row");
+        assert_eq!(got.content, "legacy-thought");
+        assert_eq!(got.node_id, legacy_id);
+    }
+
+    struct GuardStubEmbedder {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for GuardStubEmbedder {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn thought_to_batch_dim_column(
+        thought: &ThoughtNode,
+        embedding: &[f32],
+        stamp: &EmbeddingDescriptor,
+        dim_column: u16,
+    ) -> Result<RecordBatch, MemoryStoreError> {
+        let batch = thought_to_batch(thought, embedding, stamp)?;
+        let schema = thought_schema();
+        let idx = schema.index_of("embedding_dim").map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let mut cols: Vec<Arc<dyn Array>> = batch.columns().to_vec();
+        let mut dim = UInt16Builder::new();
+        dim.append_value(dim_column);
+        cols[idx] = Arc::new(dim.finish());
+        RecordBatch::try_new(schema, cols).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })
+    }
+
+    #[test]
+    fn guard_model_mismatch_on_vector_query() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let repo = LanceDbThoughtRepo::open_with_embedder(&path, hashing).unwrap();
+        let node = node("guard-mismatch", None, fixture_vec(0.1, 0.2));
+        repo.store_thought(node).unwrap();
+        let other = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "mock".into(),
+                model: "other-model".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbThoughtRepo::open_with_embedder(&path, other).unwrap();
+        let err = probe
+            .search_similar_thoughts(&vec![0.0; EMBEDDING_DIM], 1)
+            .unwrap_err();
+        assert!(err.to_string().contains("model mismatch"));
+    }
+
+    #[test]
+    fn guard_dimension_mismatch_on_vector_query_from_stamp_column() {
+        const WRONG_DIM: u16 = 128;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let repo = LanceDbThoughtRepo::open_with_embedder(&path, hashing.clone()).unwrap();
+        let node = node("guard-dim", None, fixture_vec(0.3, 0.4));
+        let node_id = node.node_id.clone();
+        repo.store_thought(node).unwrap();
+        let got = repo.get_thought_by_id(&node_id).unwrap().expect("row");
+        let embedding = got.embedding.clone().expect("vec");
+        let stamp = hashing.descriptor();
+        let corrupt =
+            thought_to_batch_dim_column(&got, &embedding, &stamp, WRONG_DIM).expect("batch");
+        rt().block_on(async {
+            let db = lancedb::connect(path.to_str().unwrap())
+                .execute()
+                .await
+                .unwrap();
+            let table = db.open_table(TABLE_THOUGHT).execute().await.unwrap();
+            let schema = thought_schema();
+            let reader = RecordBatchIterator::new(vec![Ok(corrupt)].into_iter(), schema);
+            let mut merge = table.merge_insert(&["node_id"]);
+            merge
+                .when_matched_update_all(None)
+                .when_not_matched_insert_all();
+            merge.execute(Box::new(reader)).await.unwrap();
+        });
+        let same_model = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: stamp.model.clone(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbThoughtRepo::open_with_embedder(&path, same_model).unwrap();
+        let err = probe
+            .search_similar_thoughts(&vec![0.0; EMBEDDING_DIM], 1)
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            MemoryStoreError::DimensionMismatch {
+                expected: 384,
+                actual: 128
+            }
+        ));
     }
 }

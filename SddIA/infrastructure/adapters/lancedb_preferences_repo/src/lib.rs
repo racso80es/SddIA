@@ -824,9 +824,27 @@ pub fn migrate_json_to_lancedb_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lancedb::arrow::arrow_array::Array;
     use serde_json::json;
+    use sddia_core_memory::embedding::{EmbeddingDescriptor, EmbeddingError, EmbeddingPort};
+    use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
+    use std::sync::Arc;
     use tempfile::tempdir;
     use user_preference_core::{put_revision, PreferenceAuthority, PreferenceStatus, ScopeType};
+
+    struct ReindexTargetStub {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for ReindexTargetStub {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
 
     fn fixture_vec(first: f32, second: f32) -> Vec<f32> {
         let mut v = vec![0.0f32; EMBEDDING_DIM];
@@ -1029,5 +1047,183 @@ mod tests {
         assert_eq!(lance_hits[0].scope_type, ScopeType::Channel);
         assert_eq!(json_hits[0].value["level"], lance_hits[0].value["level"]);
         assert_eq!(json_hits[1].preference_id, lance_hits[1].preference_id);
+    }
+
+    #[test]
+    fn reindex_embeddings_selective_dry_run_idempotent_preserves_fields() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let legacy_adapter =
+            LanceDbPreferenceAdapter::open_with_embedder(&path, legacy).expect("open legacy");
+        let legacy_pref = base_pref("legacy", PreferenceStatus::Active, None);
+        let legacy_rev = UserPreferenceStore::put_revision(&legacy_adapter, legacy_pref)
+            .expect("seed legacy");
+
+        let mut legacy_b = base_pref("legacy-b", PreferenceStatus::Active, None);
+        legacy_b.recorded_at = "2026-09-08T12:00:05Z".into();
+        UserPreferenceStore::put_revision(&legacy_adapter, legacy_b).expect("seed second legacy");
+
+        let target = Arc::new(ReindexTargetStub {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: "gemini-embedding-001".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let target_adapter =
+            LanceDbPreferenceAdapter::open_with_embedder(&path, target).expect("open target");
+
+        let dry = target_adapter.reindex_embeddings(true).expect("dry_run");
+        assert_eq!(dry.reindexed_count, 2);
+        assert_eq!(dry.skipped_homogeneous, 0);
+
+        let unchanged = target_adapter
+            .get_by_revision_id(&legacy_rev.revision_id)
+            .unwrap()
+            .expect("legacy row");
+        assert_eq!(unchanged.subject_key, "legacy");
+        assert_eq!(unchanged.value["muted"], true);
+
+        let applied = target_adapter.reindex_embeddings(false).expect("apply");
+        assert_eq!(applied.reindexed_count, 2);
+        let second = target_adapter.reindex_embeddings(false).expect("idempotent");
+        assert_eq!(second.reindexed_count, 0);
+        assert_eq!(second.skipped_homogeneous, 2);
+
+        let got = target_adapter
+            .get_by_revision_id(&legacy_rev.revision_id)
+            .unwrap()
+            .expect("legacy after reindex");
+        assert_eq!(got.subject_key, "legacy");
+        assert_eq!(got.predicate, legacy_rev.predicate);
+        assert_eq!(got.preference_id, legacy_rev.preference_id);
+    }
+
+    struct GuardStubEmbedder {
+        desc: EmbeddingDescriptor,
+    }
+
+    impl EmbeddingPort for GuardStubEmbedder {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn pref_to_batch_dim_column(
+        pref: &UserPreference,
+        embedding: &[f32],
+        stamp: &EmbeddingDescriptor,
+        dim_column: u16,
+    ) -> Result<RecordBatch, MemoryStoreError> {
+        let batch = pref_to_batch(pref, embedding, stamp)?;
+        let schema = preferences_schema();
+        let idx = schema.index_of("embedding_dim").map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let mut cols: Vec<Arc<dyn Array>> = batch.columns().to_vec();
+        let mut dim = UInt16Builder::new();
+        dim.append_value(dim_column);
+        cols[idx] = Arc::new(dim.finish());
+        RecordBatch::try_new(schema, cols).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })
+    }
+
+    #[test]
+    fn guard_model_mismatch_on_vector_query() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbPreferenceAdapter::open_with_embedder(&path, hashing).unwrap();
+        UserPreferenceStore::put_revision(
+            &adapter,
+            base_pref("g1", PreferenceStatus::Active, None),
+        )
+        .unwrap();
+        let other = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "mock".into(),
+                model: "other-model".into(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbPreferenceAdapter::open_with_embedder(&path, other).unwrap();
+        let err = UserPreferenceStore::query(
+            &probe,
+            &QuerySpec {
+                query_embedding: Some(fixture_vec(1.0, 0.0)),
+                max_results: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("model mismatch"));
+    }
+
+    #[test]
+    fn guard_dimension_mismatch_on_vector_query_from_stamp_column() {
+        const WRONG_DIM: u16 = 128;
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbPreferenceAdapter::open_with_embedder(&path, hashing.clone()).unwrap();
+        let stored = UserPreferenceStore::put_revision(
+            &adapter,
+            base_pref("g-dim", PreferenceStatus::Active, None),
+        )
+        .unwrap();
+        let got = adapter
+            .get_by_revision_id(&stored.revision_id)
+            .unwrap()
+            .expect("row");
+        let embedding = got.embedding.clone().expect("vec");
+        let stamp = hashing.descriptor();
+        let corrupt = pref_to_batch_dim_column(&got, &embedding, &stamp, WRONG_DIM).expect("batch");
+        rt().block_on(async {
+            let db = lancedb::connect(path.to_str().unwrap())
+                .execute()
+                .await
+                .unwrap();
+            let table = db.open_table(TABLE_PREFERENCES).execute().await.unwrap();
+            let schema = preferences_schema();
+            let reader = RecordBatchIterator::new(vec![Ok(corrupt)].into_iter(), schema);
+            let mut merge = table.merge_insert(&["revision_id"]);
+            merge
+                .when_matched_update_all(None)
+                .when_not_matched_insert_all();
+            merge.execute(Box::new(reader)).await.unwrap();
+        });
+        let same_model = Arc::new(GuardStubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: stamp.model.clone(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe = LanceDbPreferenceAdapter::open_with_embedder(&path, same_model).unwrap();
+        let err = UserPreferenceStore::query(
+            &probe,
+            &QuerySpec {
+                query_embedding: Some(fixture_vec(0.0, 1.0)),
+                max_results: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            MemoryStoreError::DimensionMismatch {
+                expected: 384,
+                actual: 128
+            }
+        ));
     }
 }

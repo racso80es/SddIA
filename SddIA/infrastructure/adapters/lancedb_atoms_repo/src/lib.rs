@@ -974,6 +974,105 @@ mod tests {
         assert!(err.to_string().contains("model mismatch"));
     }
 
+    fn atom_to_batch_dim_column(
+        atom: &MemoryAtom,
+        embedding: &[f32],
+        stamp: &EmbeddingDescriptor,
+        dim_column: u16,
+    ) -> Result<RecordBatch, MemoryStoreError> {
+        let batch = atom_to_batch(atom, embedding, stamp)?;
+        let schema = memory_atoms_schema();
+        let idx = schema.index_of("embedding_dim").map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let mut cols: Vec<Arc<dyn Array>> = batch.columns().to_vec();
+        let mut dim = UInt16Builder::new();
+        dim.append_value(dim_column);
+        cols[idx] = Arc::new(dim.finish());
+        RecordBatch::try_new(schema, cols).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })
+    }
+
+    #[test]
+    fn guard_dimension_mismatch_on_vector_query_from_stamp_column() {
+        const WRONG_DIM: u16 = 128;
+        let dir = tempdir().unwrap();
+        let hashing = Arc::new(LocalHashingEmbedder);
+        let store =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), hashing.clone()).expect("open");
+        let atom = MemoryAtom {
+            id: "g-dim".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"k": "dim"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-g-dim".into()),
+            domain: None,
+            collection: None,
+            status: None,
+            superseded_by: None,
+        };
+        store
+            .upsert_atom(UpsertAtomRequest { atom: atom.clone() })
+            .expect("upsert");
+        let got = store
+            .get_atom(GetAtomRequest {
+                id: "g-dim".into(),
+            })
+            .expect("get");
+        let embedding = hashing.embed_text(&atom_embed_text(&got)).expect("embed");
+        let stamp = hashing.descriptor();
+        let corrupt = atom_to_batch_dim_column(&got, &embedding, &stamp, WRONG_DIM).expect("batch");
+        rt().block_on(async {
+            let uri = dir.path().to_str().unwrap();
+            let db = lancedb::connect(uri).execute().await.expect("connect");
+            let table = db
+                .open_table(TABLE_MEMORY_ATOMS)
+                .execute()
+                .await
+                .expect("open");
+            let schema = memory_atoms_schema();
+            let reader = RecordBatchIterator::new(vec![Ok(corrupt)].into_iter(), schema);
+            let mut merge = table.merge_insert(&["id"]);
+            merge
+                .when_matched_update_all(None)
+                .when_not_matched_insert_all();
+            merge.execute(Box::new(reader)).await.expect("merge");
+        });
+        let same_model = Arc::new(StubEmbedder {
+            desc: EmbeddingDescriptor {
+                provider: "test".into(),
+                model: stamp.model.clone(),
+                dim: EMBEDDING_DIM,
+                norm: "l2".into(),
+            },
+        });
+        let probe =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), same_model).expect("reopen");
+        let err = probe
+            .query_atoms(QueryAtomsRequest {
+                budget: QueryBudget {
+                    max_results: 1,
+                    max_scan: None,
+                    namespace: Some("ns".into()),
+                    trust_tier: Some(TrustTier::UserVerified),
+                    top_k: Some(1),
+                    max_tokens: None,
+                    domain: None,
+                    collection: None,
+                    status: None,
+                },
+                query_embedding: Some(vec![0.0; EMBEDDING_DIM]),
+                query_text: None,
+            })
+            .expect_err("dimension mismatch");
+        assert!(
+            err.to_string().contains("dimension mismatch"),
+            "{err}"
+        );
+    }
+
     #[test]
     fn table_name_differs_from_evolution() {
         assert_ne!(TABLE_MEMORY_ATOMS, "evolution");
@@ -1091,5 +1190,95 @@ mod tests {
             .expect("get after compact");
         assert_eq!(got.payload["k"], "compact");
         assert_eq!(got.atom_id.as_deref(), Some("aid-aut334"));
+    }
+
+    #[test]
+    fn reindex_embeddings_selective_dry_run_idempotent_preserves_fields() {
+        let dir = tempdir().unwrap();
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let legacy_store =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), legacy).expect("open legacy");
+        let atom_legacy = MemoryAtom {
+            id: "rev-legacy".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"topic": "reindex"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-legacy".into()),
+            domain: Some("dom".into()),
+            collection: Some("col".into()),
+            status: None,
+            superseded_by: None,
+        };
+        legacy_store
+            .upsert_atom(UpsertAtomRequest {
+                atom: atom_legacy.clone(),
+            })
+            .expect("seed legacy");
+        let stored_ts = legacy_store
+            .get_atom(GetAtomRequest {
+                id: "rev-legacy".into(),
+            })
+            .expect("read seeded")
+            .updated_at_unix_s;
+
+        let atom_legacy_b = MemoryAtom {
+            id: "rev-legacy-b".into(),
+            namespace: "ns".into(),
+            trust_tier: TrustTier::UserVerified,
+            payload: serde_json::json!({"topic": "second"}),
+            updated_at_unix_s: 0,
+            atom_id: Some("aid-legacy-b".into()),
+            domain: Some("dom".into()),
+            collection: Some("col".into()),
+            status: None,
+            superseded_by: None,
+        };
+        legacy_store
+            .upsert_atom(UpsertAtomRequest {
+                atom: atom_legacy_b.clone(),
+            })
+            .expect("seed second legacy");
+
+        let target_desc = EmbeddingDescriptor {
+            provider: "test".into(),
+            model: "gemini-embedding-001".into(),
+            dim: EMBEDDING_DIM,
+            norm: "l2".into(),
+        };
+        let target = Arc::new(StubEmbedder {
+            desc: target_desc.clone(),
+        });
+        let target_store =
+            LanceDbAtomsAdapter::open_with_embedder(dir.path(), target.clone()).expect("open target");
+
+        let dry = target_store.reindex_embeddings(true).expect("dry_run");
+        assert_eq!(dry.reindexed_count, 2);
+        assert_eq!(dry.skipped_homogeneous, 0);
+
+        let unchanged = target_store
+            .get_atom(GetAtomRequest {
+                id: "rev-legacy".into(),
+            })
+            .expect("get after dry");
+        assert_eq!(unchanged.updated_at_unix_s, stored_ts);
+        assert_eq!(unchanged.payload, atom_legacy.payload);
+        assert_eq!(unchanged.atom_id.as_deref(), Some("aid-legacy"));
+
+        let applied = target_store.reindex_embeddings(false).expect("apply");
+        assert_eq!(applied.reindexed_count, 2);
+        let second = target_store.reindex_embeddings(false).expect("idempotent");
+        assert_eq!(second.reindexed_count, 0);
+        assert_eq!(second.skipped_homogeneous, 2);
+
+        let got = target_store
+            .get_atom(GetAtomRequest {
+                id: "rev-legacy".into(),
+            })
+            .expect("get after reindex");
+        assert_eq!(got.updated_at_unix_s, stored_ts);
+        assert_eq!(got.payload, atom_legacy.payload);
+        assert_eq!(got.atom_id.as_deref(), Some("aid-legacy"));
+        assert_eq!(target_desc.model, "gemini-embedding-001");
     }
 }

@@ -91,36 +91,48 @@ pub fn vault_embedding_provider_layers(
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::Mutex;
     use tempfile::tempdir;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn with_env_lock<T>(f: impl FnOnce() -> T) -> T {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        f()
+    }
 
     #[test]
     fn os_gemini_key_wins_over_vault() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path();
-        fs::create_dir_all(repo.join(".dev")).unwrap();
-        fs::write(repo.join(".dev/.env"), "GEMINI_API_KEY=from-vault\n").unwrap();
-        std::env::set_var("GEMINI_API_KEY", "from-os");
-        assert_eq!(
-            resolve_gemini_api_key(repo).as_deref(),
-            Some("from-os")
-        );
-        std::env::remove_var("GEMINI_API_KEY");
+        with_env_lock(|| {
+            let dir = tempdir().unwrap();
+            let repo = dir.path();
+            fs::create_dir_all(repo.join(".dev")).unwrap();
+            fs::write(repo.join(".dev/.env"), "GEMINI_API_KEY=from-vault\n").unwrap();
+            std::env::set_var("GEMINI_API_KEY", "from-os");
+            assert_eq!(
+                resolve_gemini_api_key(repo).as_deref(),
+                Some("from-os")
+            );
+            std::env::remove_var("GEMINI_API_KEY");
+        });
     }
 
     #[test]
     fn vault_gemini_key_when_os_absent() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path();
-        fs::create_dir_all(repo.join(".SddIA/.dev")).unwrap();
-        fs::write(
-            repo.join(".SddIA/.dev/.env"),
-            "GEMINI_API_KEY=secret-synth\n",
-        )
-        .unwrap();
-        std::env::remove_var("GEMINI_API_KEY");
-        assert_eq!(
-            resolve_gemini_api_key(repo).as_deref(),
-            Some("secret-synth")
-        );
+        with_env_lock(|| {
+            let dir = tempdir().unwrap();
+            let repo = dir.path();
+            fs::create_dir_all(repo.join(".SddIA/.dev")).unwrap();
+            fs::write(
+                repo.join(".SddIA/.dev/.env"),
+                "GEMINI_API_KEY=secret-synth\n",
+            )
+            .unwrap();
+            std::env::remove_var("GEMINI_API_KEY");
+            assert_eq!(
+                resolve_gemini_api_key(repo).as_deref(),
+                Some("secret-synth")
+            );
+        });
     }
 }
