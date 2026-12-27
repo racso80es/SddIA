@@ -1,0 +1,56 @@
+# oracle-red.log — mem3-p3-bounded-query-qa-reindex
+# T0 Ola 0 (KZ-PRM-01). Tests nuevos antes de código productivo.
+# execution_id: d63f0e08-b078-4085-95c2-cf982b9e3dc1
+# baseline_sha: 11a8db4f
+# branch: feat/mem3-p3-bounded-query-qa-reindex
+
+## Baseline hermético (pre T0 tests)
+git_status porcelain:
+?? docs/audits/AUT-349.md
+?? docs/features/mem3-p3-bounded-query-qa-reindex/
+
+repo-baseline-status --json:
+{"branch":"feat/mem3-p3-bounded-query-qa-reindex","head_eq_main_eq_origin":true,"head_full":"11a8db4fe1f836747f24687a7fb6b95e17b8db76","head_short":"11a8db4f","porcelain_count":2,"porcelain_paths":["docs/audits/AUT-349.md","docs/features/mem3-p3-bounded-query-qa-reindex/"],"worktree_clean":false}
+
+root listing: no .events / orchestration / telemetry / _lab
+systemctl --user list-units sddia-*: CERBERO_DENY executable not in whitelist
+baseline execute-process --lib: 1360 passed; 0 failed
+baseline sddia-qa --lib: 164 passed; 0 failed
+Nota: porcelain no vacío por persist_ref documental (esperado en forja). AC-5 baseline verde NO autoriza Ola 1.
+
+## T0 comando execute-process --lib ac1_
+exit_code: 101
+running 12 tests
+test engine::bounded_agent_memory::tests::ac1_budget_trust_tier_core_sovereign ... FAILED
+  left: None
+  right: Some(CoreSovereign)
+test engine::bounded_agent_memory::tests::ac1_hybrid_query_text_not_rejected_for_missing_tier ... FAILED
+  left: None
+  right: Some(CoreSovereign)
+test engine::bounded_agent_memory::tests::ac1_query_err_marks_memory_query_error ... FAILED
+  left: Some(Object {"outcome": String("abstain")})
+  right: Some(Object {"memory_query_error": Bool(true), "outcome": String("abstain")})
+test engine::bounded_agent_memory::tests::ac1_clean_abstain_ok_empty_keeps_memory_query_error_false ... ok
+test result: FAILED. 9 passed; 3 failed; 0 ignored; 1354 filtered out
+
+## T0 comando execute-process --lib ac4_vmi
+exit_code: 101
+test engine::memory_evolution_ingest_core::tests::ac4_vmi_productive_source_not_exclusive_embedding_dim_constant ... FAILED
+VMI no debe hardcodear en exclusiva EMBEDDING_DIM
+test result: FAILED. 0 passed; 1 failed
+
+## T0 comando sddia-qa --lib ac2_productive
+exit_code: 101
+test memory_store_status::tests::ac2_productive_source_has_no_hashing_constants_as_sole_source ... FAILED
+EMBEDDING_MODEL no debe ser fuente productiva del informe
+test result: FAILED. 0 passed; 1 failed
+
+## T0 comando sddia-qa --lib ac3_
+exit_code: 101
+test memory_maintain::tests::ac3_normalize_actions_admits_reindex ... FAILED
+reindex admitido: "action desconocida: 'reindex' (admitidas: compact_versions|import_legacy)"
+test memory_maintain::tests::ac3_preferences_table_fail_closed ... ok
+test result: FAILED. 1 passed; 1 failed
+
+## Gate T0
+oracle-red materializado en rojo. Autorizada Ola 1.

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use sddia_core::ports::cognitive_memory::contract::{
     logical_atom_id, DeleteAtomRequest, GetAtomRequest, HandshakeVersionRequest,
     HandshakeVersionResult, MemoryAtom, QueryAtomsRequest, QueryAtomsResult, QueryBudget,
-    CONTRACT_ID, CONTRACT_VERSION, REQUIRED_CONTRACT_RANGE, STATUS_ACTIVE, UpsertAtomRequest,
+    TrustTier, CONTRACT_ID, CONTRACT_VERSION, REQUIRED_CONTRACT_RANGE, STATUS_ACTIVE, UpsertAtomRequest,
     UpsertAtomResult,
 };
 use sddia_core::ports::cognitive_memory::error::CognitiveMemoryError;
@@ -32,7 +32,7 @@ pub fn bounded_agent_memory_budget() -> QueryBudget {
         max_results: 4,
         max_scan: None,
         namespace: Some(NS_NATIVE.into()),
-        trust_tier: None,
+        trust_tier: Some(TrustTier::CoreSovereign),
         top_k: Some(4),
         max_tokens: Some(800),
         domain: None,
@@ -53,6 +53,7 @@ pub struct BoundedMemoryFragment {
 pub enum BoundedMemoryOutcome {
     Inject(Vec<BoundedMemoryFragment>),
     Abstain,
+    QueryError,
 }
 
 fn agent_slug(agent: &str) -> String {
@@ -230,7 +231,7 @@ pub fn query_bounded_atoms(
     };
     let result = match port.query_atoms(req) {
         Ok(r) => r,
-        Err(_) => return BoundedMemoryOutcome::Abstain,
+        Err(_) => return BoundedMemoryOutcome::QueryError,
     };
     collect_injectable(result)
 }
@@ -423,6 +424,22 @@ fn record_bounded_query_and_sample(
             fragments_injected: 0,
             memory_tokens_injected: 0,
             duration_ms,
+            contract_id: contract_id.clone(),
+            contract_version: contract_version.clone(),
+            handshake_compatible,
+            injected_anchors: vec![],
+        },
+        BoundedMemoryOutcome::QueryError => MemoryQuerySampleDto {
+            observed_at_utc: observed_at_utc_now(),
+            execution_id: execution_id.clone(),
+            process_name: process_opt.clone(),
+            phase_name: phase_opt.clone(),
+            agent: agent_opt.clone(),
+            outcome: "abstain".into(),
+            memory_query_error: true,
+            fragments_injected: 0,
+            memory_tokens_injected: 0,
+            duration_ms,
             contract_id,
             contract_version,
             handshake_compatible,
@@ -445,6 +462,12 @@ fn record_bounded_query_and_sample(
             obj.insert(
                 "bounded_cognitive_memory".into(),
                 json!({ "outcome": "abstain" }),
+            );
+        }
+        BoundedMemoryOutcome::QueryError => {
+            obj.insert(
+                "bounded_cognitive_memory".into(),
+                json!({ "outcome": "abstain", "memory_query_error": true }),
             );
         }
     }
@@ -565,10 +588,14 @@ impl CognitiveMemoryPort for BoundedQueryCapsulePort {
         });
         let cap = invoke_tool_capsule_json(&self.repo, &self.tool_id, &body, false)
             .map_err(CognitiveMemoryError::InjectedFault)?;
-        if cap.exit_code != 0 {
-            return Err(CognitiveMemoryError::InjectedFault(
-                "atoms.query capsule failed".into(),
-            ));
+        if cap.exit_code != 0 || cap.body.get("success") == Some(&json!(false)) {
+            let msg = cap
+                .body
+                .get("error")
+                .and_then(|v| v.as_str())
+                .or_else(|| cap.body.get("message").and_then(|v| v.as_str()))
+                .unwrap_or("atoms.query capsule failed");
+            return Err(CognitiveMemoryError::InjectedFault(msg.into()));
         }
         let atoms_val = cap
             .body
@@ -667,7 +694,7 @@ mod tests {
         MemoryAtom {
             id: id.into(),
             namespace: NS_NATIVE.into(),
-            trust_tier: TrustTier::UserVerified,
+            trust_tier: TrustTier::CoreSovereign,
             payload,
             updated_at_unix_s: 1,
             atom_id: Some(id.into()),
@@ -789,7 +816,7 @@ mod tests {
             panic!("expected inject");
         };
         assert_eq!(frags.len(), 1);
-        assert_eq!(frags[0].trust_tier, "user_verified");
+        assert_eq!(frags[0].trust_tier, "core_sovereign");
         assert_eq!(frags[0].source_uri, "rel/store");
         assert_eq!(frags[0].source_fingerprint, "fp-ok");
     }
@@ -939,5 +966,167 @@ mod tests {
         assert_eq!(sample.memory_tokens_injected, 0);
         assert_eq!(sample.duration_ms, 0);
         assert!(sample.injected_anchors.is_empty());
+    }
+
+    struct HybridTierSpy {
+        inner: InMemoryMemoryMock,
+        last_budget: Arc<Mutex<Option<QueryBudget>>>,
+        missing_tier_rejected: Arc<AtomicU32>,
+    }
+
+    impl HybridTierSpy {
+        fn new() -> Self {
+            Self {
+                inner: InMemoryMemoryMock::new(),
+                last_budget: Arc::new(Mutex::new(None)),
+                missing_tier_rejected: Arc::new(AtomicU32::new(0)),
+            }
+        }
+    }
+
+    impl CognitiveMemoryPort for HybridTierSpy {
+        fn handshake_version(
+            &self,
+            req: HandshakeVersionRequest,
+        ) -> Result<HandshakeVersionResult, CognitiveMemoryError> {
+            self.inner.handshake_version(req)
+        }
+
+        fn upsert_atom(
+            &self,
+            req: UpsertAtomRequest,
+        ) -> Result<UpsertAtomResult, CognitiveMemoryError> {
+            self.inner.upsert_atom(req)
+        }
+
+        fn get_atom(&self, req: GetAtomRequest) -> Result<MemoryAtom, CognitiveMemoryError> {
+            self.inner.get_atom(req)
+        }
+
+        fn query_atoms(
+            &self,
+            req: QueryAtomsRequest,
+        ) -> Result<QueryAtomsResult, CognitiveMemoryError> {
+            if let Ok(mut g) = self.last_budget.lock() {
+                *g = Some(req.budget.clone());
+            }
+            if req.query_text.is_some() && req.budget.trust_tier.is_none() {
+                self.missing_tier_rejected.fetch_add(1, Ordering::SeqCst);
+                return Err(CognitiveMemoryError::InvalidRequest(
+                    "trust_tier required for satellite hybrid query".into(),
+                ));
+            }
+            self.inner.query_atoms(req)
+        }
+
+        fn delete_atom(&self, req: DeleteAtomRequest) -> Result<(), CognitiveMemoryError> {
+            self.inner.delete_atom(req)
+        }
+    }
+
+    struct ErrQueryPort;
+
+    impl CognitiveMemoryPort for ErrQueryPort {
+        fn handshake_version(
+            &self,
+            _req: HandshakeVersionRequest,
+        ) -> Result<HandshakeVersionResult, CognitiveMemoryError> {
+            Err(CognitiveMemoryError::InvalidRequest("unused".into()))
+        }
+        fn upsert_atom(
+            &self,
+            _req: UpsertAtomRequest,
+        ) -> Result<UpsertAtomResult, CognitiveMemoryError> {
+            Err(CognitiveMemoryError::InvalidRequest("unused".into()))
+        }
+        fn get_atom(&self, _req: GetAtomRequest) -> Result<MemoryAtom, CognitiveMemoryError> {
+            Err(CognitiveMemoryError::InvalidRequest("unused".into()))
+        }
+        fn query_atoms(
+            &self,
+            _req: QueryAtomsRequest,
+        ) -> Result<QueryAtomsResult, CognitiveMemoryError> {
+            Err(CognitiveMemoryError::InjectedFault(
+                "model mismatch: expected gemini-embedding-001".into(),
+            ))
+        }
+        fn delete_atom(&self, _req: DeleteAtomRequest) -> Result<(), CognitiveMemoryError> {
+            Err(CognitiveMemoryError::InvalidRequest("unused".into()))
+        }
+    }
+
+    #[test]
+    fn ac1_budget_trust_tier_core_sovereign() {
+        let budget = bounded_agent_memory_budget();
+        assert_eq!(budget.trust_tier, Some(TrustTier::CoreSovereign));
+        assert_eq!(budget.top_k, Some(4));
+        assert_eq!(budget.max_tokens, Some(800));
+        assert_eq!(budget.max_results, 4);
+        assert_eq!(budget.namespace.as_deref(), Some(NS_NATIVE));
+        assert_eq!(budget.status.as_deref(), Some(STATUS_ACTIVE));
+    }
+
+    #[test]
+    fn ac1_hybrid_query_text_not_rejected_for_missing_tier() {
+        let spy = HybridTierSpy::new();
+        let _ = query_bounded_atoms(&spy, Some("semilla"));
+        let budget = spy.last_budget.lock().unwrap().clone().expect("budget");
+        assert_eq!(budget.trust_tier, Some(TrustTier::CoreSovereign));
+        assert_eq!(spy.missing_tier_rejected.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn ac1_query_err_marks_memory_query_error() {
+        let lab = memory_queries_lab();
+        let mut payload = json!({
+            "execution_id": "exec-ac1-err",
+            "inputs": { "refined_requirements": "semilla hibrida" }
+        });
+        enrich_agent_phase_bounded_memory_with_port(
+            &mut payload,
+            &lab.root,
+            "feature",
+            "design",
+            &["agent:dedalo".into()],
+            &ErrQueryPort,
+        );
+        assert_eq!(
+            payload.get("bounded_cognitive_memory"),
+            Some(&json!({ "outcome": "abstain", "memory_query_error": true }))
+        );
+        let files = collect_memory_query_json_files(&lab.root);
+        assert_eq!(files.len(), 1);
+        let sample: MemoryQuerySampleDto =
+            serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
+        assert_eq!(sample.outcome, "abstain");
+        assert!(sample.memory_query_error);
+    }
+
+    #[test]
+    fn ac1_clean_abstain_ok_empty_keeps_memory_query_error_false() {
+        let lab = memory_queries_lab();
+        let mock = InMemoryMemoryMock::new();
+        let mut payload = json!({
+            "execution_id": "exec-ac1-clean",
+            "inputs": { "refined_requirements": "sin fragmentos" }
+        });
+        enrich_agent_phase_bounded_memory_with_port(
+            &mut payload,
+            &lab.root,
+            "feature",
+            "design",
+            &["agent:mayeuta".into()],
+            &mock,
+        );
+        assert_eq!(
+            payload.get("bounded_cognitive_memory"),
+            Some(&json!({ "outcome": "abstain" }))
+        );
+        let files = collect_memory_query_json_files(&lab.root);
+        assert_eq!(files.len(), 1);
+        let sample: MemoryQuerySampleDto =
+            serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
+        assert_eq!(sample.outcome, "abstain");
+        assert!(!sample.memory_query_error);
     }
 }

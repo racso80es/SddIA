@@ -195,38 +195,75 @@ fn resolve_event_id(body: &Value, event_ref: &str) -> String {
         .to_string()
 }
 
+fn ingest_embedding_descriptor(ingest_result: &Value) -> Option<(String, u64)> {
+    let model = ingest_result
+        .get("embedding_model")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    let dim = ingest_result.get("embedding_dim").and_then(|v| {
+        v.as_u64()
+            .or_else(|| v.as_i64().and_then(|n| u64::try_from(n).ok()))
+    })?;
+    Some((model.to_string(), dim))
+}
+
+/// Payload VMI a partir del resultado satélite. `None` si falta modelo o dim (L-VMI).
+pub fn build_vector_memory_indexed_payload(
+    record_id: &str,
+    store_path: &str,
+    polarity_label: &str,
+    op_meta: &Value,
+    ingest_result: &Value,
+) -> Option<Value> {
+    let (embedding_model, embedding_dim) = ingest_embedding_descriptor(ingest_result)?;
+    Some(json!({
+        "record_id": record_id,
+        "store_path": store_path,
+        "record_class": "evolution",
+        "polarity": polarity_label,
+        "embedding_dim": embedding_dim,
+        "embedding_model": embedding_model,
+        "operational_metadata": {
+            "success": op_meta.get("success"),
+            "entity_id": op_meta.get("entity_id"),
+            "entity_type": op_meta.get("entity_type"),
+            "source_event_id": op_meta.get("source_event_id"),
+        },
+    }))
+}
+
 /// AUT-301 / L-VMI-EMIT: publish post-index (fail-soft; paridad Thought_Persisted / AUT-119).
 fn publish_vector_memory_indexed(
     repo: &Path,
     record_id: &str,
     polarity_label: &str,
     op_meta: &Value,
-) {
+    ingest_result: &Value,
+) -> bool {
     let store_path = lancedb_uri(repo).to_string_lossy().into_owned();
+    let Some(payload) = build_vector_memory_indexed_payload(
+        record_id,
+        &store_path,
+        polarity_label,
+        op_meta,
+        ingest_result,
+    ) else {
+        return false;
+    };
     let mut stamped = json!({
         "event_id": uuid::Uuid::new_v4().to_string(),
         "event_type": "Vector_Memory_Indexed",
         "event_family": "domain",
         "timestamp": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
         "emitter_agent": "memory-evolution-ingest",
-        "payload": {
-            "record_id": record_id,
-            "store_path": store_path,
-            "record_class": "evolution",
-            "polarity": polarity_label,
-            "embedding_dim": sddia_core_memory::EMBEDDING_DIM,
-            "operational_metadata": {
-                "success": op_meta.get("success"),
-                "entity_id": op_meta.get("entity_id"),
-                "entity_type": op_meta.get("entity_type"),
-                "source_event_id": op_meta.get("source_event_id"),
-            },
-        },
+        "payload": payload,
         "delivery_state": {},
     });
     let _ = sddia_eda_catalog::stamp_published_event(repo, &mut stamped);
     // `eda_port::publish_ecst` respeta mock TLS de lab y puerto productivo (paridad envelope Thought).
     let _ = super::eda_port::publish_ecst(repo, "pending", &stamped);
+    true
 }
 
 fn ingest_ecst_body_with_port(
@@ -318,7 +355,13 @@ fn ingest_ecst_body_with_port(
         }));
     }
 
-    publish_vector_memory_indexed(repo, &record_id, polarity_label, &op_meta);
+    let vmi_emitted = publish_vector_memory_indexed(
+        repo,
+        &record_id,
+        polarity_label,
+        &op_meta,
+        &res,
+    );
 
     stamp_fractal_delivery_state_by_id(
         repo,
@@ -327,7 +370,7 @@ fn ingest_ecst_body_with_port(
         "success",
     );
 
-    Ok(json!({
+    let mut out = json!({
         "ok": true,
         "record_id": record_id,
         "entity_id": entity_id,
@@ -335,5 +378,70 @@ fn ingest_ecst_body_with_port(
         "store_backend": "lancedb",
         "table": TABLE_EVOLUTION,
         "purged": false,
-    }))
+    });
+    if !vmi_emitted {
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("vmi_missing_descriptor".into(), json!(true));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ac4_vmi_productive_source_not_exclusive_embedding_dim_constant() {
+        let src = include_str!("memory_evolution_ingest_core.rs");
+        let product = src.split("#[cfg(test)]").next().unwrap_or(src);
+        assert!(
+            !product.contains("sddia_core_memory::EMBEDDING_DIM"),
+            "VMI no debe hardcodear en exclusiva EMBEDDING_DIM"
+        );
+        assert!(
+            product.contains("embedding_model"),
+            "VMI debe emitir embedding_model efectivo"
+        );
+    }
+
+    #[test]
+    fn ac4_vmi_payload_uses_satellite_descriptor() {
+        let ingest = json!({
+            "record_id": "stim-ac4",
+            "store_backend": "lancedb",
+            "table": "evolution",
+            "embedding_model": "synthetic-model-x",
+            "embedding_dim": 128,
+        });
+        let op_meta = json!({"success": true, "entity_id": "feature"});
+        let payload = build_vector_memory_indexed_payload(
+            "stim-ac4",
+            ".SddIA/vector_store/lancedb",
+            "EfficientSymmetry",
+            &op_meta,
+            &ingest,
+        )
+        .expect("descriptor");
+        assert_eq!(payload["embedding_model"], "synthetic-model-x");
+        assert_eq!(payload["embedding_dim"], 128);
+        assert_ne!(payload["embedding_model"], "sddia-local-hashing-v1");
+    }
+
+    #[test]
+    fn ac4_vmi_missing_descriptor_skips_hardcoded_payload() {
+        let ingest = json!({
+            "record_id": "stim-miss",
+            "store_backend": "lancedb",
+            "table": "evolution",
+        });
+        let payload = build_vector_memory_indexed_payload(
+            "stim-miss",
+            ".SddIA/vector_store/lancedb",
+            "EfficientSymmetry",
+            &json!({}),
+            &ingest,
+        );
+        assert!(payload.is_none());
+    }
 }

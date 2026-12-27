@@ -22,9 +22,15 @@ use sddia_core_memory::cognitive::contract::{
     QueryBudget, UpsertAtomRequest,
 };
 use sddia_core_memory::cognitive::port::CognitiveMemoryPort;
+use futures::TryStreamExt;
+use lancedb::arrow::arrow_array::cast::AsArray;
+use lancedb::arrow::arrow_array::types::UInt16Type;
+use lancedb::arrow::arrow_array::RecordBatch;
+use lancedb::query::ExecutableQuery;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
@@ -213,6 +219,105 @@ fn parse_polarity(raw: &str) -> Result<SpatialPolarity, String> {
     }
 }
 
+
+fn ingest_descriptor_json(embedder: &Arc<dyn EmbeddingPort>) -> (String, usize) {
+    let desc = embedder.descriptor();
+    (desc.model, desc.dim)
+}
+
+static STATUS_RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
+
+fn status_rt() -> &'static tokio::runtime::Runtime {
+    STATUS_RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("embedding_status tokio runtime")
+    })
+}
+
+fn stamp_row(table: &str, present: bool, row_count: u64, model: Option<String>, dim: Option<u32>, homogeneous: bool) -> Value {
+    json!({
+        "table": table,
+        "present": present,
+        "row_count": row_count,
+        "embedding_model": model,
+        "embedding_dim": dim,
+        "embedding_homogeneous": homogeneous,
+    })
+}
+
+fn scan_table_embedding_status(store: &Path, table: &str) -> Result<Value, String> {
+    let table_dir = store.join(format!("{table}.lance"));
+    if !table_dir.is_dir() {
+        return Ok(stamp_row(table, false, 0, None, None, true));
+    }
+    let uri = store
+        .to_str()
+        .ok_or_else(|| "lancedb path is not utf-8".to_string())?;
+    status_rt().block_on(async {
+        let db = lancedb::connect(uri)
+            .execute()
+            .await
+            .map_err(|e| e.to_string())?;
+        let tbl = db
+            .open_table(table)
+            .execute()
+            .await
+            .map_err(|e| e.to_string())?;
+        let n = tbl.count_rows(None).await.map_err(|e| e.to_string())? as u64;
+        if n == 0 {
+            return Ok(stamp_row(table, true, 0, None, None, true));
+        }
+        let stream = tbl.query().execute().await.map_err(|e| e.to_string())?;
+        let batches: Vec<RecordBatch> = stream.try_collect().await.map_err(|e| e.to_string())?;
+        let mut first_model: Option<String> = None;
+        let mut first_dim: Option<u32> = None;
+        let mut homogeneous = true;
+        let mut seen = 0u64;
+        for batch in &batches {
+            let model_col = batch
+                .column_by_name("embedding_model")
+                .ok_or_else(|| "missing embedding_model".to_string())?
+                .as_string::<i32>();
+            let dim_col = batch
+                .column_by_name("embedding_dim")
+                .ok_or_else(|| "missing embedding_dim".to_string())?
+                .as_primitive::<UInt16Type>();
+            for i in 0..batch.num_rows() {
+                let model = model_col.value(i).to_string();
+                let dim = dim_col.value(i) as u32;
+                if seen == 0 {
+                    first_model = Some(model);
+                    first_dim = Some(dim);
+                } else if first_model.as_deref() != Some(model.as_str()) || first_dim != Some(dim) {
+                    homogeneous = false;
+                }
+                seen += 1;
+            }
+        }
+        Ok(stamp_row(table, true, n, first_model, first_dim, homogeneous))
+    })
+}
+
+fn op_store_embedding_status(repo: &Path, _req: &Value) -> Result<Value, String> {
+    let store = resolve_lancedb_path(repo)?;
+    if !store.is_dir() {
+        return Ok(json!({ "tables": [] }));
+    }
+    let tables = [
+        TABLE_EVOLUTION,
+        TABLE_MEMORY_ATOMS,
+        TABLE_THOUGHT,
+        TABLE_PREFERENCES,
+    ];
+    let mut out = Vec::new();
+    for table in tables {
+        out.push(scan_table_embedding_status(&store, table)?);
+    }
+    Ok(json!({ "tables": out }))
+}
+
 fn evolution_get_by_id(repo: &Path, req: &Value, embedder: Arc<dyn EmbeddingPort>) -> Result<Value, String> {
     let record_id = required_str(req, "record_id")?;
     let uri = resolve_lancedb_path(repo)?;
@@ -274,11 +379,14 @@ fn evolution_ingest_telemetry(repo: &Path, req: &Value, embedder: Arc<dyn Embedd
         .map_err(|e| e.to_string())?
         .is_some()
     {
+        let (embedding_model, embedding_dim) = ingest_descriptor_json(&embedder);
         return Ok(json!({
             "skipped": "already_indexed",
             "record_id": record_id,
             "store_backend": "lancedb",
             "table": TABLE_EVOLUTION,
+            "embedding_model": embedding_model,
+            "embedding_dim": embedding_dim,
         }));
     }
 
@@ -290,10 +398,13 @@ fn evolution_ingest_telemetry(repo: &Path, req: &Value, embedder: Arc<dyn Embedd
         embedding: None,
     };
     with_lancedb_retry(|| adapter.store_event(event.clone()))?;
+    let (embedding_model, embedding_dim) = ingest_descriptor_json(&embedder);
     Ok(json!({
         "record_id": record_id,
         "store_backend": "lancedb",
         "table": TABLE_EVOLUTION,
+        "embedding_model": embedding_model,
+        "embedding_dim": embedding_dim,
     }))
 }
 
@@ -717,6 +828,9 @@ pub fn run(doc: &Value) -> Result<Value, String> {
     let op = required_str(req, "operation")?;
     let repo_s = required_str(req, "repository_path")?;
     let repo = PathBuf::from(repo_s);
+    if op.as_str() == "store.embedding_status" {
+        return op_store_embedding_status(&repo, req);
+    }
     let embedder = resolve_embedding_port(&repo)?;
     match op.as_str() {
         "evolution.get_by_id" => evolution_get_by_id(&repo, req, embedder),
@@ -812,9 +926,79 @@ mod tests {
         let first = run(&req).unwrap();
         assert_eq!(first["record_id"], "stim-1234");
         assert!(first.get("skipped").is_none());
+        assert_eq!(first["embedding_model"], "sddia-local-hashing-v1");
+        assert_eq!(first["embedding_dim"], EMBEDDING_DIM);
 
         let second = run(&req).unwrap();
         assert_eq!(second["skipped"], "already_indexed");
+        assert_eq!(second["embedding_model"], "sddia-local-hashing-v1");
+        assert_eq!(second["embedding_dim"], EMBEDDING_DIM);
+    }
+
+    #[test]
+    fn ac2_embedding_status_absent_store_empty_tables() {
+        let dir = fixture_repo();
+        let out = run(&json!({
+            "operation": "store.embedding_status",
+            "repository_path": dir.path().display().to_string(),
+        }))
+        .unwrap();
+        assert!(out["tables"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn ac2_embedding_status_empty_table_null_stamps() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s,
+            "table": "evolution"
+        }))
+        .unwrap();
+        let out = run(&json!({
+            "operation": "store.embedding_status",
+            "repository_path": &repo_s,
+        }))
+        .unwrap();
+        let tables = out["tables"].as_array().unwrap();
+        let evo = tables.iter().find(|t| t["table"] == TABLE_EVOLUTION).expect("evolution");
+        assert_eq!(evo["present"], true);
+        assert_eq!(evo["row_count"], 0);
+        assert!(evo["embedding_model"].is_null());
+        assert!(evo["embedding_dim"].is_null());
+        assert_eq!(evo["embedding_homogeneous"], true);
+    }
+
+    #[test]
+    fn ac2_embedding_status_homogeneous_reports_stamp() {
+        let dir = fixture_repo();
+        let repo_s = dir.path().display().to_string();
+        run(&json!({
+            "operation": "evolution.store",
+            "repository_path": &repo_s,
+            "event": {
+                "id": "evt-stamp",
+                "polarity": "EfficientSymmetry",
+                "payload": "stamp-row",
+                "operational_metadata": {}
+            }
+        }))
+        .unwrap();
+        let out = run(&json!({
+            "operation": "store.embedding_status",
+            "repository_path": &repo_s,
+        }))
+        .unwrap();
+        let tables = out["tables"].as_array().unwrap();
+        let evo = tables.iter().find(|t| t["table"] == TABLE_EVOLUTION).expect("evolution");
+        assert_eq!(evo["present"], true);
+        assert_eq!(evo["row_count"], 1);
+        assert_eq!(evo["embedding_model"], "sddia-local-hashing-v1");
+        assert_eq!(evo["embedding_dim"], EMBEDDING_DIM);
+        assert_eq!(evo["embedding_homogeneous"], true);
+        let raw = serde_json::to_string(&out).unwrap();
+        assert!(!raw.contains("/home/"));
     }
 
     #[test]
