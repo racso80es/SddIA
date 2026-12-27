@@ -62,8 +62,10 @@ non_blocking_findings:
 - EVOLUTION_RANGE_EMPTY_UNCOMMITTED
 - EXECUTE_PROCESS_LIB_SUITE_NOT_RERUN_FULL
 validated_base_sha: e996e6786f8287e273769096da9c14e5e9a0eb5d
-validated_head_sha: e996e6786f8287e273769096da9c14e5e9a0eb5d
-execution_id: "b880ec55-d798-4ad4-8f96-3f2f6ce24457"
+validated_head_sha: 930e12f670ffd9f62dddfcc8bcf9e901b905cf82
+execution_id: b880ec55-d798-4ad4-8f96-3f2f6ce24457
+validated_tree_sha: c119862b839372594c1f78ce47eab9bbcb61eb2c
+diff_digest: sha256:fe3a20843750bdb2dfe8905ebd6a8cd1063def5ab73f4689513b9b1acac5c7c3
 ---
 
 # Validación — AUT-350 (Argos / Verificación)
