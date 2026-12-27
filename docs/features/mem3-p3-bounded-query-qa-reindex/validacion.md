@@ -122,9 +122,9 @@ non_blocking_findings:
 - 'verify-diff-digest skipped: persist aún sucio y HEAD=merge_base; Argos no inventa validated_tree_sha ni diff_digest.'
 - Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-349; Argos 0 writes KM.
 validated_base_sha: 11a8db4fe1f836747f24687a7fb6b95e17b8db76
-validated_head_sha: 6b1f87fb992c9d7af4b12383bec88dc760ea4f70
-validated_tree_sha: a878d156126341c541b214e94693fc7890dec092
-diff_digest: sha256:c5f832a1ccea82641a595abde19a19eaa899425b7f712389f6d8f1251afacb4e
+validated_head_sha: dca424fb17a30561fbd76dec4833ca2f1948a9ad
+validated_tree_sha: 333ef356a8bce4b40b8317b0c449687586ffa1bc
+diff_digest: sha256:5f901f89bf33fba9880fe6d71eb755811c9e5ccee4eee876348a5202ac8863cc
 ---
 
 # Validación — mem3-p3-bounded-query-qa-reindex (`AUT-349`)
