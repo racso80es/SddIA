@@ -940,7 +940,7 @@ pub(crate) fn ppr_apply_precheck_assessment(
     }
 }
 
-/// Peaje CI remoto pre-LLM. `None` = no-op (`docs-only` / `merge_already_done`).
+/// Peaje CI remoto pre-LLM. `None` = no-op (`docs-only` / `merge_already_done` / `local_qa`).
 pub(crate) fn ppr_remote_ci_pre_llm_precheck(
     repo: &Path,
     inputs: &Value,
@@ -950,6 +950,9 @@ pub(crate) fn ppr_remote_ci_pre_llm_precheck(
         return None;
     }
     if is_docs_only_profile(inputs) {
+        return None;
+    }
+    if truthy_flag(inputs, "local_qa") || truthy_flag(state, "local_qa") {
         return None;
     }
     let skip_lab = resolve_lab_skip_remote_pr_ci(inputs, state);
@@ -1900,6 +1903,78 @@ mod tests {
             "handoff debe conservar resolve_lab_skip_remote_pr_ci"
         );
         assert!(handoff.contains("if !verdict_ok"));
+    }
+
+    #[test]
+    fn aut350_precheck_skips_when_local_qa_true() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({ "pr_branch": "fix/aut350" });
+        let inputs = json!({
+            "pr_branch": "fix/aut350",
+            "qa_profile": "full",
+            "local_qa": true
+        });
+        assert!(ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state).is_none());
+        assert!(state.get("ppr_remote_ci_precheck_blocked").is_none());
+    }
+
+    #[test]
+    fn aut350_precheck_skips_when_state_local_qa_true() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({ "pr_branch": "fix/aut350", "local_qa": true });
+        let inputs = json!({
+            "pr_branch": "fix/aut350",
+            "qa_profile": "full"
+        });
+        assert!(ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state).is_none());
+        assert!(state.get("ppr_remote_ci_precheck_blocked").is_none());
+    }
+
+    #[test]
+    fn aut350_precheck_blocks_when_local_qa_false() {
+        let prev_lab = std::env::var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE").ok();
+        std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE");
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({ "pr_branch": "fix/aut350" });
+        let inputs = json!({
+            "pr_branch": "fix/aut350",
+            "qa_profile": "full",
+            "local_qa": false
+        });
+        let report = ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state)
+            .expect("gate remoto activo si local_qa false");
+        assert_eq!(report["status"], "blocked");
+        assert_eq!(report["friction_id"], "remote_pr_unresolvable");
+        assert_eq!(state["ppr_remote_ci_precheck_blocked"], true);
+        match prev_lab {
+            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE", v),
+            None => std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE"),
+        }
+    }
+
+    #[test]
+    fn aut350_precheck_blocks_when_local_qa_absent() {
+        let prev_lab = std::env::var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE").ok();
+        std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE");
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let mut state = json!({ "pr_branch": "fix/aut350" });
+        let inputs = json!({
+            "pr_branch": "fix/aut350",
+            "qa_profile": "full"
+        });
+        let report = ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state)
+            .expect("gate remoto activo si local_qa ausente");
+        assert_eq!(report["status"], "blocked");
+        assert_eq!(report["friction_id"], "remote_pr_unresolvable");
+        assert_eq!(state["ppr_remote_ci_precheck_blocked"], true);
+        match prev_lab {
+            Some(v) => std::env::set_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE", v),
+            None => std::env::remove_var("SDDIA_LAB_SKIP_REMOTE_PR_CI_GATE"),
+        }
     }
 
 }

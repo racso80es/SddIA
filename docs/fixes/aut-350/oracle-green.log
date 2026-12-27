@@ -1,0 +1,92 @@
+# Oráculos post-parche AUT-350 — reanudación Ejecución
+# timestamp: 2026-12-27T08:09Z+
+# execution_id: b880ec55-d798-4ad4-8f96-3f2f6ce24457
+# persist_ref: docs/fixes/aut-350 (PersistKind::Fix; sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-350 → canonical: docs/fixes/aut-350, legacy_alias: false)
+# PBI canal: .SddIA/state/tracker-outbound/AUT-350.jsonl (fichero local `AUT-350` no encontrado; cuerpo Linear no volcado)
+# vía tests: MCP run_check executable SddIA/target/release/sddia-qa
+# vía git: MCP git_status → git-manager
+
+## Baseline git (MCP git_status)
+
+ M SddIA/engine/execute-process/src/engine/pull_request_review.rs
+?? docs/audits/AUT-350.md
+?? docs/fixes/aut-350/
+
+## fs_read pre-check post-parche (pull_request_review.rs)
+
+Comentario: `None` = no-op (`docs-only` / `merge_already_done` / `local_qa`).
+Cuerpo:
+- merge_already_done (inputs o state) → None
+- is_docs_only_profile(inputs) → None
+- truthy_flag(inputs, "local_qa") || truthy_flag(state, "local_qa") → None
+- local_qa false/ausente → resolve_lab_skip_remote_pr_ci + assess_for_accept_merge
+handoff_accept_pr sigue invocando assess_for_accept_merge (L-KEEP-HANDOFF).
+
+## Vacunas aut350_
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut350_
+exit_code: 0
+running 4 tests
+test engine::pull_request_review::tests::aut350_precheck_skips_when_local_qa_true ... ok
+test engine::pull_request_review::tests::aut350_precheck_skips_when_state_local_qa_true ... ok
+test engine::pull_request_review::tests::aut350_precheck_blocks_when_local_qa_false ... ok
+test engine::pull_request_review::tests::aut350_precheck_blocks_when_local_qa_absent ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1368 filtered out
+
+## Regresión aut331_
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut331_
+exit_code: 0
+running 11 tests — 11 passed; 0 failed; 1361 filtered out
+- aut331_existing_pending_failed_semantics_unchanged
+- aut331_flatten_copies_details_url_and_workflow_name
+- aut331_flatten_omits_absent_details_url
+- aut331_handoff_still_calls_assess_for_accept_merge
+- aut331_pre_llm_zero_invocations_on_failed
+- aut331_halt_skips_review_llm_queue
+- aut331_pre_llm_zero_invocations_on_pending
+- aut331_precheck_peaje_after_prep_before_documental
+- aut331_flatten_omits_blank_workflow_name
+- aut331_precheck_respects_lab_skip
+- aut331_precheck_docs_only_skipped
+
+## Regresión aut295_
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut295_
+exit_code: 0
+running 5 tests — 5 passed; 0 failed; 1367 filtered out
+- aut295_local_qa_bootstrap_no_exempt_with_pr_url
+- aut295_local_qa_bootstrap_no_exempt_other_coherence_fault
+- aut295_local_qa_bootstrap_exempt_when_no_cycle
+- aut295_local_qa_bootstrap_no_exempt_plan_without_execution
+- aut295_local_qa_bootstrap_no_exempt_without_local_qa
+
+## KA-TOR-01
+
+cmd: SddIA/target/release/sddia-qa verify-compiled-capsules --json
+exit_code: 0
+success: true
+stale_count: 0
+missing_count: 0
+binary_count: 42
+crate_count: 42
+profiles_checked: [release, debug]
+stale: []
+missing: []
+
+## Rebuild cargo (aduana MCP)
+
+cmd: cargo build --manifest-path SddIA/Cargo.toml --workspace
+resultado: CERBERO_DENY: executable not in whitelist
+
+cmd: cargo build --release --manifest-path SddIA/Cargo.toml --workspace
+resultado: CERBERO_DENY: executable not in whitelist
+
+Nota: el oráculo mecánico AC-4 `verify-compiled-capsules --json` corrió y cerró verde (cápsulas alineadas con fuentes). Este agente no invocó cargo.
+
+## Alcance porcelain
+
+producto: SddIA/engine/execute-process/src/engine/pull_request_review.rs
+persist: docs/fixes/aut-350/
+audit runtime: docs/audits/AUT-350.md (no escrito por Tekton)
+cero docs/todos/
