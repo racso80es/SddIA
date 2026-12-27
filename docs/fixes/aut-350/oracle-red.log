@@ -1,0 +1,91 @@
+# Ola 0 — oráculos en rojo AUT-350 (KZ-PRM-01)
+# timestamp: 2026-12-27T08:10Z
+# persist_ref: docs/fixes/aut-350 (PersistKind::Fix; sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-350 → canonical: docs/fixes/aut-350, legacy_alias: false)
+# PBI canal: .SddIA/state/tracker-outbound/AUT-350.jsonl (cuerpo Linear no materializado como fichero local `AUT-350`)
+# ejecucion: b880ec55-d798-4ad4-8f96-3f2f6ce24457 process_name=bug-fix
+# baseline git (MCP git_status → git-manager):
+#   ?? docs/audits/AUT-350.md
+#   ?? docs/fixes/aut-350/
+# oraculo tests: SddIA/target/release/sddia-qa (basename sddia-qa)
+
+## Semilla / reproducción locked
+
+### 1. ppr_remote_ci_pre_llm_precheck L943-982 (pre-parche, fs_read)
+
+Comentario L943: `None` = no-op (`docs-only` / `merge_already_done`).
+Cuerpo:
+- merge_already_done (inputs o state) → None
+- is_docs_only_profile(inputs) → None
+- local_qa: CERO menciones
+- L955 resolve_lab_skip_remote_pr_ci
+- L957 assess_for_accept_merge
+
+### 2. accept_pr_remote_ci.rs
+
+assess_remote_pr_ci: pr_url vacío → friction_id remote_pr_unresolvable, blocked: true (L-URL vacía).
+TempDir sin .git: resolve_pr_url_for_accept → Unresolvable.
+
+### 3. route_domain_core.rs inyección local_qa
+
+is_local_qa_event: event_type == Local_QA_Requested OR emitter_agent == git-hook-pre-push
+assemble PPR: if is_local_qa_event(event) { process_inputs.insert("local_qa", true) }
+
+### 4. pre_push_gate.sh Local QA pre-PR
+
+Rama nueva (should_skip_pre_push_present == false):
+- si no hay atestación vigente → Local_QA_Requested (emitter_agent git-hook-pre-push)
+- DESPUÉS verify-tracker-done-pre-push y delivery-close-cycle
+El PR remoto aún no existe durante Local QA del primer push.
+
+### 5. residual_runner.rs peaje + halt
+
+Tras Preparación de rama, PPR invoca ppr_remote_ci_pre_llm_precheck.
+Si status==blocked: ppr_apply_remote_ci_precheck_halt (reason remote_ci_precheck_blocked) y break.
+Local QA no llega a Triaje/LLM/handoff/atestación.
+
+## Oráculos actuales (regresión verde; cero vacuna aut350_ verde)
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut331_
+running 11 tests — 11 passed; 0 failed; 1357 filtered out
+- aut331_flatten_omits_blank_workflow_name
+- aut331_flatten_omits_absent_details_url
+- aut331_flatten_copies_details_url_and_workflow_name
+- aut331_existing_pending_failed_semantics_unchanged
+- aut331_pre_llm_zero_invocations_on_pending
+- aut331_handoff_still_calls_assess_for_accept_merge
+- aut331_pre_llm_zero_invocations_on_failed
+- aut331_halt_skips_review_llm_queue
+- aut331_precheck_peaje_after_prep_before_documental
+- aut331_precheck_docs_only_skipped
+- aut331_precheck_respects_lab_skip
+
+cmd: ... -p execute-process --lib aut295_
+running 5 tests — 5 passed; 0 failed; 1363 filtered out
+- aut295_local_qa_bootstrap_no_exempt_other_coherence_fault
+- aut295_local_qa_bootstrap_no_exempt_with_pr_url
+- aut295_local_qa_bootstrap_exempt_when_no_cycle
+- aut295_local_qa_bootstrap_no_exempt_without_local_qa
+- aut295_local_qa_bootstrap_no_exempt_plan_without_execution
+
+cmd: ... -p execute-process --lib aut350_
+running 0 tests — 0 passed; 0 failed; 1368 filtered out
+(pre-vacuna)
+
+## Vacuna roja añadida PRIMERO (cuerpo del pre-check aún sin mutar)
+
+Vacuna: aut350_precheck_skips_when_local_qa_true
+Input: qa_profile=full, local_qa=true, TempDir sin PR / sin .git
+Expectativa post-fix: None
+Comportamiento actual: Some(blocked) — assertion is_none() FAILED
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut350_precheck_skips_when_local_qa_true
+exit_code: 101
+running 1 test
+test engine::pull_request_review::tests::aut350_precheck_skips_when_local_qa_true ... FAILED
+panicked at engine/execute-process/src/engine/pull_request_review.rs:1915:9:
+assertion failed: ppr_remote_ci_pre_llm_precheck(repo, &inputs, &mut state).is_none()
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1368 filtered out
+
+## Veredicto Ola 0
+
+ROJO documentado. Cuerpo de ppr_remote_ci_pre_llm_precheck aún no mutado en este paso.
