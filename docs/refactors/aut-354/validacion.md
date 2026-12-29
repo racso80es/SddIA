@@ -1,7 +1,7 @@
 ---
 feature_name: aut-354
-created: "2026-12-29"
-updated: "2026-12-29T22:20:00Z"
+created: 2026-12-29
+updated: 2026-12-29T22:20:00Z
 process: refactorization
 phase: Verificación
 agent: argos
@@ -21,7 +21,7 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: argos-live-verification-post-patch
 formal_execute_process: true
-formal_evidence_detail: "Argos post-patch verification on 777ca912: aut354 12/12 passed (-Dwarnings), KA-TOR-01 42/42 stale=0, sddia-io 0 B, PR #676 CI 10/10 green"
+formal_evidence_detail: 'Argos post-patch verification on 777ca912: aut354 12/12 passed (-Dwarnings), KA-TOR-01 42/42 stale=0, sddia-io 0 B, PR #676 CI 10/10 green'
 git_evidence_digest: bc730490122e264d7d3ed2c567cf7683
 checks:
   result: APTO
@@ -46,13 +46,13 @@ checks:
   KA_TOR_01: APTO
 oracle_evidence: docs/refactors/aut-354/oracle-green.log
 non_blocking_findings:
-  - "P7 AC-3 excluye el directorio tests/ del crate execute-process (mismo recorte fijado en Ola 0)."
+- P7 AC-3 excluye el directorio tests/ del crate execute-process (mismo recorte fijado en Ola 0).
 blocking_findings: []
 execution_id: b07cd326-51ca-4132-95ce-1410c0e09da0
 validated_base_sha: ee3675d01c4c91105fa22666a6edf24e2f882e4d
-validated_head_sha: 777ca912eda95e6797cb8f2a4235bc8f91e5f6ec
-validated_tree_sha: bd12581ef5d6e82a37faa78e200ed7391671ad9e
-diff_digest: "sha256:c1b85da1b141c050430c1829b5017b0c4e2cce451aee3b39ce783c8fa0ba50ed"
+validated_head_sha: fea4a4d02076552902ffe5759106b0d0888802bb
+validated_tree_sha: abf622b485e019c31188ef1f7d733c07dcb24c18
+diff_digest: sha256:6ab355ae95e2a830a428e4834b808e5414d6835ed582e1737784f157c8c548ef
 ---
 
 # Validación — aut-354 (`AUT-354`)
