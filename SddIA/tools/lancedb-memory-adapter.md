@@ -23,7 +23,7 @@ outputs:
   - exitCode: integer
   - message: string
   - result: object
-hash_signature: "sha256:d4dedefe45ccb64689fe548db973c3062412e37e80a277da7f9cba24b4f22140"
+hash_signature: "sha256:7b86006a035f70ed8e02500fcde78465a09620122ca80c31bebdde9144335726"
 implementation_path_ref: "SddIA/tools/lancedb-memory-adapter"
 ---
 
@@ -37,7 +37,7 @@ Proveedor unificado LanceDB para `memory:evolution-store`, `memory:pref_vector`,
 
 Invocado vía DI desde `execute-process`; sin embedding `lancedb` en el orquestador.
 
-`store.embedding_status` se despacha antes de resolver el embedder (lectura RO). El resto de ops resuelve el puerto de embeddings fail-closed.
+`store.embedding_status` y `evolution.compact_versions` se despachan antes de resolver el embedder (status lectura RO; compact abre repos en modo mantenimiento sin puerto). El resto de ops resuelve el puerto de embeddings fail-closed.
 
 ## Ops evolution (M4)
 

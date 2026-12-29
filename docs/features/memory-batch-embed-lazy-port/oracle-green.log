@@ -1,0 +1,27 @@
+# oracle-green — memory-batch-embed-lazy-port (AUT-353)
+# execution_id: c153db7e-c690-4550-b393-126a6a4b5732
+
+## cargo test --lib (AC-4, RUSTFLAGS=-Dwarnings)
+gemini-http-embed: exit_code=0 — 10 passed; 0 failed
+sddia-infrastructure-lancedb-evolution: exit_code=0 — 13 passed; 0 failed
+sddia-infrastructure-lancedb-atoms: exit_code=0 — 13 passed; 0 failed
+sddia-infrastructure-lancedb-thought: exit_code=0 — 11 passed; 0 failed
+sddia-infrastructure-lancedb-preferences: exit_code=0 — 12 passed; 0 failed
+lancedb-memory-adapter: exit_code=0 — 24 passed; 0 failed (ac3_compact_and_status_succeed_without_provider_or_key; ac3_reindex_still_requires_provider)
+
+## verify-compiled-capsules --json (AC-5 / KA-TOR-01)
+success: true
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+
+## audit-eda-coverage --scan --json
+orphan_count: 0
+
+## P7 porcelain (kernel / I/O / execute-process)
+git diff origin/main — sin cambios en SddIA/sddia-io, SddIA/core/memory, SddIA/engine/execute-process
+
+## seal-capsules
+lancedb-memory-adapter release: sealed; witness_written: true
+profiles_checked: release, debug
