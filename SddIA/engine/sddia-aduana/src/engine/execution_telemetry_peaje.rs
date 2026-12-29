@@ -87,7 +87,7 @@ fn merge_usage_object(acc: &mut Map<String, Value>, usage: &Value) {
 /// Acumula literales de /data/usage|/result/data/usage de todas las fases.
 /// Numéricos: suma saturada de Option presentes.
 /// model/provider: único valor distinto → ese; varios distintos → último con usage.
-pub(crate) fn provider_usage_from_state(state: &Value) -> (Option<Value>, Option<Value>) {
+pub fn provider_usage_from_state(state: &Value) -> (Option<Value>, Option<Value>) {
     let mut acc = Map::new();
     let mut saw_usage = false;
     if let Some(arr) = state.get("phase_reports").and_then(|v| v.as_array()) {
@@ -153,7 +153,7 @@ pub(crate) fn maybe_persist_execution_telemetry_ledger(
     crate::engine::ports::ports().persist_execution_telemetry_ledger(repo, execution_id, dto)
 }
 
-pub(crate) fn build_peaje_execution_telemetry(
+pub fn build_peaje_execution_telemetry(
     repo: &Path,
     telemetry_event_id: &str,
     process_name: &str,
@@ -313,5 +313,96 @@ mod tests {
         assert_eq!(dto.llm_usage.source, sddia_io::LlmUsageSourceDto::Unavailable);
         assert!(dto.llm_usage.input_tokens.is_none());
         assert!(dto.llm_usage.cached_tokens.is_none());
+    }
+
+    fn dto_from_state(state: &serde_json::Value) -> sddia_io::ProcessExecutionTelemetryDto {
+        build_peaje_execution_telemetry(
+            std::path::Path::new("."),
+            "ev-aut346",
+            "feature",
+            state,
+            &json!({"tracker_ref": "AUT-346"}),
+            0,
+            1000,
+            "2026-12-29T19:00:00Z",
+        )
+        .expect("dto")
+    }
+
+    #[test]
+    fn aut346_s1_seals_literal_model_and_provider() {
+        let state = json!({
+            "execution_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "phase_reports": [{
+                "runtime_response": {
+                    "data": {"usage": {"input_tokens": 9, "output_tokens": 1, "model": "composer-2.5", "provider": "cursor"}}
+                }
+            }]
+        });
+        let dto = dto_from_state(&state);
+        assert_eq!(dto.llm_usage.source, sddia_io::LlmUsageSourceDto::ProviderReported);
+        assert_eq!(dto.llm_usage.model.as_deref(), Some("composer-2.5"));
+        assert_eq!(dto.llm_usage.provider.as_deref(), Some("cursor"));
+    }
+
+    #[test]
+    fn aut346_s2_seals_cli_model_and_adapter_provider() {
+        let state = json!({
+            "execution_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "phase_reports": [{
+                "runtime_response": {
+                    "data": {"usage": {"input_tokens": 11, "model": "cli-verified-model", "provider": "cursor"}}
+                }
+            }]
+        });
+        let dto = dto_from_state(&state);
+        assert_eq!(dto.llm_usage.model.as_deref(), Some("cli-verified-model"));
+        assert_eq!(dto.llm_usage.provider.as_deref(), Some("cursor"));
+    }
+
+    #[test]
+    fn aut346_s3_does_not_copy_local_resolved_model() {
+        let state = json!({
+            "execution_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            "resolved_model": "composer-2.5",
+            "phase_reports": [{
+                "resolved_model": "composer-2.5",
+                "llm_provider": "antigravity",
+                "runtime_response": {
+                    "data": {
+                        "resolved_model": "composer-2.5",
+                        "backend": "cli",
+                        "usage": {"input_tokens": 156136, "output_tokens": 23128, "cached_tokens": 1509632}
+                    }
+                }
+            }]
+        });
+        let (u, _) = provider_usage_from_state(&state);
+        let usage = u.expect("usage");
+        assert!(usage.get("model").is_none());
+        let dto = dto_from_state(&state);
+        assert_eq!(dto.llm_usage.input_tokens, Some(156136));
+        assert!(dto.llm_usage.model.is_none());
+        assert_ne!(dto.llm_usage.model.as_deref(), Some("composer-2.5"));
+    }
+
+    #[test]
+    fn aut346_s4_omits_pair_without_adapter_evidence() {
+        let state = json!({
+            "execution_id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            "phase_reports": [{
+                "runtime_response": {
+                    "data": {
+                        "backend": "mock",
+                        "resolved_model": "composer-2.5",
+                        "usage": {"input_tokens": 4, "output_tokens": 1}
+                    }
+                }
+            }]
+        });
+        let dto = dto_from_state(&state);
+        assert_eq!(dto.llm_usage.source, sddia_io::LlmUsageSourceDto::ProviderReported);
+        assert!(dto.llm_usage.model.is_none());
+        assert!(dto.llm_usage.provider.is_none());
     }
 }

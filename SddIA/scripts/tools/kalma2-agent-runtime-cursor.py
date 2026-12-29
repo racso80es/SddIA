@@ -174,6 +174,58 @@ def normalize_provider_usage(raw: dict[str, Any] | None) -> dict[str, Any] | Non
     return out or None
 
 
+def _nonempty_str(value: Any) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def invoked_adapter_provider(backend: str, cli_bin: str | None) -> str | None:
+    """Literal de adaptador efectivamente invocado. No usa transporte ni llm_provider de fase."""
+    b = (backend or "").strip().lower()
+    if b == "cli":
+        name = Path(cli_bin).name if cli_bin else ""
+        if name in ("cursor-agent", "agent"):
+            return "cursor"
+        return None
+    if b == "sdk":
+        return "cursor"
+    return None
+
+
+def seal_verified_llm_attrs(
+    usage: dict[str, Any] | None,
+    parsed: dict[str, Any],
+    *,
+    backend: str,
+    cli_bin: str | None,
+) -> dict[str, Any] | None:
+    """Aplica L-SEAL sobre un usage ya normalizado. Nunca lee resolve_phase_model."""
+    if not isinstance(usage, dict):
+        return usage
+    out = dict(usage)
+    parsed_obj = parsed if isinstance(parsed, dict) else {}
+
+    model = _nonempty_str(out.get("model"))
+    if model is None:
+        model = _nonempty_str(parsed_obj.get("model"))
+    if model is not None:
+        out["model"] = model
+    else:
+        out.pop("model", None)
+
+    provider = _nonempty_str(out.get("provider"))
+    if provider is None:
+        provider = _nonempty_str(parsed_obj.get("provider"))
+    if provider is None:
+        provider = invoked_adapter_provider(backend, cli_bin)
+    if provider is not None:
+        out["provider"] = provider
+    else:
+        out.pop("provider", None)
+    return out
+
+
 def parse_cli_structured_stdout(stdout: str) -> dict[str, Any]:
     """Parsea NDJSON stream-json o JSON único; devuelve {text, usage?, model?, provider?}."""
     result: dict[str, Any] = {"text": ""}
@@ -2298,6 +2350,15 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
                 if attr not in usage_raw and isinstance(parsed.get(attr), str):
                     usage_raw[attr] = parsed[attr]
         usage = normalize_provider_usage(usage_raw)
+        cli_bin: str | None = None
+        if backend == "cli":
+            try:
+                cmd = resolve_cli()
+                if cmd:
+                    cli_bin = Path(cmd[0]).name
+            except (ValueError, OSError):
+                cli_bin = None
+        usage = seal_verified_llm_attrs(usage, parsed, backend=backend, cli_bin=cli_bin)
         data_ok: dict[str, Any] = {
             "status": status,
             "message": message,

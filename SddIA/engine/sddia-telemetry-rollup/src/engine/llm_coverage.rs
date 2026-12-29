@@ -1,7 +1,28 @@
 //! Agregación llm_usage — L-LLM / Filtro A (sin estimar unavailable).
 
-use crate::types::report::LlmUsageRollupDto;
+use crate::types::report::{LlmProviderModelBucketDto, LlmUsageRollupDto};
 use sddia_io::{LlmUsageSourceDto, ProcessExecutionTelemetryDto};
+use std::collections::BTreeMap;
+
+fn nonempty_trim(value: &Option<String>) -> Option<String> {
+    value
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+fn add_opt_u64(slot: &mut Option<u64>, value: Option<u64>) {
+    if let Some(n) = value {
+        *slot = Some(slot.unwrap_or(0).saturating_add(n));
+    }
+}
+
+fn add_opt_f64(slot: &mut Option<f64>, value: Option<f64>) {
+    if let Some(n) = value {
+        *slot = Some(slot.unwrap_or(0.0) + n);
+    }
+}
 
 pub fn aggregate_llm(runs: &[ProcessExecutionTelemetryDto]) -> LlmUsageRollupDto {
     let runs_total = runs.len() as u64;
@@ -12,6 +33,7 @@ pub fn aggregate_llm(runs: &[ProcessExecutionTelemetryDto]) -> LlmUsageRollupDto
     let mut tokens_cached: Option<u64> = None;
     let mut cost_usd: Option<f64> = None;
     let mut any_literal = false;
+    let mut buckets: BTreeMap<(String, String), LlmProviderModelBucketDto> = BTreeMap::new();
 
     for r in runs {
         match r.llm_usage.source {
@@ -32,6 +54,27 @@ pub fn aggregate_llm(runs: &[ProcessExecutionTelemetryDto]) -> LlmUsageRollupDto
                 if let Some(v) = r.llm_usage.cost_usd {
                     cost_usd = Some(cost_usd.unwrap_or(0.0) + v);
                     any_literal = true;
+                }
+                if let (Some(provider), Some(model)) = (
+                    nonempty_trim(&r.llm_usage.provider),
+                    nonempty_trim(&r.llm_usage.model),
+                ) {
+                    let entry = buckets.entry((provider.clone(), model.clone())).or_insert(
+                        LlmProviderModelBucketDto {
+                            provider,
+                            model,
+                            provider_reported_count: 0,
+                            tokens_prompt_total: None,
+                            tokens_completion_total: None,
+                            tokens_cached_total: None,
+                            cost_usd_total: None,
+                        },
+                    );
+                    entry.provider_reported_count += 1;
+                    add_opt_u64(&mut entry.tokens_prompt_total, r.llm_usage.input_tokens);
+                    add_opt_u64(&mut entry.tokens_completion_total, r.llm_usage.output_tokens);
+                    add_opt_u64(&mut entry.tokens_cached_total, r.llm_usage.cached_tokens);
+                    add_opt_f64(&mut entry.cost_usd_total, r.llm_usage.cost_usd);
                 }
             }
             LlmUsageSourceDto::Unavailable => {
@@ -54,6 +97,7 @@ pub fn aggregate_llm(runs: &[ProcessExecutionTelemetryDto]) -> LlmUsageRollupDto
         tokens_completion_total: if any_literal { tokens_completion } else { None },
         tokens_cached_total: if any_literal { tokens_cached } else { None },
         cost_usd_total: if any_literal { cost_usd } else { None },
+        by_provider_model: buckets.into_values().collect(),
     }
 }
 
@@ -94,6 +138,21 @@ mod tests {
         }
     }
 
+    fn sealed(
+        provider: &str,
+        model: &str,
+        input: Option<u64>,
+        output: Option<u64>,
+        cached: Option<u64>,
+        cost: Option<f64>,
+    ) -> ProcessExecutionTelemetryDto {
+        let mut dto = run(LlmUsageSourceDto::ProviderReported, input, cached, cost);
+        dto.llm_usage.output_tokens = output;
+        dto.llm_usage.provider = Some(provider.into());
+        dto.llm_usage.model = Some(model.into());
+        dto
+    }
+
     #[test]
     fn does_not_estimate_unavailable() {
         let runs = vec![
@@ -108,6 +167,7 @@ mod tests {
         assert_eq!(a.tokens_cached_total, Some(3));
         assert_eq!(a.cost_usd_total, Some(0.5));
         assert!(a.tokens_completion_total.is_none());
+        assert!(a.by_provider_model.is_empty());
     }
 
     #[test]
@@ -116,6 +176,7 @@ mod tests {
         assert_eq!(a.coverage, 0.0);
         assert!(a.tokens_prompt_total.is_none());
         assert!(a.tokens_cached_total.is_none());
+        assert!(a.by_provider_model.is_empty());
     }
 
     #[test]
@@ -131,5 +192,39 @@ mod tests {
         assert_eq!(a.tokens_prompt_total, Some(5));
         assert_eq!(a.tokens_cached_total, Some(2));
         assert!((a.cost_usd_total.unwrap() - 0.1).abs() < 1e-12);
+        assert!(a.by_provider_model.is_empty());
+    }
+
+    #[test]
+    fn aut346_mixed_provider_model_buckets() {
+        let runs = vec![
+            sealed("cursor", "composer-2.5", Some(10), Some(2), Some(1), Some(0.01)),
+            sealed("cursor", "gpt-x", Some(4), Some(1), None, None),
+            run(LlmUsageSourceDto::ProviderReported, Some(7), Some(3), None),
+            run(LlmUsageSourceDto::Unavailable, None, None, None),
+        ];
+        let a = aggregate_llm(&runs);
+        assert_eq!(a.provider_reported_count, 3);
+        assert_eq!(a.unavailable_count, 1);
+        assert_eq!(a.tokens_prompt_total, Some(21));
+        assert_eq!(a.tokens_completion_total, Some(3));
+        assert_eq!(a.tokens_cached_total, Some(4));
+        assert!((a.cost_usd_total.unwrap() - 0.01).abs() < 1e-12);
+        assert_eq!(a.by_provider_model.len(), 2);
+        assert_eq!(a.by_provider_model[0].provider, "cursor");
+        assert_eq!(a.by_provider_model[0].model, "composer-2.5");
+        assert_eq!(a.by_provider_model[0].provider_reported_count, 1);
+        assert_eq!(a.by_provider_model[0].tokens_prompt_total, Some(10));
+        assert_eq!(a.by_provider_model[0].tokens_completion_total, Some(2));
+        assert_eq!(a.by_provider_model[0].tokens_cached_total, Some(1));
+        assert_eq!(a.by_provider_model[1].model, "gpt-x");
+        assert_eq!(a.by_provider_model[1].tokens_prompt_total, Some(4));
+        assert!(a.by_provider_model[1].tokens_cached_total.is_none());
+        let bucket_count: u64 = a
+            .by_provider_model
+            .iter()
+            .map(|b| b.provider_reported_count)
+            .sum();
+        assert!(bucket_count < a.provider_reported_count);
     }
 }

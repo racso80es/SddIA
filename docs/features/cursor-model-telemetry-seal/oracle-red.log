@@ -1,0 +1,54 @@
+# oracle-red.log — AUT-346 Ola 0 (KZ-PRM-01)
+# captured: 2026-12-29T19:34:30Z
+# execution_id: 7df7c609-4c64-475b-a2ee-b42f9aa6ff9a
+# status: RED expected before productive genome
+
+## Baseline git (MCP git_status → git-manager)
+- Untracked: docs/audits/AUT-346.md
+- Untracked: docs/features/cursor-model-telemetry-seal/
+- SHA HEAD vivo no materializado (rev-parse fuera de whitelist). Baseline DoR permanece 857d7cf2.
+- Cero mutación de genoma productivo en el momento de captura.
+
+## AC-1 RED — wrapper usage sin sello
+- Fase viva Mayeuta (phase_reports.json de esta ejecución):
+  runtime_response.data.usage = {cached_tokens:1509632, input_tokens:156136, output_tokens:23128}
+  runtime_response.data.resolved_model = composer-2.5 (id local)
+  runtime_response.data.backend = cli
+  phase.llm_provider = antigravity
+- Fase viva Dedalo: usage tokens presentes; sin usage.model / usage.provider; resolved_model=composer-2.5.
+- Ausencia: usage.model y usage.provider en el sobre de éxito.
+- Expected fail: Filtro A no puede sellar par verificado; el id local no es evidencia de modelo efectivo.
+
+## AC-1 no-regresión VERDE — guarda CLI sin --model
+- kalma2-agent-runtime-cursor.py: comentario `# CLI: no se inventa --model (L-RESOLVE-SURFACE)`.
+- run_cli no recibe resolved_model y no añade --model al argv.
+- resolve_cli / _ensure_structured_output_flags conservan --output-format stream-json; no introducen --model.
+- Esta guarda ya es verde: se registra como no-regresión, no como rojo inventado.
+
+## AC-2 RED — ledger 7911efad sin par
+- File: .SddIA/telemetry/executions/2026-12-29/7911efad-d01c-4fa3-8fe4-83fb259164f6.json
+- llm_usage.source = provider_reported
+- input_tokens=457827 output_tokens=45737 total_tokens=503564 cached_tokens=4513920
+- Ausencia real de claves model y provider.
+- Expected fail: ledger no sella par pese a tokens literales.
+
+## AC-3 RED — rollup sin by_provider_model
+- LlmUsageRollupDto (report.rs) campos: provider_reported_count, unavailable_count, coverage, tokens_* , cost_usd_total. Sin by_provider_model.
+- Oráculo MCP run_check executable=SddIA/target/release/sddia-qa:
+  telemetry-rollup --tracker-ref AUT-353 --json
+  llm_usage = {provider_reported_count:2, unavailable_count:6, coverage:0.25, tokens_prompt_total:907689, tokens_completion_total:117548, tokens_cached_total:8372352, cost_usd_total:null}
+- Clave by_provider_model ausente en el JSON.
+- Card .SddIA/telemetry/cards/AUT-353.json: mismo shape, sin desglose de pares.
+- Expected fail: no hay desglose aditivo (provider, model).
+
+## AC-5 baseline cápsulas (pre-forja, no es rojo de producto)
+- verify-compiled-capsules --json: binary_count=42, crate_count=42, stale_count=0, missing_count=0, success=true.
+- Tras mutar execute-process / sddia-qa / deps path, KA-TOR-01 exigirá rebuild; sin rebuild quedarán stale.
+
+## Oráculos de vía MCP en Ola 0
+- python3 test_kalma2_runtime_llm_usage.py → CERBERO_DENY: executable not in whitelist (Shell Rejected). Suite existente AUT-169 presente; oráculo Python sin vía MCP.
+- cargo crudo → CERBERO_DENY.
+- sddia-qa sin ruta → executable not found on PATH. Vía admitida: basename sddia-qa bajo SddIA/target/release/.
+
+## Verdict Ola 0
+RED — usage vivo sin par, ledger 7911efad sin par, rollup sin by_provider_model. Guarda CLI sin --model = no-regresión verde.

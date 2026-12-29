@@ -13,6 +13,17 @@ pub enum RollupError {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LlmProviderModelBucketDto {
+    pub provider: String,
+    pub model: String,
+    pub provider_reported_count: u64,
+    pub tokens_prompt_total: Option<u64>,
+    pub tokens_completion_total: Option<u64>,
+    pub tokens_cached_total: Option<u64>,
+    pub cost_usd_total: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LlmUsageRollupDto {
     pub provider_reported_count: u64,
     pub unavailable_count: u64,
@@ -21,6 +32,9 @@ pub struct LlmUsageRollupDto {
     pub tokens_completion_total: Option<u64>,
     pub tokens_cached_total: Option<u64>,
     pub cost_usd_total: Option<f64>,
+    /// Aditivo AUT-346. Default [] para rollups históricos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_provider_model: Vec<LlmProviderModelBucketDto>,
 }
 
 impl LlmUsageRollupDto {
@@ -33,6 +47,7 @@ impl LlmUsageRollupDto {
             tokens_completion_total: None,
             tokens_cached_total: None,
             cost_usd_total: None,
+            by_provider_model: vec![],
         }
     }
 }
