@@ -1,7 +1,7 @@
 ---
 feature_name: cursor-model-telemetry-seal
-created: "2026-12-29"
-updated: "2026-12-29T20:45:00Z"
+created: 2026-12-29
+updated: 2026-12-29T20:45:00Z
 process: feature
 phase: Verificación
 agent: tekton
@@ -13,8 +13,8 @@ tracker_provider: linear
 tracker_ref: AUT-346
 pbi_ref: AUT-346
 document_id: PBI-CORE-UBUF-4-CURSOR-MODEL-TELEMETRY-SEAL
-execution_id: "7df7c609-4c64-475b-a2ee-b42f9aa6ff9a"
-refinement_execution_id: "a3532db5-0c94-427e-80f7-b83c3b7ca468"
+execution_id: 7df7c609-4c64-475b-a2ee-b42f9aa6ff9a
+refinement_execution_id: a3532db5-0c94-427e-80f7-b83c3b7ca468
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -39,15 +39,19 @@ checks:
   DOC_ORACLE_GREEN: APTO
   KA_TOR_01: APTO
 oracle_evidence:
-  oracle_green_log: "docs/features/cursor-model-telemetry-seal/oracle-green.log"
-  custody_execution_md: "docs/features/cursor-model-telemetry-seal/execution.md"
-  custody_implementation_md: "docs/features/cursor-model-telemetry-seal/implementation.md"
-  verify_compiled_capsules: "OK — binary_count==crate_count; stale_count=0; missing_count=0; success=true"
-  ka_tor_01_custody: "profiles_checked release+debug; ver oracle-green.log"
+  oracle_green_log: docs/features/cursor-model-telemetry-seal/oracle-green.log
+  custody_execution_md: docs/features/cursor-model-telemetry-seal/execution.md
+  custody_implementation_md: docs/features/cursor-model-telemetry-seal/implementation.md
+  verify_compiled_capsules: OK — binary_count==crate_count; stale_count=0; missing_count=0; success=true
+  ka_tor_01_custody: profiles_checked release+debug; ver oracle-green.log
 blocking_findings: []
 non_blocking_findings:
-  - "Testigos sddia-invoke re-sellados solo para cerrar source_drift ajeno al blast radius funcional (witness write_genome false)."
-  - "Smoke telemetry-rollup sobre AUT-353 sin pares sellados no ejercita cubos no vacíos; cubierto por tests aut346 mixtos."
+- Testigos sddia-invoke re-sellados solo para cerrar source_drift ajeno al blast radius funcional (witness write_genome false).
+- Smoke telemetry-rollup sobre AUT-353 sin pares sellados no ejercita cubos no vacíos; cubierto por tests aut346 mixtos.
+validated_base_sha: a682f9e886c28ee56c9694d337c001c87054aec5
+validated_head_sha: 44343fdd031c0b02ff2f60f9bef77d466e163e03
+validated_tree_sha: e1496b15d4d16443f77d53466b13948d5ed9ed51
+diff_digest: sha256:75fccf37a7435969cdfe5a3745557e233dbd490ab892b29e6cb6bcdab10a2578
 ---
 
 # Validación — cursor-model-telemetry-seal (`AUT-346`)
