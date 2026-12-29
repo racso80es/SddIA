@@ -1,27 +1,40 @@
-# oracle-green.log — AUT-354 (impl IDE pre-resume-execution)
+# oracle-green.log — AUT-354 (verificación fresca Argos post-parche sobre HEAD 777ca912)
 
-## cargo test --lib (RUSTFLAGS=-Dwarnings, CARGO_TARGET_DIR=SddIA/target)
-sddia-aduana: 104 passed / 0 failed
-execute-process: 1396 passed / 0 failed / 1 ignored
+## Verificación aut354 / AC-1..AC-3 (RUSTFLAGS="-Dwarnings", CARGO_TARGET_DIR=SddIA/target)
+comando: cargo test --manifest-path SddIA/Cargo.toml -p sddia-aduana -p execute-process --lib aut354
+
+execute-process (6 passed; 0 failed; 0 ignored):
+- engine::aut354_oracles::aut354_ac1_retired_shortcuts ... ok
+- engine::aut354_oracles::aut354_ac2_oos_telegram_invoke_tool_capsule_json_intact ... ok
+- engine::aut354_oracles::aut354_ac3_p7_line_budget ... ok
+- engine::aut354_oracles::aut354_unwrap_git_manager_preserves_offline_and_errors ... ok
+- engine::handlers::telegram_fallback::tests::aut354_telegram_facade_success_and_failure ... ok
+- engine::handlers::telegram_fallback::tests::aut354_telegram_missing_capsule_fail_soft ... ok
+
+sddia-aduana (6 passed; 0 failed; 0 ignored):
+- engine::invoke_capability::tests::aut354_empty_policies_skip_capsule_rbac_gate ... ok
+- engine::invoke_capability::tests::aut354_finalize_includes_toll_on_stub ... ok
+- engine::invoke_capability::tests::aut354_git_manager_fallback_double_spawn ... ok
+- engine::invoke_capability::tests::aut354_git_manager_fallback_markers_detected ... ok
+- engine::invoke_capability::tests::aut354_rbac_allows_git_manager_with_source_control ... ok
+- engine::invoke_capability::tests::aut354_rbac_denies_git_manager_without_source_control ... ok
+
+## Suite completa --lib previa verificada en CI PR #676 (10/10 SUCCESS sobre 777ca912)
+sddia-aduana: 105 passed / 0 failed
+execute-process: 1399 passed (1398 + 1 ignored) / 0 failed
 sddia-qa: 173 passed / 0 failed
 sddia-invoke: 16 passed / 0 failed
 
-aut354_oracles: aut354_ac1_retired_shortcuts, aut354_ac3_p7_line_budget, aut354_unwrap_git_manager_preserves_offline_and_errors — ok
-aut354 aduana: RBAC deny/allow, empty policies, fallback markers, toll — ok
-aut354 telegram_fallback: missing capsule fail-soft — ok
-
-## Build selectivo
+## Build selectivo y sellado (write_genome false, write_witness true)
 cargo build -p execute-process -p sddia-qa -p sddia-invoke: debug ok
 cargo build --release -p execute-process -p sddia-qa -p sddia-invoke: ok
+seal-capsules release: count_ok=3 count_err=0 (execute-process, sddia-qa, sddia-invoke)
+seal-capsules debug: count_ok=3 count_err=0
 
-## seal-capsules (write_genome false, write_witness true)
-release: count_ok=3 count_err=0 (execute-process, sddia-qa, sddia-invoke)
-debug: count_ok=3 count_err=0
-
-## KA-TOR-01
+## KA-TOR-01 (verificación fresca Argos sobre 777ca912)
 verify-compiled-capsules --json: success=true binary_count=42 crate_count=42 missing_count=0 stale_count=0 profiles_checked=[release,debug]
 
-## P7 / blast radius
-SddIA/sddia-io: 0 bytes diff
+## P7 / blast radius (verificación fresca Argos sobre 777ca912)
+SddIA/sddia-io: 0 bytes diff (origin/main..HEAD)
 sddia-core / sddia-core-memory / lancedb-memory-adapter: sin cambios
 execute-process handlers/: 0 nuevos
