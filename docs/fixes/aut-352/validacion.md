@@ -24,13 +24,17 @@ process: bug-fix
 persist_ref: docs/fixes/aut-352
 tracker_ref: AUT-352
 pbi_ref: AUT-352
-execution_id: "43b68764-5bdc-41b0-9df3-3fd3ce78e126"
+execution_id: 43b68764-5bdc-41b0-9df3-3fd3ce78e126
 agent: tekton
 oracle_evidence_source: tekton_custody_oracle_green
 blocking_findings: []
 non_blocking_findings:
-  - BUGFIX_EXEC_AGENT_PROVIDER_INTERRUPTED
-  - MEMORY_ATOM_PROJECTION_INJECTED_FAULT_NON_BLOCKING
+- BUGFIX_EXEC_AGENT_PROVIDER_INTERRUPTED
+- MEMORY_ATOM_PROJECTION_INJECTED_FAULT_NON_BLOCKING
+validated_base_sha: aeddafa1b27624ede3bfa5e342165d8e829e3187
+validated_head_sha: da4fe4241a4f857473c84dad6455ceb795f66665
+validated_tree_sha: 1abd917b6f10844b4a21269bc34d7a7144d940d5
+diff_digest: sha256:10f1be05b26499a72fa2c12b614ca77bbcf72595df1351317b3272004376e49c
 ---
 
 # Validación — AUT-352 (Tekton pre-Argos)
