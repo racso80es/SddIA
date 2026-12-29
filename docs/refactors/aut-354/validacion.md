@@ -21,7 +21,7 @@ pbi_archived: false
 git_manager_invoked: true
 git_evidence_source: evidence-bridge-session-prosthesis_subprocess+tekton-live-regate
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity OK (handoff); live cargo test --lib + KA-TOR post-fix"
+formal_evidence_detail: verify-process-integrity OK (handoff); live cargo test --lib + KA-TOR post-fix
 git_evidence_digest: bc730490122e264d7d3ed2c567cf7683
 checks:
   result: APTO
@@ -46,10 +46,14 @@ checks:
   KA_TOR_01: APTO
 oracle_evidence: docs/refactors/aut-354/oracle-green.log
 non_blocking_findings:
-  - "Re-gate Tekton post Argos fail: re-sellado KA-TOR y tests AC-2 añadidos; reverificación Argos pendiente en host opcional."
-  - "P7 AC-3 excluye directorio tests/ del crate execute-process (mismo recorte Ola 0)."
+- 'Re-gate Tekton post Argos fail: re-sellado KA-TOR y tests AC-2 añadidos; reverificación Argos pendiente en host opcional.'
+- P7 AC-3 excluye directorio tests/ del crate execute-process (mismo recorte Ola 0).
 blocking_findings: []
 execution_id: b07cd326-51ca-4132-95ce-1410c0e09da0
+validated_base_sha: ee3675d01c4c91105fa22666a6edf24e2f882e4d
+validated_head_sha: bd0efd9de494210cf9d6eaafd94150d85430dc56
+validated_tree_sha: e100b60ab5da7565b47e2d1973cb6ff226f3e36c
+diff_digest: sha256:c1b85da1b141c050430c1829b5017b0c4e2cce451aee3b39ce783c8fa0ba50ed
 ---
 
 # Validación — aut-354 (`AUT-354`)
