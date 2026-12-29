@@ -1596,6 +1596,23 @@ pub fn run_generic(
 
     super::phase_terminal::apply_failed_phase_fields(&mut data, &verdict);
     project_execution_status_fields(&mut data, &phase_reports, &state, final_status);
+    if let Some(phase) = phase_reports.iter().find(|p| {
+        p.get("phase_name").and_then(|v| v.as_str()) == Some("Cierre de entrega")
+    }) {
+        let st = phase.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        let soft = phase.get("fail_soft").and_then(|v| v.as_bool()) == Some(true);
+        if !soft && (st == "blocked" || st == "failed") {
+            if let Some(v) = phase.get("blocking_findings") {
+                data["blocking_findings"] = v.clone();
+            }
+            if let Some(v) = phase.get("blocked_phase") {
+                data["blocked_phase"] = v.clone();
+            }
+            if let Some(v) = phase.get("child_execution_id") {
+                data["child_execution_id"] = v.clone();
+            }
+        }
+    }
 
     data["memory_atom_projection"] = super::memory_atom_project::run_close_projections_fail_soft(
         repo,

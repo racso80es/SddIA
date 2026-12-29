@@ -1,0 +1,90 @@
+AUT-351 Ola 0 — oráculos en rojo (antes de mutar handlers, DCC o cápsula padre)
+captured: 2026-12-29
+execution_id: d460862a-1850-4a1a-8963-5089d5da6764
+branch: fix/aut-351
+persist_ref: docs/fixes/aut-351
+pbi_ref: AUT-351
+canal PBI: .SddIA/state/tracker-outbound/AUT-351.jsonl (fichero local AUT-351 ausente)
+
+=== MCP git_status (baseline) ===
+?? docs/audits/AUT-351.md
+?? docs/fixes/aut-351/
+
+=== MCP sw_cycle_persist ===
+Diseño resolvió PersistKind::Fix → canonical: docs/fixes/aut-351, legacy_alias: false.
+Esta sesión: invocación incompleta denegada CERBERO (request.op required); no se reabre el mapeo.
+
+=== fs_read SddIA/engine/execute-process/src/engine/mod.rs ===
+canonical == refine-item → handlers::refine_item::run ; return antes de executor::handles y residual_runner::run
+canonical == delivery-close-cycle → delivery_close::run ; mismo corte
+
+=== fs_read SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs ===
+L132-138 mayeuta_failure: emit_mayeuta_fracture + return Err(detail)
+L134 formato: refine-item: fase Mayeuta {status}: {detail}
+L327-333: execution_id + create_dir_all workspace
+flush_active_execution: AUSENTE
+persist phase_reports.json / execution_report.json: AUSENTE
+envelope_status (caminos Ok) sí incluye execution_id y open_questions
+
+=== fs_read SddIA/engine/execute-process/src/engine/delivery_close.rs ===
+run: bind trunk_direct → trunk_direct_close sin workspace F1
+resto: normalize_dcc_execution_identity + bootstrap_workspace
+flush_active_execution: AUSENTE
+data envelope: workspace_path, execution_id, failed_phase*; blocking_findings AUSENTE; blocked_phase AUSENTE
+
+=== fs_read SddIA/engine/execute-process/src/engine/phase_capsules.rs ===
+capsule_feature_invoke_delivery_close L2310-2337:
+  invoke_process_full delivery-close-cycle
+  success → Ok executed + delivery_close
+  fail-soft → Ok failed + fail_soft:true + error string + delivery_close
+  hard-fail L2337 → return Err(err)  (padre recibe solo la cadena)
+copy_delivery_close_into_state L2196-2211: copia pr_url/event_id/event_uri/closed_branch/snapshot_commit_hash/delivery_push + delivery_close; sin blocking_findings
+
+=== fs_read SddIA/engine/execute-process/src/engine/executor.rs ===
+L989-991: Err(e) de execute_feature_phase → fase status failed + error string; blocking_findings descartados
+
+=== índice vivo .SddIA/state/active-executions.json ===
+entries: 467
+process_name feature: 255
+process_name bug-fix: 136
+process_name pull-request-review: 43
+process_name refactorization: 16
+process_name accept-pr: 16
+process_name event-creator: 1
+process_name refine-item: 0
+process_name delivery-close-cycle: 0
+
+=== F1 sddia-qa execution-status (ELF SddIA/target/release/sddia-qa; PATH sddia-qa ausente) ===
+cmd: execution-status --json --execution-id 2c196db6-26f5-4753-8f16-a29b27108877
+exit: 1
+{"error_code":"NOT_FOUND","execution_id":"2c196db6-26f5-4753-8f16-a29b27108877","message":"execution_id no encontrado en indice","output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":false}
+
+cmd: execution-status --json --execution-id e9cae919-30c4-4a7b-a9e9-7d88f98459dd
+exit: 1
+{"error_code":"NOT_FOUND","execution_id":"e9cae919-30c4-4a7b-a9e9-7d88f98459dd","message":"execution_id no encontrado en indice","output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":false}
+
+=== control F1 bug-fix actual (executor indexa) ===
+cmd: execution-status --json --execution-id d460862a-1850-4a1a-8963-5089d5da6764
+exit: 0
+{"blocked_phase":null,"blocking_findings":[],"death_reason":"process_not_alive","entry":{"persist_ref":"docs/fixes/aut-351","process_name":"bug-fix","project_slug":"core","status":"running","stop_after":[],"updated_at":"1798562875040","workspace_path":".SddIA/workspaces/bug-fix/d460862a-1850-4a1a-8963-5089d5da6764"},"execution_id":"d460862a-1850-4a1a-8963-5089d5da6764","lifecycle":{"cancellable":true,"is_terminal":false,"process_alive":false,"resumable":false},"output_schema":{"$id":"sddia.qa.execution-status.output/1.0.0"},"schema_version":"1.0.0","success":true,"verdict":null}
+
+=== sddia-qa run-cargo-test --json -- -p execute-process --lib aut335_ ===
+exit: 0
+8 passed; 0 failed; 1364 filtered out
+
+=== sddia-qa run-cargo-test --json -- -p execute-process --lib aut351_ (antes de vacuna) ===
+exit: 0
+running 0 tests
+0 passed; 0 failed; 1372 filtered out
+
+=== vacuna roja aut351_refine_item_indexes_f1 (handler aún sin flush) ===
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut351_refine_item_indexes_f1
+exit: 101
+running 1 test
+test engine::handlers::refine_item::run::aut351_refine_f1_red::aut351_refine_item_indexes_f1 ... FAILED
+panicked: AC-1: refine-item con workspace materializado debe indexar F1
+test result: FAILED. 0 passed; 1 failed; 1372 filtered out
+
+=== veredicto Ola 0 ===
+ROJO: refine-item y DCC omiten índice F1; F1 históricos NOT_FOUND; cápsula padre hard-fail Err(err); mayeuta_failure L134 Err; vacuna F1 refine falla.
+Producto aún no mutado en handlers al capturar el rojo (solo se añadió la vacuna).

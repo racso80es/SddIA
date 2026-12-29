@@ -22,6 +22,7 @@ use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs, ProcessDef};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
+use std::fs;
 use std::path::Path;
 
 /// DCC siempre materializa `execution_id` propio; el id del padre queda en `correlation_id`.
@@ -100,17 +101,183 @@ fn delivery_committed_payload(
     payload
 }
 
+
+fn dcc_workspace_rel(execution_id: &str) -> String {
+    format!(".SddIA/workspaces/delivery-close-cycle/{execution_id}")
+}
+
+fn dcc_execution_id_from_inputs(inputs: &Value) -> String {
+    inputs
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| Uuid::new_v4().to_string())
+}
+
+fn flush_dcc_index(
+    repo: &Path,
+    inputs: &Value,
+    execution_id: &str,
+    workspace_path: &str,
+    status: &str,
+) {
+    crate::engine::execution_registry::flush_active_execution(
+        repo,
+        "delivery-close-cycle",
+        Some(execution_id),
+        Some(workspace_path),
+        inputs,
+        status,
+        &[],
+    );
+}
+
+fn persist_dcc_reports(repo: &Path, workspace_path: &str, process_name: &str, phases: &[Value]) {
+    let abs = crate::engine::workspace::resolve_workspace_fs(repo, workspace_path);
+    let _ = fs::create_dir_all(&abs);
+    let _ = crate::engine::execution_registry::persist_phase_reports_atomic(
+        &abs.to_string_lossy(),
+        phases,
+    );
+    let doc = json!({
+        "process_name": process_name,
+        "phases": phases,
+    });
+    if let Ok(body) = serde_json::to_vec_pretty(&doc) {
+        let _ = fs::write(abs.join("execution_report.json"), body);
+    }
+}
+
+fn report_fail_soft_dcc(report: &Value) -> bool {
+    report.get("fail_soft").and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+fn dcc_phase_status(phase: &Value) -> Option<&str> {
+    phase.get("status").and_then(|v| v.as_str())
+}
+
+fn dcc_select_phase<'a>(phases: &'a [Value], entry_status: &str) -> Option<&'a Value> {
+    phases
+        .iter()
+        .find(|p| dcc_phase_status(p) == Some(entry_status))
+        .or_else(|| {
+            phases.iter().find(|p| {
+                matches!(dcc_phase_status(p), Some("blocked") | Some("failed"))
+                    && !report_fail_soft_dcc(p)
+            })
+        })
+}
+
+fn dcc_phase_display_name(phase: &Value) -> Option<String> {
+    phase
+        .get("phase_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            phase
+                .get("phase_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+}
+
+/// D5: AUT-336 D-PHASE / D-FINDINGS sobre el envelope DCC (sin DTO).
+pub(crate) fn dcc_blocking_diagnostics(
+    phase_reports: &[Value],
+    success: bool,
+) -> (Value, Vec<String>) {
+    if success {
+        return (Value::Null, Vec::new());
+    }
+    let entry_status = if phase_reports.iter().any(|r| {
+        !report_fail_soft_dcc(r) && dcc_phase_status(r) == Some("blocked")
+    }) {
+        "blocked"
+    } else {
+        "failed"
+    };
+    let Some(phase) = dcc_select_phase(phase_reports, entry_status) else {
+        return (Value::Null, Vec::new());
+    };
+    let blocked_phase = dcc_phase_display_name(phase)
+        .map(Value::String)
+        .unwrap_or(Value::Null);
+    let mut findings = Vec::new();
+    for key in ["friction_id", "reason", "message"] {
+        if let Some(raw) = phase
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            findings.push(format!("{key}:{raw}"));
+        }
+    }
+    if !findings.iter().any(|f| f.starts_with("message:")) {
+        if let Some(err) = phase
+            .get("error")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            findings.push(format!("message:{err}"));
+        }
+    }
+    (blocked_phase, findings)
+}
+
+fn apply_dcc_diagnostics(data: &mut Value, phase_reports: &[Value], success: bool) {
+    let (blocked_phase, findings) = dcc_blocking_diagnostics(phase_reports, success);
+    data["blocked_phase"] = blocked_phase;
+    data["blocking_findings"] = json!(findings);
+}
+
 fn trunk_direct_close(
     repo: &Path,
     bound: &BoundProject,
     process_inputs: &Value,
 ) -> Result<OrchestratorEnvelope, String> {
-    let event_path = materialize_pending_domain_event(
+    let execution_id = dcc_execution_id_from_inputs(process_inputs);
+    let ws_rel = dcc_workspace_rel(&execution_id);
+    let ws_abs = repo.join(&ws_rel);
+    fs::create_dir_all(&ws_abs).map_err(|e| e.to_string())?;
+    let mut inputs = process_inputs.clone();
+    if let Some(obj) = inputs.as_object_mut() {
+        obj.insert("execution_id".into(), json!(execution_id.clone()));
+        obj.insert("workspace_path".into(), json!(ws_rel.clone()));
+    }
+    flush_dcc_index(repo, &inputs, &execution_id, &ws_rel, "running");
+    let event_path = match materialize_pending_domain_event(
         repo,
         "Delivery_Committed",
         "delivery-close-cycle",
         delivery_committed_payload(repo, bound, process_inputs),
-    )?;
+    ) {
+        Ok(p) => p,
+        Err(e) => {
+            let phases = vec![json!({
+                "phase_name": "Cierre trunk_direct",
+                "status": "failed",
+                "error": e,
+            })];
+            persist_dcc_reports(repo, &ws_rel, "delivery-close-cycle", &phases);
+            flush_dcc_index(repo, &inputs, &execution_id, &ws_rel, "failed");
+            return Err(e);
+        }
+    };
+    let phases = vec![json!({
+        "phase_name": "Cierre trunk_direct",
+        "status": "executed",
+        "omitted": ["pull-request-review", "accept-pr"]
+    })];
+    persist_dcc_reports(repo, &ws_rel, "delivery-close-cycle", &phases);
+    flush_dcc_index(repo, &inputs, &execution_id, &ws_rel, "completed");
     Ok(OrchestratorEnvelope {
         success: true,
         status_code: 0,
@@ -121,14 +288,14 @@ fn trunk_direct_close(
             "event_uri": event_path,
             "omitted_processes": ["pull-request-review", "accept-pr"],
             "project_root": bound.project_root.to_string_lossy().replace('\\', "/"),
+            "execution_id": execution_id,
+            "workspace_path": ws_rel,
+            "blocked_phase": Value::Null,
+            "blocking_findings": [],
         })),
         error: None,
         execution_report: Some(json!({
-            "phases": [{
-                "phase_name": "Cierre trunk_direct",
-                "status": "executed",
-                "omitted": ["pull-request-review", "accept-pr"]
-            }]
+            "phases": phases
         })),
         exit_code: 0,
     })
@@ -1149,6 +1316,18 @@ pub fn run(
     normalize_dcc_execution_identity(&mut inputs_mut);
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
     resolve_symbolic_head_branch(repo, &mut inputs_mut)?;
+    let dcc_eid = inputs_mut
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let dcc_ws = state
+        .get("workspace_path")
+        .and_then(|v| v.as_str())
+        .or_else(|| inputs_mut.get("workspace_path").and_then(|v| v.as_str()))
+        .unwrap_or("")
+        .to_string();
+    flush_dcc_index(repo, &inputs_mut, &dcc_eid, &dcc_ws, "running");
 
     let mut phase_reports: Vec<Value> = Vec::new();
     let mut halt_reason: Option<String> = None;
@@ -1196,6 +1375,11 @@ pub fn run(
         }
     }
     super::phase_terminal::apply_failed_phase_fields(&mut data, &verdict);
+    apply_dcc_diagnostics(&mut data, &phase_reports, verdict.success);
+    persist_dcc_reports(repo, &dcc_ws, process_name, &phase_reports);
+    let final_status =
+        super::executor::final_active_status_from_reports(&phase_reports, false);
+    flush_dcc_index(repo, &inputs_mut, &dcc_eid, &dcc_ws, final_status);
 
     let toll = thermodynamic::run(
         repo,
@@ -2493,5 +2677,62 @@ mod tests {
         assert!(!persist.join("_agent_handoff.md").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
 
+    #[test]
+    fn aut351_dcc_indexes_f1() {
+        let td = tempfile::tempdir().expect("tempdir");
+        let repo = td.path();
+        let mut def = crate::core::resolver::ProcessDef::new();
+        def.insert(
+            "workspace_template".into(),
+            serde_yaml::Value::String(
+                ".SddIA/workspaces/{process_name}/{execution_id}/".into(),
+            ),
+        );
+        let phases = vec![json!({
+            "name": "Impacto SddIA condicional",
+            "delegates_to": ["agent:argos"]
+        })];
+        let inputs = json!({
+            "source_process": "bug-fix",
+            "persist_ref": "docs/fixes/aut-351",
+            "branch_name": "fix/aut-351",
+            "pr_title": "aut351",
+            "correlation_id": "aut351-dcc-parent",
+        });
+        let env = run(repo, "delivery-close-cycle", &def, &phases, &inputs).expect("dcc run");
+        let eid = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("execution_id"))
+            .and_then(|v| v.as_str())
+            .expect("execution_id hijo")
+            .to_string();
+        let got = crate::engine::execution_registry::lookup_active_execution(repo, &eid)
+            .expect("lookup");
+        assert!(got.is_some(), "AC-2: DCC debe indexar F1 ({eid}) env={env:?}");
+        let entry = got.unwrap();
+        assert_eq!(entry["process_name"], "delivery-close-cycle");
+        let wp = entry["workspace_path"].as_str().unwrap_or("");
+        assert!(!wp.starts_with('/'), "path relativo: {wp}");
+        assert!(wp.contains("delivery-close-cycle"), "{wp}");
+    }
+
+    #[test]
+    fn aut351_dcc_envelope_emits_blocking_findings() {
+        let reports = vec![json!({
+            "phase_name": "Gate pre-PR QA",
+            "status": "blocked",
+            "friction_id": "worktree_not_closed",
+        })];
+        let (blocked_phase, findings) = dcc_blocking_diagnostics(&reports, false);
+        assert_eq!(blocked_phase, json!("Gate pre-PR QA"));
+        assert!(
+            findings.iter().any(|f| f == "friction_id:worktree_not_closed"),
+            "{findings:?}"
+        );
+        let (ok_phase, ok_findings) = dcc_blocking_diagnostics(&reports, true);
+        assert_eq!(ok_phase, Value::Null);
+        assert!(ok_findings.is_empty());
+    }
+}

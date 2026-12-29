@@ -129,13 +129,165 @@ fn lab_simulate_store_lock() -> bool {
         .unwrap_or(false)
 }
 
-fn mayeuta_failure(repo: &Path, status: &str, entry: &Value) -> Result<OrchestratorEnvelope, String> {
+fn mayeuta_failure(
+    repo: &Path,
+    status: &str,
+    entry: &Value,
+    execution_id: &str,
+    ws: &Path,
+) -> OrchestratorEnvelope {
     let detail = format!(
         "refine-item: fase Mayeuta {status}: {}",
         agent_entry_detail(entry)
     );
     emit_mayeuta_fracture(repo, &detail);
-    Err(detail)
+    let questions = load_open_questions(ws);
+    refine_error_envelope(repo, execution_id, Some(ws), &detail, &questions)
+}
+
+fn strings_from_questions_value(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn load_open_questions(ws: &Path) -> Vec<String> {
+    let verdict_path = ws.join("verdict.json");
+    if verdict_path.is_file() {
+        if let Ok(raw) = fs::read_to_string(&verdict_path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&raw) {
+                if let Some(q) = value.get("open_questions") {
+                    return strings_from_questions_value(q);
+                }
+            }
+        }
+    }
+    if let Some(dto) = load_refine_output(ws) {
+        return dto
+            .open_questions
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+    }
+    let out_path = ws.join("refine_output.json");
+    if out_path.is_file() {
+        if let Ok(raw) = fs::read_to_string(&out_path) {
+            if let Ok(value) = serde_json::from_str::<Value>(&raw) {
+                let payload = value.get("data").cloned().unwrap_or(value);
+                if let Some(q) = payload.get("open_questions") {
+                    return strings_from_questions_value(q);
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
+fn refine_ws_rel(repo: &Path, ws: &Path, execution_id: &str) -> String {
+    crate::engine::diff_seal::path_for_json(repo, ws).unwrap_or_else(|| {
+        format!(".SddIA/workspaces/refine-item/{execution_id}")
+    })
+}
+
+fn flush_refine_index(
+    repo: &Path,
+    inputs: &Value,
+    execution_id: &str,
+    ws: &Path,
+    status: &str,
+) {
+    let rel = refine_ws_rel(repo, ws, execution_id);
+    crate::engine::execution_registry::flush_active_execution(
+        repo,
+        PROCESS,
+        Some(execution_id),
+        Some(&rel),
+        inputs,
+        status,
+        &[],
+    );
+}
+
+fn persist_refine_reports(ws: &Path, envelope: &OrchestratorEnvelope) {
+    let phases = envelope
+        .execution_report
+        .as_ref()
+        .and_then(|r| r.get("phases"))
+        .and_then(|p| p.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let _ = crate::engine::execution_registry::persist_phase_reports_atomic(
+        &ws.to_string_lossy(),
+        &phases,
+    );
+    let doc = json!({
+        "process_name": PROCESS,
+        "phases": phases,
+        "success": envelope.success,
+        "error": envelope.error,
+    });
+    if let Ok(body) = serde_json::to_vec_pretty(&doc) {
+        let _ = fs::write(ws.join("execution_report.json"), body);
+    }
+}
+
+fn refine_f1_status(envelope: &OrchestratorEnvelope) -> &'static str {
+    if !envelope.success {
+        return "failed";
+    }
+    match envelope
+        .data
+        .as_ref()
+        .and_then(|d| d.get("status"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+    {
+        "refined" => "completed",
+        "awaiting_agents" => "awaiting_agents",
+        "needs_clarification" | "conflict" | "blocked" => "blocked",
+        _ => "completed",
+    }
+}
+
+fn refine_error_envelope(
+    repo: &Path,
+    execution_id: &str,
+    ws: Option<&Path>,
+    detail: &str,
+    open_questions: &[String],
+) -> OrchestratorEnvelope {
+    let ws_json = ws
+        .map(|w| refine_ws_rel(repo, w, execution_id))
+        .unwrap_or_else(|| format!(".SddIA/workspaces/refine-item/{execution_id}"));
+    OrchestratorEnvelope {
+        success: false,
+        status_code: 1,
+        data: Some(json!({
+            "execution_id": execution_id,
+            "workspace_path": ws_json,
+            "open_questions": open_questions,
+            "status": "failed",
+        })),
+        error: Some(detail.to_string()),
+        execution_report: Some(json!({
+            "process_name": PROCESS,
+            "phases": phases_for_terminal(
+                "failed",
+                MayeutaPhaseReport::WithStatus("failed"),
+                None,
+                false,
+            ),
+        })),
+        exit_code: 1,
+    }
 }
 
 fn str_field(inputs: &Value, key: &str) -> Option<String> {
@@ -325,6 +477,69 @@ fn snapshot_from_fetch(body: &Value) -> Result<FetchSnapshot, String> {
 }
 
 pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> {
+    let execution_id =
+        str_field(inputs, "execution_id").unwrap_or_else(|| Uuid::new_v4().to_string());
+    if str_field(inputs, "item_ref").is_none() {
+        return Ok(refine_error_envelope(
+            repo,
+            &execution_id,
+            None,
+            "item_ref requerido",
+            &[],
+        ));
+    }
+    match project_binding::bind(repo, inputs) {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            return Ok(refine_error_envelope(
+                repo,
+                &execution_id,
+                None,
+                "project_slug requerido para refine-item",
+                &[],
+            ));
+        }
+        Err(e) => {
+            return Ok(refine_error_envelope(repo, &execution_id, None, &e, &[]));
+        }
+    }
+
+    let ws = workspace_dir(repo, &execution_id);
+    if let Err(e) = fs::create_dir_all(&ws) {
+        return Ok(refine_error_envelope(
+            repo,
+            &execution_id,
+            Some(&ws),
+            &e.to_string(),
+            &[],
+        ));
+    }
+    let mut inputs_mut = inputs.clone();
+    if let Some(obj) = inputs_mut.as_object_mut() {
+        obj.insert("execution_id".into(), json!(execution_id.clone()));
+    }
+    flush_refine_index(repo, &inputs_mut, &execution_id, &ws, "running");
+
+    let outcome = run_refine_body(repo, &inputs_mut);
+    let envelope = match outcome {
+        Ok(env) => env,
+        Err(detail) => {
+            let qs = load_open_questions(&ws);
+            refine_error_envelope(repo, &execution_id, Some(&ws), &detail, &qs)
+        }
+    };
+    persist_refine_reports(&ws, &envelope);
+    flush_refine_index(
+        repo,
+        &inputs_mut,
+        &execution_id,
+        &ws,
+        refine_f1_status(&envelope),
+    );
+    Ok(envelope)
+}
+
+fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> {
     let item_ref = str_field(inputs, "item_ref").ok_or("item_ref requerido")?;
     let bound = project_binding::bind(repo, inputs)?
         .ok_or("project_slug requerido para refine-item")?;
@@ -529,17 +744,25 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             ));
         }
         if status == "blocked" || status == "failed" {
-            return mayeuta_failure(repo, status, &agent_entry);
+            return Ok(mayeuta_failure(
+                repo,
+                status,
+                &agent_entry,
+                &execution_id,
+                &ws,
+            ));
         }
         if status == "executed" && !verdict_path.is_file() {
-            return mayeuta_failure(
+            return Ok(mayeuta_failure(
                 repo,
                 "failed",
                 &json!({
                     "error": "executed sin verdict.json",
                     "message": agent_entry.get("message"),
                 }),
-            );
+                &execution_id,
+                &ws,
+            ));
         }
         if !verdict_path.is_file() {
             return Ok(envelope_status(
@@ -1054,5 +1277,142 @@ mod envelope_phases_tests {
             crate::engine::diff_seal::path_for_json(repo, outside).is_none(),
             "fuera del repo no debe serializar host"
         );
+    }
+}
+
+#[cfg(test)]
+mod aut351_refine_f1_red {
+    use super::*;
+    use serde_json::json;
+    use std::fs;
+
+    fn seed_core_file_tracker(repo: &std::path::Path) {
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(repo.join(".SddIA/projects")).unwrap();
+        let uuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+        fs::write(
+            repo.join(".SddIA/projects/core.md"),
+            format!(
+                "---\nid: core\nuuid: \"{uuid}\"\nproject_root: .\nmanifest_ref: .SddIA/project.md\ncodex_slug: codex-software-engineering\nstatus: active\n---\n\n# core\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            repo.join(".SddIA/project.md"),
+            format!(
+                "---\nid: core\nuuid: \"{uuid}\"\ngit_remote: https://example.invalid/core.git\ndefault_branch: main\ndelivery_mode: branch_pr\ncontract_version: \"1.3.0\"\ncodex_slug: codex-software-engineering\ntracker:\n  provider: file\ndocs_layout:\n  features: docs/features\n  fixes: docs/fixes\n  todos_pending: docs/todos/pending\n  todos_done: docs/todos/done\n---\n\n# core\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn seed_reentry(repo: &std::path::Path, eid: &str) {
+        let ws = repo.join(".SddIA/workspaces/refine-item").join(eid);
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(
+            ws.join("item.md"),
+            "---\ndocument_id: PBI-AUT351\nuuid: \"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee\"\ntracker_column: backlog\nrefinement: pending\ntype: fix\ntracker_ref: AUT-351\nproject_slug: core\n---\n\n# AUT-351\n\nCuerpo de laboratorio.\n",
+        )
+        .unwrap();
+        fs::write(
+            ws.join("brief.json"),
+            r#"{"item_type":"fix","tracker_ref":"AUT-351","updated_at":"","labels":[],"item_ref":"AUT-351"}"#,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn aut351_refine_item_indexes_f1() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_core_file_tracker(repo);
+        let eid = "aut351-refine-f1";
+        seed_reentry(repo, eid);
+        let inputs = json!({
+            "item_ref": "AUT-351",
+            "project_slug": "core",
+            "execution_id": eid,
+        });
+        let _ = run(repo, &inputs);
+        let got = crate::engine::execution_registry::lookup_active_execution(repo, eid)
+            .expect("lookup");
+        assert!(
+            got.is_some(),
+            "AC-1: refine-item con workspace materializado debe indexar F1"
+        );
+        let entry = got.unwrap();
+        assert_eq!(entry["process_name"], "refine-item");
+        let wp = entry["workspace_path"].as_str().unwrap_or("");
+        assert!(!wp.is_empty(), "workspace_path requerido");
+        assert!(!wp.starts_with('/'), "workspace_path relativo: {wp}");
+        assert!(
+            wp.contains("refine-item"),
+            "workspace_path debe apuntar al workspace refine-item: {wp}"
+        );
+    }
+
+    fn seed_mayeuta_agent(repo: &std::path::Path) {
+        let dir = repo.join("SddIA/agents");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("mayeuta.md"),
+            "---\nname: mayeuta\nuuid: \"db1acdb5-23b9-490e-a339-dc511091e959\"\nllm_profile:\n  thinking_profile: reasoning\n  tier: high\n---\n\n# mayeuta\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn aut351_mayeuta_failure_keeps_execution_id_and_questions() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_core_file_tracker(repo);
+        seed_mayeuta_agent(repo);
+        let eid = "aut351-mayeuta-qs";
+        seed_reentry(repo, eid);
+        let ws = repo.join(".SddIA/workspaces/refine-item").join(eid);
+        fs::write(
+            ws.join("verdict.json"),
+            r#"{"verdict":"needs_clarification","open_questions":["q1","q2"]}"#,
+        )
+        .unwrap();
+        let env = mayeuta_failure(
+            repo,
+            "failed",
+            &json!({"error": "mayeuta lab failed"}),
+            eid,
+            &ws,
+        );
+        assert!(!env.success);
+        assert_eq!(env.status_code, 1);
+        assert_eq!(env.exit_code, 1);
+        let data = env.data.expect("data");
+        assert_eq!(data["execution_id"], eid);
+        assert_eq!(data["open_questions"], json!(["q1", "q2"]));
+        let wp = data["workspace_path"].as_str().unwrap_or("");
+        assert!(!wp.starts_with('/'), "{wp}");
+    }
+
+    #[test]
+    fn aut351_refine_error_without_verdict_questions_empty() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_core_file_tracker(repo);
+        seed_mayeuta_agent(repo);
+        let eid = "aut351-mayeuta-empty";
+        seed_reentry(repo, eid);
+        let inputs = json!({
+            "item_ref": "AUT-351",
+            "project_slug": "core",
+            "execution_id": eid,
+        });
+        let env = run(repo, &inputs).expect("envelope");
+        assert!(!env.success, "Mayeuta sin runtime debe fallar: {env:?}");
+        let data = env.data.expect("data");
+        assert_eq!(data["execution_id"], eid);
+        assert_eq!(data["open_questions"], json!([]));
+        let got = crate::engine::execution_registry::lookup_active_execution(repo, eid)
+            .unwrap()
+            .expect("F1");
+        assert_eq!(got["status"], "failed");
     }
 }
