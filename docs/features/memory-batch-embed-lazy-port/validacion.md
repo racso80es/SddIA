@@ -50,16 +50,16 @@ checks:
   DOC_ORACLE_GREEN: APTO
 non_blocking_findings:
 - 'Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/ ni SddIA/core/memory/; git denegado por whitelist. Porcelain MCP y repo-baseline-status no listan esos paths. gate-evolution --range no los reporta como material. EmbeddingPort::embed_batch default secuencial intacto.'
-- oracle-green.log es resumen T4 host; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).
-- Argos no reinyectó RUSTFLAGS=-Dwarnings de forma explícita (run-cargo-test no expone env). El workspace declara rustflags=-Dwarnings en SddIA/.cargo/config.toml; Argos re-ejecutó los 6 --lib: 83 passed.
-- Clippy --all-targets -D warnings no re-ejecutado por Argos (cargo clippy fuera de whitelist).
+- 'oracle-green.log es resumen T4 host; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).'
+- 'Argos no reinyectó RUSTFLAGS=-Dwarnings de forma explícita (run-cargo-test no expone env). El workspace declara rustflags=-Dwarnings en SddIA/.cargo/config.toml; Argos re-ejecutó los 6 --lib con 83 passed.'
+- 'Clippy --all-targets -D warnings no re-ejecutado por Argos (cargo clippy fuera de whitelist).'
 - 'verify-diff-digest: persist aún sucio y validacion previa sin sello; Argos no inventa validated_tree_sha ni diff_digest.'
-- gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en 7 paths SddIA; DCC materializa evolution-write antes de Aduana evolution. No es AC-1…AC-5.
-- execution_report.json de la primera pasada feature aún registra Ejecución blocked; execution.md vivo declara verdict ok tras reanudación host T4; resume marcó forge_already_present.
-- Porcelain: SddIA/core/eda-coverage.json sucio (hash cápsula lancedb-memory-adapter 7b86006a…, is_covered true, timestamp 2026-12-29T18:40:31Z) + _agent_handoff.md runtime.
-- Plan Tekton pedía un commit por tarea; reflog de rama registra un commit único feat(memory) AUT-353. No bloquea ACs.
-- Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-353; Argos 0 writes KM.
-- handlers/mod.rs lista 32 pub mod; execute-process Cargo.toml 26 deps. P7: 0 handlers nuevos observados; porcelain sin execute-process.
+- 'gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en 7 paths SddIA; DCC materializa evolution-write antes de Aduana evolution. No es AC-1…AC-5.'
+- 'execution_report.json de la primera pasada feature aún registra Ejecución blocked; execution.md vivo declara verdict ok tras reanudación host T4; resume marcó forge_already_present.'
+- 'Porcelain con SddIA/core/eda-coverage.json sucio (hash cápsula lancedb-memory-adapter, is_covered true) y _agent_handoff.md runtime.'
+- 'Plan Tekton pedía un commit por tarea; reflog de rama registra un commit único feat(memory) AUT-353. No bloquea ACs.'
+- 'Porcelain sin docs/todos de autoría ilegítima; pending vacío; Argos 0 writes KM.'
+- 'handlers/mod.rs lista 32 pub mod; execute-process Cargo.toml 26 deps; P7 sin handlers nuevos observados.'
 validated_base_sha: e768936f342a15f500c779177c1edce6614f5625
 validated_head_sha: 30dee306c4b42cf961a48254a707f14fb73b28cd
 ---
