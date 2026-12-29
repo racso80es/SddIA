@@ -31,6 +31,7 @@ use sddia_core_memory::EMBEDDING_DIM;
 use lancedb::arrow::arrow_array::types::{Float32Type, UInt16Type};
 
 pub const TABLE_MEMORY_ATOMS: &str = "memory_atoms";
+const REINDEX_BATCH_SIZE: usize = 100;
 
 /// Informe observacional de compactación/prune sobre la tabla `memory_atoms`.
 /// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
@@ -264,6 +265,79 @@ fn atom_to_batch(
     })
 }
 
+fn atoms_to_batch(
+    atoms: &[MemoryAtom],
+    embeddings: &[Vec<f32>],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
+    if atoms.len() != embeddings.len() {
+        return Err(MemoryStoreError::EmbeddingFailed {
+            reason: "batch cardinality mismatch".into(),
+        });
+    }
+    let schema = memory_atoms_schema();
+    let mut id = StringBuilder::new();
+    let mut atom_id = StringBuilder::new();
+    let mut namespace = StringBuilder::new();
+    let mut trust_tier = StringBuilder::new();
+    let mut domain = StringBuilder::new();
+    let mut collection = StringBuilder::new();
+    let mut status = StringBuilder::new();
+    let mut superseded_by = StringBuilder::new();
+    let mut payload = StringBuilder::new();
+    let mut updated = Int64Builder::new();
+    let mut floats = Float32Builder::with_capacity(atoms.len() * EMBEDDING_DIM);
+    for embedding in embeddings {
+        validate_embedding_dim(embedding)?;
+        for x in embedding {
+            floats.append_value(*x);
+        }
+    }
+    let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
+    let mut model = StringBuilder::new();
+    let mut dim = UInt16Builder::new();
+    let mut norm = StringBuilder::new();
+    for atom in atoms {
+        let logical = logical_atom_id(atom);
+        id.append_value(&atom.id);
+        atom_id.append_value(logical);
+        namespace.append_value(&atom.namespace);
+        trust_tier.append_value(atom.trust_tier.as_str());
+        append_opt(&mut domain, atom.domain.as_deref());
+        append_opt(&mut collection, atom.collection.as_deref());
+        status.append_value(effective_status(atom));
+        append_opt(&mut superseded_by, atom.superseded_by.as_deref());
+        payload.append_value(payload_json_string(atom)?);
+        updated.append_value(atom.updated_at_unix_s);
+        list.append(true);
+        model.append_value(&stamp.model);
+        dim.append_value(stamp.dim as u16);
+        norm.append_value(&stamp.norm);
+    }
+    RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(id.finish()),
+            Arc::new(atom_id.finish()),
+            Arc::new(namespace.finish()),
+            Arc::new(trust_tier.finish()),
+            Arc::new(domain.finish()),
+            Arc::new(collection.finish()),
+            Arc::new(status.finish()),
+            Arc::new(superseded_by.finish()),
+            Arc::new(payload.finish()),
+            Arc::new(updated.finish()),
+            Arc::new(list.finish()),
+            Arc::new(model.finish()),
+            Arc::new(dim.finish()),
+            Arc::new(norm.finish()),
+        ],
+    )
+    .map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })
+}
+
 fn batches_to_atoms(batches: &[RecordBatch]) -> Result<Vec<MemoryAtom>, MemoryStoreError> {
     let mut out = Vec::new();
     for batch in batches {
@@ -393,7 +467,7 @@ pub struct AtomsReindexReport {
 pub struct LanceDbAtomsAdapter {
     db: lancedb::Connection,
     rev_seq: std::sync::Mutex<u64>,
-    embedder: Arc<dyn EmbeddingPort>,
+    embedder: Option<Arc<dyn EmbeddingPort>>,
 }
 
 impl LanceDbAtomsAdapter {
@@ -414,7 +488,7 @@ impl LanceDbAtomsAdapter {
         let repo = Self {
             db,
             rev_seq: std::sync::Mutex::new(0),
-            embedder,
+            embedder: Some(embedder),
         };
         rt().block_on(repo.ensure_table()).map_err(map_store)?;
         Ok(repo)
@@ -425,8 +499,34 @@ impl LanceDbAtomsAdapter {
         Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
     }
 
+    pub fn open_maintenance(path: impl AsRef<Path>) -> Result<Self, CognitiveMemoryError> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path).map_err(|e| map_store(MemoryStoreError::Io {
+            reason: e.to_string(),
+        }))?;
+        let uri = path
+            .to_str()
+            .ok_or_else(|| CognitiveMemoryError::Storage("path is not utf-8".into()))?;
+        let db = rt()
+            .block_on(async { lancedb::connect(uri).execute().await })
+            .map_err(|e| map_store(map_lance(e)))?;
+        let repo = Self {
+            db,
+            rev_seq: std::sync::Mutex::new(0),
+            embedder: None,
+        };
+        rt().block_on(repo.ensure_table()).map_err(map_store)?;
+        Ok(repo)
+    }
+
+    fn require_embedder(&self) -> Result<&dyn EmbeddingPort, CognitiveMemoryError> {
+        self.embedder.as_deref().ok_or_else(|| {
+            CognitiveMemoryError::Storage("embedding provider unresolved".into())
+        })
+    }
+
     fn embed_text(&self, text: &str) -> Result<Vec<f32>, CognitiveMemoryError> {
-        self.embedder
+        self.require_embedder()?
             .embed_text(text)
             .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))
     }
@@ -577,12 +677,30 @@ impl LanceDbAtomsAdapter {
 
     /// Re-embebe filas heterogéneas respecto al descriptor del puerto activo.
     pub fn reindex_embeddings(&self, dry_run: bool) -> Result<AtomsReindexReport, CognitiveMemoryError> {
-        let desc = self.embedder.descriptor();
+        self.reindex_embeddings_with_batch(dry_run, REINDEX_BATCH_SIZE)
+    }
+
+    #[cfg(test)]
+    pub fn reindex_embeddings_batched(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<AtomsReindexReport, CognitiveMemoryError> {
+        self.reindex_embeddings_with_batch(dry_run, batch_size.max(1))
+    }
+
+    fn reindex_embeddings_with_batch(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<AtomsReindexReport, CognitiveMemoryError> {
+        let desc = self.require_embedder()?.descriptor();
         let rows = rt()
             .block_on(self.load_atoms_with_stamp())
             .map_err(map_store)?;
         let mut reindexed_count = 0usize;
         let mut skipped_homogeneous = 0usize;
+        let mut pending: Vec<MemoryAtom> = Vec::new();
         for (atom, model, dim) in rows {
             let heterogeneous = model != desc.model || dim as usize != desc.dim;
             if !heterogeneous {
@@ -593,11 +711,25 @@ impl LanceDbAtomsAdapter {
             if dry_run {
                 continue;
             }
-            let text = atom_embed_text(&atom);
-            let embedding = self.embed_text(&text)?;
-            rt()
-                .block_on(self.merge_atom_unchecked(&atom, &embedding))
-                .map_err(map_store)?;
+            pending.push(atom);
+        }
+        if !dry_run {
+            for chunk in pending.chunks(batch_size) {
+                let owned: Vec<String> = chunk.iter().map(atom_embed_text).collect();
+                let texts: Vec<&str> = owned.iter().map(String::as_str).collect();
+                let vectors = self
+                    .require_embedder()?
+                    .embed_batch(&texts)
+                    .map_err(|e| CognitiveMemoryError::Storage(e.to_string()))?;
+                if vectors.len() != chunk.len() {
+                    return Err(CognitiveMemoryError::Storage(
+                        "batch cardinality mismatch".into(),
+                    ));
+                }
+                rt()
+                    .block_on(self.merge_atoms_batch(chunk, &vectors))
+                    .map_err(map_store)?;
+            }
         }
         Ok(AtomsReindexReport {
             reindexed_count,
@@ -605,9 +737,40 @@ impl LanceDbAtomsAdapter {
         })
     }
 
+    async fn merge_atoms_batch(
+        &self,
+        atoms: &[MemoryAtom],
+        embeddings: &[Vec<f32>],
+    ) -> Result<(), MemoryStoreError> {
+        let stamp = self
+            .require_embedder()
+            .map_err(|e| MemoryStoreError::EmbeddingFailed {
+                reason: e.to_string(),
+            })?
+            .descriptor();
+        let schema = memory_atoms_schema();
+        let batch = atoms_to_batch(atoms, embeddings, &stamp)?;
+        let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
+        let table = self
+            .db
+            .open_table(TABLE_MEMORY_ATOMS)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let mut merge = table.merge_insert(&["id"]);
+        merge
+            .when_matched_update_all(None)
+            .when_not_matched_insert_all();
+        merge.execute(Box::new(reader)).await.map_err(map_lance)?;
+        Ok(())
+    }
+
     async fn merge_atom(&self, atom: &MemoryAtom, embedding: &[f32]) -> Result<(), MemoryStoreError> {
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(
+            &stamps,
+            self.require_embedder().map_err(|e| MemoryStoreError::EmbeddingFailed { reason: e.to_string() })?,
+        )
             .map_err(map_embedding_guard)?;
         self.merge_atom_unchecked(atom, embedding).await
     }
@@ -617,7 +780,12 @@ impl LanceDbAtomsAdapter {
         atom: &MemoryAtom,
         embedding: &[f32],
     ) -> Result<(), MemoryStoreError> {
-        let stamp = self.embedder.descriptor();
+        let stamp = self
+            .require_embedder()
+            .map_err(|e| MemoryStoreError::EmbeddingFailed {
+                reason: e.to_string(),
+            })?
+            .descriptor();
         let schema = memory_atoms_schema();
         let batch = atom_to_batch(atom, embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
@@ -663,7 +831,10 @@ impl LanceDbAtomsAdapter {
             return Ok(vec![]);
         }
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(
+            &stamps,
+            self.require_embedder().map_err(|e| MemoryStoreError::EmbeddingFailed { reason: e.to_string() })?,
+        )
             .map_err(map_embedding_guard)?;
         let table = self
             .db
@@ -1280,5 +1451,118 @@ mod tests {
         assert_eq!(got.payload, atom_legacy.payload);
         assert_eq!(got.atom_id.as_deref(), Some("aid-legacy"));
         assert_eq!(target_desc.model, "gemini-embedding-001");
+    }
+
+    struct BatchSpy {
+        desc: EmbeddingDescriptor,
+        embed_text_calls: std::sync::atomic::AtomicUsize,
+        embed_batch_calls: std::sync::atomic::AtomicUsize,
+        fail_on_batch: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BatchSpy {
+        fn new() -> Self {
+            Self {
+                desc: EmbeddingDescriptor {
+                    provider: "test".into(),
+                    model: "gemini-embedding-001".into(),
+                    dim: EMBEDDING_DIM,
+                    norm: "l2".into(),
+                },
+                embed_text_calls: std::sync::atomic::AtomicUsize::new(0),
+                embed_batch_calls: std::sync::atomic::AtomicUsize::new(0),
+                fail_on_batch: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl EmbeddingPort for BatchSpy {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            self.embed_text_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+            let n = self
+                .embed_batch_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+            let fail_at = self.fail_on_batch.load(std::sync::atomic::Ordering::SeqCst);
+            if fail_at > 0 && n >= fail_at {
+                return Err(EmbeddingError::ProviderUnavailable {
+                    provider: "spy".into(),
+                    reason: "forced batch failure".into(),
+                });
+            }
+            texts
+                .iter()
+                .map(|t| LocalHashingEmbedder.embed_text(t))
+                .collect()
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn seed_legacy_atoms(path: &std::path::Path, n: usize) {
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let store = LanceDbAtomsAdapter::open_with_embedder(path, legacy).unwrap();
+        for i in 0..n {
+            store
+                .upsert_atom(UpsertAtomRequest {
+                    atom: MemoryAtom {
+                        id: format!("rev-ac2-{i}"),
+                        namespace: "ns".into(),
+                        trust_tier: TrustTier::UserVerified,
+                        payload: serde_json::json!({"i": i}),
+                        updated_at_unix_s: 0,
+                        atom_id: Some(format!("aid-ac2-{i}")),
+                        domain: Some("dom".into()),
+                        collection: Some("col".into()),
+                        status: None,
+                        superseded_by: None,
+                    },
+                })
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn ac2_reindex_uses_embed_batch() {
+        let dir = tempdir().unwrap();
+        seed_legacy_atoms(dir.path(), 3);
+        let spy = Arc::new(BatchSpy::new());
+        let store = LanceDbAtomsAdapter::open_with_embedder(dir.path(), spy.clone()).unwrap();
+        let dry = store.reindex_embeddings(true).unwrap();
+        assert_eq!(dry.reindexed_count, 3);
+        assert_eq!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let applied = store.reindex_embeddings(false).unwrap();
+        assert_eq!(applied.reindexed_count, 3);
+        assert!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let second = store.reindex_embeddings(false).unwrap();
+        assert_eq!(second.reindexed_count, 0);
+    }
+
+    #[test]
+    fn ac2_reindex_resumes_after_partial_batch() {
+        let dir = tempdir().unwrap();
+        seed_legacy_atoms(dir.path(), 4);
+        let spy = Arc::new(BatchSpy::new());
+        spy.fail_on_batch.store(2, std::sync::atomic::Ordering::SeqCst);
+        let store = LanceDbAtomsAdapter::open_with_embedder(dir.path(), spy.clone()).unwrap();
+        let err = store.reindex_embeddings_batched(false, 2);
+        assert!(err.is_err());
+        spy.fail_on_batch.store(0, std::sync::atomic::Ordering::SeqCst);
+        let resume_spy = Arc::new(BatchSpy::new());
+        let store2 = LanceDbAtomsAdapter::open_with_embedder(dir.path(), resume_spy).unwrap();
+        let resumed = store2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(resumed.reindexed_count, 2);
+        let done = store2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(done.reindexed_count, 0);
+        assert_eq!(done.skipped_homogeneous, 4);
     }
 }

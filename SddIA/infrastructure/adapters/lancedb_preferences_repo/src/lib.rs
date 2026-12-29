@@ -26,6 +26,7 @@ use user_preference_core::{
 };
 
 pub const TABLE_PREFERENCES: &str = "user_preferences";
+const REINDEX_BATCH_SIZE: usize = 100;
 
 /// Informe observacional de compactación/prune sobre `user_preferences`.
 pub struct PreferencesCompactReport {
@@ -242,6 +243,94 @@ fn pref_to_batch(
     .map_err(|e| io_err(e.to_string()))
 }
 
+fn prefs_to_batch(
+    prefs: &[UserPreference],
+    embeddings: &[Vec<f32>],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
+    if prefs.len() != embeddings.len() {
+        return Err(MemoryStoreError::EmbeddingFailed {
+            reason: "batch cardinality mismatch".into(),
+        });
+    }
+    let schema = preferences_schema();
+    let mut preference_id = StringBuilder::new();
+    let mut revision_id = StringBuilder::new();
+    let mut subject_kind = StringBuilder::new();
+    let mut subject_key = StringBuilder::new();
+    let mut predicate = StringBuilder::new();
+    let mut value = StringBuilder::new();
+    let mut scope_type = StringBuilder::new();
+    let mut scope_id = StringBuilder::new();
+    let mut status = StringBuilder::new();
+    let mut authority = StringBuilder::new();
+    let mut sensitivity = StringBuilder::new();
+    let mut valid_from = StringBuilder::new();
+    let mut valid_until = StringBuilder::new();
+    let mut supersedes = StringBuilder::new();
+    let mut provenance = StringBuilder::new();
+    let mut recorded_at = StringBuilder::new();
+    let mut floats = Float32Builder::with_capacity(prefs.len() * EMBEDDING_DIM);
+    for embedding in embeddings {
+        validate_embedding_dim(embedding)?;
+        for x in embedding {
+            floats.append_value(*x);
+        }
+    }
+    let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
+    let mut model = StringBuilder::new();
+    let mut dim = UInt16Builder::new();
+    let mut norm = StringBuilder::new();
+    for pref in prefs {
+        preference_id.append_value(&pref.preference_id);
+        revision_id.append_value(&pref.revision_id);
+        subject_kind.append_value(&pref.subject_kind);
+        subject_key.append_value(&pref.subject_key);
+        predicate.append_value(&pref.predicate);
+        value.append_value(serde_json::to_string(&pref.value).map_err(|e| io_err(e.to_string()))?);
+        scope_type.append_value(user_preference_core::scope_type_snake(&pref.scope_type));
+        append_opt(&mut scope_id, pref.scope_id.as_deref());
+        status.append_value(status_snake(&pref.status));
+        authority.append_value(authority_snake(&pref.authority));
+        sensitivity.append_value(&pref.sensitivity);
+        append_opt(&mut valid_from, pref.valid_from.as_deref());
+        append_opt(&mut valid_until, pref.valid_until.as_deref());
+        append_opt(&mut supersedes, pref.supersedes.as_deref());
+        provenance.append_value(serde_json::to_string(&pref.provenance).map_err(|e| io_err(e.to_string()))?);
+        recorded_at.append_value(&pref.recorded_at);
+        list.append(true);
+        model.append_value(&stamp.model);
+        dim.append_value(stamp.dim as u16);
+        norm.append_value(&stamp.norm);
+    }
+    RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(preference_id.finish()),
+            Arc::new(revision_id.finish()),
+            Arc::new(subject_kind.finish()),
+            Arc::new(subject_key.finish()),
+            Arc::new(predicate.finish()),
+            Arc::new(value.finish()),
+            Arc::new(scope_type.finish()),
+            Arc::new(scope_id.finish()),
+            Arc::new(status.finish()),
+            Arc::new(authority.finish()),
+            Arc::new(sensitivity.finish()),
+            Arc::new(valid_from.finish()),
+            Arc::new(valid_until.finish()),
+            Arc::new(supersedes.finish()),
+            Arc::new(provenance.finish()),
+            Arc::new(recorded_at.finish()),
+            Arc::new(list.finish()),
+            Arc::new(model.finish()),
+            Arc::new(dim.finish()),
+            Arc::new(norm.finish()),
+        ],
+    )
+    .map_err(|e| io_err(e.to_string()))
+}
+
 fn utf8_col<'a>(
     batch: &'a RecordBatch,
     name: &str,
@@ -429,7 +518,7 @@ fn spec_filter(spec: &QuerySpec) -> String {
 
 pub struct LanceDbPreferenceAdapter {
     db: lancedb::Connection,
-    embedder: Arc<dyn EmbeddingPort>,
+    embedder: Option<Arc<dyn EmbeddingPort>>,
 }
 
 impl LanceDbPreferenceAdapter {
@@ -460,7 +549,7 @@ impl LanceDbPreferenceAdapter {
         let db = rt()
             .block_on(async { lancedb::connect(uri).execute().await })
             .map_err(map_lance)?;
-        let repo = Self { db, embedder };
+        let repo = Self { db, embedder: Some(embedder) };
         rt().block_on(repo.ensure_table())?;
         Ok(repo)
     }
@@ -468,6 +557,24 @@ impl LanceDbPreferenceAdapter {
     #[cfg(test)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
         Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
+    }
+
+    pub fn open_maintenance(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path).map_err(|e| io_err(e.to_string()))?;
+        let uri = path.to_str().ok_or_else(|| io_err("path is not utf-8"))?;
+        let db = rt()
+            .block_on(async { lancedb::connect(uri).execute().await })
+            .map_err(map_lance)?;
+        let repo = Self { db, embedder: None };
+        rt().block_on(repo.ensure_table())?;
+        Ok(repo)
+    }
+
+    fn require_embedder(&self) -> Result<&dyn EmbeddingPort, MemoryStoreError> {
+        self.embedder.as_deref().ok_or_else(|| MemoryStoreError::EmbeddingFailed {
+            reason: "embedding provider unresolved".into(),
+        })
     }
 
     pub fn compact_versions(&self) -> Result<PreferencesCompactReport, MemoryStoreError> {
@@ -560,7 +667,25 @@ impl LanceDbPreferenceAdapter {
     }
 
     pub fn reindex_embeddings(&self, dry_run: bool) -> Result<PreferencesReindexReport, MemoryStoreError> {
-        let desc = self.embedder.descriptor();
+        self.reindex_embeddings_with_batch(dry_run, REINDEX_BATCH_SIZE)
+    }
+
+    #[cfg(test)]
+    pub fn reindex_embeddings_batched(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<PreferencesReindexReport, MemoryStoreError> {
+        self.reindex_embeddings_with_batch(dry_run, batch_size.max(1))
+    }
+
+    fn reindex_embeddings_with_batch(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<PreferencesReindexReport, MemoryStoreError> {
+        let embedder = self.require_embedder()?;
+        let desc = embedder.descriptor();
         let batches: Vec<RecordBatch> = rt().block_on(async {
             let table = self
                 .db
@@ -580,7 +705,8 @@ impl LanceDbPreferenceAdapter {
         }
         let mut reindexed_count = 0usize;
         let mut skipped_homogeneous = 0usize;
-        for (mut pref, (model, dim, _)) in prefs.into_iter().zip(stamps) {
+        let mut pending: Vec<UserPreference> = Vec::new();
+        for (pref, (model, dim, _)) in prefs.into_iter().zip(stamps) {
             let heterogeneous = model != desc.model || dim as usize != desc.dim;
             if !heterogeneous {
                 skipped_homogeneous += 1;
@@ -590,18 +716,51 @@ impl LanceDbPreferenceAdapter {
             if dry_run {
                 continue;
             }
-            let text = canonical_embedding_text(&pref).map_err(io_err)?;
-            let embedding = self
-                .embedder
-                .embed_text(&text)
-                .map_err(map_embedding_guard)?;
-            pref.embedding = Some(embedding);
-            rt().block_on(self.upsert_unchecked(pref))?;
+            pending.push(pref);
+        }
+        if !dry_run {
+            for chunk in pending.chunks(batch_size) {
+                let owned: Vec<String> = chunk
+                    .iter()
+                    .map(|pref| canonical_embedding_text(pref).map_err(io_err))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let texts: Vec<&str> = owned.iter().map(String::as_str).collect();
+                let vectors = embedder.embed_batch(&texts).map_err(map_embedding_guard)?;
+                if vectors.len() != chunk.len() {
+                    return Err(MemoryStoreError::EmbeddingFailed {
+                        reason: "batch cardinality mismatch".into(),
+                    });
+                }
+                rt().block_on(self.merge_prefs_batch(chunk, &vectors))?;
+            }
         }
         Ok(PreferencesReindexReport {
             reindexed_count,
             skipped_homogeneous,
         })
+    }
+
+    async fn merge_prefs_batch(
+        &self,
+        prefs: &[UserPreference],
+        embeddings: &[Vec<f32>],
+    ) -> Result<(), MemoryStoreError> {
+        let stamp = self.require_embedder()?.descriptor();
+        let schema = preferences_schema();
+        let batch = prefs_to_batch(prefs, embeddings, &stamp)?;
+        let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
+        let table = self
+            .db
+            .open_table(TABLE_PREFERENCES)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let mut merge = table.merge_insert(&["revision_id"]);
+        merge
+            .when_matched_update_all(None)
+            .when_not_matched_insert_all();
+        merge.execute(Box::new(reader)).await.map_err(map_lance)?;
+        Ok(())
     }
 
     async fn ensure_table(&self) -> Result<(), MemoryStoreError> {
@@ -628,16 +787,16 @@ impl LanceDbPreferenceAdapter {
 
     async fn upsert(&self, pref: UserPreference) -> Result<UserPreference, MemoryStoreError> {
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
         self.upsert_unchecked(pref).await
     }
 
     async fn upsert_unchecked(&self, pref: UserPreference) -> Result<UserPreference, MemoryStoreError> {
         let mut pref = user_preference_core::finalize_preference_ids(pref);
-        let embedding = resolve_embedding(&pref, self.embedder.as_ref())?;
+        let embedding = resolve_embedding(&pref, self.require_embedder()?)?;
         pref.embedding = Some(embedding.clone());
-        let stamp = self.embedder.descriptor();
+        let stamp = self.require_embedder()?.descriptor();
         let schema = preferences_schema();
         let batch = pref_to_batch(&pref, &embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
@@ -693,7 +852,7 @@ impl LanceDbPreferenceAdapter {
             return Ok(vec![]);
         }
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
         let stream = table
             .query()
@@ -770,7 +929,7 @@ impl UserPreferenceStore for LanceDbPreferenceAdapter {
                 v.clone()
             } else {
                 let text = spec.query_text.as_deref().unwrap_or("");
-                self.embedder.embed_text(text).map_err(map_embedding_guard)?
+                self.require_embedder()?.embed_text(text).map_err(map_embedding_guard)?
             };
             rt().block_on(self.knn(&embedding, spec, max))
         } else {
@@ -1225,5 +1384,107 @@ mod tests {
                 actual: 128
             }
         ));
+    }
+
+    struct BatchSpy {
+        desc: EmbeddingDescriptor,
+        embed_text_calls: std::sync::atomic::AtomicUsize,
+        embed_batch_calls: std::sync::atomic::AtomicUsize,
+        fail_on_batch: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BatchSpy {
+        fn new() -> Self {
+            Self {
+                desc: EmbeddingDescriptor {
+                    provider: "test".into(),
+                    model: "gemini-embedding-001".into(),
+                    dim: EMBEDDING_DIM,
+                    norm: "l2".into(),
+                },
+                embed_text_calls: std::sync::atomic::AtomicUsize::new(0),
+                embed_batch_calls: std::sync::atomic::AtomicUsize::new(0),
+                fail_on_batch: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl EmbeddingPort for BatchSpy {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            self.embed_text_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+            let n = self
+                .embed_batch_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+            let fail_at = self.fail_on_batch.load(std::sync::atomic::Ordering::SeqCst);
+            if fail_at > 0 && n >= fail_at {
+                return Err(EmbeddingError::ProviderUnavailable {
+                    provider: "spy".into(),
+                    reason: "forced batch failure".into(),
+                });
+            }
+            texts
+                .iter()
+                .map(|t| LocalHashingEmbedder.embed_text(t))
+                .collect()
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn seed_legacy_prefs(path: &std::path::Path, n: usize) {
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbPreferenceAdapter::open_with_embedder(path, legacy).unwrap();
+        for i in 0..n {
+            let mut pref = base_pref(&format!("legacy-ac2-{i}"), PreferenceStatus::Active, None);
+            pref.recorded_at = format!("2026-09-08T12:00:0{i}Z");
+            UserPreferenceStore::put_revision(&adapter, pref).unwrap();
+        }
+    }
+
+    #[test]
+    fn ac2_reindex_uses_embed_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_prefs(&path, 3);
+        let spy = Arc::new(BatchSpy::new());
+        let adapter = LanceDbPreferenceAdapter::open_with_embedder(&path, spy.clone()).unwrap();
+        let dry = adapter.reindex_embeddings(true).unwrap();
+        assert_eq!(dry.reindexed_count, 3);
+        assert_eq!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let applied = adapter.reindex_embeddings(false).unwrap();
+        assert_eq!(applied.reindexed_count, 3);
+        assert!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let second = adapter.reindex_embeddings(false).unwrap();
+        assert_eq!(second.reindexed_count, 0);
+    }
+
+    #[test]
+    fn ac2_reindex_resumes_after_partial_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_prefs(&path, 4);
+        let spy = Arc::new(BatchSpy::new());
+        spy.fail_on_batch.store(2, std::sync::atomic::Ordering::SeqCst);
+        let adapter = LanceDbPreferenceAdapter::open_with_embedder(&path, spy.clone()).unwrap();
+        let err = adapter.reindex_embeddings_batched(false, 2);
+        assert!(err.is_err());
+        spy.fail_on_batch.store(0, std::sync::atomic::Ordering::SeqCst);
+        let resume_spy = Arc::new(BatchSpy::new());
+        let adapter2 = LanceDbPreferenceAdapter::open_with_embedder(&path, resume_spy).unwrap();
+        let resumed = adapter2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(resumed.reindexed_count, 2);
+        let done = adapter2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(done.reindexed_count, 0);
+        assert_eq!(done.skipped_homogeneous, 4);
     }
 }

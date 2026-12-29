@@ -426,10 +426,9 @@ fn resolve_compact_table(req: &Value) -> Result<&'static str, String> {
     }
 }
 
-fn compact_evolution_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Result<Value, String> {
+fn compact_evolution_table(repo: &Path) -> Result<Value, String> {
     let uri = resolve_lancedb_path(repo)?;
-    let adapter =
-        LanceDbEvolutionAdapter::open_with_embedder(&uri, embedder).map_err(|e| e.to_string())?;
+    let adapter = LanceDbEvolutionAdapter::open_maintenance(&uri).map_err(|e| e.to_string())?;
     let report = with_lancedb_retry(|| adapter.compact_versions())?;
     Ok(json!({
         "table": report.table,
@@ -437,8 +436,9 @@ fn compact_evolution_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Res
     }))
 }
 
-fn compact_atoms_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Result<Value, String> {
-    let adapter = atoms_open(repo, embedder)?;
+fn compact_atoms_table(repo: &Path) -> Result<Value, String> {
+    let uri = resolve_lancedb_path(repo)?;
+    let adapter = LanceDbAtomsAdapter::open_maintenance(&uri).map_err(|e| e.to_string())?;
     let report = with_lancedb_retry(|| adapter.compact_versions().map_err(|e| e.to_string()))?;
     Ok(json!({
         "table": report.table,
@@ -446,10 +446,9 @@ fn compact_atoms_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Result<
     }))
 }
 
-fn compact_thought_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Result<Value, String> {
+fn compact_thought_table(repo: &Path) -> Result<Value, String> {
     let uri = resolve_lancedb_path(repo)?;
-    let store =
-        LanceDbThoughtRepo::open_with_embedder(&uri, embedder).map_err(|e| e.to_string())?;
+    let store = LanceDbThoughtRepo::open_maintenance(&uri).map_err(|e| e.to_string())?;
     let report = with_lancedb_retry(|| store.compact_versions())?;
     Ok(json!({
         "table": report.table,
@@ -457,10 +456,9 @@ fn compact_thought_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Resul
     }))
 }
 
-fn compact_preferences_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> Result<Value, String> {
+fn compact_preferences_table(repo: &Path) -> Result<Value, String> {
     let uri = resolve_lancedb_path(repo)?;
-    let adapter =
-        LanceDbPreferenceAdapter::open_with_embedder(&uri, embedder).map_err(|e| e.to_string())?;
+    let adapter = LanceDbPreferenceAdapter::open_maintenance(&uri).map_err(|e| e.to_string())?;
     let report = with_lancedb_retry(|| adapter.compact_versions())?;
     Ok(json!({
         "table": report.table,
@@ -468,17 +466,13 @@ fn compact_preferences_table(repo: &Path, embedder: Arc<dyn EmbeddingPort>) -> R
     }))
 }
 
-fn evolution_compact_versions(
-    repo: &Path,
-    req: &Value,
-    embedder: Arc<dyn EmbeddingPort>,
-) -> Result<Value, String> {
+fn evolution_compact_versions(repo: &Path, req: &Value) -> Result<Value, String> {
     let table = resolve_compact_table(req)?;
     if table == "all" {
-        let evolution = compact_evolution_table(repo, embedder.clone())?;
-        let atoms = compact_atoms_table(repo, embedder.clone())?;
-        let thought = compact_thought_table(repo, embedder.clone())?;
-        let preferences = compact_preferences_table(repo, embedder)?;
+        let evolution = compact_evolution_table(repo)?;
+        let atoms = compact_atoms_table(repo)?;
+        let thought = compact_thought_table(repo)?;
+        let preferences = compact_preferences_table(repo)?;
         return Ok(json!({
             "operation": "evolution.compact_versions",
             "table": "all",
@@ -487,10 +481,10 @@ fn evolution_compact_versions(
         }));
     }
     let one = match table {
-        TABLE_EVOLUTION => compact_evolution_table(repo, embedder.clone())?,
-        TABLE_MEMORY_ATOMS => compact_atoms_table(repo, embedder.clone())?,
-        TABLE_THOUGHT => compact_thought_table(repo, embedder.clone())?,
-        TABLE_PREFERENCES => compact_preferences_table(repo, embedder)?,
+        TABLE_EVOLUTION => compact_evolution_table(repo)?,
+        TABLE_MEMORY_ATOMS => compact_atoms_table(repo)?,
+        TABLE_THOUGHT => compact_thought_table(repo)?,
+        TABLE_PREFERENCES => compact_preferences_table(repo)?,
         other => return Err(format!("table desconocida: '{other}'")),
     };
     Ok(json!({
@@ -831,12 +825,14 @@ pub fn run(doc: &Value) -> Result<Value, String> {
     if op.as_str() == "store.embedding_status" {
         return op_store_embedding_status(&repo, req);
     }
+    if op.as_str() == "evolution.compact_versions" {
+        return evolution_compact_versions(&repo, req);
+    }
     let embedder = resolve_embedding_port(&repo)?;
     match op.as_str() {
         "evolution.get_by_id" => evolution_get_by_id(&repo, req, embedder),
         "evolution.store" => evolution_store(&repo, req, embedder),
         "evolution.ingest_telemetry" => evolution_ingest_telemetry(&repo, req, embedder),
-        "evolution.compact_versions" => evolution_compact_versions(&repo, req, embedder),
         "evolution.import_legacy" => evolution_import_legacy(&repo, req, embedder),
         "preferences.put_revision" => preferences_put_revision(&repo, req, embedder),
         "preferences.purge" => preferences_purge(&repo, req, embedder),
@@ -864,9 +860,19 @@ mod tests {
     use sddia_core_memory::EMBEDDING_DIM;
     use sddia_core_memory::services::inference_binding::LocalHashingEmbedder;
     use sddia_core_memory::models::evolution_node::{EvolutionEvent, SpatialPolarity};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex, OnceLock};
     use tempfile::tempdir;
     use user_preference_core::{PreferenceAuthority, PreferenceStatus, ScopeType, UserPreferenceStore};
+
+
+    static SAT_ENV_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+    fn sat_env_guard() -> std::sync::MutexGuard<'static, ()> {
+        SAT_ENV_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
 
     struct ReindexTargetStub {
         desc: EmbeddingDescriptor,
@@ -908,12 +914,14 @@ mod tests {
 
     #[test]
     fn required_operation_rejects_empty() {
+        let _sat = sat_env_guard();
         let req = json!({"operation": "  "});
         assert!(required_str(&req, "operation").is_err());
     }
 
     #[test]
     fn evolution_ingest_telemetry_is_idempotent() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let req = json!({
             "operation": "evolution.ingest_telemetry",
@@ -937,6 +945,7 @@ mod tests {
 
     #[test]
     fn ac2_embedding_status_absent_store_empty_tables() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let out = run(&json!({
             "operation": "store.embedding_status",
@@ -948,6 +957,7 @@ mod tests {
 
     #[test]
     fn ac2_embedding_status_empty_table_null_stamps() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         run(&json!({
@@ -972,6 +982,7 @@ mod tests {
 
     #[test]
     fn ac2_embedding_status_homogeneous_reports_stamp() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         run(&json!({
@@ -1003,6 +1014,7 @@ mod tests {
 
     #[test]
     fn evolution_compact_versions_op_is_idempotent() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let store = run(&json!({
@@ -1036,6 +1048,7 @@ mod tests {
 
     #[test]
     fn aut334_satellite_dispatches_table_memory_atoms() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let upserted = run(&json!({
@@ -1068,6 +1081,7 @@ mod tests {
 
     #[test]
     fn aut334_satellite_dispatches_table_invalid_fails_closed() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let err = run(&json!({
@@ -1082,6 +1096,7 @@ mod tests {
 
     #[test]
     fn aut334_satellite_dispatches_table_all() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let compact = run(&json!({
@@ -1105,6 +1120,7 @@ mod tests {
 
     #[test]
     fn aut334_satellite_omitted_table_defaults_evolution() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let compact = run(&json!({
@@ -1118,6 +1134,7 @@ mod tests {
 
     #[test]
     fn evolution_import_legacy_retains_json_and_rejects_absolute() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo = dir.path();
         let repo_s = repo.display().to_string();
@@ -1160,6 +1177,7 @@ mod tests {
 
     #[test]
     fn preferences_roundtrip_put_query_and_purge() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let pref = UserPreference {
@@ -1212,6 +1230,7 @@ mod tests {
 
     #[test]
     fn atoms_upsert_query_supersede_roundtrip() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let upserted = run(&json!({
@@ -1268,6 +1287,7 @@ mod tests {
 
     #[test]
     fn thought_store_and_search_roundtrip() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         let stored = run(&json!({
@@ -1292,6 +1312,7 @@ mod tests {
 
     #[test]
     fn ac4_reindex_evolution_dry_run_idempotent_and_compacts() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo = dir.path();
         let uri = resolve_lancedb_path(repo).unwrap();
@@ -1328,6 +1349,7 @@ mod tests {
 
     #[test]
     fn ac4_reindex_memory_atoms_preserves_atom_fields() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo = dir.path();
         let uri = resolve_lancedb_path(repo).unwrap();
@@ -1371,6 +1393,7 @@ mod tests {
 
     #[test]
     fn ac4_reindex_thought_and_preferences_tables() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo = dir.path();
         let uri = resolve_lancedb_path(repo).unwrap();
@@ -1425,6 +1448,7 @@ mod tests {
 
     #[test]
     fn ac4_reindex_all_skips_missing_tables() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo = dir.path();
         let uri = resolve_lancedb_path(repo).unwrap();
@@ -1470,6 +1494,7 @@ mod tests {
 
     #[test]
     fn reindex_operation_dispatches_via_run_homogeneous_noop() {
+        let _sat = sat_env_guard();
         let dir = fixture_repo();
         let repo_s = dir.path().display().to_string();
         run(&json!({
@@ -1503,6 +1528,7 @@ mod tests {
     /// AC-3: sin `LocalHashingEmbedder` en tramo productivo (antes del primer `#[cfg(test)]`).
     #[test]
     fn ac3_product_sources_exclude_local_hashing_embedder() {
+        let _sat = sat_env_guard();
         let sources: &[(&str, &str)] = &[
             (
                 "lancedb_atoms_repo",
@@ -1530,5 +1556,59 @@ mod tests {
                 "{label}: LocalHashingEmbedder en tramo productivo"
             );
         }
+    }
+
+    fn fixture_repo_without_provider() -> tempfile::TempDir {
+        let dir = tempdir().unwrap();
+        let repo = dir.path();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"vectorStore":".SddIA/vector_store/","lancedbStore":".SddIA/vector_store/lancedb/"}}"#,
+        )
+        .unwrap();
+        std::env::remove_var(ENV_EMBEDDING_PROVIDER);
+        std::env::remove_var("GEMINI_API_KEY");
+        dir
+    }
+
+    #[test]
+    fn ac3_compact_and_status_succeed_without_provider_or_key() {
+        let _sat = sat_env_guard();
+        let dir = fixture_repo_without_provider();
+        let repo_s = dir.path().display().to_string();
+        let status = run(&json!({
+            "operation": "store.embedding_status",
+            "repository_path": &repo_s,
+        }))
+        .expect("status without provider");
+        assert!(status["tables"].as_array().unwrap().is_empty() || status["tables"].is_array());
+        let compact = run(&json!({
+            "operation": "evolution.compact_versions",
+            "repository_path": &repo_s,
+            "table": "all"
+        }))
+        .expect("compact without provider or key");
+        assert_eq!(compact["compacted"], true);
+        let status2 = run(&json!({
+            "operation": "store.embedding_status",
+            "repository_path": &repo_s,
+        }))
+        .expect("status after compact");
+        assert_eq!(status2["tables"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn ac3_reindex_still_requires_provider() {
+        let _sat = sat_env_guard();
+        let dir = fixture_repo_without_provider();
+        let repo_s = dir.path().display().to_string();
+        let err = run(&json!({
+            "operation": "reindex",
+            "repository_path": &repo_s,
+            "table": "evolution",
+            "dry_run": true
+        }));
+        assert!(err.is_err(), "{err:?}");
     }
 }

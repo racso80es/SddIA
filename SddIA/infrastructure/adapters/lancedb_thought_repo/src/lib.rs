@@ -20,6 +20,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 pub const TABLE_THOUGHT: &str = "thought_graph_collection";
+const REINDEX_BATCH_SIZE: usize = 100;
 
 /// Informe observacional de compactación/prune sobre la tabla `thought_graph_collection`.
 /// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
@@ -157,6 +158,73 @@ fn thought_to_batch(
     })
 }
 
+fn thoughts_to_batch(
+    thoughts: &[ThoughtNode],
+    embeddings: &[Vec<f32>],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
+    if thoughts.len() != embeddings.len() {
+        return Err(MemoryStoreError::EmbeddingFailed {
+            reason: "batch cardinality mismatch".into(),
+        });
+    }
+    let schema = thought_schema();
+    let mut node_id = StringBuilder::new();
+    let mut parent_id = StringBuilder::new();
+    let mut content = StringBuilder::new();
+    let mut metadata = StringBuilder::new();
+    let mut friction = StringBuilder::new();
+    let mut floats = Float32Builder::with_capacity(thoughts.len() * EMBEDDING_DIM);
+    for embedding in embeddings {
+        validate_embedding_dim(embedding)?;
+        for x in embedding {
+            floats.append_value(*x);
+        }
+    }
+    let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
+    let mut model = StringBuilder::new();
+    let mut dim = UInt16Builder::new();
+    let mut norm = StringBuilder::new();
+    for thought in thoughts {
+        node_id.append_value(&thought.node_id);
+        match &thought.parent_id {
+            Some(v) => parent_id.append_value(v),
+            None => parent_id.append_null(),
+        }
+        content.append_value(&thought.content);
+        metadata.append_value(serde_json::to_string(&thought.metadata).map_err(|e| {
+            MemoryStoreError::Io {
+                reason: e.to_string(),
+            }
+        })?);
+        match &thought.friction_trace {
+            Some(v) => friction.append_value(v),
+            None => friction.append_null(),
+        }
+        list.append(true);
+        model.append_value(&stamp.model);
+        dim.append_value(stamp.dim as u16);
+        norm.append_value(&stamp.norm);
+    }
+    RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(node_id.finish()),
+            Arc::new(parent_id.finish()),
+            Arc::new(content.finish()),
+            Arc::new(metadata.finish()),
+            Arc::new(friction.finish()),
+            Arc::new(list.finish()),
+            Arc::new(model.finish()),
+            Arc::new(dim.finish()),
+            Arc::new(norm.finish()),
+        ],
+    )
+    .map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })
+}
+
 fn batches_to_thoughts(batches: &[RecordBatch]) -> Result<Vec<ThoughtNode>, MemoryStoreError> {
     let mut out = Vec::new();
     for batch in batches {
@@ -230,7 +298,7 @@ pub struct ThoughtReindexReport {
 
 pub struct LanceDbThoughtRepo {
     db: lancedb::Connection,
-    embedder: Arc<dyn EmbeddingPort>,
+    embedder: Option<Arc<dyn EmbeddingPort>>,
 }
 
 impl LanceDbThoughtRepo {
@@ -248,7 +316,7 @@ impl LanceDbThoughtRepo {
         let db = rt()
             .block_on(async { lancedb::connect(uri).execute().await })
             .map_err(map_lance)?;
-        let repo = Self { db, embedder };
+        let repo = Self { db, embedder: Some(embedder) };
         rt().block_on(repo.ensure_table())?;
         Ok(repo)
     }
@@ -256,6 +324,28 @@ impl LanceDbThoughtRepo {
     #[cfg(test)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
         Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
+    }
+
+    pub fn open_maintenance(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let uri = path.to_str().ok_or_else(|| MemoryStoreError::Io {
+            reason: "path is not utf-8".into(),
+        })?;
+        let db = rt()
+            .block_on(async { lancedb::connect(uri).execute().await })
+            .map_err(map_lance)?;
+        let repo = Self { db, embedder: None };
+        rt().block_on(repo.ensure_table())?;
+        Ok(repo)
+    }
+
+    fn require_embedder(&self) -> Result<&dyn EmbeddingPort, MemoryStoreError> {
+        self.embedder.as_deref().ok_or_else(|| MemoryStoreError::EmbeddingFailed {
+            reason: "embedding provider unresolved".into(),
+        })
     }
 
     /// Compacta fragmentos y poda versiones antiguas de `TABLE_THOUGHT` (API pública pin 0.37.1).
@@ -372,7 +462,25 @@ impl LanceDbThoughtRepo {
     }
 
     pub fn reindex_embeddings(&self, dry_run: bool) -> Result<ThoughtReindexReport, MemoryStoreError> {
-        let desc = self.embedder.descriptor();
+        self.reindex_embeddings_with_batch(dry_run, REINDEX_BATCH_SIZE)
+    }
+
+    #[cfg(test)]
+    pub fn reindex_embeddings_batched(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<ThoughtReindexReport, MemoryStoreError> {
+        self.reindex_embeddings_with_batch(dry_run, batch_size.max(1))
+    }
+
+    fn reindex_embeddings_with_batch(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<ThoughtReindexReport, MemoryStoreError> {
+        let embedder = self.require_embedder()?;
+        let desc = embedder.descriptor();
         let batches: Vec<RecordBatch> = rt().block_on(async {
             let table = self
                 .db
@@ -392,7 +500,8 @@ impl LanceDbThoughtRepo {
         }
         let mut reindexed_count = 0usize;
         let mut skipped_homogeneous = 0usize;
-        for (mut thought, (model, dim, _)) in thoughts.into_iter().zip(stamps) {
+        let mut pending: Vec<ThoughtNode> = Vec::new();
+        for (thought, (model, dim, _)) in thoughts.into_iter().zip(stamps) {
             let heterogeneous = model != desc.model || dim as usize != desc.dim;
             if !heterogeneous {
                 skipped_homogeneous += 1;
@@ -402,12 +511,19 @@ impl LanceDbThoughtRepo {
             if dry_run {
                 continue;
             }
-            let embedding = self
-                .embedder
-                .embed_text(&thought.content)
-                .map_err(map_embedding_guard)?;
-            thought.embedding = Some(embedding);
-            rt().block_on(self.upsert_unchecked(thought))?;
+            pending.push(thought);
+        }
+        if !dry_run {
+            for chunk in pending.chunks(batch_size) {
+                let texts: Vec<&str> = chunk.iter().map(|th| th.content.as_str()).collect();
+                let vectors = embedder.embed_batch(&texts).map_err(map_embedding_guard)?;
+                if vectors.len() != chunk.len() {
+                    return Err(MemoryStoreError::EmbeddingFailed {
+                        reason: "batch cardinality mismatch".into(),
+                    });
+                }
+                rt().block_on(self.merge_thoughts_batch(chunk, &vectors))?;
+            }
         }
         Ok(ThoughtReindexReport {
             reindexed_count,
@@ -415,9 +531,32 @@ impl LanceDbThoughtRepo {
         })
     }
 
+    async fn merge_thoughts_batch(
+        &self,
+        thoughts: &[ThoughtNode],
+        embeddings: &[Vec<f32>],
+    ) -> Result<(), MemoryStoreError> {
+        let stamp = self.require_embedder()?.descriptor();
+        let schema = thought_schema();
+        let batch = thoughts_to_batch(thoughts, embeddings, &stamp)?;
+        let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
+        let table = self
+            .db
+            .open_table(TABLE_THOUGHT)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let mut merge = table.merge_insert(&["node_id"]);
+        merge
+            .when_matched_update_all(None)
+            .when_not_matched_insert_all();
+        merge.execute(Box::new(reader)).await.map_err(map_lance)?;
+        Ok(())
+    }
+
     async fn upsert(&self, thought: ThoughtNode) -> Result<(), MemoryStoreError> {
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
         self.upsert_unchecked(thought).await
     }
@@ -429,11 +568,11 @@ impl LanceDbThoughtRepo {
                 v.clone()
             }
             None => self
-                .embedder
+                .require_embedder()?
                 .embed_text(&thought.content)
                 .map_err(map_embedding_guard)?,
         };
-        let stamp = self.embedder.descriptor();
+        let stamp = self.require_embedder()?.descriptor();
         let schema = thought_schema();
         let batch = thought_to_batch(&thought, &embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
@@ -484,7 +623,7 @@ impl LanceDbThoughtRepo {
             return Ok(vec![]);
         }
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
         let stream = table
             .query()
@@ -832,5 +971,111 @@ mod tests {
                 actual: 128
             }
         ));
+    }
+
+    struct BatchSpy {
+        desc: EmbeddingDescriptor,
+        embed_text_calls: std::sync::atomic::AtomicUsize,
+        embed_batch_calls: std::sync::atomic::AtomicUsize,
+        fail_on_batch: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BatchSpy {
+        fn new() -> Self {
+            Self {
+                desc: EmbeddingDescriptor {
+                    provider: "test".into(),
+                    model: "gemini-embedding-001".into(),
+                    dim: EMBEDDING_DIM,
+                    norm: "l2".into(),
+                },
+                embed_text_calls: std::sync::atomic::AtomicUsize::new(0),
+                embed_batch_calls: std::sync::atomic::AtomicUsize::new(0),
+                fail_on_batch: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl EmbeddingPort for BatchSpy {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            self.embed_text_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+            let n = self
+                .embed_batch_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+            let fail_at = self.fail_on_batch.load(std::sync::atomic::Ordering::SeqCst);
+            if fail_at > 0 && n >= fail_at {
+                return Err(EmbeddingError::ProviderUnavailable {
+                    provider: "spy".into(),
+                    reason: "forced batch failure".into(),
+                });
+            }
+            texts
+                .iter()
+                .map(|t| LocalHashingEmbedder.embed_text(t))
+                .collect()
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn seed_legacy_thoughts(path: &std::path::Path, n: usize) {
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let repo = LanceDbThoughtRepo::open_with_embedder(path, legacy).unwrap();
+        for i in 0..n {
+            let node = ThoughtNode::new(
+                None,
+                format!("thought-ac2-{i}"),
+                json!({"status": "ACTIVE"}),
+                None,
+            );
+            repo.store_thought(node).unwrap();
+        }
+    }
+
+    #[test]
+    fn ac2_reindex_uses_embed_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_thoughts(&path, 3);
+        let spy = Arc::new(BatchSpy::new());
+        let repo = LanceDbThoughtRepo::open_with_embedder(&path, spy.clone()).unwrap();
+        let dry = repo.reindex_embeddings(true).unwrap();
+        assert_eq!(dry.reindexed_count, 3);
+        assert_eq!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let applied = repo.reindex_embeddings(false).unwrap();
+        assert_eq!(applied.reindexed_count, 3);
+        assert!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let second = repo.reindex_embeddings(false).unwrap();
+        assert_eq!(second.reindexed_count, 0);
+    }
+
+    #[test]
+    fn ac2_reindex_resumes_after_partial_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_thoughts(&path, 4);
+        let spy = Arc::new(BatchSpy::new());
+        spy.fail_on_batch.store(2, std::sync::atomic::Ordering::SeqCst);
+        let repo = LanceDbThoughtRepo::open_with_embedder(&path, spy.clone()).unwrap();
+        let err = repo.reindex_embeddings_batched(false, 2);
+        assert!(err.is_err());
+        spy.fail_on_batch.store(0, std::sync::atomic::Ordering::SeqCst);
+        let resume_spy = Arc::new(BatchSpy::new());
+        let repo2 = LanceDbThoughtRepo::open_with_embedder(&path, resume_spy).unwrap();
+        let resumed = repo2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(resumed.reindexed_count, 2);
+        let done = repo2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(done.reindexed_count, 0);
+        assert_eq!(done.skipped_homogeneous, 4);
     }
 }

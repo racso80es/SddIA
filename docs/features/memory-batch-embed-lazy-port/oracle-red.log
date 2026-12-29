@@ -1,0 +1,55 @@
+# oracle-red.log — memory-batch-embed-lazy-port
+# execution_id: c153db7e-c690-4550-b393-126a6a4b5732
+# phase: T0 Ola 0 (KZ-PRM-01) — tests nuevos antes de código productivo
+# oráculo: SddIA/target/release/sddia-qa run-cargo-test --json -- -p <crate> --lib
+# baseline porcelain (git_status MCP): ?? docs/audits/AUT-353.md ; ?? docs/features/memory-batch-embed-lazy-port/
+# repo-baseline-status: branch feat/memory-batch-embed-lazy-port ; head_short e768936f ; porcelain_count 2
+# raíz: sin .events / orchestration / telemetry / _lab
+# systemctl --user list-units sddia-*: run_check denegado por aduana (executable not in whitelist)
+# KA-TOR baseline: binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true
+# tests baseline pre-T0: gemini-http-embed 4 passed; lancedb-memory-adapter 22 passed; evolution 11 passed
+
+## gemini-http-embed --lib
+exit_code: 101
+running 10 tests
+ac1_embed_batch_chunks_over_100 FAILED: 101 texts must split into 2 POSTs left: 0 right: 2
+ac1_embed_batch_posts_batch_embed_contents FAILED (mutex poison tras fallo paralelo; embed_batch no emitió HTTP :batchEmbedContents)
+ac1_embed_batch_l2_normalizes_each_vector FAILED
+ac1_embed_batch_respects_configured_chunk FAILED
+ac1_embed_batch_retries_http_429 FAILED
+ac1_embed_batch_rejects_cardinality_or_dim FAILED
+contract_suite_passes_on_deterministic_lab_mock FAILED (poison colateral)
+empty_input_is_empty_error FAILED (poison colateral)
+test result: FAILED. 2 passed; 8 failed
+
+## lancedb-memory-adapter --lib
+exit_code: 101
+running 24 tests
+ac3_compact_and_status_succeed_without_provider_or_key FAILED: compact without provider or key: provider unavailable: : embedding provider unresolved
+ac2_embedding_status_empty_table_null_stamps FAILED: embedding provider unresolved (carrera env: fixture AC-3 hizo remove_var en paralelo)
+ac2_embedding_status_homogeneous_reports_stamp FAILED: embedding provider unresolved (misma carrera)
+ac3_reindex_still_requires_provider ok (baseline ya fail-closed en reindex)
+test result: FAILED. 21 passed; 3 failed
+
+## sddia-infrastructure-lancedb-evolution --lib
+exit_code: 101
+error[E0599]: no method named `reindex_embeddings_batched` found for struct `LanceDbEvolutionAdapter`
+could not compile `sddia-infrastructure-lancedb-evolution` (lib test) due to 3 previous errors
+
+## sddia-infrastructure-lancedb-atoms --lib
+exit_code: 101
+error[E0599]: no method named `reindex_embeddings_batched` found for struct `LanceDbAtomsAdapter`
+could not compile `sddia-infrastructure-lancedb-atoms` (lib test) due to 3 previous errors
+
+## sddia-infrastructure-lancedb-thought --lib
+exit_code: 101
+error[E0599]: no method named `reindex_embeddings_batched` found for struct `LanceDbThoughtRepo`
+could not compile `sddia-infrastructure-lancedb-thought` (lib test) due to 3 previous errors
+
+## sddia-infrastructure-lancedb-preferences --lib
+exit_code: 101
+error[E0599]: no method named `reindex_embeddings_batched` found for struct `LanceDbPreferenceAdapter`
+could not compile `sddia-infrastructure-lancedb-preferences` (lib test) due to 3 previous errors
+
+## veredicto T0
+ROJO. Símbolos ausentes (reindex_embeddings_batched), embed_batch sin :batchEmbedContents (0 POST), compact exige proveedor. Autoriza Ola 1.

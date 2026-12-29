@@ -21,6 +21,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 pub const TABLE_EVOLUTION: &str = "evolution";
+const REINDEX_BATCH_SIZE: usize = 100;
 
 /// Informe observacional de compactación/prune sobre la tabla `evolution`.
 /// Los contadores opcionales no son oráculos de aceptación (L-THRESHOLD).
@@ -171,6 +172,64 @@ fn event_to_batch(
     })
 }
 
+fn events_to_batch(
+    events: &[EvolutionEvent],
+    embeddings: &[Vec<f32>],
+    stamp: &EmbeddingDescriptor,
+) -> Result<RecordBatch, MemoryStoreError> {
+    if events.len() != embeddings.len() {
+        return Err(MemoryStoreError::EmbeddingFailed {
+            reason: "batch cardinality mismatch".into(),
+        });
+    }
+    let schema = evolution_schema();
+    let mut id = StringBuilder::new();
+    let mut polarity = StringBuilder::new();
+    let mut payload = StringBuilder::new();
+    let mut metadata = StringBuilder::new();
+    let mut floats = Float32Builder::with_capacity(events.len() * EMBEDDING_DIM);
+    for embedding in embeddings {
+        validate_embedding_dim(embedding)?;
+        for x in embedding {
+            floats.append_value(*x);
+        }
+    }
+    let mut list = FixedSizeListBuilder::new(floats, EMBEDDING_DIM as i32);
+    let mut model = StringBuilder::new();
+    let mut dim = UInt16Builder::new();
+    let mut norm = StringBuilder::new();
+    for event in events {
+        id.append_value(&event.id);
+        polarity.append_value(polarity_str(&event.polarity));
+        payload.append_value(&event.payload);
+        metadata.append_value(serde_json::to_string(&event.operational_metadata).map_err(|e| {
+            MemoryStoreError::Io {
+                reason: e.to_string(),
+            }
+        })?);
+        list.append(true);
+        model.append_value(&stamp.model);
+        dim.append_value(stamp.dim as u16);
+        norm.append_value(&stamp.norm);
+    }
+    RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(id.finish()),
+            Arc::new(polarity.finish()),
+            Arc::new(payload.finish()),
+            Arc::new(metadata.finish()),
+            Arc::new(list.finish()),
+            Arc::new(model.finish()),
+            Arc::new(dim.finish()),
+            Arc::new(norm.finish()),
+        ],
+    )
+    .map_err(|e| MemoryStoreError::Io {
+        reason: e.to_string(),
+    })
+}
+
 fn batches_to_events(batches: &[RecordBatch]) -> Result<Vec<EvolutionEvent>, MemoryStoreError> {
     let mut out = Vec::new();
     for batch in batches {
@@ -237,7 +296,7 @@ pub struct EvolutionReindexReport {
 
 pub struct LanceDbEvolutionAdapter {
     db: lancedb::Connection,
-    embedder: Arc<dyn EmbeddingPort>,
+    embedder: Option<Arc<dyn EmbeddingPort>>,
 }
 
 impl LanceDbEvolutionAdapter {
@@ -255,7 +314,7 @@ impl LanceDbEvolutionAdapter {
         let db = rt()
             .block_on(async { lancedb::connect(uri).execute().await })
             .map_err(map_lance)?;
-        let adapter = Self { db, embedder };
+        let adapter = Self { db, embedder: Some(embedder) };
         rt().block_on(adapter.ensure_table())?;
         Ok(adapter)
     }
@@ -263,6 +322,28 @@ impl LanceDbEvolutionAdapter {
     #[cfg(test)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
         Self::open_with_embedder(path, Arc::new(LocalHashingEmbedder))
+    }
+
+    pub fn open_maintenance(path: impl AsRef<Path>) -> Result<Self, MemoryStoreError> {
+        let path = path.as_ref();
+        std::fs::create_dir_all(path).map_err(|e| MemoryStoreError::Io {
+            reason: e.to_string(),
+        })?;
+        let uri = path.to_str().ok_or_else(|| MemoryStoreError::Io {
+            reason: "path is not utf-8".into(),
+        })?;
+        let db = rt()
+            .block_on(async { lancedb::connect(uri).execute().await })
+            .map_err(map_lance)?;
+        let adapter = Self { db, embedder: None };
+        rt().block_on(adapter.ensure_table())?;
+        Ok(adapter)
+    }
+
+    fn require_embedder(&self) -> Result<&dyn EmbeddingPort, MemoryStoreError> {
+        self.embedder.as_deref().ok_or_else(|| MemoryStoreError::EmbeddingFailed {
+            reason: "embedding provider unresolved".into(),
+        })
     }
 
     pub fn row_count(&self) -> Result<usize, MemoryStoreError> {
@@ -391,7 +472,25 @@ impl LanceDbEvolutionAdapter {
     }
 
     pub fn reindex_embeddings(&self, dry_run: bool) -> Result<EvolutionReindexReport, MemoryStoreError> {
-        let desc = self.embedder.descriptor();
+        self.reindex_embeddings_with_batch(dry_run, REINDEX_BATCH_SIZE)
+    }
+
+    #[cfg(test)]
+    pub fn reindex_embeddings_batched(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<EvolutionReindexReport, MemoryStoreError> {
+        self.reindex_embeddings_with_batch(dry_run, batch_size.max(1))
+    }
+
+    fn reindex_embeddings_with_batch(
+        &self,
+        dry_run: bool,
+        batch_size: usize,
+    ) -> Result<EvolutionReindexReport, MemoryStoreError> {
+        let embedder = self.require_embedder()?;
+        let desc = embedder.descriptor();
         let table = rt().block_on(async {
             self.db
                 .open_table(TABLE_EVOLUTION)
@@ -413,7 +512,8 @@ impl LanceDbEvolutionAdapter {
         }
         let mut reindexed_count = 0usize;
         let mut skipped_homogeneous = 0usize;
-        for (mut event, (model, dim, _)) in events.into_iter().zip(stamps) {
+        let mut pending: Vec<EvolutionEvent> = Vec::new();
+        for (event, (model, dim, _)) in events.into_iter().zip(stamps) {
             let heterogeneous = model != desc.model || dim as usize != desc.dim;
             if !heterogeneous {
                 skipped_homogeneous += 1;
@@ -423,12 +523,19 @@ impl LanceDbEvolutionAdapter {
             if dry_run {
                 continue;
             }
-            let embedding = self
-                .embedder
-                .embed_text(&event.payload)
-                .map_err(map_embedding_guard)?;
-            event.embedding = Some(embedding);
-            rt().block_on(self.upsert_unchecked(event))?;
+            pending.push(event);
+        }
+        if !dry_run {
+            for chunk in pending.chunks(batch_size) {
+                let texts: Vec<&str> = chunk.iter().map(|e| e.payload.as_str()).collect();
+                let vectors = embedder.embed_batch(&texts).map_err(map_embedding_guard)?;
+                if vectors.len() != chunk.len() {
+                    return Err(MemoryStoreError::EmbeddingFailed {
+                        reason: "batch cardinality mismatch".into(),
+                    });
+                }
+                rt().block_on(self.merge_events_batch(chunk, &vectors))?;
+            }
         }
         Ok(EvolutionReindexReport {
             reindexed_count,
@@ -436,12 +543,34 @@ impl LanceDbEvolutionAdapter {
         })
     }
 
-    async fn upsert(&self, mut event: EvolutionEvent) -> Result<(), MemoryStoreError> {
+    async fn merge_events_batch(
+        &self,
+        events: &[EvolutionEvent],
+        embeddings: &[Vec<f32>],
+    ) -> Result<(), MemoryStoreError> {
+        let stamp = self.require_embedder()?.descriptor();
+        let schema = evolution_schema();
+        let batch = events_to_batch(events, embeddings, &stamp)?;
+        let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
+        let table = self
+            .db
+            .open_table(TABLE_EVOLUTION)
+            .execute()
+            .await
+            .map_err(map_lance)?;
+        let mut merge = table.merge_insert(&["id"]);
+        merge
+            .when_matched_update_all(None)
+            .when_not_matched_insert_all();
+        merge.execute(Box::new(reader)).await.map_err(map_lance)?;
+        Ok(())
+    }
+
+    async fn upsert(&self, event: EvolutionEvent) -> Result<(), MemoryStoreError> {
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
-        self.upsert_body(&mut event).await?;
-        self.merge_event(event).await
+        self.upsert_unchecked(event).await
     }
 
     async fn upsert_unchecked(&self, mut event: EvolutionEvent) -> Result<(), MemoryStoreError> {
@@ -452,7 +581,7 @@ impl LanceDbEvolutionAdapter {
     async fn upsert_body(&self, event: &mut EvolutionEvent) -> Result<(), MemoryStoreError> {
         if is_zero_or_missing(&event.embedding) {
             let vec = self
-                .embedder
+                .require_embedder()?
                 .embed_text(&event.payload)
                 .map_err(map_embedding_guard)?;
             event.embedding = Some(vec);
@@ -468,7 +597,7 @@ impl LanceDbEvolutionAdapter {
                 reason: "embedding missing after generate".into(),
             }
         })?;
-        let stamp = self.embedder.descriptor();
+        let stamp = self.require_embedder()?.descriptor();
         let schema = evolution_schema();
         let batch = event_to_batch(&event, &embedding, &stamp)?;
         let reader = RecordBatchIterator::new(vec![Ok(batch)].into_iter(), schema);
@@ -523,7 +652,7 @@ impl LanceDbEvolutionAdapter {
             return Ok(vec![]);
         }
         let stamps = self.collect_stamp_rows().await?;
-        assert_rows_compatible_with_port(&stamps, self.embedder.as_ref())
+        assert_rows_compatible_with_port(&stamps, self.require_embedder()?)
             .map_err(map_embedding_guard)?;
         let stream = table
             .query()
@@ -1062,5 +1191,113 @@ mod tests {
                 actual: 128
             }
         ));
+    }
+
+    struct BatchSpy {
+        desc: EmbeddingDescriptor,
+        embed_text_calls: std::sync::atomic::AtomicUsize,
+        embed_batch_calls: std::sync::atomic::AtomicUsize,
+        fail_on_batch: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BatchSpy {
+        fn new() -> Self {
+            Self {
+                desc: EmbeddingDescriptor {
+                    provider: "test".into(),
+                    model: "gemini-embedding-001".into(),
+                    dim: EMBEDDING_DIM,
+                    norm: "l2".into(),
+                },
+                embed_text_calls: std::sync::atomic::AtomicUsize::new(0),
+                embed_batch_calls: std::sync::atomic::AtomicUsize::new(0),
+                fail_on_batch: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl EmbeddingPort for BatchSpy {
+        fn embed_text(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+            self.embed_text_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            LocalHashingEmbedder.embed_text(text)
+        }
+
+        fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+            let n = self
+                .embed_batch_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                + 1;
+            let fail_at = self.fail_on_batch.load(std::sync::atomic::Ordering::SeqCst);
+            if fail_at > 0 && n >= fail_at {
+                return Err(EmbeddingError::ProviderUnavailable {
+                    provider: "spy".into(),
+                    reason: "forced batch failure".into(),
+                });
+            }
+            texts
+                .iter()
+                .map(|t| LocalHashingEmbedder.embed_text(t))
+                .collect()
+        }
+
+        fn descriptor(&self) -> EmbeddingDescriptor {
+            self.desc.clone()
+        }
+    }
+
+    fn seed_legacy_events(path: &std::path::Path, n: usize) {
+        let legacy = Arc::new(LocalHashingEmbedder);
+        let adapter = LanceDbEvolutionAdapter::open_with_embedder(path, legacy).unwrap();
+        for i in 0..n {
+            adapter
+                .store_event(EvolutionEvent {
+                    id: format!("evt-ac2-{i}"),
+                    polarity: SpatialPolarity::EfficientSymmetry,
+                    payload: format!("payload-{i}"),
+                    operational_metadata: serde_json::json!({"i": i}),
+                    embedding: None,
+                })
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn ac2_reindex_uses_embed_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_events(&path, 3);
+        let spy = Arc::new(BatchSpy::new());
+        let repo = LanceDbEvolutionAdapter::open_with_embedder(&path, spy.clone()).unwrap();
+        let dry = repo.reindex_embeddings(true).unwrap();
+        assert_eq!(dry.reindexed_count, 3);
+        assert_eq!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let applied = repo.reindex_embeddings(false).unwrap();
+        assert_eq!(applied.reindexed_count, 3);
+        assert!(spy.embed_batch_calls.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        assert_eq!(spy.embed_text_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let second = repo.reindex_embeddings(false).unwrap();
+        assert_eq!(second.reindexed_count, 0);
+    }
+
+    #[test]
+    fn ac2_reindex_resumes_after_partial_batch() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("lancedb");
+        seed_legacy_events(&path, 4);
+        let spy = Arc::new(BatchSpy::new());
+        spy.fail_on_batch.store(2, std::sync::atomic::Ordering::SeqCst);
+        let repo = LanceDbEvolutionAdapter::open_with_embedder(&path, spy.clone()).unwrap();
+        let err = repo.reindex_embeddings_batched(false, 2);
+        assert!(err.is_err());
+        spy.fail_on_batch.store(0, std::sync::atomic::Ordering::SeqCst);
+        let resume_spy = Arc::new(BatchSpy::new());
+        let repo2 = LanceDbEvolutionAdapter::open_with_embedder(&path, resume_spy.clone()).unwrap();
+        let resumed = repo2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(resumed.reindexed_count, 2);
+        let done = repo2.reindex_embeddings_batched(false, 2).unwrap();
+        assert_eq!(done.reindexed_count, 0);
+        assert_eq!(done.skipped_homogeneous, 4);
     }
 }
