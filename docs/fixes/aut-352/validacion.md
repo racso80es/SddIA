@@ -34,9 +34,9 @@ non_blocking_findings:
 - EXEC_INDEX_ORPHAN_43B68764_PROCESS_NOT_ALIVE
 - KALMA2_AGENT_RUNTIME_LATE_WRITE_POST_DCC_RACE_DOCUMENTED
 validated_base_sha: aeddafa1b27624ede3bfa5e342165d8e829e3187
-validated_head_sha: da4fe4241a4f857473c84dad6455ceb795f66665
-validated_tree_sha: 1abd917b6f10844b4a21269bc34d7a7144d940d5
-diff_digest: sha256:10f1be05b26499a72fa2c12b614ca77bbcf72595df1351317b3272004376e49c
+validated_head_sha: 7be8a4dd5ffbac76a6776979abda5b98384ac565
+validated_tree_sha: c8228befe6976c2ab1695fa0e7762d6937b3589e
+diff_digest: sha256:eb78365f63055549e8cbd909e679a1f21471761152f1ef15c6a4812c2fa76f5c
 ---
 
 # Validación — AUT-352 (Tekton pre-Argos)
