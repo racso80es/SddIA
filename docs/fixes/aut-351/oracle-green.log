@@ -1,69 +1,110 @@
-AUT-351 post-parche — oráculos MCP
+AUT-351 post-parche — oráculos MCP (reanudación Ejecución)
 captured: 2026-12-29
 execution_id: d460862a-1850-4a1a-8963-5089d5da6764
 persist_ref: docs/fixes/aut-351
+branch: fix/aut-351
+PBI canal: .SddIA/state/tracker-outbound/AUT-351.jsonl (fichero local AUT-351 ausente)
+sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-351 → canonical: docs/fixes/aut-351, legacy_alias: false
+
+=== reanudación ===
+Sesión previa Tekton: parche materializado; vacunas verdes; KA-TOR-01 stale_count 2; rebuild cargo CERBERO_DENY; veredicto blocked.
+Esta reanudación: fs_read confirma D1–D10 ya presentes; no hizo falta rematerializar handlers.
+Ola 0 conservada en oracle-red.log.
+
+=== MCP git_status (baseline reanudación) ===
+gitStdout: (vacío)
+gitStderr: (vacío)
+errorSummary: null
+exitCode: 0
+Nota: porcelain vacío coherente con sddia-qa repo-baseline-status worktree_clean true; branch fix/aut-351; head 510646cf.
+
+=== sddia-qa repo-baseline-status --json ===
+{"branch":"fix/aut-351","head_eq_main_eq_origin":false,"head_full":"510646cf22354930e4fb5d09c4ff587d006f052e","head_short":"510646cf","porcelain_count":0,"porcelain_paths":[],"porcelain_truncated":false,"success":true,"worktree_clean":true}
+
+=== fs_read fuentes post-parche ===
+refine_item/run.rs: flush_refine_index running tras workspace; persist_refine_reports; flush D3; mayeuta_failure → Ok envelope con execution_id y open_questions[]; run no propaga Err post-execution_id.
+delivery_close.rs: flush_dcc_index running tras bootstrap; persist_dcc_reports; flush final_active_status_from_reports; trunk_direct_close indexa running y completed/failed; dcc_blocking_diagnostics.
+phase_capsules.rs: hard-fail ya no return Err(err); parent_phase_from_dcc_child_envelope copia findings, blocked_phase, child_execution_id.
+executor.rs: fase causal Cierre de entrega proyecta blocking_findings / blocked_phase / child_execution_id al data padre.
+mod.rs: refine-item y delivery-close-cycle siguen despacho temprano.
 
 === sddia-qa run-cargo-test --json -- -p execute-process --lib aut351_ ===
 exit: 0
 running 6 tests
 aut351_dcc_envelope_emits_blocking_findings ... ok
 aut351_parent_copies_child_blocking_findings ... ok
-aut351_refine_item_indexes_f1 ... ok
 aut351_refine_error_without_verdict_questions_empty ... ok
+aut351_refine_item_indexes_f1 ... ok
 aut351_dcc_indexes_f1 ... ok
 aut351_mayeuta_failure_keeps_execution_id_and_questions ... ok
 test result: ok. 6 passed; 0 failed; 1372 filtered out
 
 === regresión aut335_ ===
 exit: 0
-8 passed; 0 failed
+8 passed; 0 failed; 1370 filtered out
 
 === regresión aut175_ ===
 exit: 0
-6 passed; 0 failed
+6 passed; 0 failed; 1372 filtered out
 
 === regresión envelope_phases_tests (AUT-135) ===
 exit: 0
-9 passed; 0 failed
+9 passed; 0 failed; 1369 filtered out
+
+=== execute-process --lib completo ===
+exit: 0
+1377 passed; 0 failed; 1 ignored; 0 filtered out
 
 === lector AUT-336 sddia-qa --lib aut336_ ===
 exit: 0
-11 passed; 0 failed
+11 passed; 0 failed; 160 filtered out
+
+=== sddia-qa --lib completo ===
+exit: 0
+171 passed; 0 failed
 
 === F1 ids históricos (cero backfill) ===
 2c196db6-26f5-4753-8f16-a29b27108877 → NOT_FOUND exit 1
 e9cae919-30c4-4a7b-a9e9-7d88f98459dd → NOT_FOUND exit 1
 
+=== control F1 bug-fix actual ===
+d460862a-1850-4a1a-8963-5089d5da6764 → success true; process_name bug-fix
+
+=== índice vivo .SddIA/state/active-executions.json ===
+entries: 468
+process_name refine-item: 0 (esperado: cero backfill)
+process_name delivery-close-cycle: 0 (esperado: cero backfill)
+
 === rebuild KA-TOR-01 ===
 cmd: cargo build --manifest-path SddIA/Cargo.toml --workspace
-resultado: NO EJECUTADO / Shell Rejected
-CERBERO_DENY: executable not in whitelist
+resultado: CERBERO_DENY: executable not in whitelist
+Tekton no invocó cargo.
 
 cmd: cargo build --release --manifest-path SddIA/Cargo.toml --workspace
-resultado: NO EJECUTADO / Shell Rejected
-CERBERO_DENY: executable not in whitelist
-
-cmd: ./sddia-run.sh --help
-resultado: NO EJECUTADO / Shell Rejected
-CERBERO_DENY: entity-manager invocation required (--process entity-manager)
+resultado: CERBERO_DENY: executable not in whitelist
+Tekton no invocó cargo.
 
 === sddia-qa verify-compiled-capsules --json ===
-exit: 1
-success: false
-binary_count: 40
+exit: 0
+success: true
+binary_count: 42
 crate_count: 42
-stale_count: 2
+stale_count: 0
 missing_count: 0
-stale: execute-process:source_drift ; sddia-qa:source_drift
+stale: []
 profiles_checked: [release, debug]
 
-=== MCP git_status ===
- M SddIA/engine/execute-process/src/engine/delivery_close.rs
- M SddIA/engine/execute-process/src/engine/executor.rs
- M SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
- M SddIA/engine/execute-process/src/engine/phase_capsules.rs
-?? docs/audits/AUT-351.md
-?? docs/fixes/aut-351/
-
 === humo F1 refine-item post-rebuild ===
-NO EJECUTADO (rebuild denegado; binario execute-process release stale)
+No se lanzó corrida nueva refine-item de laboratorio contra tracker (vacunas TempDir cubren AC-1/AC-2; spec: humo no sustituye vacunas).
+
+=== MCP git_status (post-persist) ===
+ M docs/fixes/aut-351/execution.md
+ M docs/fixes/aut-351/implementation.md
+ M docs/fixes/aut-351/oracle-green.log
+
+=== alcance ===
+producto: run.rs, delivery_close.rs, phase_capsules.rs, executor.rs (ya en HEAD 510646cf; esta sesión no reescribió fuentes)
+persist: docs/fixes/aut-351/
+cero docs/todos/
+cero genoma de proceso
+lector execution-status intacto
