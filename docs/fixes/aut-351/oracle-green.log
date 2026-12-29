@@ -1,0 +1,69 @@
+AUT-351 post-parche — oráculos MCP
+captured: 2026-12-29
+execution_id: d460862a-1850-4a1a-8963-5089d5da6764
+persist_ref: docs/fixes/aut-351
+
+=== sddia-qa run-cargo-test --json -- -p execute-process --lib aut351_ ===
+exit: 0
+running 6 tests
+aut351_dcc_envelope_emits_blocking_findings ... ok
+aut351_parent_copies_child_blocking_findings ... ok
+aut351_refine_item_indexes_f1 ... ok
+aut351_refine_error_without_verdict_questions_empty ... ok
+aut351_dcc_indexes_f1 ... ok
+aut351_mayeuta_failure_keeps_execution_id_and_questions ... ok
+test result: ok. 6 passed; 0 failed; 1372 filtered out
+
+=== regresión aut335_ ===
+exit: 0
+8 passed; 0 failed
+
+=== regresión aut175_ ===
+exit: 0
+6 passed; 0 failed
+
+=== regresión envelope_phases_tests (AUT-135) ===
+exit: 0
+9 passed; 0 failed
+
+=== lector AUT-336 sddia-qa --lib aut336_ ===
+exit: 0
+11 passed; 0 failed
+
+=== F1 ids históricos (cero backfill) ===
+2c196db6-26f5-4753-8f16-a29b27108877 → NOT_FOUND exit 1
+e9cae919-30c4-4a7b-a9e9-7d88f98459dd → NOT_FOUND exit 1
+
+=== rebuild KA-TOR-01 ===
+cmd: cargo build --manifest-path SddIA/Cargo.toml --workspace
+resultado: NO EJECUTADO / Shell Rejected
+CERBERO_DENY: executable not in whitelist
+
+cmd: cargo build --release --manifest-path SddIA/Cargo.toml --workspace
+resultado: NO EJECUTADO / Shell Rejected
+CERBERO_DENY: executable not in whitelist
+
+cmd: ./sddia-run.sh --help
+resultado: NO EJECUTADO / Shell Rejected
+CERBERO_DENY: entity-manager invocation required (--process entity-manager)
+
+=== sddia-qa verify-compiled-capsules --json ===
+exit: 1
+success: false
+binary_count: 40
+crate_count: 42
+stale_count: 2
+missing_count: 0
+stale: execute-process:source_drift ; sddia-qa:source_drift
+profiles_checked: [release, debug]
+
+=== MCP git_status ===
+ M SddIA/engine/execute-process/src/engine/delivery_close.rs
+ M SddIA/engine/execute-process/src/engine/executor.rs
+ M SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
+ M SddIA/engine/execute-process/src/engine/phase_capsules.rs
+?? docs/audits/AUT-351.md
+?? docs/fixes/aut-351/
+
+=== humo F1 refine-item post-rebuild ===
+NO EJECUTADO (rebuild denegado; binario execute-process release stale)

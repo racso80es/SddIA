@@ -2208,7 +2208,78 @@ fn copy_delivery_close_into_state(state: &mut Value, data: &Value) {
             }
         }
         obj.insert("delivery_close".into(), data.clone());
+        if let Some(v) = data.get("blocking_findings") {
+            obj.insert("blocking_findings".into(), v.clone());
+        }
+        if let Some(v) = data.get("blocked_phase") {
+            obj.insert("blocked_phase".into(), v.clone());
+        }
+        if let Some(v) = data.get("execution_id") {
+            obj.insert("child_execution_id".into(), v.clone());
+        }
     }
+}
+
+fn dcc_child_causal_blocked(envelope: &Value) -> bool {
+    if let Some(phases) = envelope
+        .pointer("/execution_report/phases")
+        .and_then(|v| v.as_array())
+    {
+        for phase in phases {
+            if phase.get("fail_soft").and_then(|v| v.as_bool()) == Some(true) {
+                continue;
+            }
+            match phase.get("status").and_then(|v| v.as_str()) {
+                Some("blocked") => return true,
+                Some("failed") | Some("interrupted") => return false,
+                _ => {}
+            }
+        }
+    }
+    envelope
+        .get("data")
+        .and_then(|d| d.get("blocked_phase"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some()
+}
+
+/// D6: fase padre a partir del envelope hijo DCC (nunca colapsa hard-fail a Err).
+pub(crate) fn parent_phase_from_dcc_child_envelope(envelope: &Value, fail_soft: bool) -> Value {
+    let data = envelope.get("data").cloned().unwrap_or_else(|| envelope.clone());
+    let err = envelope
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or("subproceso falló")
+        .to_string();
+    let findings = data
+        .get("blocking_findings")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    let blocked_phase = data.get("blocked_phase").cloned().unwrap_or(Value::Null);
+    let child_eid = data.get("execution_id").cloned().unwrap_or(Value::Null);
+    let status = if fail_soft {
+        "failed"
+    } else if dcc_child_causal_blocked(envelope) {
+        "blocked"
+    } else {
+        "failed"
+    };
+    let mut entry = json!({
+        "status": status,
+        "handler": "feature-delivery-close",
+        "child_process": "delivery-close-cycle",
+        "error": err,
+        "blocking_findings": findings,
+        "blocked_phase": blocked_phase,
+        "child_execution_id": child_eid,
+        "delivery_close": data,
+    });
+    if fail_soft {
+        entry["fail_soft"] = json!(true);
+    }
+    entry
 }
 
 fn parent_execution_id(inputs: &Value, state: &Value) -> Option<String> {
@@ -2325,16 +2396,10 @@ pub fn capsule_feature_invoke_delivery_close(
         .unwrap_or("subproceso falló")
         .to_string();
     if feature_dcc_parent_fail_soft(&envelope) {
-        return Ok(json!({
-            "status": "failed",
-            "fail_soft": true,
-            "handler": "feature-delivery-close",
-            "child_process": "delivery-close-cycle",
-            "error": err,
-            "delivery_close": data,
-        }));
+        return Ok(parent_phase_from_dcc_child_envelope(&envelope, true));
     }
-    Err(err)
+    let _ = err;
+    Ok(parent_phase_from_dcc_child_envelope(&envelope, false))
 }
 
 pub fn execute_feature_phase(
@@ -4056,5 +4121,50 @@ mod aut252_dcc_stdout_sha_prefix_leak_tests {
             "fallback ref_spec: {missing}"
         );
         assert_basenames_fit_ecryptfs(repo);
+    }
+}
+
+#[cfg(test)]
+mod aut351_parent_dcc_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn aut351_parent_copies_child_blocking_findings() {
+        let envelope = json!({
+            "success": false,
+            "error": "delivery-close-cycle con fases blocked/failed",
+            "data": {
+                "execution_id": "child-dcc-aut351",
+                "blocked_phase": "Gate pre-PR QA",
+                "blocking_findings": ["friction_id:worktree_not_closed"],
+                "workspace_path": ".SddIA/workspaces/delivery-close-cycle/child-dcc-aut351"
+            },
+            "execution_report": {
+                "phases": [{
+                    "phase_name": "Gate pre-PR QA",
+                    "status": "blocked",
+                    "friction_id": "worktree_not_closed"
+                }]
+            }
+        });
+        let phase = parent_phase_from_dcc_child_envelope(&envelope, false);
+        assert_eq!(phase["status"], "blocked");
+        assert_eq!(
+            phase["blocking_findings"],
+            json!(["friction_id:worktree_not_closed"])
+        );
+        assert_eq!(phase["blocked_phase"], "Gate pre-PR QA");
+        assert_eq!(phase["child_execution_id"], "child-dcc-aut351");
+        assert!(phase.get("fail_soft").is_none());
+
+        let mut state = json!({});
+        copy_delivery_close_into_state(&mut state, envelope.get("data").unwrap());
+        assert_eq!(
+            state["blocking_findings"],
+            json!(["friction_id:worktree_not_closed"])
+        );
+        assert_eq!(state["blocked_phase"], "Gate pre-PR QA");
+        assert_eq!(state["child_execution_id"], "child-dcc-aut351");
     }
 }
