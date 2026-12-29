@@ -1566,7 +1566,9 @@ fn run_generic(
     );
 
     let cut_for_interrupt = phase_reports.iter().any(|r| {
-        r.get("status").and_then(|v| v.as_str()) == Some("interrupted")
+        let interrupted = r.get("status").and_then(|v| v.as_str()) == Some("interrupted");
+        let fail_soft = r.get("fail_soft").and_then(|v| v.as_bool()) == Some(true);
+        (interrupted && !fail_soft)
             || r.get("reason").and_then(|v| v.as_str()) == Some("process_interrupted")
     });
     let final_status = final_active_status_from_reports(&phase_reports, cut_for_interrupt);

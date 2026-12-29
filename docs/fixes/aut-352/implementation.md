@@ -7,30 +7,31 @@ persist_ref: docs/fixes/aut-352
 tracker_ref: AUT-352
 execution_id: "43b68764-5bdc-41b0-9df3-3fd3ce78e126"
 agent: tekton
+phase: Ejecución
+status: forge-complete
 ---
 
 # Implementación — AUT-352
 
-## T1 — CLI `--help` y resume con `--inputs-file`
+## D8 — Ledger PPR vs timeout fail-soft
 
-- `main.rs`: intercepta `--help`/`-h` antes de lifecycle y `parse_args`; imprime `cli_usage_text` en stderr; exit 0.
-- `cli_async.rs`: `cli_usage_text` / `argv_requests_help`; `load_overlay_inputs` fail-closed (`--inputs-file requiere valor`, mutual exclusion con `--inputs`, `read_inputs_file`); `run_resume` hidrata `execution_id` desde overlay si falta el flag (flag gana).
-- `sddia-run.sh`: sin cambios (reenvío argv al orquestador).
+- `executor.rs` `report_fail_soft` + `final_active_status_from_reports`: fases `interrupted`/`failed`/`blocked` con `fail_soft: true` no elevan ledger (vacuna `aut352_ppr_fail_soft_timeout_does_not_promote_ledger`).
+- `residual_runner.rs` `run_generic`: `cut_for_interrupt` exige `interrupted && !fail_soft` (timeout PPR fail-soft no corta como interrupción dura).
 
-## T2 — `PROVIDER_TIMEOUT` → `interrupted` reanudable
+## T1–T2 (previo, compilado y sellado)
 
-- `agent_runtime.rs` `execute_cli_subcommand`: stdin timeout y `WaitChildOutcome::Timeout` → `status: interrupted` + `error_code: PROVIDER_TIMEOUT`.
-- Normalize JSON del runtime: admite `interrupted`; remapea `failed` clasificado como timeout a `interrupted`; clasifica `error_code` también en fases `interrupted`.
-- `finish_agent_entry`: PPR Triaje/Cosecha con timeout mantiene `fail_soft: true` aunque el status sea `interrupted`.
+CLI `--help` + resume `--inputs-file`; `PROVIDER_TIMEOUT` → fase `interrupted` en `agent_runtime.rs`; PPR `finish_agent_entry` conserva fail-soft.
 
-## Vacunas `--lib` (`aut352_`, 10 tests)
+## Oráculos
 
-Help, hydrate resume, inputs-file requiere valor, flag gana, ledger resumable, timeout wait/JSON, quota sigue failed, PPR fail-soft.
+`oracle-green.log`: `aut352_` 11/11; execute-process 1388/ sddia-qa 171 tests `--lib`; KA-TOR-01 `success: true` por invariante `binary_count == crate_count`, `stale_count: 0`.
 
 ## Touchpoints
 
-| Fichero | Cambio |
-|---------|--------|
-| `SddIA/engine/execute-process/src/main.rs` | Early `--help`/`-h` |
-| `SddIA/engine/execute-process/src/engine/cli_async.rs` | Usage, overlay fail-closed, hydrate id, tests |
-| `SddIA/engine/execute-process/src/engine/agent_runtime.rs` | Timeout→interrupted, JSON normalize, fail-soft PPR, tests |
+| Superficie | Cambio |
+|------------|--------|
+| `executor.rs` | D8 ledger + vacuna |
+| `residual_runner.rs` | D8 `cut_for_interrupt` |
+| `main.rs`, `cli_async.rs`, `agent_runtime.rs` | T1/T2 (commit previo) |
+
+`sddia-run.sh`, `sddia-io`, `sddia-core`, handlers/, `Cargo.toml`: sin cambios en este corte D8.

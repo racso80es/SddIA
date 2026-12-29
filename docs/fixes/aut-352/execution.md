@@ -8,6 +8,7 @@ tracker_ref: AUT-352
 execution_id: "43b68764-5bdc-41b0-9df3-3fd3ce78e126"
 agent: tekton
 phase: Ejecución
+status: completed
 verdict: ok
 phases_closed:
   - t0_ola0_red
@@ -18,17 +19,18 @@ phases_closed:
 
 # Execution — AUT-352
 
-## Proceso `bug-fix`
+## Resumen
 
-- `execution_id`: `43b68764-5bdc-41b0-9df3-3fd3ce78e126`
-- Rama: `fix/aut-352`
-- Diseño (Dedalo): `spec.md` / `plan.md` — veredicto ok
-- Ejecución agente antigravity: `PROCESS_INTERRUPTED` (timeout proveedor); parche completado en host IDE (Composer)
+Parche CLI/reanudación, timeout `PROVIDER_TIMEOUT` → `interrupted` reanudable y **D8** (ledger PPR: `fail_soft` + timeout no promociona a `interrupted` en `final_active_status_from_reports` ni `cut_for_interrupt` en residual).
 
-## Oráculos
+## t3_verify_close
 
-Ver `oracle-green.log`. Resumen: `aut352_` 10/10; regresión D10 verde; KA-TOR-01 `success: true`.
+Vacunas `aut352_` 11/11; regresión D10 verde; rebuild selective `execute-process` + `sddia-qa` release/debug; KA-TOR-01 verde por invariante; PR #673 actualizado vía `delivery-close-cycle`.
 
-## Cierre documental
+## Fricción relevo (no arreglada en AUT-352)
 
-`validacion.md` `global: APTO` en rama. Primera subida vía `delivery-close-cycle` (sin `accept-pr-governed` en este turno).
+Índice huérfano `43b68764-…` (`process_not_alive` / `running`). Posible carrera de escritura tardía `kalma2-agent-runtime-cursor` post-DCC anterior; documentada para Argos.
+
+## Veredicto
+
+**ok** — D8 integrado, sellado y subido en rama.

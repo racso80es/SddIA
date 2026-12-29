@@ -468,7 +468,9 @@ pub(crate) fn final_active_status_from_reports(
     if cut_for_interrupt
         || phase_reports
             .iter()
-            .any(|r| r.get("status").and_then(|v| v.as_str()) == Some("interrupted"))
+            .any(|r| {
+                !report_fail_soft(r) && r.get("status").and_then(|v| v.as_str()) == Some("interrupted")
+            })
         || phase_reports.iter().any(|r| {
             r.get("reason").and_then(|v| v.as_str()) == Some("process_interrupted")
         })
@@ -2567,6 +2569,21 @@ mod tests {
             "status": "failed",
             "fail_soft": true,
             "error": "io soft"
+        })];
+        assert_eq!(
+            super::final_active_status_from_reports(&soft, false),
+            "completed"
+        );
+    }
+
+    #[test]
+    fn aut352_ppr_fail_soft_timeout_does_not_promote_ledger() {
+        let soft = vec![json!({
+            "phase_name": "Triaje documental",
+            "status": "interrupted",
+            "fail_soft": true,
+            "error_code": "PROVIDER_TIMEOUT",
+            "error": "agent-runtime-timeout"
         })];
         assert_eq!(
             super::final_active_status_from_reports(&soft, false),
