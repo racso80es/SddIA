@@ -23,6 +23,50 @@ use uuid::Uuid;
 const SCHEMA: &str = "1.0.0";
 const DEFAULT_GRACE_MS: u64 = 500;
 
+/// D1: usage CLI (stderr). Incluye flags de lifecycle que `parse_args` no lista.
+pub fn cli_usage_text() -> &'static str {
+    "Uso: execute-process [opciones]\n\
+     --process NAME\n\
+     --tool NAME\n\
+     --action NAME\n\
+     --inputs JSON\n\
+     --inputs-file PATH\n\
+     --async\n\
+     --resume-execution\n\
+     --cancel-execution\n\
+     --execution-id ID\n\
+     --grace-ms MS\n\
+     --help, -h\n"
+}
+
+pub fn argv_requests_help(args: &[String]) -> bool {
+    args.iter().skip(1).any(|a| a == "--help" || a == "-h")
+}
+
+fn flag_present(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
+}
+
+fn require_flag_value_not_flag<'a>(args: &'a [String], flag: &str) -> Result<&'a str, String> {
+    let idx = args
+        .iter()
+        .position(|a| a == flag)
+        .ok_or_else(|| format!("{flag} requiere valor"))?;
+    match args.get(idx + 1) {
+        Some(v) if !v.starts_with('-') => Ok(v.as_str()),
+        _ => Err(format!("{flag} requiere valor")),
+    }
+}
+
+fn execution_id_from_overlay(overlay: &Value) -> Option<String> {
+    overlay
+        .get("execution_id")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+}
+
 pub struct LifecycleCliFlags {
     pub async_boot: bool,
     pub resume_execution: bool,
@@ -180,13 +224,18 @@ fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 }
 
 fn load_overlay_inputs(args: &[String]) -> Result<Value, String> {
-    if let Some(path) = flag_value(args, "--inputs-file") {
-        let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let text = text.trim_start_matches('\u{feff}');
-        return serde_json::from_str(text).map_err(|e| e.to_string());
+    let has_file = flag_present(args, "--inputs-file");
+    let has_inputs = flag_present(args, "--inputs");
+    if has_file && has_inputs {
+        return Err("--inputs y --inputs-file son mutuamente excluyentes".into());
     }
-    if let Some(raw) = flag_value(args, "--inputs") {
-        return serde_json::from_str(raw).map_err(|e| e.to_string());
+    if has_file {
+        let path = require_flag_value_not_flag(args, "--inputs-file")?;
+        return crate::engine::cli_inputs::read_inputs_file(path);
+    }
+    if has_inputs {
+        let raw = require_flag_value_not_flag(args, "--inputs")?;
+        return serde_json::from_str(raw).map_err(|e| format!("JSON inválido: {e}"));
     }
     Ok(json!({}))
 }
@@ -290,7 +339,17 @@ pub fn run_cancel(repo: &Path, flags: &LifecycleCliFlags) -> OrchestratorEnvelop
 }
 
 pub fn run_resume(repo: &Path, args: &[String], flags: &LifecycleCliFlags) -> OrchestratorEnvelope {
-    let Some(eid_owned) = flags.execution_id.clone() else {
+    let overlay = match load_overlay_inputs(args) {
+        Ok(v) => v,
+        Err(e) => return envelope_error("INVALID_INPUT", &e, None),
+    };
+    let from_flag = flags
+        .execution_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let Some(eid_owned) = from_flag.or_else(|| execution_id_from_overlay(&overlay)) else {
         return envelope_error("INVALID_INPUT", "falta --execution-id", None);
     };
     if validate_execution_id(&eid_owned).is_err() {
@@ -340,10 +399,6 @@ pub fn run_resume(repo: &Path, args: &[String], flags: &LifecycleCliFlags) -> Or
         serde_json::from_str(&raw).unwrap_or_else(|_| json!({}))
     } else {
         json!({})
-    };
-    let overlay = match load_overlay_inputs(args) {
-        Ok(v) => v,
-        Err(e) => return envelope_error("INVALID_INPUT", &e, None),
     };
     inputs = merge_inputs(&inputs, &overlay);
     if let Some(obj) = inputs.as_object_mut() {
@@ -820,5 +875,235 @@ mod tests {
             .find("hydrate_project_slug_from_active_execution")
             .expect("slug hydrate");
         assert!(persist < slug);
+    }
+
+    #[test]
+    fn aut352_resume_hydrates_execution_id_from_inputs_file() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut352-hydrate-file";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/x/",
+            Some("docs/fixes/aut-352"),
+            "interrupted",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let inputs_path = repo.join("async_inputs.json");
+        fs::write(&inputs_path, format!(r#"{{"execution_id":"{eid}"}}"#)).unwrap();
+        let args = vec![
+            "execute-process".into(),
+            "--resume-execution".into(),
+            "--inputs-file".into(),
+            inputs_path.to_string_lossy().into_owned(),
+        ];
+        let flags = parse_lifecycle_flags(&args);
+        assert!(flags.execution_id.is_none());
+        let env = run_resume(repo, &args, &flags);
+        let err = env.error.as_deref().unwrap_or("");
+        assert_ne!(
+            err, "falta --execution-id",
+            "resume --inputs-file con execution_id en JSON no debe abortar: {err}"
+        );
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        assert_ne!(
+            code,
+            Some("INVALID_INPUT"),
+            "hydrate desde --inputs-file no debe ser INVALID_INPUT: {err}"
+        );
+    }
+
+    #[test]
+    fn aut352_help_lists_resume_execution() {
+        assert!(argv_requests_help(&[
+            "execute-process".into(),
+            "--help".into()
+        ]));
+        assert!(argv_requests_help(&["execute-process".into(), "-h".into()]));
+        let usage = cli_usage_text();
+        for flag in [
+            "--async",
+            "--resume-execution",
+            "--cancel-execution",
+            "--execution-id",
+            "--grace-ms",
+            "--inputs",
+            "--inputs-file",
+            "--process",
+        ] {
+            assert!(usage.contains(flag), "usage debe listar {flag}: {usage}");
+        }
+        assert!(!usage.contains("argumento desconocido"));
+        let main_src = include_str!("../main.rs");
+        assert!(
+            main_src.contains("argv_requests_help"),
+            "main debe interceptar --help/-h antes de lifecycle"
+        );
+        assert!(main_src.contains("cli_usage_text"));
+    }
+
+    #[test]
+    fn aut352_resume_inputs_file_requires_path() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let args = vec![
+            "execute-process".into(),
+            "--resume-execution".into(),
+            "--inputs-file".into(),
+        ];
+        let flags = parse_lifecycle_flags(&args);
+        let env = run_resume(repo, &args, &flags);
+        assert!(!env.success);
+        let err = env.error.as_deref().unwrap_or("");
+        assert!(
+            err.contains("requiere valor"),
+            "--inputs-file sin ruta debe ser fail-closed: {err}"
+        );
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        assert_eq!(code, Some("INVALID_INPUT"));
+    }
+
+    #[test]
+    fn aut352_resume_missing_id_still_invalid() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let inputs_path = repo.join("no-id.json");
+        fs::write(&inputs_path, r#"{"persist_ref":"docs/fixes/aut-352"}"#).unwrap();
+        let args = vec![
+            "execute-process".into(),
+            "--resume-execution".into(),
+            "--inputs-file".into(),
+            inputs_path.to_string_lossy().into_owned(),
+        ];
+        let flags = parse_lifecycle_flags(&args);
+        let env = run_resume(repo, &args, &flags);
+        assert_eq!(env.error.as_deref(), Some("falta --execution-id"));
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        assert_eq!(code, Some("INVALID_INPUT"));
+    }
+
+    #[test]
+    fn aut352_resume_flag_wins_over_file_id() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid_a = "aut352-flag-a";
+        let eid_b = "aut352-file-b";
+        let entry_a = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/a/",
+            Some("docs/fixes/aut-352"),
+            "running",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid_a, entry_a).unwrap();
+        let entry_b = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/b/",
+            Some("docs/fixes/aut-352"),
+            "interrupted",
+            &[],
+            Some(8),
+            Some(8),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid_b, entry_b).unwrap();
+        let inputs_path = repo.join("from-file.json");
+        fs::write(&inputs_path, format!(r#"{{"execution_id":"{eid_b}"}}"#)).unwrap();
+        let args = vec![
+            "execute-process".into(),
+            "--resume-execution".into(),
+            "--execution-id".into(),
+            eid_a.into(),
+            "--inputs-file".into(),
+            inputs_path.to_string_lossy().into_owned(),
+        ];
+        let flags = parse_lifecycle_flags(&args);
+        assert_eq!(flags.execution_id.as_deref(), Some(eid_a));
+        let env = run_resume(repo, &args, &flags);
+        let data = env.data.as_ref().expect("data");
+        assert_eq!(
+            data.get("error_code").and_then(|v| v.as_str()),
+            Some("ILLEGAL_STATE_TRANSITION")
+        );
+        assert_eq!(
+            data.get("execution_id").and_then(|v| v.as_str()),
+            Some(eid_a),
+            "flag debe ganar sobre execution_id del JSON"
+        );
+        assert_eq!(
+            data.get("current_status").and_then(|v| v.as_str()),
+            Some("running")
+        );
+    }
+
+    #[test]
+    fn aut352_timeout_ledger_resumable() {
+        let reports = vec![json!({
+            "phase_name": "Diseño del fix",
+            "status": "interrupted",
+            "error_code": "PROVIDER_TIMEOUT",
+            "error": "agent-runtime-timeout"
+        })];
+        assert_eq!(
+            crate::engine::executor::final_active_status_from_reports(&reports, false),
+            "interrupted"
+        );
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let eid = "aut352-timeout-resume";
+        let entry = active_execution_entry_extended(
+            "bug-fix",
+            ".SddIA/workspaces/bug-fix/x/",
+            Some("docs/fixes/aut-352"),
+            "interrupted",
+            &[],
+            Some(9),
+            Some(9),
+            true,
+            None,
+        );
+        upsert_active_execution(repo, eid, entry).unwrap();
+        let flags = LifecycleCliFlags {
+            async_boot: false,
+            resume_execution: true,
+            cancel_execution: false,
+            execution_id: Some(eid.into()),
+            grace_ms: 500,
+            raw_detach: false,
+            raw_foreground: false,
+        };
+        let env = run_resume(repo, &[], &flags);
+        let code = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("error_code"))
+            .and_then(|v| v.as_str());
+        assert_ne!(
+            code,
+            Some("ILLEGAL_STATE_TRANSITION"),
+            "ledger interrupted por timeout debe ser reanudable por estado"
+        );
     }
 }
