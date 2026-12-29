@@ -47,11 +47,11 @@ checks:
 oracle_evidence:
   oracle_red_log: docs/refactors/aut-354/oracle-red.log
   oracle_green_log: docs/refactors/aut-354/oracle-green.log
-  aut354_execute_process: '6 passed; exit 0'
-  aut354_sddia_aduana: '6 passed; exit 0'
-  sddia_aduana_lib: '105 passed; exit 0'
-  execute_process_lib: '1398 passed; 0 failed; 1 ignored; exit 0'
-  sddia_qa_lib: '173 passed; exit 0'
+  aut354_execute_process: 6 passed; exit 0
+  aut354_sddia_aduana: 6 passed; exit 0
+  sddia_aduana_lib: 105 passed; exit 0
+  execute_process_lib: 1398 passed; 0 failed; 1 ignored; exit 0
+  sddia_qa_lib: 173 passed; exit 0
   verify_compiled_capsules: 'success: true; binary_count: 42; crate_count: 42; missing_count: 0; stale_count: 0'
   pr_ci: 'PR #676 head 9c75d745 ci_green true; native-build SUCCESS'
 git_changes:
@@ -92,14 +92,17 @@ git_changes:
   - docs/refactors/aut-354/
 blocking_findings: []
 non_blocking_findings:
-- 'P7 AC-3 excluye el directorio tests/ del crate execute-process (recorte fijado en Ola 0; presupuesto 107988).'
+- P7 AC-3 excluye el directorio tests/ del crate execute-process (recorte fijado en Ola 0; presupuesto 107988).
 - 'run_check no inyecta RUSTFLAGS=-Dwarnings; AC-4 se acredita con --lib exit 0 de los tres crates y CI PR #676 native-build SUCCESS sobre 9c75d745.'
-- 'git-manager diff_name_only no está en whitelist MCP/run_check; AC-3 sddia-io se acredita con porcelain sin ese árbol.'
-- 'verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0; JSON success true, stale_count 0, 42/42.'
+- git-manager diff_name_only no está en whitelist MCP/run_check; AC-3 sddia-io se acredita con porcelain sin ese árbol.
+- verify-compiled-capsules se invocó sin poder inyectar SDDIA_ALLOW_STALE_RUNTIME=0; JSON success true, stale_count 0, 42/42.
 validated_base_sha: ee3675d01c4c91105fa22666a6edf24e2f882e4d
-validated_head_sha: 9c75d745b20bfa24f4116c89027222f0de0a6df1
-execution_id: "815d72b6-dc5c-4922-8598-32e4e5464d0f"
+validated_head_sha: 04f6cb50eca43f55f4216422e5e5de8e10dc1760
+execution_id: 815d72b6-dc5c-4922-8598-32e4e5464d0f
+validated_tree_sha: 58abbace34ae7e2b4d5f129d90aa183a65192064
+diff_digest: sha256:ca747436a4fb0e6fe90795faa30fb55e52c92b35b231568822d054d938ca2d78
 ---
+
 # Validación — aut-354 (`AUT-354`)
 
 Argos / Verificación. Evidence Bridge `prosthesis_subprocess` @ `2026-12-29T21:35:26Z`: `TECH_FORMAL_EXECUTE_PROCESS=APTO`, `GIT_EVIDENCE_VIA_GIT_MANAGER=APTO` (`verify-process-integrity: OK`; digest `e4af0315cc6738ca445782c94b16d747`). **Global: APTO**. **verdict: ok**.
