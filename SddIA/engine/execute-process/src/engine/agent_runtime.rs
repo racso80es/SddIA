@@ -934,9 +934,13 @@ fn inject_runtime_evidence_from_state(payload: &mut Value, state: &Value) {
 fn finish_agent_entry(mut entry: Value, process_name: &str, phase_name: &str) -> Value {
     if process_name == "pull-request-review"
         && matches!(phase_name, "Triaje documental" | "Cosecha Kaizen")
-        && entry.get("status").and_then(|v| v.as_str()) == Some("failed")
     {
-        entry["fail_soft"] = json!(true);
+        let status = entry.get("status").and_then(|v| v.as_str());
+        let code = entry.get("error_code").and_then(|v| v.as_str());
+        let timeout_soft = status == Some("interrupted") && code == Some(ERR_PROVIDER_TIMEOUT);
+        if status == Some("failed") || timeout_soft {
+            entry["fail_soft"] = json!(true);
+        }
     }
     entry
 }
@@ -1560,7 +1564,7 @@ fn execute_cli_subcommand(
             let (status, code) = if e == ERR_PROCESS_INTERRUPTED {
                 ("interrupted", Some(ERR_PROCESS_INTERRUPTED.to_string()))
             } else if e == ERR_PROVIDER_TIMEOUT {
-                ("failed", Some(ERR_PROVIDER_TIMEOUT.to_string()))
+                ("interrupted", Some(ERR_PROVIDER_TIMEOUT.to_string()))
             } else {
                 ("failed", None)
             };
@@ -1586,7 +1590,7 @@ fn execute_cli_subcommand(
         WaitChildOutcome::Completed(o) => o,
         WaitChildOutcome::Timeout => {
             return AgentExecutionResult {
-                status: "failed".into(),
+                status: "interrupted".into(),
                 provider_id: provider_id.into(),
                 provider_mode: ProviderMode::HeadlessCli,
                 thinking_profile: req.thinking_profile,
@@ -1704,7 +1708,9 @@ fn execute_cli_subcommand(
         .unwrap_or(if success { "executed" } else { "failed" });
 
     let mut normalized = match status {
-        "executed" | "awaiting_agents" | "failed" | "blocked" => status.to_string(),
+        "executed" | "awaiting_agents" | "failed" | "blocked" | "interrupted" => {
+            status.to_string()
+        }
         "awaiting" => "awaiting_agents".to_string(),
         _ if success => "executed".to_string(),
         _ => "failed".to_string(),
@@ -1743,11 +1749,17 @@ fn execute_cli_subcommand(
         .as_deref()
         .or(message.as_deref())
         .unwrap_or("");
-    let error_code = if matches!(normalized.as_str(), "failed" | "blocked") {
+    let mut error_code = if matches!(normalized.as_str(), "failed" | "blocked" | "interrupted") {
         classify_error_code_from_text(combined_err, explicit_code)
     } else {
         None
     };
+    if normalized == "failed" && error_code.as_deref() == Some(ERR_PROVIDER_TIMEOUT) {
+        normalized = "interrupted".to_string();
+    }
+    if normalized == "interrupted" && error_code.is_none() {
+        error_code = classify_error_code_from_text(combined_err, explicit_code);
+    }
     let resolved_model = data
         .get("resolved_model")
         .and_then(|v| v.as_str())
@@ -2672,8 +2684,9 @@ mod tests {
         std::env::remove_var(ENV_CMD);
         std::env::remove_var(ENV_TIMEOUT);
         let _ = fs::remove_dir_all(&dir);
-        assert_eq!(entry["status"], "failed");
+        assert_eq!(entry["status"], "interrupted");
         assert_eq!(entry["error"], "agent-runtime-timeout");
+        assert_eq!(entry["error_code"], ERR_PROVIDER_TIMEOUT);
         assert_eq!(entry["phase_name"], "Estabilización de Requisitos");
         assert_eq!(entry["timeout_secs"], 1);
     }
@@ -3276,9 +3289,11 @@ python3 -c 'import json; print(json.dumps({"success":False,"data":{"status":"fai
         );
         std::env::remove_var(ENV_CMD);
         let _ = fs::remove_dir_all(&dir);
-        assert_eq!(soft["status"], "failed");
+        assert_eq!(soft["status"], "interrupted");
+        assert_eq!(soft["error_code"], ERR_PROVIDER_TIMEOUT);
         assert_eq!(soft["fail_soft"], true);
-        assert_eq!(hard["status"], "failed");
+        assert_eq!(hard["status"], "interrupted");
+        assert_eq!(hard["error_code"], ERR_PROVIDER_TIMEOUT);
         assert!(hard.get("fail_soft").is_none());
     }
 
@@ -3935,5 +3950,116 @@ print(json.dumps({"success":True,"data":{"status":"executed","message":"soft-ok"
         assert_eq!(n, 0);
         let body = fs::read_to_string(dest.join("spec.md")).unwrap();
         assert_eq!(body, "manual-body\n");
+    }
+
+    #[test]
+    fn aut352_provider_timeout_json_failed_remaps() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut352-json-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+python3 -c 'import json; print(json.dumps({"success":False,"data":{"status":"failed","message":"agent-runtime-timeout"}}))'
+"#,
+        );
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "interrupted", "{entry}");
+        assert_eq!(entry["error_code"], ERR_PROVIDER_TIMEOUT, "{entry}");
+    }
+
+    #[test]
+    fn aut352_quota_stays_failed() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut352-quota-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+python3 -c 'import json; print(json.dumps({"success":False,"data":{"status":"failed","message":"rate_limit exceeded"}}))'
+"#,
+        );
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "failed", "{entry}");
+        assert_eq!(entry["error_code"], ERR_PROVIDER_QUOTA_EXCEEDED, "{entry}");
+    }
+
+    #[test]
+    fn aut352_ppr_timeout_keeps_fail_soft() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut352-ppr-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+python3 -c 'import json; print(json.dumps({"success":False,"data":{"status":"failed","message":"timeout"}}))'
+"#,
+        );
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        let entry = invoke_agent_phase(
+            &dir,
+            "pull-request-review",
+            "Triaje documental",
+            &[json!("agent:argos")],
+            &json!({"pr_branch": "fix/x"}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["fail_soft"], true, "{entry}");
+        assert_eq!(entry["error_code"], ERR_PROVIDER_TIMEOUT, "{entry}");
+        assert_eq!(entry["status"], "interrupted", "{entry}");
+    }
+
+    #[test]
+    fn aut352_provider_timeout_maps_interrupted() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut352-to-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(&dir, "#!/bin/sh\ncat >/dev/null\nsleep 30\n");
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        std::env::set_var(ENV_TIMEOUT, "1");
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        std::env::remove_var(ENV_TIMEOUT);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "interrupted", "{entry}");
+        assert_eq!(entry["error_code"], ERR_PROVIDER_TIMEOUT, "{entry}");
+        assert_eq!(entry["error"], "agent-runtime-timeout", "{entry}");
     }
 }

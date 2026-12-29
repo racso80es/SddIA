@@ -366,6 +366,14 @@ fn run_main() -> Result<OrchestratorEnvelope, String> {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if execute_process::engine::cli_async::argv_requests_help(&args) {
+        let _ = write!(
+            io::stderr(),
+            "{}",
+            execute_process::engine::cli_async::cli_usage_text()
+        );
+        process::exit(0);
+    }
     if let Some(pos) = args.iter().position(|a| a == "--parse-frontmatter") {
         match args.get(pos + 1) {
             Some(md_path) => match emit_frontmatter_json(md_path) {

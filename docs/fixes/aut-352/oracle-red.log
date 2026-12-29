@@ -1,0 +1,103 @@
+AUT-352 Ola 0 — oráculos en rojo (antes de mutar CLI/runtime de producto)
+captured: 2026-12-29
+execution_id: 43b68764-5bdc-41b0-9df3-3fd3ce78e126
+branch: fix/aut-352
+persist_ref: docs/fixes/aut-352
+pbi_ref: AUT-352
+canal PBI: .SddIA/state/tracker-outbound/AUT-352.jsonl (fichero local AUT-352 ausente)
+
+=== MCP git_status (baseline pre-vacunas) ===
+?? docs/audits/AUT-352.md
+?? docs/fixes/aut-352/
+
+=== MCP sw_cycle_persist ===
+Diseño resolvió PersistKind::Fix → canonical: docs/fixes/aut-352, legacy_alias: false.
+Esta sesión reutiliza persist_ref ya resuelto.
+
+=== fs_read sddia-run.sh ===
+exec del binario orquestador; cero parseo de --resume-execution / --help.
+
+=== fs_read SddIA/engine/execute-process/src/main.rs ===
+intercept lifecycle si argv contiene --cancel-execution | --resume-execution | --async
+parse_args no conoce --help / -h / --resume-execution
+flag desconocido → "argumento desconocido: {flag}"
+--help ausente al capturar Ola 0
+
+=== fs_read SddIA/engine/execute-process/src/engine/cli_async.rs ===
+run_resume: flags.execution_id obligatorio ANTES de load_overlay_inputs
+load_overlay_inputs: flag_value toma el token siguiente; --inputs-file sin ruta se ignora y cae a {}
+run_cancel: failed terminal (PBI); sigue exigiendo --execution-id de flag
+allowlist resume: awaiting_agents | interrupted | blocked
+
+=== CLI locked D1 (run_check ./sddia-run.sh --process entity-manager …) ===
+cmd: ./sddia-run.sh --process entity-manager --help
+exit: 1
+{"success":false,"status_code":1,"error":"argumento desconocido: --help","exitCode":1}
+
+cmd: ./sddia-run.sh --process entity-manager -h
+exit: 1
+{"success":false,"status_code":1,"error":"argumento desconocido: -h","exitCode":1}
+
+cmd: ./sddia-run.sh --process entity-manager --resume-execution --inputs-file
+exit: 1
+{"success":false,"status_code":1,"data":{"error_code":"INVALID_INPUT","schema_version":"1.0.0"},"error":"falta --execution-id","exitCode":1}
+(--inputs-file sin ruta no falló fail-closed; abortó por id)
+
+cmd: ./sddia-run.sh --process entity-manager --resume-execution --inputs-file .SddIA/workspaces/bug-fix/43b68764-5bdc-41b0-9df3-3fd3ce78e126/async_inputs.json
+exit: 1
+{"success":false,"status_code":1,"data":{"error_code":"INVALID_INPUT","schema_version":"1.0.0"},"error":"falta --execution-id","exitCode":1}
+(JSON sí trae execution_id: 43b68764-5bdc-41b0-9df3-3fd3ce78e126)
+
+cmd: ./sddia-run.sh --process entity-manager --resume-execution --execution-id 43b68764-5bdc-41b0-9df3-3fd3ce78e126 --inputs-file
+exit: 1
+{"success":false,"status_code":1,"data":{"current_status":"running","error_code":"ILLEGAL_STATE_TRANSITION","execution_id":"43b68764-5bdc-41b0-9df3-3fd3ce78e126","schema_version":"1.0.0"},"error":"estado no reanudable","exitCode":1}
+(--inputs-file huérfano no se validó)
+
+Cerbero: execute-process ELF suelto → CERBERO_DENY executable not in whitelist; cargo → CERBERO_DENY. CLI sólo vía ./sddia-run.sh --process entity-manager.
+
+=== fs_read agent_runtime.rs ===
+L38 ERR_PROVIDER_TIMEOUT
+L1560-1563 stdin timeout → ("failed", PROVIDER_TIMEOUT)
+L1587-1596 WaitChildOutcome::Timeout → status failed + PROVIDER_TIMEOUT
+L1706-1710 normalize: interrupted AUSENTE (cae a failed)
+L1746-1750 error_code sólo si failed | blocked
+finish_agent_entry L937: fail-soft PPR sólo si status == failed
+
+=== F1 sddia-qa execution-status ===
+cmd: execution-status --json --execution-id 43b68764-5bdc-41b0-9df3-3fd3ce78e126
+status running; lifecycle.resumable false; process_alive false; death_reason process_not_alive
+
+=== sddia-qa run-cargo-test (Ola 0, producto aún sin parche CLI/runtime) ===
+aut352_ → 0 passed; 1378 filtered out (antes de vacunas)
+aut290_resume → 1 passed
+aut312_ → 6 passed
+aut321_ → 1 passed
+aut330_ (sddia-qa --lib) → 3 passed
+sddia_run_wrapper → 10 passed
+aut230_sig2 aislado → 1 passed
+timeout_kills_hanging_command → 1 passed (afirma status failed)
+ppr_doc_triage_agent_failed_is_fail_soft → 1 passed
+
+=== KA-TOR-01 baseline ===
+verify-compiled-capsules --json: success true; stale_count 0; missing_count 0; binary_count 42; crate_count 42
+
+=== vacuna roja aut352_resume_hydrates_execution_id_from_inputs_file ===
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut352_resume_hydrates_execution_id_from_inputs_file
+exit: 101
+FAILED: assertion left != right: falta --execution-id
+
+=== vacuna roja aut352_provider_timeout_maps_interrupted ===
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut352_provider_timeout_maps_interrupted
+exit: 101
+FAILED: left String("failed") right "interrupted"
+entry: status failed; error_code PROVIDER_TIMEOUT; error agent-runtime-timeout; timeout_secs 1; phase_name Diseño del fix
+
+=== git_status post-vacunas (producto CLI/runtime aún sin parche de comportamiento) ===
+ M SddIA/engine/execute-process/src/engine/agent_runtime.rs
+ M SddIA/engine/execute-process/src/engine/cli_async.rs
+?? docs/audits/AUT-352.md
+?? docs/fixes/aut-352/
+
+=== veredicto Ola 0 ===
+ROJO: --help argumento desconocido; resume --inputs-file con execution_id en JSON → INVALID_INPUT falta --execution-id; timeout wait mapped failed; vacunas nuevas fallan.
+Producto aún no mutado en mapping/CLI al capturar el rojo (sólo se añadieron las dos vacunas).

@@ -1,0 +1,30 @@
+# oracle-green.log — AUT-352 (post-D8 integración)
+
+## Tests --lib (execute-process + sddia-qa)
+aut352_: 11 passed / 0 failed (incl. aut352_ppr_fail_soft_timeout_does_not_promote_ledger)
+execute-process --lib: 1388 passed / 0 failed / 1 ignored
+sddia-qa --lib: 171 passed / 0 failed
+
+## Regresión D10
+aut290_resume: 1 passed
+aut312: 6 passed
+aut321: 1 passed
+aut344_run_resume: 1 passed
+sddia_run_wrapper: 10 passed
+aut230_sig2: 1 passed
+aut330 (sddia-qa): 3 passed
+
+## CLI (no mutante)
+execute-process --help: lista --resume-execution; exit 0
+sddia-run.sh --resume-execution --inputs-file: INVALID_INPUT --inputs-file requiere valor
+
+## Build (blast radius 2 binarios)
+cargo build --release -p execute-process -p sddia-qa: ok
+cargo build -p execute-process -p sddia-qa: ok
+
+## Seal multiperfil
+seal-capsules release: count_ok=2 count_err=0
+seal-capsules profile=debug: count_ok=2
+
+## KA-TOR-01
+verify-compiled-capsules: binary_count==crate_count, stale_count=0, missing_count=0, success=true, profiles_checked=[release,debug]
