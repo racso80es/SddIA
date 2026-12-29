@@ -1,6 +1,6 @@
 //! Handler nativo `notify-humanized-pr-merged` — estático ola 1 + síntesis Gemini fail-soft.
 
-use super::capsules::{invoke_git_manager, invoke_tool_capsule_json};
+use super::capsules::{invoke_tool_capsule_json, skill_git_invoke};
 use serde_json::{json, Value};
 use sddia_io::outbound_lab::lab_mock_outbound_enabled;
 use std::env;
@@ -134,7 +134,7 @@ pub fn try_commit_summary(repo: &Path, merge_hash: &str) -> Option<CommitSummary
     if hash.is_empty() {
         return None;
     }
-    match invoke_git_manager(
+    match skill_git_invoke(
         repo,
         "commit_summary",
         &json!({

@@ -2,7 +2,7 @@
 
 use super::accept_pr_remote_ci;
 use super::actions;
-use super::capsules::invoke_git_manager;
+use super::capsules::skill_git_invoke;
 use super::crypto_broker;
 use super::diff_seal;
 use super::eda_bus_topology;
@@ -211,11 +211,11 @@ fn delete_branch_hygiene(repo: &Path, branch: &str) -> (Option<String>, Option<V
     let local_ok = record_hygiene_op(
         &mut operations,
         "local",
-        invoke_git_manager(repo, "delete_branch", &delete_branch_local_payload(branch)),
+        skill_git_invoke(repo, "delete_branch", &delete_branch_local_payload(branch)),
     );
     let remote_ok = record_hygiene_remote(
         &mut operations,
-        invoke_git_manager(repo, "delete_branch", &delete_branch_remote_payload(branch)),
+        skill_git_invoke(repo, "delete_branch", &delete_branch_remote_payload(branch)),
     );
     // ADU-CA9: closed_branch solo si local ∧ remoto OK (tras reclasificación CA8).
     let closed = if local_ok && remote_ok {
@@ -314,7 +314,7 @@ pub fn execute_accept_pr_phase(
                 Some(v) if v.as_bool() == Some(true)
                     || v.as_str().map(|s| matches!(s, "true" | "1")).unwrap_or(false)
             ) {
-                let data = match invoke_git_manager(repo, "get_last_commit", &json!({"ref": "HEAD"})) {
+                let data = match skill_git_invoke(repo, "get_last_commit", &json!({"ref": "HEAD"})) {
                     Ok(d) => d,
                     Err(e) => return Some(Err(e)),
                 };
@@ -394,7 +394,7 @@ pub fn execute_accept_pr_phase(
                 Ok(assessment) => store_remote_ci_state(state, &assessment),
                 Err(e) => return Some(Err(e)),
             }
-            if let Err(e) = invoke_git_manager(
+            if let Err(e) = skill_git_invoke(
                 repo,
                 "checkout",
                 &json!({"branch_name": "main", "create_if_not_exists": false}),
@@ -402,7 +402,7 @@ pub fn execute_accept_pr_phase(
                 return Some(Err(e));
             }
             let merge_data = match with_hooks_suppressed(|| {
-                invoke_git_manager(
+                skill_git_invoke(
                     repo,
                     "merge",
                     &json!({"branch_name": source, "no_ff": true}),
@@ -417,7 +417,7 @@ pub fn execute_accept_pr_phase(
                 .or_else(|| merge_data.get("mergeCommitHash"))
                 .cloned();
             if merge_hash.is_none() {
-                let head = match invoke_git_manager(repo, "get_last_commit", &json!({"ref": "HEAD"})) {
+                let head = match skill_git_invoke(repo, "get_last_commit", &json!({"ref": "HEAD"})) {
                     Ok(d) => d,
                     Err(e) => return Some(Err(e)),
                 };
@@ -593,7 +593,7 @@ pub fn execute_accept_pr_phase(
             }
             let prev_skip = std::env::var("SDDIA_SKIP_HOOKS").ok();
             std::env::set_var("SDDIA_SKIP_HOOKS", "1");
-            let push_data = invoke_git_manager(
+            let push_data = skill_git_invoke(
                 repo,
                 "push",
                 &json!({"remote": "origin", "branch": "main", "force": false}),

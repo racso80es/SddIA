@@ -591,7 +591,7 @@ fn ensure_verification_branch(repo: &Path, branch: &str) -> Result<(), String> {
     if !repo.join(".git").exists() {
         return Ok(());
     }
-    let list = super::capsules::invoke_git_manager_for(repo, repo, "branch_list", &json!({}))?;
+    let list = super::capsules::skill_git_invoke_for(repo, repo, "branch_list", &json!({}))?;
     let local = list
         .get("branches")
         .and_then(|v| v.as_array())
@@ -609,7 +609,7 @@ fn ensure_verification_branch(repo: &Path, branch: &str) -> Result<(), String> {
     if local {
         return Ok(());
     }
-    super::capsules::invoke_git_manager_for(
+    super::capsules::skill_git_invoke_for(
         repo,
         repo,
         "checkout",

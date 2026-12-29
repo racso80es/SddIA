@@ -1,7 +1,7 @@
 //! Handlers de fase con cápsulas skill/tool/action (P5).
 
 use super::capsules::{
-    invoke_action, invoke_git_manager, invoke_shell_executor, invoke_tool_capsule_json,
+    invoke_action, invoke_shell_executor, invoke_tool_capsule_json, skill_git_invoke,
     unwrap_tool_body,
 };
 use regex::Regex;
@@ -747,7 +747,7 @@ fn run_evolution_write_stdin(repo: &Path, bin: &Path, payload: &Value) -> Result
 
 fn commit_evolution_materialization(repo: &Path, body: &Value) -> Result<Value, String> {
     let files = evolution_paths_from_write(body);
-    invoke_git_manager(
+    skill_git_invoke(
         repo,
         "commit",
         &json!({
@@ -1094,14 +1094,14 @@ pub fn capsule_delivery_snapshot_final_with_repo(
     sanitize_handoff_pre_snapshot(repo, inputs, state);
 
     let branch_ref = format!("refs/heads/{}", branch);
-    let hash_before_data = match invoke_git_manager(
+    let hash_before_data = match skill_git_invoke(
         repo,
         "get_last_commit",
         &json!({"ref": branch_ref}),
     ) {
         Ok(d) => d,
         Err(_) => {
-            if let Err(e) = invoke_git_manager(
+            if let Err(e) = skill_git_invoke(
                 repo,
                 "checkout",
                 &json!({"branch_name": branch, "create_if_not_exists": true}),
@@ -1112,12 +1112,12 @@ pub fn capsule_delivery_snapshot_final_with_repo(
                     &e,
                 ));
             }
-            invoke_git_manager(repo, "get_last_commit", &json!({"ref": branch_ref}))?
+            skill_git_invoke(repo, "get_last_commit", &json!({"ref": branch_ref}))?
         }
     };
     let hash_before = git_commit_hash(&hash_before_data);
 
-    let status_data = invoke_git_manager(repo, "status", &json!({}))?;
+    let status_data = skill_git_invoke(repo, "status", &json!({}))?;
     let porcelain = git_porcelain_stdout(&status_data);
 
     if porcelain.trim().is_empty() {
@@ -1164,7 +1164,7 @@ pub fn capsule_delivery_snapshot_final_with_repo(
     }
     let files_count = files.len();
 
-    let branch_list_data = invoke_git_manager(repo, "branch_list", &json!({}))?;
+    let branch_list_data = skill_git_invoke(repo, "branch_list", &json!({}))?;
     let branch_stdout = branch_list_data
         .get("gitStdout")
         .and_then(|v| v.as_str())
@@ -1181,7 +1181,7 @@ pub fn capsule_delivery_snapshot_final_with_repo(
         ));
     }
 
-    let commit_data = match invoke_git_manager(
+    let commit_data = match skill_git_invoke(
         repo,
         "commit",
         &json!({
@@ -1210,7 +1210,7 @@ pub fn capsule_delivery_snapshot_final_with_repo(
             .unwrap_or("")
     );
 
-    let status_after_data = invoke_git_manager(repo, "status", &json!({}))?;
+    let status_after_data = skill_git_invoke(repo, "status", &json!({}))?;
     let porcelain_after = porcelain_excluding_preserved_untracked_todos(
         &git_porcelain_stdout(&status_after_data),
         pbi_ref.as_deref(),
@@ -1224,9 +1224,9 @@ pub fn capsule_delivery_snapshot_final_with_repo(
     }
 
     let hash_after_data =
-        invoke_git_manager(repo, "get_last_commit", &json!({"ref": branch_ref}))?;
+        skill_git_invoke(repo, "get_last_commit", &json!({"ref": branch_ref}))?;
     let hash_after = git_commit_hash(&hash_after_data);
-    let head_after_data = invoke_git_manager(repo, "get_last_commit", &json!({"ref": "HEAD"}))?;
+    let head_after_data = skill_git_invoke(repo, "get_last_commit", &json!({"ref": "HEAD"}))?;
     let hash_head_after = git_commit_hash(&head_after_data);
 
     let before_hex = hash_before.as_ref().and_then(|v| v.as_str());
@@ -1303,7 +1303,7 @@ pub fn capsule_delivery_impact_assessment(
     } else {
         format!("{target}...HEAD")
     };
-    let data = match invoke_git_manager(
+    let data = match skill_git_invoke(
         repo,
         "diff_name_only",
         &json!({"ref_spec": ref_spec}),
@@ -1408,7 +1408,7 @@ pub fn capsule_delivery_remote_push(
     }
     let prev_hook_guard = std::env::var("SDDIA_HOOK_DELIVERY_CLOSE").ok();
     std::env::set_var("SDDIA_HOOK_DELIVERY_CLOSE", "1");
-    let push_result = invoke_git_manager(
+    let push_result = skill_git_invoke(
         repo,
         "push",
         &json!({"remote": "origin", "branch": branch, "force": false}),

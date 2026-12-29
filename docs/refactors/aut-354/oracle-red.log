@@ -1,0 +1,5 @@
+# oracle-red.log — AUT-354 Ola 0 (baseline design HEAD ee3675d0)
+
+AC-1 rojo: invoke_git_manager* presentes en execute-process; resolve_capsule_native en telegram_fallback.rs
+P7 baseline full tree (excl. tests/): 107988 lineas (.rs + Cargo.toml bajo execute-process)
+SddIA/sddia-io: sin diff

@@ -2,89 +2,69 @@
 
 use super::mayeuta::{filter_c_should_abort, synthesize_mayeuta_response};
 use super::user_preference::build_pref_context_hint;
-use super::super::capsules::{resolve_capsule_native, resolve_capsule_wasm};
+use super::super::capsules::unwrap_tool_body;
+use super::super::process_invoke_scope;
+use super::super::ports_orchestrator;
+use sddia_aduana::engine::cerbero_di_rbac::read_capsule_context_policies;
+use sddia_aduana::{invoke_capability, CapabilityKind, InvokeCapabilityRequest};
 use crate::envelope::OrchestratorEnvelope;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
-fn resolve_telegram_tool(repo: &Path) -> Option<(String, std::path::PathBuf)> {
-    if let Some(native) = resolve_capsule_native(repo, "send-telegram-notification") {
-        return Some(("native".into(), native));
-    }
-    if let Some(wasm) = resolve_capsule_wasm(repo, "send-telegram-notification") {
-        if Command::new("wasmtime")
-            .arg("--version")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-        {
-            return Some(("wasm".into(), wasm));
+fn policies_for_telegram(repo: &Path) -> Vec<String> {
+    let from_scope = process_invoke_scope::requester_policies_from_scope();
+    let from_capsule =
+        read_capsule_context_policies(repo, CapabilityKind::Tool.entity_label(), "send-telegram-notification");
+    let mut out = from_scope;
+    for item in from_capsule {
+        if !out.contains(&item) {
+            out.push(item);
         }
     }
-    None
+    out
 }
 
 fn invoke_send_telegram_notification(
     repo: &Path,
     message: &str,
 ) -> Result<(bool, Value), String> {
-    let req = json!({"message": message});
-    let payload = serde_json::to_string(&req).map_err(|e| e.to_string())?;
-    let Some((kind, path)) = resolve_telegram_tool(repo) else {
-        return Ok((
-            false,
-            json!({"error": "cápsula send-telegram-notification no encontrada"}),
-        ));
+    ports_orchestrator::boot_aduana_ports();
+    let payload = json!({"message": message});
+    let policies = policies_for_telegram(repo);
+    let empty_inputs = json!({});
+    let process_name = process_invoke_scope::active_process_name();
+    let req = InvokeCapabilityRequest {
+        repo,
+        kind: CapabilityKind::Tool,
+        name: "send-telegram-notification",
+        payload: &payload,
+        process_name: process_name
+            .as_deref()
+            .or(Some("telegram-fallback-responder")),
+        process_inputs: &empty_inputs,
+        requester_policies: &policies,
+        workspace_path: None,
+        execution_id: None,
+        prefer_wasm: false,
     };
-
-    let output = match kind.as_str() {
-        "wasm" => {
-            let mut cmd = Command::new("wasmtime");
-            cmd.args(["run", "--dir=.", &path.to_string_lossy()]);
-            cmd.current_dir(repo)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped());
-            let mut child = cmd.spawn().map_err(|e| format!("spawn wasm telegram: {e}"))?;
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin
-                    .write_all(payload.as_bytes())
-                    .map_err(|e| format!("stdin wasm telegram: {e}"))?;
-            }
-            child
-                .wait_with_output()
-                .map_err(|e| format!("wait wasm telegram: {e}"))?
+    let res = match invoke_capability(&req) {
+        Ok(r) => r,
+        Err(e) if e.contains("send-telegram-notification") && e.contains("no encontrada") => {
+            return Ok((
+                false,
+                json!({"error": "cápsula send-telegram-notification no encontrada"}),
+            ));
         }
-        _ => {
-            let mut child = Command::new(&path)
-                .current_dir(repo)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| format!("spawn native telegram: {e}"))?;
-            if let Some(mut stdin) = child.stdin.take() {
-                stdin
-                    .write_all(payload.as_bytes())
-                    .map_err(|e| format!("stdin native telegram: {e}"))?;
-            }
-            child
-                .wait_with_output()
-                .map_err(|e| format!("wait native telegram: {e}"))?
-        }
+        Err(e) => return Err(e),
     };
+    Ok(map_telegram_facade_result(res.exit_code, res.body))
+}
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let line = stdout.lines().last().unwrap_or("").trim();
-    let body: Value = if line.is_empty() {
-        json!({})
-    } else {
-        serde_json::from_str(line).unwrap_or(json!({}))
-    };
-    let ok = output.status.success() && body.get("success").and_then(|v| v.as_bool()) != Some(false);
-    Ok((ok, body))
+pub(crate) fn map_telegram_facade_result(exit_code: i32, body: Value) -> (bool, Value) {
+    let body = unwrap_tool_body(&body);
+    let ok = exit_code == 0
+        && body.get("success").and_then(|v| v.as_bool()) != Some(false);
+    (ok, body)
 }
 
 fn build_phases(filtered: bool, _synthesized: bool, notified: bool) -> Value {
@@ -297,5 +277,40 @@ mod tests {
         assert_eq!(result.data.as_ref().unwrap()["filtered"], false);
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.error.as_deref(), Some("chat_id ausente"));
+    }
+
+    #[test]
+    fn aut354_telegram_facade_success_and_failure() {
+        let (ok, body) = map_telegram_facade_result(
+            0,
+            json!({"success": true, "message": "sent"}),
+        );
+        assert!(ok);
+        assert_eq!(body["success"], true);
+
+        let (ok_fail, body_fail) = map_telegram_facade_result(
+            1,
+            json!({"success": false, "error": "rate limit"}),
+        );
+        assert!(!ok_fail);
+        assert_eq!(body_fail["error"], "rate limit");
+
+        let (ok_soft, _) = map_telegram_facade_result(0, json!({"success": false}));
+        assert!(!ok_soft);
+    }
+
+    #[test]
+    fn aut354_telegram_missing_capsule_fail_soft() {
+        let tmp = tempfile::tempdir().unwrap();
+        setup_repo(tmp.path());
+        std::env::set_var("TELEGRAM_ALLOWED_CHAT_ID", "123");
+        let (ok, body) =
+            invoke_send_telegram_notification(tmp.path(), "hola").expect("fail-soft");
+        std::env::remove_var("TELEGRAM_ALLOWED_CHAT_ID");
+        assert!(!ok);
+        assert_eq!(
+            body.get("error").and_then(|v| v.as_str()),
+            Some("cápsula send-telegram-notification no encontrada")
+        );
     }
 }

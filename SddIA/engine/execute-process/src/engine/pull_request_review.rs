@@ -1,6 +1,6 @@
 //! Handlers nativos de `pull-request-review` (G1 Prep git-manager · G2 Triaje técnico formal).
 
-use super::capsules::invoke_git_manager;
+use super::capsules::skill_git_invoke;
 use super::cycle_persist::PersistKind;
 use super::invoke_orchestrator;
 use super::qa_profile::{is_docs_only_profile, PROFILE_DOCS_ONLY};
@@ -449,10 +449,10 @@ fn prep_branch(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, 
 
     let mut steps = Vec::new();
 
-    let fetch = invoke_git_manager(repo, "fetch", &json!({"remote": "origin", "prune": false}))?;
+    let fetch = skill_git_invoke(repo, "fetch", &json!({"remote": "origin", "prune": false}))?;
     steps.push(json!({"op": "fetch", "result": fetch}));
 
-    let checkout = invoke_git_manager(
+    let checkout = skill_git_invoke(
         repo,
         "checkout",
         &json!({"branch_name": branch, "create_if_not_exists": false}),
@@ -460,7 +460,7 @@ fn prep_branch(repo: &Path, inputs: &Value, state: &mut Value) -> Result<Value, 
     steps.push(json!({"op": "checkout", "branch": branch, "result": checkout}));
 
     // L-FAILSOFT-OLA1: lectura puntual post-checkout no colapsa la fase lineal.
-    let (status, status_fail_soft) = match invoke_git_manager(repo, "status", &json!({})) {
+    let (status, status_fail_soft) = match skill_git_invoke(repo, "status", &json!({})) {
         Ok(s) => (s, false),
         Err(e) => (
             json!({

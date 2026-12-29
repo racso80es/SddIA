@@ -1,6 +1,6 @@
 //! Proceso `delivery-close-cycle` nativo (P5 — fases skill/tool/action).
 
-use super::capsules::invoke_git_manager;
+use super::capsules::skill_git_invoke;
 use super::apto_coherence;
 use super::phase_capsules::{
     capsule_eda_genomic_audit_gate, capsule_evolution_audit_gate,
@@ -824,7 +824,7 @@ fn capsule_diff_seal_validacion(repo: &Path, inputs: &Value, state: &Value) -> V
         "{}/validacion.md",
         persist_ref.trim().trim_start_matches("./").trim_end_matches('/')
     );
-    match invoke_git_manager(
+    match skill_git_invoke(
         repo,
         "commit",
         &json!({
@@ -1149,7 +1149,7 @@ fn resolve_symbolic_head_branch(repo: &Path, inputs: &mut Value) -> Result<(), S
     if !raw.eq_ignore_ascii_case("head") {
         return Ok(());
     }
-    let data = super::capsules::invoke_git_manager(repo, "branch_list", &json!({}))?;
+    let data = super::capsules::skill_git_invoke(repo, "branch_list", &json!({}))?;
     let stdout = data
         .get("gitStdout")
         .and_then(|v| v.as_str())

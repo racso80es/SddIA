@@ -2,6 +2,11 @@
 
 use super::actions;
 use super::capsule_paths;
+use super::process_invoke_scope;
+use sddia_aduana::{
+    invoke_capability, CapabilityKind, InvokeCapabilityRequest, InvokeCapabilityResult,
+};
+use sddia_aduana::engine::cerbero_di_rbac::read_capsule_context_policies;
 use sddia_io::outbound_lab::lab_mock_outbound_enabled;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -79,11 +84,6 @@ pub fn tool_invoke_error_message(body: &Value) -> String {
     }
     "tool failed".to_string()
 }
-
-const GIT_MANAGER_NATIVE_FALLBACK_MARKERS: &[&str] = &[
-    "failed to execute git",
-    "operation not supported",
-];
 
 const SHELL_EXECUTOR_NATIVE_FALLBACK_MARKERS: &[&str] = &[
     "working_directory invalid",
@@ -208,7 +208,7 @@ pub struct CapsuleInvokeResult {
     pub body: Value,
 }
 
-fn unwrap_git_manager_body(body: &Value) -> Result<Value, String> {
+pub(crate) fn unwrap_git_manager_body(body: &Value) -> Result<Value, String> {
     let inner = body.get("result").unwrap_or(body);
     if inner.get("success").and_then(|v| v.as_bool()) == Some(true) {
         return Ok(inner.get("data").cloned().unwrap_or(json!({})));
@@ -221,11 +221,69 @@ fn unwrap_git_manager_body(body: &Value) -> Result<Value, String> {
     {
         return Ok(inner.get("data").cloned().unwrap_or(json!({})));
     }
-    Err(inner
+    let err = inner
         .get("error")
         .and_then(|v| v.as_str())
         .unwrap_or("git-manager failed")
-        .to_string())
+        .to_string();
+    if err == "cápsula sin salida" {
+        Err("git-manager sin salida".into())
+    } else {
+        Err(err)
+    }
+}
+
+fn merge_requester_policies(mut base: Vec<String>, extra: Vec<String>) -> Vec<String> {
+    for item in extra {
+        if !base.contains(&item) {
+            base.push(item);
+        }
+    }
+    base
+}
+
+fn policies_for_capsule_invoke(repo: &Path, kind: CapabilityKind, name: &str) -> Vec<String> {
+    let from_scope = process_invoke_scope::requester_policies_from_scope();
+    let from_capsule =
+        read_capsule_context_policies(repo, kind.entity_label(), name);
+    merge_requester_policies(from_scope, from_capsule)
+}
+
+fn map_git_invoke_result(res: InvokeCapabilityResult) -> Result<Value, String> {
+    unwrap_git_manager_body(&res.body)
+}
+
+fn invoke_git_skill_via_facade(
+    capsule_repo: &Path,
+    git_repo: &Path,
+    operation_type: &str,
+    payload: &Value,
+) -> Result<Value, String> {
+    super::ports_orchestrator::boot_aduana_ports();
+    let stdin_payload = json!({
+        "operation_type": operation_type,
+        "repository_path": git_repo.canonicalize().unwrap_or_else(|_| git_repo.to_path_buf()).to_string_lossy(),
+        "operation_payload_json": payload,
+    });
+    let policies = policies_for_capsule_invoke(capsule_repo, CapabilityKind::Skill, "git-manager");
+    let empty_inputs = json!({});
+    let process_name = process_invoke_scope::active_process_name();
+    let req = InvokeCapabilityRequest {
+        repo: capsule_repo,
+        kind: CapabilityKind::Skill,
+        name: "git-manager",
+        payload: &stdin_payload,
+        process_name: process_name
+            .as_deref()
+            .or(Some("execute-process")),
+        process_inputs: &empty_inputs,
+        requester_policies: &policies,
+        workspace_path: None,
+        execution_id: None,
+        prefer_wasm: true,
+    };
+    let res = invoke_capability(&req)?;
+    map_git_invoke_result(res)
 }
 
 fn unwrap_shell_executor_body(body: &Value) -> Result<Value, String> {
@@ -450,73 +508,22 @@ pub fn invoke_tool_for_process(
     Ok(body)
 }
 
-pub fn invoke_git_manager(
+pub fn skill_git_invoke(
     capsule_repo: &Path,
     operation_type: &str,
     payload: &Value,
 ) -> Result<Value, String> {
-    invoke_git_manager_for(capsule_repo, capsule_repo, operation_type, payload)
+    skill_git_invoke_for(capsule_repo, capsule_repo, operation_type, payload)
 }
 
 /// `capsule_repo`: resolución de ELF/WASM bajo la instancia Core. `git_repo`: workspace Git objetivo.
-pub fn invoke_git_manager_for(
+pub fn skill_git_invoke_for(
     capsule_repo: &Path,
     git_repo: &Path,
     operation_type: &str,
     payload: &Value,
 ) -> Result<Value, String> {
-    let req = json!({
-        "operation_type": operation_type,
-        "repository_path": git_repo.canonicalize().unwrap_or_else(|_| git_repo.to_path_buf()).to_string_lossy(),
-        "operation_payload_json": payload,
-    });
-    let stdin_payload = serde_json::to_string(&req).map_err(|e| e.to_string())?;
-
-    fn run_git(
-        capsule_repo: &Path,
-        kind: &str,
-        path: &Path,
-        stdin_payload: &str,
-    ) -> Result<Value, String> {
-        let (stdout, stderr, _) =
-            invoke_capsule_subprocess(capsule_repo, kind, path, stdin_payload)?;
-        if stdout.is_empty() {
-            return Err(if stderr.is_empty() {
-                "git-manager sin salida".into()
-            } else {
-                stderr
-            });
-        }
-        unwrap_git_manager_body(&parse_capsule_stdout(&stdout)?)
-    }
-
-    let (kind, path) = resolve_capsule(capsule_repo, "git-manager", true, "skill")?;
-    if kind == "wasm" {
-        let (stdout, stderr, _) =
-            invoke_capsule_subprocess(capsule_repo, "wasm", &path, &stdin_payload)?;
-        if blob_contains_markers(&format!("{stderr}\n{stdout}"), GIT_MANAGER_NATIVE_FALLBACK_MARKERS)
-        {
-            if let Some(native) = capsule_paths::resolve_capsule_native(capsule_repo, "git-manager") {
-                return run_git(capsule_repo, "native", &native, &stdin_payload);
-            }
-        }
-        if stdout.is_empty() {
-            if blob_contains_markers(&stderr, GIT_MANAGER_NATIVE_FALLBACK_MARKERS) {
-                if let Some(native) =
-                    capsule_paths::resolve_capsule_native(capsule_repo, "git-manager")
-                {
-                    return run_git(capsule_repo, "native", &native, &stdin_payload);
-                }
-            }
-            return Err(if stderr.is_empty() {
-                "git-manager sin salida".into()
-            } else {
-                stderr
-            });
-        }
-        return unwrap_git_manager_body(&parse_capsule_stdout(&stdout)?);
-    }
-    run_git(capsule_repo, "native", &path, &stdin_payload)
+    invoke_git_skill_via_facade(capsule_repo, git_repo, operation_type, payload)
 }
 
 pub fn invoke_shell_executor(
