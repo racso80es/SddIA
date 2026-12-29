@@ -49,9 +49,9 @@ non_blocking_findings:
 - Testigos sddia-invoke re-sellados solo para cerrar source_drift ajeno al blast radius funcional (witness write_genome false).
 - Smoke telemetry-rollup sobre AUT-353 sin pares sellados no ejercita cubos no vacíos; cubierto por tests aut346 mixtos.
 validated_base_sha: a682f9e886c28ee56c9694d337c001c87054aec5
-validated_head_sha: 44343fdd031c0b02ff2f60f9bef77d466e163e03
-validated_tree_sha: e1496b15d4d16443f77d53466b13948d5ed9ed51
-diff_digest: sha256:75fccf37a7435969cdfe5a3745557e233dbd490ab892b29e6cb6bcdab10a2578
+validated_head_sha: a4387c914cfc9dd90136b24dceb2186962c8b9e9
+validated_tree_sha: df3ef16a1297018e99b9036c4d1e55b13e280ab3
+diff_digest: sha256:ad992bac296f2d1ac2bed1e43aa61542938c29bd28f53278f1ab93b83a60d69b
 ---
 
 # Validación — cursor-model-telemetry-seal (`AUT-346`)
