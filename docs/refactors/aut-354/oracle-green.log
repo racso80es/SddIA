@@ -1,9 +1,7 @@
-# oracle-green.log — AUT-354 (verificación fresca Argos post-parche sobre HEAD 777ca912)
+# oracle-green.log — AUT-354 (verificación fresca Argos sobre HEAD 9c75d745)
 
-## Verificación aut354 / AC-1..AC-3 (RUSTFLAGS="-Dwarnings", CARGO_TARGET_DIR=SddIA/target)
-comando: cargo test --manifest-path SddIA/Cargo.toml -p sddia-aduana -p execute-process --lib aut354
-
-execute-process (6 passed; 0 failed; 0 ignored):
+## Oráculos aut354 / AC-1..AC-3 (sddia-qa run-cargo-test --json)
+execute-process --lib aut354: 6 passed; 0 failed; exit 0
 - engine::aut354_oracles::aut354_ac1_retired_shortcuts ... ok
 - engine::aut354_oracles::aut354_ac2_oos_telegram_invoke_tool_capsule_json_intact ... ok
 - engine::aut354_oracles::aut354_ac3_p7_line_budget ... ok
@@ -11,7 +9,7 @@ execute-process (6 passed; 0 failed; 0 ignored):
 - engine::handlers::telegram_fallback::tests::aut354_telegram_facade_success_and_failure ... ok
 - engine::handlers::telegram_fallback::tests::aut354_telegram_missing_capsule_fail_soft ... ok
 
-sddia-aduana (6 passed; 0 failed; 0 ignored):
+sddia-aduana --lib aut354: 6 passed; 0 failed; exit 0
 - engine::invoke_capability::tests::aut354_empty_policies_skip_capsule_rbac_gate ... ok
 - engine::invoke_capability::tests::aut354_finalize_includes_toll_on_stub ... ok
 - engine::invoke_capability::tests::aut354_git_manager_fallback_double_spawn ... ok
@@ -19,22 +17,18 @@ sddia-aduana (6 passed; 0 failed; 0 ignored):
 - engine::invoke_capability::tests::aut354_rbac_allows_git_manager_with_source_control ... ok
 - engine::invoke_capability::tests::aut354_rbac_denies_git_manager_without_source_control ... ok
 
-## Suite completa --lib previa verificada en CI PR #676 (10/10 SUCCESS sobre 777ca912)
-sddia-aduana: 105 passed / 0 failed
-execute-process: 1399 passed (1398 + 1 ignored) / 0 failed
-sddia-qa: 173 passed / 0 failed
-sddia-invoke: 16 passed / 0 failed
+## AC-4 suites --lib (sddia-qa run-cargo-test --json; árbol limpio, sin paralelo)
+sddia-aduana --lib: 105 passed; 0 failed; exit 0
+execute-process --lib: 1398 passed; 0 failed; 1 ignored; exit 0
+sddia-qa --lib: 173 passed; 0 failed; exit 0
 
-## Build selectivo y sellado (write_genome false, write_witness true)
-cargo build -p execute-process -p sddia-qa -p sddia-invoke: debug ok
-cargo build --release -p execute-process -p sddia-qa -p sddia-invoke: ok
-seal-capsules release: count_ok=3 count_err=0 (execute-process, sddia-qa, sddia-invoke)
-seal-capsules debug: count_ok=3 count_err=0
+Nota: run_check no inyecta RUSTFLAGS; CI PR #676 head 9c75d745 ci_green=true (native-build SUCCESS).
 
-## KA-TOR-01 (verificación fresca Argos sobre 777ca912)
+## KA-TOR-01
 verify-compiled-capsules --json: success=true binary_count=42 crate_count=42 missing_count=0 stale_count=0 profiles_checked=[release,debug]
 
-## P7 / blast radius (verificación fresca Argos sobre 777ca912)
-SddIA/sddia-io: 0 bytes diff (origin/main..HEAD)
-sddia-core / sddia-core-memory / lancedb-memory-adapter: sin cambios
-execute-process handlers/: 0 nuevos
+## Git / aduana
+repo-baseline-status: branch=refactor/aut-354 head=9c75d745b20bfa24f4116c89027222f0de0a6df1 merge-base/main=ee3675d01c4c91105fa22666a6edf24e2f882e4d
+porcelain: solo docs/refactors/aut-354/** (sin SddIA/sddia-io)
+verify-process-integrity: OK
+handoff machine: TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO digest=e4af0315cc6738ca445782c94b16d747

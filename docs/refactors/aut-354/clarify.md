@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-354
 created: "2026-12-29"
 process: refactorization
@@ -16,7 +17,7 @@ norm_ref: features-documentation-pattern
 related_refs: ["AUT-338", "AUT-339", "KA-TOR-01"]
 project_slug: core
 open_decisions: 0
-execution_id: "b07cd326-51ca-4132-95ce-1410c0e09da0"
+execution_id: "815d72b6-dc5c-4922-8598-32e4e5464d0f"
 ---
 # Clarificación — aut-354
 
