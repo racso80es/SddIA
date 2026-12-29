@@ -37,7 +37,8 @@ pub use types::friction_cluster::{FrictionClusterConfig, FrictionClusterHitDto};
 pub use types::query::RollupQuery;
 pub use types::report::{
     BlockedPhaseCountDto, FrictionCodeCountDto, FrictionParetoEntryDto, ItemRollupReportDto,
-    LlmUsageRollupDto, PercentileGroupDto, RollupError, RollupReportDto, WindowRollupReportDto,
+    LlmProviderModelBucketDto, LlmUsageRollupDto, PercentileGroupDto, RollupError, RollupReportDto,
+    WindowRollupReportDto,
 };
 pub use types::memory_usage::{
     aggregate_memory_samples, aggregate_memory_samples_with_evidence, anchor_crosses,

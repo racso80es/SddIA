@@ -1,0 +1,37 @@
+# oracle-green.log — AUT-346 (cursor-model-telemetry-seal)
+
+## AC-1 — wrapper Python
+python3 -m py_compile SddIA/scripts/tools/kalma2-agent-runtime-cursor.py: ok
+python3 SddIA/scripts/tools/test_kalma2_runtime_llm_usage.py: 10 passed / 0 failed
+
+## AC-2 — peaje / ledger (aut346)
+execute-process --lib aut346: 4 passed / 0 failed
+sddia-aduana --lib aut346: 4 passed / 0 failed
+
+## AC-3 — rollup aditivo (aut346)
+sddia-telemetry-rollup --lib aut346: 1 passed / 0 failed
+sddia-qa --lib aut346: 2 passed / 0 failed
+
+## AC-5 — suites --lib completas (RUSTFLAGS=-Dwarnings)
+execute-process --lib: 1392 passed / 0 failed / 1 ignored
+sddia-qa --lib: 173 passed / 0 failed
+sddia-telemetry-rollup --lib: 88 passed / 0 failed
+
+## Build blast radius
+cargo build --release -p execute-process -p sddia-qa: ok
+cargo build -p execute-process -p sddia-qa: ok
+cargo build --release -p sddia-invoke (KA-TOR witness refresh): ok
+
+## seal-capsules
+release execute-process+sddia-qa: count_ok=2 count_err=0
+debug execute-process+sddia-qa: count_ok=2 count_err=0
+release sddia-invoke: count_ok=1 (witness)
+debug sddia-invoke: count_ok=1 (witness)
+
+## KA-TOR-01
+verify-compiled-capsules: binary_count==crate_count (42==42), stale_count=0, missing_count=0, success=true, profiles_checked=[release,debug]
+
+## P7 radio
+SddIA/sddia-io: 0 B diff
+handlers execute-process: 0 nuevos
+sddia-core / sddia-core-memory / lancedb-memory-adapter: sin cambios en diff
