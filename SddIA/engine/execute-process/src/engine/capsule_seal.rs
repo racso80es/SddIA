@@ -5,7 +5,7 @@ use super::capsule_paths::{
     compute_capsule_source_digest, discover_binary_crates, load_compiled_capsule_roots,
     locate_capsule_crate_dir, resolve_capsule_genome, write_capsule_witness,
 };
-use super::capsules::invoke_git_manager;
+use super::capsules::skill_git_invoke;
 use super::git_porcelain;
 use crate::envelope::OrchestratorEnvelope;
 use crate::forges::common::patch_genome_source_sha256;
@@ -261,7 +261,7 @@ fn active_diff_paths(repo: &Path, base_branch: &str) -> Result<Vec<String>, Stri
     } else {
         format!("{base_branch}...HEAD")
     };
-    let diff = invoke_git_manager(repo, "diff_name_only", &json!({"ref_spec": ref_spec}))?;
+    let diff = skill_git_invoke(repo, "diff_name_only", &json!({"ref_spec": ref_spec}))?;
     let mut paths: Vec<String> = diff
         .get("files")
         .and_then(|v| v.as_array())
@@ -271,7 +271,7 @@ fn active_diff_paths(repo: &Path, base_branch: &str) -> Result<Vec<String>, Stri
                 .collect()
         })
         .unwrap_or_default();
-    if let Ok(status) = invoke_git_manager(repo, "status", &json!({})) {
+    if let Ok(status) = skill_git_invoke(repo, "status", &json!({})) {
         let stdout = status
             .get("gitStdout")
             .or_else(|| status.get("stdout"))

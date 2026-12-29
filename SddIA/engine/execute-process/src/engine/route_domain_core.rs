@@ -1,7 +1,7 @@
 //! Núcleo orquestador `route-domain-event` nativo (paridad `route_domain_event_core.py`).
 
 use super::actions;
-use super::capsules::{invoke_git_manager, invoke_tool_capsule_json};
+use super::capsules::{invoke_tool_capsule_json, skill_git_invoke};
 use super::ecst_validation::{load_event_class_schemas, validate_ecst_instance};
 use super::project_binding::plan_route_for_repo;
 use super::eda_bus_topology::{
@@ -1592,7 +1592,7 @@ pub(crate) fn ppr_dedupe_hex(branch: &str, head_commit: &str) -> String {
 
 fn resolve_ppr_head_commit(repo: &Path, branch: &str) -> Option<String> {
     for r in [branch.to_string(), format!("refs/heads/{branch}")] {
-        if let Ok(data) = invoke_git_manager(repo, "get_last_commit", &json!({ "ref": r })) {
+        if let Ok(data) = skill_git_invoke(repo, "get_last_commit", &json!({ "ref": r })) {
             if let Some(h) = data
                 .get("commitHash")
                 .or_else(|| data.get("commit_hash"))

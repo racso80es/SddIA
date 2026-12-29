@@ -1,6 +1,6 @@
 //! Inicialización de espacio de trabajo (git-manager + objectives.md).
 
-use super::capsules::invoke_git_manager_for;
+use super::capsules::skill_git_invoke_for;
 use super::cycle_persist::{
     self, ArtifactFsPort, PersistKind, PersistRef, RepoArtifactFs,
 };
@@ -97,7 +97,7 @@ fn pull_base_step(
     base_branch: &str,
     git_steps: &mut Vec<Value>,
 ) -> Result<(), String> {
-    let pull = invoke_git_manager_for(
+    let pull = skill_git_invoke_for(
         repo,
         git_root,
         "pull",
@@ -234,6 +234,18 @@ fn path_in_scope(
     if norm == ".vscode" || norm.starts_with(".vscode/") {
         return true;
     }
+    // AUT-354: peaje `Raw_Execution_Finished` de `skill_git_invoke` anidado (familias fractales + bus local).
+    if norm == ".SddIA" {
+        return true;
+    }
+    if norm.starts_with(".SddIA/") {
+        return true;
+    }
+    for fam in ["telemetry", "orchestration", "domain", "progress"] {
+        if norm == fam || norm.starts_with(&format!("{fam}/")) {
+            return true;
+        }
+    }
     false
 }
 
@@ -253,7 +265,7 @@ fn current_branch_from_branch_list(stdout: &str) -> Option<String> {
 }
 
 fn git_current_branch(capsule_repo: &Path, git_repo: &Path) -> Result<Option<String>, String> {
-    let status = invoke_git_manager_for(capsule_repo, git_repo, "status", &json!({}))?;
+    let status = skill_git_invoke_for(capsule_repo, git_repo, "status", &json!({}))?;
     let stdout = status
         .get("gitStdout")
         .or_else(|| status.get("stdout"))
@@ -267,7 +279,7 @@ fn git_current_branch(capsule_repo: &Path, git_repo: &Path) -> Result<Option<Str
             return Ok(Some(b.trim().to_string()));
         }
     }
-    let list = invoke_git_manager_for(capsule_repo, git_repo, "branch_list", &json!({}))?;
+    let list = skill_git_invoke_for(capsule_repo, git_repo, "branch_list", &json!({}))?;
     let list_out = list
         .get("gitStdout")
         .or_else(|| list.get("stdout"))
@@ -309,7 +321,7 @@ fn local_branch_exists(
     git_repo: &Path,
     branch_name: &str,
 ) -> Result<bool, String> {
-    let list = invoke_git_manager_for(capsule_repo, git_repo, "branch_list", &json!({}))?;
+    let list = skill_git_invoke_for(capsule_repo, git_repo, "branch_list", &json!({}))?;
     let branches = list.get("branches").and_then(|v| v.as_array()).ok_or_else(|| {
         "local_branch_exists: branch_list response missing or invalid branches field".to_string()
     })?;
@@ -326,7 +338,7 @@ fn git_ref_commit_oid(
     git_repo: &Path,
     ref_name: &str,
 ) -> Result<String, String> {
-    let data = invoke_git_manager_for(
+    let data = skill_git_invoke_for(
         capsule_repo,
         git_repo,
         "get_last_commit",
@@ -404,7 +416,7 @@ fn rollback_stranded_work_branch(
 ) -> Result<(), String> {
     if let Some(prior) = prior_branch {
         if prior != branch_name {
-            invoke_git_manager_for(
+            skill_git_invoke_for(
                 capsule_repo,
                 git_repo,
                 "checkout",
@@ -413,7 +425,7 @@ fn rollback_stranded_work_branch(
         }
     }
     if !resume_requested(inputs) && !branch_existed {
-        invoke_git_manager_for(
+        skill_git_invoke_for(
             capsule_repo,
             git_repo,
             "delete_branch",
@@ -429,7 +441,7 @@ fn checkout_work_branch(
     git_repo: &Path,
     branch_name: &str,
 ) -> Result<Value, String> {
-    let created = invoke_git_manager_for(
+    let created = skill_git_invoke_for(
         capsule_repo,
         git_repo,
         "checkout",
@@ -438,7 +450,7 @@ fn checkout_work_branch(
     match created {
         Ok(r) => Ok(json!({"op": "checkout_feature", "result": r})),
         Err(create_err) => {
-            let existing = invoke_git_manager_for(
+            let existing = skill_git_invoke_for(
                 capsule_repo,
                 git_repo,
                 "checkout",
@@ -466,7 +478,7 @@ fn dirty_paths_outside_scope(
         return Ok(vec![]);
     }
     let status =
-        super::capsules::invoke_git_manager_for(capsule_repo, git_repo, "status", &json!({}))?;
+        super::capsules::skill_git_invoke_for(capsule_repo, git_repo, "status", &json!({}))?;
     let stdout = status
         .get("gitStdout")
         .or_else(|| status.get("stdout"))
@@ -812,7 +824,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 },
             }));
         } else {
-            let fetch = invoke_git_manager_for(
+            let fetch = skill_git_invoke_for(
                 repo,
                 git_root,
                 "fetch",
@@ -820,7 +832,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             )?;
             git_steps.push(json!({"op": "fetch", "result": fetch}));
 
-            let checkout_base = invoke_git_manager_for(
+            let checkout_base = skill_git_invoke_for(
                 repo,
                 git_root,
                 "checkout",
@@ -847,7 +859,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 branch_existed,
             )? {
                 // El alta inicial nació del HEAD previo al pull. Se recrea sobre la base ya actualizada.
-                let deleted = invoke_git_manager_for(
+                let deleted = skill_git_invoke_for(
                     repo,
                     git_root,
                     "delete_branch",

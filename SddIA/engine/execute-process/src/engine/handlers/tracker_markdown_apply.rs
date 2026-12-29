@@ -1,7 +1,7 @@
 //! Handler `tracker-markdown-apply` — réplica local del ítem remoto.
 
 use super::super::actions::try_run_native;
-use super::super::capsules::{invoke_git_manager_for, invoke_tool_for_process};
+use super::super::capsules::{invoke_tool_for_process, skill_git_invoke_for};
 use super::super::project_binding::{self, DoneGate, TrackerConfig};
 use super::super::route_domain_core::materialize_pending_domain_event;
 use crate::envelope::OrchestratorEnvelope;
@@ -267,7 +267,7 @@ fn persist_git(
             "files": rel_paths,
         }));
     }
-    let checkout = invoke_git_manager_for(
+    let checkout = skill_git_invoke_for(
         repo,
         repo,
         "checkout",
@@ -282,7 +282,7 @@ fn persist_git(
             checkout.get("error").and_then(|v| v.as_str()).unwrap_or("?")
         ));
     }
-    let commit = invoke_git_manager_for(
+    let commit = skill_git_invoke_for(
         repo,
         repo,
         "commit",

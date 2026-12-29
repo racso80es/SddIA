@@ -9,6 +9,7 @@ pub mod capsule_seal;
 pub mod capsule_digest;
 pub mod capsule_paths;
 pub mod capsules;
+pub mod process_invoke_scope;
 pub mod git_porcelain;
 pub mod daemons;
 pub mod apto_coherence;
@@ -165,6 +166,11 @@ pub fn run_process(
 ) -> Result<OrchestratorEnvelope, String> {
     ports_orchestrator::boot_aduana_ports();
     let (canonical, process_def, phases) = load_process_def(repo, process_name)?;
+    let _process_invoke_guard = process_invoke_scope::ProcessInvokeGuard::new(
+        canonical.clone(),
+        process_def.clone(),
+        process_inputs.clone(),
+    );
 
     if let Err(deny) =
         domain_authority::assert_process_allowed(repo, &canonical, process_inputs)
@@ -420,3 +426,6 @@ pub fn run_process(
 
     residual_runner::run(repo, &canonical, &process_def, &phases, process_inputs)
 }
+
+#[cfg(test)]
+mod aut354_oracles;

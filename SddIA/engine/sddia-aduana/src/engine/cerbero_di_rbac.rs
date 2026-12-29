@@ -423,6 +423,55 @@ pub fn write_cerbero_di_dead_letter(
     let _ = ports::ports().publish_dead_letter(repo, &payload, err.message.as_str());
 }
 
+/// Contextos `context` del genoma de una cápsula (`skill:name` / `tool:name`).
+pub fn read_capsule_context_policies(repo: &Path, kind_label: &str, name: &str) -> Vec<String> {
+    let entity_id = format!("{kind_label}:{name}");
+    provider_fs_path(repo, &entity_id)
+        .and_then(|p| parse_frontmatter(&p).ok())
+        .map(|fm| yaml_contexts(&fm))
+        .unwrap_or_default()
+}
+
+/// Cerbero de contexto de cápsula (AUT-354): independiente del payload DI.
+pub fn validate_capsule_context_rbac(
+    repo: &Path,
+    kind_label: &str,
+    name: &str,
+    requester_policies: &[String],
+) -> Result<(), CerberoDiError> {
+    if env_skip() {
+        return Ok(());
+    }
+    let entity_id = format!("{kind_label}:{name}");
+    if is_entity_revoked(repo, &entity_id).map_err(|e| CerberoDiError {
+        code: CerberoDiCode::ConfigError,
+        message: e,
+    })? {
+        return Err(CerberoDiError {
+            code: CerberoDiCode::EntityRevoked,
+            message: format!("entidad '{entity_id}' revocada en revoked_entities"),
+        });
+    }
+    let path = provider_fs_path(repo, &entity_id).ok_or_else(|| CerberoDiError {
+        code: CerberoDiCode::ConfigError,
+        message: format!("genoma no resoluble: {entity_id}"),
+    })?;
+    let fm = parse_frontmatter(&path).map_err(|e| CerberoDiError {
+        code: CerberoDiCode::ConfigError,
+        message: e,
+    })?;
+    let contexts = yaml_contexts(&fm);
+    if !provider_allowed_for_requester(&entity_id, &contexts, requester_policies) {
+        return Err(CerberoDiError {
+            code: CerberoDiCode::RbacDenied,
+            message: format!(
+                "RBAC deny: capsule '{entity_id}' context={contexts:?} ∉ requester={requester_policies:?}"
+            ),
+        });
+    }
+    Ok(())
+}
+
 /// Valida RBAC Cerbero sobre proveedores resueltos. `Ok(())` si skip, sin bindings, o allow.
 pub fn validate_di_rbac(
     repo: &Path,

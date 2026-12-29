@@ -212,6 +212,8 @@ mod tests {
 
     #[test]
     fn provider_usage_from_runtime_response() {
+        let ports_impl = std::sync::Arc::new(crate::engine::ports::test_ports::TestAduanaPorts::default());
+        crate::engine::ports::install_ports_for_test(ports_impl);
         let state = json!({
             "execution_id": "11111111-1111-4111-8111-111111111111",
             "phase_reports": [{

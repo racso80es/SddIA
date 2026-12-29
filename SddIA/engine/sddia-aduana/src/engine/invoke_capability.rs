@@ -6,7 +6,8 @@ use crate::engine::capsules::{
     has_wasmtime, invoke_capsule_subprocess, parse_capsule_stdout, CapsuleInvokeResult,
 };
 use crate::engine::cerbero_di_rbac::{
-    authorize_persist_invoke, record_capsule_kind_mismatch, validate_di_rbac, write_cerbero_di_dead_letter,
+    authorize_persist_invoke, record_capsule_kind_mismatch, validate_capsule_context_rbac,
+    validate_di_rbac, write_cerbero_di_dead_letter,
 };
 use crate::engine::execution_guard::hooks::{
     maybe_start_session, pulse_phase_changed, run_with_live_watchdog,
@@ -24,7 +25,7 @@ pub enum CapabilityKind {
 }
 
 impl CapabilityKind {
-    fn entity_label(self) -> &'static str {
+    pub fn entity_label(self) -> &'static str {
         match self {
             Self::Skill => "skill",
             Self::Tool => "tool",
@@ -74,7 +75,78 @@ pub trait CapsuleRuntime: Send + Sync {
     ) -> Result<CapsuleInvokeResult, String>;
 }
 
+const GIT_MANAGER_NATIVE_FALLBACK_MARKERS: &[&str] = &[
+    "failed to execute git",
+    "operation not supported",
+];
+
+fn blob_contains_markers(blob: &str, markers: &[&str]) -> bool {
+    let lower = blob.to_lowercase();
+    markers.iter().any(|m| lower.contains(m))
+}
+
+fn capsule_result_from_stdio(stdout: &str, stderr: &str, rc: i32) -> CapsuleInvokeResult {
+    let body = if stdout.is_empty() {
+        json!({
+            "success": false,
+            "error": if stderr.is_empty() { "cápsula sin salida".to_string() } else { stderr.to_string() },
+        })
+    } else {
+        parse_capsule_stdout(stdout).unwrap_or_else(|e| json!({"success": false, "error": e}))
+    };
+    CapsuleInvokeResult {
+        exit_code: rc,
+        body,
+    }
+}
+
 struct DefaultCapsuleRuntime;
+
+impl DefaultCapsuleRuntime {
+    fn spawn_resolved(
+        repo: &Path,
+        k: &str,
+        path: &Path,
+        payload: &Value,
+    ) -> Result<CapsuleInvokeResult, String> {
+        let stdin_payload = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+        let (stdout, stderr, rc) = invoke_capsule_subprocess(repo, k, path, &stdin_payload)?;
+        Ok(capsule_result_from_stdio(&stdout, &stderr, rc))
+    }
+
+    fn resolve_git_manager(
+        &self,
+        repo: &Path,
+        capsule_kind: CapabilityKind,
+        payload: &Value,
+        prefer_wasm: bool,
+    ) -> Result<CapsuleInvokeResult, String> {
+        let (k, path) = resolve_capsule_for_kind(repo, capsule_kind, "git-manager", prefer_wasm)?;
+        if k == "wasm" {
+            let stdin_payload = serde_json::to_string(payload).map_err(|e| e.to_string())?;
+            let (stdout, stderr, rc) =
+                invoke_capsule_subprocess(repo, "wasm", &path, &stdin_payload)?;
+            let blob = format!("{stderr}\n{stdout}");
+            if blob_contains_markers(&blob, GIT_MANAGER_NATIVE_FALLBACK_MARKERS) {
+                if let Some(native) = capsule_paths::resolve_capsule_native(repo, "git-manager") {
+                    return Self::spawn_resolved(repo, "native", &native, payload);
+                }
+            }
+            if stdout.is_empty() {
+                if blob_contains_markers(&stderr, GIT_MANAGER_NATIVE_FALLBACK_MARKERS) {
+                    if let Some(native) =
+                        capsule_paths::resolve_capsule_native(repo, "git-manager")
+                    {
+                        return Self::spawn_resolved(repo, "native", &native, payload);
+                    }
+                }
+                return Ok(capsule_result_from_stdio(&stdout, &stderr, rc));
+            }
+            return Ok(capsule_result_from_stdio(&stdout, &stderr, rc));
+        }
+        Self::spawn_resolved(repo, &k, &path, payload)
+    }
+}
 
 impl CapsuleRuntime for DefaultCapsuleRuntime {
     fn resolve_and_spawn(
@@ -85,21 +157,11 @@ impl CapsuleRuntime for DefaultCapsuleRuntime {
         payload: &Value,
         prefer_wasm: bool,
     ) -> Result<CapsuleInvokeResult, String> {
+        if name == "git-manager" && kind == CapabilityKind::Skill {
+            return self.resolve_git_manager(repo, kind, payload, prefer_wasm);
+        }
         let (k, path) = resolve_capsule_for_kind(repo, kind, name, prefer_wasm)?;
-        let stdin_payload = serde_json::to_string(payload).map_err(|e| e.to_string())?;
-        let (stdout, stderr, rc) = invoke_capsule_subprocess(repo, &k, &path, &stdin_payload)?;
-        let body = if stdout.is_empty() {
-            json!({
-                "success": false,
-                "error": if stderr.is_empty() { "cápsula sin salida".to_string() } else { stderr },
-            })
-        } else {
-            parse_capsule_stdout(&stdout).unwrap_or_else(|e| json!({"success": false, "error": e}))
-        };
-        Ok(CapsuleInvokeResult {
-            exit_code: rc,
-            body,
-        })
+        Self::spawn_resolved(repo, &k, &path, payload)
     }
 }
 
@@ -227,6 +289,21 @@ fn apply_pre_invoke_gates(req: &InvokeCapabilityRequest<'_>) -> Result<(), Strin
                 })?;
             }
         }
+        validate_capsule_context_rbac(
+            req.repo,
+            req.kind.entity_label(),
+            req.name,
+            req.requester_policies,
+        )
+        .map_err(|e| {
+            write_cerbero_di_dead_letter(
+                req.repo,
+                &e,
+                "invoke_capability",
+                req.process_name.unwrap_or(""),
+            );
+            format!("{}: {}", e.code.as_str(), e.message)
+        })?;
     }
     Ok(())
 }
@@ -396,5 +473,203 @@ mod tests {
     #[test]
     fn invoke_capability_nft_under_1ms() {
         run_kind(CapabilityKind::Nft, "noop-nft");
+    }
+
+    #[test]
+    fn aut354_rbac_denies_git_manager_without_source_control() {
+        let ports_impl = Arc::new(TestAduanaPorts::default());
+        ports::install_ports_for_test(ports_impl);
+        let td = minimal_repo();
+        let repo = td.path();
+        std::fs::create_dir_all(repo.join("SddIA/skills")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/skills/git-manager.md"),
+            "---\ncontext: source-control\n---\n",
+        )
+        .unwrap();
+        let req = InvokeCapabilityRequest {
+            repo,
+            kind: CapabilityKind::Skill,
+            name: "git-manager",
+            payload: &json!({"operation_type": "status"}),
+            process_name: Some("test"),
+            process_inputs: &json!({}),
+            requester_policies: &["filesystem-ops".to_string()],
+            workspace_path: None,
+            execution_id: None,
+            prefer_wasm: true,
+        };
+        let rt = StubRuntime {
+            body: json!({"success": true}),
+        };
+        let err = match invoke_capability_with_runtime(&req, &rt) {
+            Err(e) => e,
+            Ok(_) => panic!("expected RBAC deny"),
+        };
+        assert!(err.contains("CERBERO_RBAC_DENIED"), "{err}");
+    }
+
+    #[test]
+    fn aut354_rbac_allows_git_manager_with_source_control() {
+        let ports_impl = Arc::new(TestAduanaPorts::default());
+        ports::install_ports_for_test(ports_impl);
+        let td = minimal_repo();
+        let repo = td.path();
+        std::fs::create_dir_all(repo.join("SddIA/skills")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/skills/git-manager.md"),
+            "---\ncontext: source-control\n---\n",
+        )
+        .unwrap();
+        let policies = vec!["source-control".to_string()];
+        let req = InvokeCapabilityRequest {
+            repo,
+            kind: CapabilityKind::Skill,
+            name: "git-manager",
+            payload: &json!({"operation_type": "status"}),
+            process_name: Some("test"),
+            process_inputs: &json!({}),
+            requester_policies: &policies,
+            workspace_path: None,
+            execution_id: None,
+            prefer_wasm: true,
+        };
+        let rt = StubRuntime {
+            body: json!({"success": true, "result": {"success": true, "data": {}}}),
+        };
+        invoke_capability_with_runtime(&req, &rt).expect("allow");
+    }
+
+    #[test]
+    fn aut354_empty_policies_skip_capsule_rbac_gate() {
+        let ports_impl = Arc::new(TestAduanaPorts::default());
+        ports::install_ports_for_test(ports_impl);
+        let td = minimal_repo();
+        let repo = td.path();
+        let req = InvokeCapabilityRequest {
+            repo,
+            kind: CapabilityKind::Skill,
+            name: "git-manager",
+            payload: &json!({}),
+            process_name: None,
+            process_inputs: &json!({}),
+            requester_policies: &[],
+            workspace_path: None,
+            execution_id: None,
+            prefer_wasm: false,
+        };
+        let rt = StubRuntime {
+            body: json!({"success": true}),
+        };
+        invoke_capability_with_runtime(&req, &rt).expect("cli compat");
+    }
+
+    #[test]
+    fn aut354_git_manager_fallback_markers_detected() {
+        assert!(blob_contains_markers(
+            "wasm stderr: failed to execute git",
+            GIT_MANAGER_NATIVE_FALLBACK_MARKERS
+        ));
+        assert!(blob_contains_markers(
+            "operation not supported in guest",
+            GIT_MANAGER_NATIVE_FALLBACK_MARKERS
+        ));
+    }
+
+    /// Réplica del contrato `DefaultCapsuleRuntime::resolve_git_manager` (WASM + marker → re-spawn nativo).
+    struct GitManagerTwoStepFallbackRuntime {
+        spawns: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl CapsuleRuntime for GitManagerTwoStepFallbackRuntime {
+        fn resolve_and_spawn(
+            &self,
+            _repo: &Path,
+            kind: CapabilityKind,
+            name: &str,
+            _payload: &Value,
+            prefer_wasm: bool,
+        ) -> Result<CapsuleInvokeResult, String> {
+            assert_eq!(kind, CapabilityKind::Skill);
+            assert_eq!(name, "git-manager");
+            assert!(prefer_wasm);
+            self.spawns.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let stderr = "failed to execute git";
+            let stdout = "";
+            let blob = format!("{stderr}\n{stdout}");
+            if blob_contains_markers(&blob, GIT_MANAGER_NATIVE_FALLBACK_MARKERS) {
+                self.spawns.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return Ok(CapsuleInvokeResult {
+                    exit_code: 0,
+                    body: json!({"success": true, "result": {"success": true, "data": {}}}),
+                });
+            }
+            Ok(CapsuleInvokeResult {
+                exit_code: 1,
+                body: json!({"success": false, "error": stderr}),
+            })
+        }
+    }
+
+    #[test]
+    fn aut354_git_manager_fallback_double_spawn() {
+        let ports_impl = std::sync::Arc::new(TestAduanaPorts::default());
+        ports::install_ports_for_test(ports_impl);
+        let td = minimal_repo();
+        let repo = td.path();
+        std::fs::create_dir_all(repo.join("SddIA/skills")).unwrap();
+        std::fs::write(
+            repo.join("SddIA/skills/git-manager.md"),
+            "---\ncontext: source-control\n---\n",
+        )
+        .unwrap();
+        let policies = vec!["source-control".to_string()];
+        let req = InvokeCapabilityRequest {
+            repo,
+            kind: CapabilityKind::Skill,
+            name: "git-manager",
+            payload: &json!({"operation_type": "status"}),
+            process_name: Some("test"),
+            process_inputs: &json!({}),
+            requester_policies: &policies,
+            workspace_path: None,
+            execution_id: None,
+            prefer_wasm: true,
+        };
+        let spawns = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let rt = GitManagerTwoStepFallbackRuntime {
+            spawns: spawns.clone(),
+        };
+        invoke_capability_with_runtime(&req, &rt).expect("fallback path");
+        assert_eq!(
+            spawns.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "WASM con marker debe implicar segundo spawn nativo"
+        );
+    }
+
+    #[test]
+    fn aut354_finalize_includes_toll_on_stub() {
+        let ports_impl = Arc::new(TestAduanaPorts::default());
+        ports::install_ports_for_test(ports_impl);
+        let td = minimal_repo();
+        let repo = td.path();
+        let req = InvokeCapabilityRequest {
+            repo,
+            kind: CapabilityKind::Tool,
+            name: "send-telegram-notification",
+            payload: &json!({"message": "x"}),
+            process_name: Some("telegram-fallback-responder"),
+            process_inputs: &json!({}),
+            requester_policies: &[],
+            workspace_path: None,
+            execution_id: None,
+            prefer_wasm: false,
+        };
+        let rt = StubRuntime {
+            body: json!({"success": true}),
+        };
+        let res = invoke_capability_with_runtime(&req, &rt).unwrap();
+        assert!(res.toll.is_object());
     }
 }

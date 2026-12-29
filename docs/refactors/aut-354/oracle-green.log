@@ -1,0 +1,27 @@
+# oracle-green.log — AUT-354 (impl IDE pre-resume-execution)
+
+## cargo test --lib (RUSTFLAGS=-Dwarnings, CARGO_TARGET_DIR=SddIA/target)
+sddia-aduana: 104 passed / 0 failed
+execute-process: 1396 passed / 0 failed / 1 ignored
+sddia-qa: 173 passed / 0 failed
+sddia-invoke: 16 passed / 0 failed
+
+aut354_oracles: aut354_ac1_retired_shortcuts, aut354_ac3_p7_line_budget, aut354_unwrap_git_manager_preserves_offline_and_errors — ok
+aut354 aduana: RBAC deny/allow, empty policies, fallback markers, toll — ok
+aut354 telegram_fallback: missing capsule fail-soft — ok
+
+## Build selectivo
+cargo build -p execute-process -p sddia-qa -p sddia-invoke: debug ok
+cargo build --release -p execute-process -p sddia-qa -p sddia-invoke: ok
+
+## seal-capsules (write_genome false, write_witness true)
+release: count_ok=3 count_err=0 (execute-process, sddia-qa, sddia-invoke)
+debug: count_ok=3 count_err=0
+
+## KA-TOR-01
+verify-compiled-capsules --json: success=true binary_count=42 crate_count=42 missing_count=0 stale_count=0 profiles_checked=[release,debug]
+
+## P7 / blast radius
+SddIA/sddia-io: 0 bytes diff
+sddia-core / sddia-core-memory / lancedb-memory-adapter: sin cambios
+execute-process handlers/: 0 nuevos
