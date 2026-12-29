@@ -48,57 +48,6 @@ checks:
   DOC_EXECUTION: APTO
   DOC_ORACLE_RED: APTO
   DOC_ORACLE_GREEN: APTO
-oracle_evidence:
-  oracle_red_log: docs/features/memory-batch-embed-lazy-port/oracle-red.log
-  oracle_green_log: docs/features/memory-batch-embed-lazy-port/oracle-green.log
-  argos_gemini_http_embed_lib: 10 passed; 0 failed (incl. ac1_embed_batch_posts_batch_embed_contents, ac1_embed_batch_chunks_over_100, ac1_embed_batch_respects_configured_chunk, ac1_embed_batch_l2_normalizes_each_vector, ac1_embed_batch_retries_http_429, ac1_embed_batch_rejects_cardinality_or_dim)
-  argos_lancedb_evolution_lib: 13 passed; 0 failed (incl. ac2_reindex_uses_embed_batch, ac2_reindex_resumes_after_partial_batch, reindex_embeddings_selective_dry_run_idempotent_preserves_fields)
-  argos_lancedb_atoms_lib: 13 passed; 0 failed (incl. ac2_reindex_uses_embed_batch, ac2_reindex_resumes_after_partial_batch)
-  argos_lancedb_thought_lib: 11 passed; 0 failed (incl. ac2_reindex_uses_embed_batch, ac2_reindex_resumes_after_partial_batch)
-  argos_lancedb_preferences_lib: 12 passed; 0 failed (incl. ac2_reindex_uses_embed_batch, ac2_reindex_resumes_after_partial_batch)
-  argos_lancedb_memory_adapter_lib: 24 passed; 0 failed (incl. ac3_compact_and_status_succeed_without_provider_or_key, ac3_reindex_still_requires_provider)
-  argos_ac4_lib_total: 83 passed; 0 failed (10+13+13+11+12+24) re-ejecución Argos crate a crate
-  rust_warning_gate: SddIA/.cargo/config.toml rustflags=-Dwarnings; --lib exit 0 sin warnings rustc en stderr_tail
-  verify_process_integrity: OK (Argos re-ejecutó sddia-qa)
-  verify_tools_index: findings_count=0 success=true (Argos re-ejecutó)
-  verify_compiled_capsules: binary_count=42 crate_count=42 stale_count=0 missing_count=0 success=true (Argos re-ejecutó post tests)
-  ka_tor_01: binary_count==crate_count; stale_count=0; missing_count=0; success=true
-  audit_eda_coverage: orphan_count=0 (Argos re-ejecutó --scan)
-  gate_no_env_bypass: OK (408 ficheros; violation_count=0; Argos re-ejecutó)
-  gate_entity_no_anemia: OK (if-touched; scanned=1; violation_count=0)
-  dcc_pre_pr_suite: no materializado; bash run-dcc-pre-pr-validation-suite.sh denegado por whitelist CERBERO_DENY
-  verify_diff_digest: ok=false; falta campo de sello validated_base_sha en validacion previa Tekton; head 99d2d2b1 merge_base e768936f; Argos no inventa tree SHA ni diff_digest
-git_changes:
-  branch: feat/memory-batch-embed-lazy-port
-  base: main
-  source: mcp-sddia-workspace-server.git_status+evidence-bridge+sddia-qa-repo-baseline-status+sddia-qa-gate-evolution-range+sddia-qa-verify-diff-digest
-  head_sha: 99d2d2b19b54bdede8b0aa99f1f814e3efd58f5c
-  head_short: 99d2d2b1
-  merge_base: e768936f342a15f500c779177c1edce6614f5625
-  porcelain_count: 2
-  porcelain_truncated: false
-  paths_observed_delivery:
-  - SddIA/tools/gemini-http-embed/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_evolution_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_atoms_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_thought_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_preferences_repo/src/lib.rs
-  - SddIA/tools/lancedb-memory-adapter/src/lib.rs
-  - SddIA/tools/lancedb-memory-adapter.md
-  - docs/audits/AUT-353.md
-  - docs/features/memory-batch-embed-lazy-port/
-  porcelain_observed:
-  - ' M SddIA/core/eda-coverage.json'
-  - ' M docs/features/memory-batch-embed-lazy-port/_agent_handoff.md'
-gate_evolution_range_material:
-  - SddIA/infrastructure/adapters/lancedb_atoms_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_evolution_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_preferences_repo/src/lib.rs
-  - SddIA/infrastructure/adapters/lancedb_thought_repo/src/lib.rs
-  - SddIA/tools/gemini-http-embed/src/lib.rs
-  - SddIA/tools/lancedb-memory-adapter.md
-  - SddIA/tools/lancedb-memory-adapter/src/lib.rs
-blocking_findings: []
 non_blocking_findings:
 - 'Argos no materializó stdout de git-manager diff origin/main -- SddIA/sddia-io/ ni SddIA/core/memory/; git denegado por whitelist. Porcelain MCP y repo-baseline-status no listan esos paths. gate-evolution --range no los reporta como material. EmbeddingPort::embed_batch default secuencial intacto.'
 - oracle-green.log es resumen T4 host; no es stdout de run-dcc-pre-pr-validation-suite.sh. Argos no pudo re-ejecutar DCC (bash fuera de whitelist).
@@ -112,7 +61,7 @@ non_blocking_findings:
 - Porcelain sin docs/todos/** de autoría ilegítima; pending/ vacío; kitchen/historias/DeudaTecnica sin semillas AUT-353; Argos 0 writes KM.
 - handlers/mod.rs lista 32 pub mod; execute-process Cargo.toml 26 deps. P7: 0 handlers nuevos observados; porcelain sin execute-process.
 validated_base_sha: e768936f342a15f500c779177c1edce6614f5625
-validated_head_sha: 99d2d2b19b54bdede8b0aa99f1f814e3efd58f5c
+validated_head_sha: 30dee306c4b42cf961a48254a707f14fb73b28cd
 ---
 
 # Validación — memory-batch-embed-lazy-port (`AUT-353`)
