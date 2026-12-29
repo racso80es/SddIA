@@ -65,8 +65,10 @@ non_blocking_findings:
 - DOCS_AUDITS_AUT351_OUTSIDE_DOCS_FIXES
 - APTO_COHERENCE_PARALLEL_FLAKE_SERIAL_GREEN
 validated_base_sha: f412d51328f738c7f68ff0aa64e7ef81546718cd
-validated_head_sha: 510646cf22354930e4fb5d09c4ff587d006f052e
+validated_head_sha: f21ed1bc92911361094136e79c12d4f4827d5acf
 execution_id: d460862a-1850-4a1a-8963-5089d5da6764
+validated_tree_sha: 78d586fc5c6188595834de6ead117f344156dccf
+diff_digest: sha256:5bf82fe952547c66f4f0fe5c5d4258dd833f89fb827a06d14605bf4713c2998d
 ---
 
 # Validación — AUT-351 (Argos / Verificación)
