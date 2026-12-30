@@ -1,6 +1,6 @@
 //! Proyección de cierre: anomalías recovered → episodic_memory; co-activación → capability_usage; dominio SE.
 
-use super::capsules::invoke_tool_capsule_json;
+use super::capsules::{invoke_tool_capsule_json, tool_invoke_error_message};
 use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
 use super::workspace::load_paths_config;
 use serde_json::{json, Value};
@@ -24,6 +24,8 @@ pub const COLL_EPISODIC: &str = "episodic_memory";
 pub const COLL_CAPABILITY: &str = "capability_usage";
 
 const LANCEDB_STORE_DEFAULT: &str = ".SddIA/vector_store/lancedb";
+const UPSERT_STORAGE_FALLBACK: &str = "atoms.upsert capsule failed";
+const DA2_CONTEXT_MAX_CHARS: usize = 512;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct PassiveCoactivationItem {
@@ -80,6 +82,68 @@ fn store_key_is_absolute_host(raw: &str) -> bool {
 fn path_token_is_relative(rel: &str) -> bool {
     let t = rel.trim();
     !t.is_empty() && !store_key_is_absolute_host(t)
+}
+
+fn looks_like_windows_abs_path(tok: &str) -> bool {
+    let b = tok.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
+fn token_looks_sensitive(tok: &str) -> bool {
+    let lower = tok.to_ascii_lowercase();
+    lower.starts_with("bearer")
+        || lower.starts_with("sk-")
+        || lower.starts_with("token=")
+        || lower.starts_with("apikey=")
+}
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut t = s[..end].to_string();
+    t.push('…');
+    t
+}
+
+/// Sanitiza contexto DA-2 de cápsula: rutas absolutas/secretos → redacción; tope UTF-8 seguro.
+fn sanitize_da2_capsule_context(raw: &str) -> String {
+    let replaced: Vec<String> = raw
+        .split_whitespace()
+        .map(|tok| {
+            if store_key_is_absolute_host(tok)
+                || looks_like_windows_abs_path(tok)
+                || (tok.starts_with('/') && tok.matches('/').count() >= 2)
+            {
+                "[path]".to_string()
+            } else if token_looks_sensitive(tok) {
+                "[redacted]".to_string()
+            } else {
+                tok.to_string()
+            }
+        })
+        .collect();
+    let mut out = replaced.join(" ");
+    out = truncate_utf8_bytes(&out, DA2_CONTEXT_MAX_CHARS);
+    if out.trim().is_empty() {
+        UPSERT_STORAGE_FALLBACK.to_string()
+    } else {
+        out
+    }
+}
+
+fn map_upsert_invoke_err(e: String) -> CognitiveMemoryError {
+    CognitiveMemoryError::Storage(sanitize_da2_capsule_context(&e))
+}
+
+fn map_upsert_capsule_exit(exit_code: i32, body: &Value) -> CognitiveMemoryError {
+    let msg = tool_invoke_error_message(body);
+    let raw = format!("atoms.upsert exit_code={exit_code} {msg}");
+    CognitiveMemoryError::Storage(sanitize_da2_capsule_context(&raw))
 }
 
 struct CapsuleCognitiveMemoryPort {
@@ -147,11 +211,9 @@ impl CognitiveMemoryPort for CapsuleCognitiveMemoryPort {
             }
         });
         let cap = invoke_tool_capsule_json(&self.repo, &self.tool_id, &body, false)
-            .map_err(CognitiveMemoryError::InjectedFault)?;
+            .map_err(map_upsert_invoke_err)?;
         if cap.exit_code != 0 {
-            return Err(CognitiveMemoryError::InjectedFault(
-                "atoms.upsert capsule failed".into(),
-            ));
+            return Err(map_upsert_capsule_exit(cap.exit_code, &cap.body));
         }
         let result = cap.body.get("result").cloned().unwrap_or_else(|| json!({}));
         Ok(UpsertAtomResult {
@@ -625,7 +687,7 @@ pub fn run_close_projections_fail_soft(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sddia_core::ports::cognitive_memory::memory_mock::InMemoryMemoryMock;
+    use sddia_core::ports::cognitive_memory::memory_mock::{FaultInjection, InMemoryMemoryMock};
     use sddia_io::{
         AnomalyRecord, FrictionCodeDto, FrictionOrigin, FrictionSeverity, AnomalyStatus,
     };
@@ -753,5 +815,109 @@ mod tests {
         let snap = build_passive_coactivation_snapshot("exec-9", &state, &[]);
         assert!(snap.items.iter().any(|i| i.kind == "capsule"));
         assert!(snap.items.iter().any(|i| i.kind == "file"));
+    }
+
+    fn aut358_min_atom() -> MemoryAtom {
+        MemoryAtom {
+            id: "aut358-min".into(),
+            atom_id: Some("aut358-min".into()),
+            namespace: NS_NATIVE.to_string(),
+            trust_tier: TrustTier::CoreSovereign,
+            payload: json!({"k": "v"}),
+            updated_at_unix_s: 1,
+            domain: None,
+            collection: Some(COLL_EPISODIC.to_string()),
+            status: Some(STATUS_ACTIVE.to_string()),
+            superseded_by: None,
+        }
+    }
+
+    fn aut358_storage_ctx(err: &CognitiveMemoryError) -> &str {
+        match err {
+            CognitiveMemoryError::Storage(s) => s.as_str(),
+            other => panic!("expected Storage, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn aut358_upsert_missing_capsule_maps_storage() {
+        let td = tempfile::tempdir().unwrap();
+        let port = CapsuleCognitiveMemoryPort::new(
+            td.path().to_path_buf(),
+            "lancedb-memory-adapter".into(),
+        );
+        let err = port
+            .upsert_atom(UpsertAtomRequest {
+                atom: aut358_min_atom(),
+            })
+            .unwrap_err();
+        assert!(
+            matches!(err, CognitiveMemoryError::Storage(_)),
+            "expected Storage, got {err:?}"
+        );
+        assert!(
+            !err.to_string().starts_with("injected fault"),
+            "Display must not start with injected fault: {err}"
+        );
+    }
+
+    #[test]
+    fn aut358_upsert_exit_maps_storage_with_tool_message() {
+        let body = json!({"error": "lance lock"});
+        let err = map_upsert_capsule_exit(7, &body);
+        assert!(matches!(err, CognitiveMemoryError::Storage(_)));
+        let ctx = aut358_storage_ctx(&err);
+        assert!(ctx.contains('7'), "missing exit_code in {ctx}");
+        assert!(ctx.contains("lance lock"), "missing tool message in {ctx}");
+        assert_ne!(ctx, "atoms.upsert capsule failed");
+        assert!(!err.to_string().starts_with("injected fault"));
+    }
+
+    #[test]
+    fn aut358_upsert_storage_sanitizes_absolute_host_path() {
+        let invoke = map_upsert_invoke_err(
+            "spawn failed at /tmp/da2-host and ~/da2-host".into(),
+        );
+        let invoke_ctx = aut358_storage_ctx(&invoke);
+        assert!(invoke_ctx.contains("[path]"), "{invoke_ctx}");
+        assert!(!invoke_ctx.contains("/tmp/da2-host"), "{invoke_ctx}");
+        assert!(!invoke_ctx.contains("~/da2-host"), "{invoke_ctx}");
+        assert!(!invoke_ctx.contains("/home/"), "{invoke_ctx}");
+
+        let exit = map_upsert_capsule_exit(
+            1,
+            &json!({"error": "io /tmp/da2-host ~/da2-host"}),
+        );
+        let exit_ctx = aut358_storage_ctx(&exit);
+        assert!(exit_ctx.contains("[path]"), "{exit_ctx}");
+        assert!(!exit_ctx.contains("/tmp/da2-host"), "{exit_ctx}");
+        assert!(!exit_ctx.contains("~/da2-host"), "{exit_ctx}");
+        assert!(!exit_ctx.contains("/home/"), "{exit_ctx}");
+    }
+
+    #[test]
+    fn aut358_upsert_storage_redacts_windows_and_secrets() {
+        let exit = map_upsert_capsule_exit(
+            2,
+            &json!({"error": {"code": "IO", "message": "C:\\data\\store corrupt bearer sk-live-abc"}}),
+        );
+        let ctx = aut358_storage_ctx(&exit);
+        assert!(!ctx.contains("C:\\"));
+        assert!(!ctx.to_lowercase().contains("sk-live"));
+        assert!(ctx.contains("[redacted]") || ctx.contains("corrupt"));
+    }
+
+    #[test]
+    fn aut358_mock_fail_write_stays_injected_fault() {
+        let mock = InMemoryMemoryMock::with_fault(FaultInjection { fail_write: true });
+        let err = mock
+            .upsert_atom(UpsertAtomRequest {
+                atom: aut358_min_atom(),
+            })
+            .unwrap_err();
+        assert!(
+            matches!(err, CognitiveMemoryError::InjectedFault(_)),
+            "expected InjectedFault, got {err:?}"
+        );
     }
 }
