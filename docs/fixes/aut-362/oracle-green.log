@@ -1,0 +1,79 @@
+# Oráculos post-fix — AUT-362 / BUG-RT-2
+
+Fecha: 2026-12-30
+Proceso: bug-fix | Fase: Ejecución (T4)
+
+## 1. Vacunas `aut362_*` (AC-1, AC-2, AC-3)
+
+Comando: `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut362_`
+Resultado: `exit_code: 0`, `ok: true` (`5 passed; 0 failed; 0 ignored`)
+
+```text
+running 5 tests
+test engine::agent_runtime::tests::aut362_cursor_still_inherits_env_cmd_without_provider_command ... ok
+test engine::agent_runtime::tests::aut362_antigravity_does_not_inherit_env_cmd_without_provider_command ... ok
+test engine::agent_runtime::tests::aut362_llm_provider_aligns_with_subprocess_usage_provider ... ok
+test engine::agent_runtime::tests::aut362_llm_provider_falls_back_to_adapter_without_usage_provider ... ok
+test engine::agent_runtime::tests::aut362_execute_cli_propagates_resolved_model_env_and_payload ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1412 filtered out; finished in 0.04s
+```
+
+## 2. Suite completa `agent_runtime::tests` (AC-4)
+
+Comando: `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib agent_runtime::tests`
+Resultado: `exit_code: 0`, `ok: true` (`54 passed; 0 failed; 0 ignored`)
+
+## 3. Regresión L-SEAL `aut346` (AC-4)
+
+Comando: `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut346`
+Resultado: `exit_code: 0`, `ok: true` (`4 passed; 0 failed; 0 ignored`)
+
+```text
+running 4 tests
+test engine::execution_telemetry_peaje::aut346_peaje_reexport_tests::aut346_s2_seals_cli_model_and_adapter_provider ... ok
+test engine::execution_telemetry_peaje::aut346_peaje_reexport_tests::aut346_s3_does_not_copy_local_resolved_model ... ok
+test engine::execution_telemetry_peaje::aut346_peaje_reexport_tests::aut346_s4_omits_pair_without_adapter_evidence ... ok
+test engine::execution_telemetry_peaje::aut346_peaje_reexport_tests::aut346_s1_seals_literal_model_and_provider ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1413 filtered out; finished in 0.00s
+```
+
+## 4. Presupuesto de líneas P7 `aut354_ac3_p7_line_budget` (AC-4)
+
+Comando: `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut354_ac3_p7_line_budget`
+Resultado: `exit_code: 0`, `ok: true` (`1 passed; 0 failed; 0 ignored`)
+
+## 5. KA-TOR-01 — Rebuild y sellado multiperfil `[BYPASS_PROVISIONAL_IDE]` (AC-5)
+
+Comando tests (host): `RUSTFLAGS="-Dwarnings" CARGO_TARGET_DIR=SddIA/target cargo test --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --lib`
+
+```text
+test result: ok. 1416 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+Comando build debug/release: `CARGO_TARGET_DIR=SddIA/target cargo build --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa` (+ `--release`)
+
+```text
+Finished `dev` profile [unoptimized + debuginfo] target(s)
+Finished `release` profile [optimized] target(s)
+```
+
+Sellado: `SddIA/target/release/execute-process --seal-capsules` con `write_genome: false`, `write_witness: true`, `names`: 42 slugs (F5), perfiles `release` y `debug`.
+
+```text
+profile release: count_ok 42 count_err 0
+profile debug: count_ok 42 count_err 0
+```
+
+`SddIA/target/release/sddia-qa verify-compiled-capsules --json`: `success: true`, `binary_count: 42`, `crate_count: 42`, `stale_count: 0`, `missing_count: 0`, `profiles_checked: ["release", "debug"]`.
+
+## 6. Radio P7 (diff vs `origin/main`)
+
+```text
+SddIA/engine/execute-process/src/engine/agent_runtime.rs
+docs/fixes/aut-362/ (artefactos ciclo)
+```
+
+`0` paths en `SddIA/sddia-core/`, `SddIA/sddia-io/`, `handlers/`, `execute-process/Cargo.toml`, `.SddIA/`.

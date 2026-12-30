@@ -1,0 +1,51 @@
+# Ola 0 — Oráculos en rojo (AUT-362 / BUG-RT-2)
+
+Fecha: 2026-12-30
+Proceso: bug-fix | Fase: Ejecución (T0 antes de mutar código productivo)
+
+## 1. Baseline hermético (MCP sddia-workspace-server)
+
+- `git_status` (git-manager):
+  - `?? docs/audits/AUT-362.md`
+  - `?? docs/fixes/aut-362/`
+- `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib agent_runtime::tests`:
+  - `exit_code: 0`, `ok: true` (`49 passed; 0 failed`)
+- `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut346`:
+  - `exit_code: 0`, `ok: true` (`4 passed; 0 failed`)
+- `SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut354_ac3_p7_line_budget`:
+  - `exit_code: 0`, `ok: true` (`1 passed; 0 failed`)
+- `SddIA/target/release/sddia-qa verify-compiled-capsules --json`:
+  - `success: true`, `binary_count: 42`, `crate_count: 42`, `stale_count: 0`, `missing_count: 0`
+
+## 2. Vacunas `aut362_*` en rojo (pre-fix)
+
+Comando:
+`SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut362_`
+
+Resultado: `exit_code: 101`, `ok: false` (`2 passed; 3 failed`)
+
+```text
+running 5 tests
+test engine::agent_runtime::tests::aut362_antigravity_does_not_inherit_env_cmd_without_provider_command ... FAILED
+test engine::agent_runtime::tests::aut362_cursor_still_inherits_env_cmd_without_provider_command ... ok
+test engine::agent_runtime::tests::aut362_execute_cli_propagates_resolved_model_env_and_payload ... FAILED
+test engine::agent_runtime::tests::aut362_llm_provider_aligns_with_subprocess_usage_provider ... FAILED
+test engine::agent_runtime::tests::aut362_llm_provider_falls_back_to_adapter_without_usage_provider ... ok
+
+failures:
+
+---- engine::agent_runtime::tests::aut362_antigravity_does_not_inherit_env_cmd_without_provider_command stdout ----
+assertion `left == right` failed: {"agent_ids":["tekton"],"delegates_to":["agent:tekton"],"handler":"agent-runtime","llm_provider":"antigravity","phase_name":"Ejecución","provider_mode":"headless_cli","resolved_model":"gemini-4-hydrogen","runtime_response":{"data":{"status":"executed"},"success":true},"status":"executed","thinking_profile":"execution","timeout_floor_applied":true,"timeout_secs":2400}
+  left: String("executed")
+ right: "awaiting_agents"
+
+---- engine::agent_runtime::tests::aut362_execute_cli_propagates_resolved_model_env_and_payload stdout ----
+assertion `left == right` failed: {"has_env":true,"seen_env":"stale-parent-model","seen_payload_model":null,"status":"executed"}
+  left: String("stale-parent-model")
+ right: "claude-opus-5-5"
+
+---- engine::agent_runtime::tests::aut362_llm_provider_aligns_with_subprocess_usage_provider stdout ----
+assertion `left == right` failed: {"agent_ids":["tekton"],"delegates_to":["agent:tekton"],"handler":"agent-runtime","llm_provider":"antigravity","phase_name":"Ejecución","provider_mode":"headless_cli","resolved_model":"gemini-4-hydrogen","runtime_response":{"data":{"status":"executed","usage":{"model":"claude-opus-5-5","provider":"cursor"}},"success":true},"status":"executed","thinking_profile":"execution","timeout_floor_applied":true,"timeout_secs":2400}
+  left: String("antigravity")
+ right: "cursor"
+```
