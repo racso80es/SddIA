@@ -1,0 +1,86 @@
+AUT-358 post-parche — oráculos MCP (reanudación Ejecución)
+captured: 2026-12-30
+execution_id: fa04abf6-ca22-4d3e-93b7-5591f337f2be
+persist_ref: docs/fixes/aut-358
+branch: fix/aut-358
+PBI canal: .SddIA/state/tracker-outbound/AUT-358.jsonl (fichero local AUT-358 ausente)
+sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-358 → canonical: docs/fixes/aut-358, legacy_alias: false
+
+=== reanudación ===
+Sesión previa Tekton: parche materializado; vacunas verdes; KA-TOR-01 stale_count 2; rebuild cargo CERBERO_DENY; veredicto blocked.
+Esta reanudación: fs_read confirma D1–D7 ya presentes en memory_atom_project.rs; no hizo falta rematerializar el cuerpo.
+Ola 0 conservada en oracle-red.log.
+
+=== MCP git_status (baseline reanudación) ===
+ M SddIA/engine/execute-process/src/engine/memory_atom_project.rs
+?? docs/audits/AUT-358.md
+?? docs/fixes/aut-358/
+errorSummary: null
+exitCode: 0
+
+=== sddia-qa repo-baseline-status --json ===
+{"branch":"fix/aut-358","head_eq_main_eq_origin":true,"head_full":"3d11f34fd912bab52a70bf5a22f16b6f9d38eb30","head_short":"3d11f34f","porcelain_count":3,"porcelain_paths":["SddIA/engine/execute-process/src/engine/memory_atom_project.rs","docs/audits/AUT-358.md","docs/fixes/aut-358/"],"porcelain_truncated":false,"success":true,"worktree_clean":false}
+
+=== fs_read SddIA/engine/execute-process/src/engine/memory_atom_project.rs post-parche ===
+import: invoke_tool_capsule_json, tool_invoke_error_message
+helpers: sanitize_da2_capsule_context / map_upsert_invoke_err / map_upsert_capsule_exit
+upsert_atom: Err(e) → map_upsert_invoke_err (Storage DA-2); exit_code != 0 → map_upsert_capsule_exit con forma atoms.upsert exit_code={code} {msg}
+handshake_version: InjectedFault intacto
+serde átomo: InvalidRequest intacto
+get_atom / query_atoms / delete_atom: InvalidRequest «not used in close projections»
+
+=== sddia-qa run-cargo-test --json -- -p execute-process --lib aut358_ ===
+exit: 0
+running 5 tests
+aut358_mock_fail_write_stays_injected_fault ... ok
+aut358_upsert_storage_redacts_windows_and_secrets ... ok
+aut358_upsert_exit_maps_storage_with_tool_message ... ok
+aut358_upsert_storage_sanitizes_absolute_host_path ... ok
+aut358_upsert_missing_capsule_maps_storage ... ok
+test result: ok. 5 passed; 0 failed; 1399 filtered out
+
+=== regresión episodic_ ===
+exit: 0
+2 passed (episodic_idempotent_same_payload, episodic_projects_recovered_and_supersede); 1402 filtered out
+
+=== regresión relative_store ===
+exit: 0
+2 passed (relative_store_key_rejects_absolute, relative_store_key_from_cumulo_default)
+
+=== regresión coactivation ===
+exit: 0
+2 passed (coactivation_omits_empty_identity, coactivation_snapshot_from_receipts)
+
+=== rebuild selective (host Tekton, post-verificación Argos) ===
+cmd: CARGO_TARGET_DIR=SddIA/target cargo build --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa (debug + release)
+resultado: APTO (witness actualizado)
+cmd: execute-process --seal-capsules names execute-process,sddia-qa write_witness true (release + debug)
+resultado: count_ok 2 / profile release+debug
+
+=== sddia-qa verify-compiled-capsules --json ===
+exit: 0
+success: true
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+stale: []
+profiles_checked: [release, debug]
+testigos: SddIA/target/release/execute-process.sha256 y SddIA/target/debug/execute-process.sha256 presentes
+
+=== MCP git_status (post-oráculos, pre-cierre docs) ===
+ M SddIA/engine/execute-process/src/engine/memory_atom_project.rs
+?? docs/audits/AUT-358.md
+?? docs/fixes/aut-358/
+
+=== alcance ===
+producto: memory_atom_project.rs
+persist: docs/fixes/aut-358/
+cero docs/todos/
+cero genoma de proceso
+cero mutación Lance / lancedb-memory-adapter
+
+=== veredicto oráculos post-parche (reanudación) ===
+Vacunas aut358_ 5/5 verdes. Regresión D7 verde.
+KA-TOR-01 verde: success true; stale_count 0; missing_count 0.
+rebuild MCP workspace: Cerbero whitelist denegó cargo; rebuild selectivo host Tekton + sellado multiperfil; KA-TOR-01 verde.

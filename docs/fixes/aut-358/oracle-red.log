@@ -1,0 +1,89 @@
+AUT-358 Ola 0 — oráculos en rojo (antes de mutar upsert_atom productivo)
+captured: 2026-12-30
+execution_id: fa04abf6-ca22-4d3e-93b7-5591f337f2be
+branch: fix/aut-358
+persist_ref: docs/fixes/aut-358
+pbi_ref: AUT-358
+canal PBI: .SddIA/state/tracker-outbound/AUT-358.jsonl (fichero local AUT-358 ausente)
+
+=== MCP git_status (baseline pre-vacunas) ===
+?? docs/audits/AUT-358.md
+?? docs/fixes/aut-358/
+HEAD: refs/heads/fix/aut-358
+
+=== MCP sw_cycle_persist ===
+resolve_persist_ref kind=bug-fix slug=aut-358 → canonical: docs/fixes/aut-358, persist_ref: docs/fixes/aut-358, legacy_alias: false.
+
+=== fs_read SddIA/engine/execute-process/src/engine/memory_atom_project.rs L141-155 ===
+fn upsert_atom:
+  serde_json::to_value → InvalidRequest (conservar)
+  invoke_tool_capsule_json(...).map_err(CognitiveMemoryError::InjectedFault)
+  if cap.exit_code != 0 → InjectedFault("atoms.upsert capsule failed")
+  Cero Storage. Cero tool_invoke_error_message. Cero sanitize DA-2.
+
+=== fs_read handshake_version L107-113 (fuera de alcance) ===
+invoke Err → InjectedFault; exit_code != 0 → InjectedFault("atoms.handshake_version capsule failed")
+Cierre de proyección no llama handshake.
+
+=== fs_read memory_mock.rs fail_write ===
+InMemoryMemoryMock::upsert_atom: if g.fault.fail_write → InjectedFault("fail_write enabled")
+Uso legítimo de la variante de inyección.
+
+=== fs_read lancedb_atoms_repo map_store ===
+fn map_store(err: MemoryStoreError) -> CognitiveMemoryError { CognitiveMemoryError::Storage(err.to_string()) }
+upsert_atom / embed / merge → map_store → Storage.
+
+=== fs_read lancedb-memory-adapter ===
+atoms_upsert: adapter.upsert_atom.map_err(|e| e.to_string()); apertura Lance → e.to_string()
+main Err(msg) → success:false, error/feedback=msg, exitCode:1
+
+=== fs_read capsules.rs tool_invoke_error_message ===
+extrae error string u objeto {code,message}; fallback message; último recurso "tool failed".
+Hoy no se importa en memory_atom_project.rs.
+invoke_tool_capsule_json: Result<CapsuleInvokeResult, String>; cápsula ausente → Err("cápsula tool '{name}' no encontrada bajo SddIA/target")
+
+=== fs_read project_recovered_anomalies ===
+port.upsert_atom(...).map_err(|e| e.to_string())
+Display InjectedFault: "injected fault: ..."
+Display Storage: "storage error: {0}"
+Errores de upsert entran en CloseProjectionReport.errors (fail-soft).
+
+=== sddia-qa run-cargo-test (Ola 0, producto aún sin parche de mapping) ===
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut358_
+exit: 0
+running 0 tests; 0 passed; 1399 filtered out
+
+cmd: ... --lib episodic_
+exit: 0
+2 passed (episodic_idempotent_same_payload, episodic_projects_recovered_and_supersede); 1397 filtered out
+
+cmd: ... --lib relative_store
+exit: 0
+2 passed (relative_store_key_from_cumulo_default, relative_store_key_rejects_absolute)
+
+cmd: ... --lib coactivation
+exit: 0
+2 passed (coactivation_omits_empty_identity, coactivation_snapshot_from_receipts)
+
+=== KA-TOR-01 baseline ===
+verify-compiled-capsules --json: success false; stale_count 2 (execute-process:source_drift, sddia-qa:source_drift); missing_count 0; binary_count 40; crate_count 42
+Drift execute-process / sddia-qa preexistente al ciclo de Diseño.
+
+=== vacuna roja aut358_upsert_missing_capsule_maps_storage ===
+Añadida primero. Cuerpo productivo de upsert_atom NO mutado.
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut358_upsert_missing_capsule_maps_storage
+exit: 101
+FAILED: expected Storage, got InjectedFault("cápsula tool 'lancedb-memory-adapter' no encontrada bajo SddIA/target")
+TempDir sin cápsula; tool_id lancedb-memory-adapter; átomo mínimo válido.
+
+=== helper exit_code=1 body {error: "storage error: dim mismatch"} ===
+No existe helper map_upsert_capsule_exit en Ola 0. El brazo productivo devolvería el literal fijo InjectedFault("atoms.upsert capsule failed") e ignoraría cap.body / tool_invoke_error_message.
+
+=== git_status post-vacuna (producto upsert_atom aún sin parche de mapping) ===
+ M SddIA/engine/execute-process/src/engine/memory_atom_project.rs
+?? docs/audits/AUT-358.md
+?? docs/fixes/aut-358/
+
+=== veredicto Ola 0 ===
+ROJO: upsert_atom L149-155 mapea invoke Err y exit_code != 0 a InjectedFault; vacuna nueva falla; aut358_ baseline 0 tests; regresión D7 verde.
+Producto aún no mutado en mapping al capturar el rojo (sólo se añadió la vacuna).
