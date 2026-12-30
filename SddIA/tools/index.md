@@ -35,6 +35,7 @@ Contrato normativo de la familia: `tools-contract.md` (no constituye una tool ca
 | `linear-tracker-adapter.md` | `8f3c2a1b-9d4e-4f5a-b6c7-1234567890ab` | linear-tracker-adapter | 1.1.1 | tools-contract v1.6.0 | tracker-operations | `linear_tracker_adapter`, `capsule-json-io` |
 | `sddia-artifacts.md` | `a1b2c3d4-e5f6-4789-a012-3456789abcde` | sddia-artifacts | 1.0.0 | tools-contract v1.6.0 | ecosystem-evolution | `imprenta-materialize`, `capsule-json-io` |
 | `sw-cycle-persist.md` | `c4a8f2e1-9b3d-4e7a-8c1f-2d5e6a7b8c9d` | sw-cycle-persist | 1.0.0 | tools-contract v1.6.0 | filesystem-ops | `sw-cycle-persist`, `capsule-json-io` |
+| `sddia-audit-kit.md` | `4d096238-fd42-430e-bd98-9d787ca67ed6` | sddia-audit-kit | 1.0.0 | tools-contract v1.6.0 | quality-assurance | `sddia-audit-kit`, `capsule-json-io` |
 
 ## Archivos en carpeta no catalogados como tool
 

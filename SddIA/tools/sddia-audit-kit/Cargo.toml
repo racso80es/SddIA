@@ -1,0 +1,20 @@
+[package]
+name = "sddia-audit-kit"
+version = "0.1.0"
+edition = "2021"
+description = "Cápsula satélite sddia-audit-kit — snapshot Canal 1 + persist dual de informes de auditoría (capsule-json-io v2)"
+
+[lib]
+name = "sddia_audit_kit"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sddia-audit-kit"
+path = "src/main.rs"
+
+[dependencies]
+sddia-audit-contracts = { path = "../../crates/sddia-audit-contracts" }
+sddia-core = { path = "../../sddia-core" }
+sddia-io = { path = "../../sddia-io" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

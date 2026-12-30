@@ -76,6 +76,7 @@ default-members = [
     "tools/schema-corruptor",
     "tools/sddia-qa",
     "tools/sddia-artifacts",
+    "tools/sddia-audit-kit",
     "tools/sddia-workspace-server",
     "tools/sw-cycle-persist",
     "tools/send-telegram-notification",
