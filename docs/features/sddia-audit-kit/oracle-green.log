@@ -1,0 +1,44 @@
+=== T10 (timeout -k 5s 60s, RUSTFLAGS=-Dwarnings) ===
+run1: exitCode=0 duration_ms≈896 — sddia-audit-contracts 17 passed; sddia-audit-kit 38 passed; 0 failed; 0 warnings
+run2: exitCode=0 duration_ms≈299 — idem
+run kit --test-threads=4: exitCode=0 duration_ms≈210 — 38 passed; 0 failed
+
+=== T12 verify-compiled-capsules ===
+{
+  "binary_count": 43,
+  "crate_count": 43,
+  "stale_count": 0,
+  "missing_count": 0,
+  "profiles_checked": ["release", "debug"],
+  "success": true
+}
+
+=== T12 verify-tools-index ===
+{
+  "definitions_count": 21,
+  "index_count": 21,
+  "findings_count": 0,
+  "success": true
+}
+
+=== T12 verify-contracts-parity ===
+{
+  "checked_schemas": 19,
+  "ok": true,
+  "errors": []
+}
+
+=== T13 snapshot (BF-1B adversarial git_log_stat) ===
+success: true
+schema: sddia.audit.snapshot
+0 leaks (quoted/spaced/EQ secrets, Bearer/Basic, URLs, DA-2)
+preserved: nota: paso 1, estado: ok
+
+=== T14 P7 ===
+diff execute-process/sddia-core/sddia-io/sddia-qa/Cargo.toml vs main: 0 paths
+sanitize.rs: as u8 solo tras is_ascii()
+store/clock/canal1/main/persist/validacion/handoff: 0 edits this turn
+
+=== T11 seal ===
+source_sha256: sha256:bb8e7b96b25c1456536ddc2deed250635d2f00a6d4a580cd3d98c9100c944141
+release+debug witnesses refreshed

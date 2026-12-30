@@ -5323,6 +5323,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sddia-audit-kit"
+version = "0.1.0"
+dependencies = [
+ "sddia-audit-contracts",
+ "sddia-core",
+ "sddia-io",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sddia-core"
 version = "0.1.0"
 dependencies = [
