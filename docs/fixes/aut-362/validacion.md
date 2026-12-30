@@ -26,6 +26,9 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/agent_runtime.rs
 - docs/fixes/aut-362/
 validated_base_sha: 4947e579d6f3bf691c0023358a601179a9d9bb4c
+validated_head_sha: e34d28ad9b4df2d3bd814befc81e3ea28e27569e
+validated_tree_sha: 582a50ec0205c7e980482344137d6343d2727efe
+diff_digest: sha256:0eaffd231cbdbead98939a3e19e29305b427aab598562973a1d37b8fb7d47f74
 ---
 
 # Validación — AUT-362 (BUG-RT-2)
