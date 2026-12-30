@@ -32,10 +32,10 @@ git_changes:
 - SddIA/tools/sddia-qa/Cargo.toml
 - SddIA/tools/sddia-qa/src/verify_contracts_parity.rs
 - docs/features/sddia-audit-contracts/
-validated_base_sha: 4902a985e66082a84e99d70c8c87771fbac6f312
-validated_head_sha: 0c454d94df1bde4f678ea4c6e596bba9956f82b5
-validated_tree_sha: 43c1428f88ef00b76574ebc8ff05c23ea10b5ca5
-diff_digest: sha256:0107b5a815a9ede5f5c2fd0939c48d8f909fadfb9db3c966a9e5cb08b691f1fd
+validated_base_sha: 5137f496e44d91d103d89b2316d0232ae45040d3
+validated_head_sha: 3768e40d53fa6e92785e4c059df2445ab4d3f7c8
+validated_tree_sha: b6a656f6259bbe8d727b4480be9ac7ce6aa0c58d
+diff_digest: sha256:f9935d00450bfe4da222722d4b450bc65d1c9ae67a4597a3718f2013f568d8eb
 ---
 
 # Validación — sddia-audit-contracts (`AUT-355`)
