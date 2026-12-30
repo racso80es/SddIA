@@ -21,6 +21,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const ENV_CMD: &str = "SDDIA_AGENT_RUNTIME_COMMAND";
+const ENV_MODEL: &str = "SDDIA_AGENT_RUNTIME_MODEL";
 const ENV_RELAY: &str = "SDDIA_AGENT_RELAY_IDE";
 const ENV_DEPTH: &str = "SDDIA_AGENT_RUNTIME_DEPTH";
 const ENV_TIMEOUT: &str = "SDDIA_AGENT_RUNTIME_TIMEOUT_SECS";
@@ -399,7 +400,7 @@ fn env_model_override(provider: &str, profile: ThinkingProfile) -> Option<String
             }
         }
     }
-    if let Ok(v) = std::env::var("SDDIA_AGENT_RUNTIME_MODEL") {
+    if let Ok(v) = std::env::var(ENV_MODEL) {
         let t = v.trim();
         if !t.is_empty() {
             return Some(t.to_string());
@@ -1379,6 +1380,7 @@ fn build_agent_command(
     depth: u32,
     timeout_secs: u64,
     phase_name: &str,
+    resolved_model: Option<&str>,
 ) -> Command {
     let executable = resolve_runtime_executable(repo, bin);
     let mut cmd = Command::new(&executable);
@@ -1391,6 +1393,11 @@ fn build_agent_command(
         .env(ENV_TIMEOUT, timeout_secs.to_string());
     if phase_name.to_lowercase().starts_with("ejecuc") {
         cmd.env(ENV_TIMEOUT_EXEC, timeout_secs.to_string());
+    }
+    if let Some(m) = resolved_model.map(str::trim).filter(|s| !s.is_empty()) {
+        cmd.env(ENV_MODEL, m);
+    } else {
+        cmd.env_remove(ENV_MODEL);
     }
 
     #[cfg(unix)]
@@ -1486,6 +1493,15 @@ fn classify_error_code_from_text(raw: &str, explicit_code: Option<&str>) -> Opti
     }
 }
 
+fn extract_observed_usage_provider(body: &Value) -> Option<String> {
+    body.pointer("/data/usage/provider")
+        .or_else(|| body.pointer("/result/data/usage/provider"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn execute_cli_subcommand(
     provider_id: &str,
     command_raw: &str,
@@ -1532,7 +1548,32 @@ fn execute_cli_subcommand(
         }
     };
 
-    let mut child = match build_agent_command(&req.repo_root, &bin, &args, &req.cwd, req.depth, req.timeout_secs, &req.phase_name).spawn()
+    let effective_model: Option<String> = req
+        .resolved_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            req.payload
+                .get("resolved_model")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        });
+
+    let mut child = match build_agent_command(
+        &req.repo_root,
+        &bin,
+        &args,
+        &req.cwd,
+        req.depth,
+        req.timeout_secs,
+        &req.phase_name,
+        effective_model.as_deref(),
+    )
+    .spawn()
     {
         Ok(c) => c,
         Err(e) => {
@@ -1558,7 +1599,13 @@ fn execute_cli_subcommand(
     #[cfg(unix)]
     let _active_pgid = register_active_child_pgid(child_pid);
     if let Some(stdin) = child.stdin.take() {
-        let body = serde_json::to_string(&req.payload).unwrap_or_else(|_| "{}".into());
+        let mut payload = req.payload.clone();
+        if let Some(ref m) = effective_model {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("resolved_model".to_string(), json!(m));
+            }
+        }
+        let body = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
         let budget = Duration::from_millis(stdin_write_budget_ms(req.timeout_secs));
         if let Err(e) = write_all_with_timeout(stdin, body.as_bytes(), budget, child_pid) {
             let (status, code) = if e == ERR_PROCESS_INTERRUPTED {
@@ -1766,10 +1813,12 @@ fn execute_cli_subcommand(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .or_else(|| req.resolved_model.clone());
+    let effective_provider =
+        extract_observed_usage_provider(&body).unwrap_or_else(|| provider_id.to_string());
 
     AgentExecutionResult {
         status: normalized,
-        provider_id: provider_id.into(),
+        provider_id: effective_provider,
         provider_mode: ProviderMode::HeadlessCli,
         thinking_profile: req.thinking_profile,
         resolved_model,
@@ -1979,6 +2028,28 @@ pub struct ResolvedRuntimeContext {
     pub has_command: bool,
 }
 
+fn resolve_provider_command(
+    active_provider: &str,
+    provider_cfg: Option<&Value>,
+    env_cmd: Option<String>,
+) -> Option<String> {
+    let explicit = provider_cfg
+        .and_then(|p| p.get("command"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if explicit.is_some() {
+        return explicit;
+    }
+    if active_provider == "cursor" {
+        return env_cmd
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+    }
+    None
+}
+
 /// Factoría DI perezosa (`AgentRuntimeDiFactory`, AUT-122).
 /// Solo se invoca cuando `thinking_profile != ThinkingProfile::Deterministic`.
 pub struct AgentRuntimeDiFactory;
@@ -2076,13 +2147,7 @@ impl AgentRuntimeDiFactory {
             }
         }
 
-        let cfg_command = provider_cfg
-            .and_then(|p| p.get("command"))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .or(env_cmd);
+        let cfg_command = resolve_provider_command(&active_provider, provider_cfg, env_cmd);
 
         let cfg_endpoint = provider_cfg
             .and_then(|p| p.get("endpoint"))
@@ -2521,6 +2586,8 @@ mod tests {
     fn clear_agent_env() {
         for key in [
             ENV_CMD,
+            ENV_MODEL,
+            "SDDIA_LLM_ACTIVE_PROVIDER",
             ENV_RELAY,
             ENV_DEPTH,
             ENV_TIMEOUT,
@@ -4061,5 +4128,343 @@ python3 -c 'import json; print(json.dumps({"success":False,"data":{"status":"fai
         assert_eq!(entry["status"], "interrupted", "{entry}");
         assert_eq!(entry["error_code"], ERR_PROVIDER_TIMEOUT, "{entry}");
         assert_eq!(entry["error"], "agent-runtime-timeout", "{entry}");
+    }
+
+    #[test]
+    fn aut362_antigravity_does_not_inherit_env_cmd_without_provider_command() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut362-agy-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        let env_marker = dir.join("env-cmd-ran.flag");
+        let env_script = mock_script(
+            &dir,
+            &format!(
+                "#!/bin/sh\ntouch {}\necho '{{\"success\":true,\"data\":{{\"status\":\"executed\"}}}}'\n",
+                env_marker.display()
+            ),
+        );
+        std::env::set_var(ENV_CMD, env_script.display().to_string());
+
+        // 1. pause_awaiting_agents without providers.antigravity.command -> awaiting_agents / interactive_relay
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            r#"{"active_provider":"antigravity","unattended_policy":"pause_awaiting_agents","providers":{"antigravity":{"models":{"execution":"gemini-4-hydrogen"}}}}"#,
+        )
+        .unwrap();
+        let awaiting = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(awaiting["status"], "awaiting_agents", "{awaiting}");
+        assert_eq!(awaiting["provider_mode"], "interactive_relay", "{awaiting}");
+        assert_eq!(awaiting["llm_provider"], "antigravity", "{awaiting}");
+        assert!(!env_marker.exists(), "ENV_CMD no debe spawnear para antigravity");
+
+        // 2. fail_fast without providers.antigravity.command -> PROVIDER_UNATTENDED_UNSUPPORTED
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            r#"{"active_provider":"antigravity","unattended_policy":"fail_fast","providers":{"antigravity":{"models":{"execution":"gemini-4-hydrogen"}}}}"#,
+        )
+        .unwrap();
+        let failed = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(failed["status"], "failed", "{failed}");
+        assert_eq!(failed["error_code"], ERR_PROVIDER_UNATTENDED_UNSUPPORTED, "{failed}");
+        assert_eq!(failed["provider_mode"], "interactive_relay", "{failed}");
+        assert!(!env_marker.exists(), "ENV_CMD no debe spawnear en fail_fast");
+
+        // 3. Explicit providers.antigravity.command -> headless_cli runs own script, not ENV_CMD
+        let agy_marker = dir.join("agy-cmd-ran.flag");
+        let agy_script = dir.join("agy-agent.sh");
+        fs::write(
+            &agy_script,
+            format!(
+                "#!/bin/sh\ntouch {}\necho '{{\"success\":true,\"data\":{{\"status\":\"executed\"}}}}'\n",
+                agy_marker.display()
+            ),
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&agy_script).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&agy_script, perms).unwrap();
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            serde_json::to_string(&json!({
+                "active_provider": "antigravity",
+                "providers": {
+                    "antigravity": {
+                        "command": agy_script.display().to_string(),
+                        "models": { "execution": "gemini-4-hydrogen" }
+                    }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let own = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        assert_eq!(own["status"], "executed", "{own}");
+        assert_eq!(own["provider_mode"], "headless_cli", "{own}");
+        assert!(agy_marker.exists(), "comando propio de antigravity debe ejecutarse");
+        assert!(!env_marker.exists(), "ENV_CMD no debe ejecutarse");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aut362_cursor_still_inherits_env_cmd_without_provider_command() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut362-cur-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+cat >/dev/null
+echo '{"success":true,"data":{"status":"executed"}}'
+"#,
+        );
+        std::env::set_var(ENV_CMD, script.display().to_string());
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            r#"{"active_provider":"cursor","providers":{"cursor":{"models":{"execution":"composer-2.5"}}}}"#,
+        )
+        .unwrap();
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_CMD);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(entry["provider_mode"], "headless_cli", "{entry}");
+        assert_eq!(entry["llm_provider"], "cursor", "{entry}");
+    }
+
+    #[test]
+    fn aut362_execute_cli_propagates_resolved_model_env_and_payload() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut362-mod-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+python3 -c '
+import json, os, sys
+p = json.load(sys.stdin)
+print(json.dumps({
+    "success": True,
+    "data": {
+        "status": "executed",
+        "seen_env": os.environ.get("SDDIA_AGENT_RUNTIME_MODEL"),
+        "has_env": "SDDIA_AGENT_RUNTIME_MODEL" in os.environ,
+        "seen_payload_model": p.get("resolved_model"),
+    }
+}))
+'
+"#,
+        );
+
+        std::env::set_var("SDDIA_AGENT_RUNTIME_MODEL", "stale-parent-model");
+        let req_with = AgentInvocationRequest {
+            repo_root: dir.clone(),
+            process_name: "bug-fix".into(),
+            phase_name: "Ejecución".into(),
+            agents: vec!["tekton".into()],
+            thinking_profile: ThinkingProfile::Execution,
+            resolved_model: Some("claude-opus-5-5".into()),
+            unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
+            payload: json!({"operation": "AGENT_PHASE"}),
+            cwd: dir.clone(),
+            timeout_secs: 30,
+            timeout_floor_applied: false,
+            depth: 0,
+        };
+        let res_with = execute_cli_subcommand("cursor", &script.display().to_string(), &req_with);
+        assert_eq!(res_with.status, "executed", "{:?}", res_with.error);
+        let data_with = &res_with.runtime_response.as_ref().unwrap()["data"];
+        assert_eq!(data_with["seen_env"], "claude-opus-5-5", "{data_with}");
+        assert_eq!(data_with["seen_payload_model"], "claude-opus-5-5", "{data_with}");
+
+        std::env::set_var("SDDIA_AGENT_RUNTIME_MODEL", "stale-parent-model");
+        let req_none = AgentInvocationRequest {
+            resolved_model: None,
+            payload: json!({"operation": "AGENT_PHASE"}),
+            ..req_with
+        };
+        let res_none = execute_cli_subcommand("cursor", &script.display().to_string(), &req_none);
+        std::env::remove_var("SDDIA_AGENT_RUNTIME_MODEL");
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(res_none.status, "executed", "{:?}", res_none.error);
+        let data_none = &res_none.runtime_response.as_ref().unwrap()["data"];
+        assert_eq!(data_none["has_env"], false, "{data_none}");
+    }
+
+    #[test]
+    fn aut362_llm_provider_aligns_with_subprocess_usage_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut362-prov-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+cat >/dev/null
+echo '{"success":true,"data":{"status":"executed","usage":{"provider":"cursor","model":"claude-opus-5-5"}}}'
+"#,
+        );
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            serde_json::to_string(&json!({
+                "active_provider": "antigravity",
+                "providers": {
+                    "antigravity": {
+                        "command": script.display().to_string(),
+                        "models": { "execution": "gemini-4-hydrogen" }
+                    }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(entry["llm_provider"], "cursor", "{entry}");
+
+        let script2 = dir.join("mock-result-usage.sh");
+        fs::write(
+            &script2,
+            r#"#!/bin/sh
+cat >/dev/null
+echo '{"success":true,"data":{"status":"executed"},"result":{"data":{"usage":{"provider":"cursor"}}}}'
+"#,
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&script2).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script2, perms).unwrap();
+        let req = AgentInvocationRequest {
+            repo_root: dir.clone(),
+            process_name: "bug-fix".into(),
+            phase_name: "Ejecución".into(),
+            agents: vec!["tekton".into()],
+            thinking_profile: ThinkingProfile::Execution,
+            resolved_model: Some("gemini-4-hydrogen".into()),
+            unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
+            payload: json!({"operation": "AGENT_PHASE"}),
+            cwd: dir.clone(),
+            timeout_secs: 30,
+            timeout_floor_applied: false,
+            depth: 0,
+        };
+        let res = execute_cli_subcommand("antigravity", &script2.display().to_string(), &req);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(res.status, "executed", "{:?}", res.error);
+        assert_eq!(res.provider_id, "cursor");
+    }
+
+    #[test]
+    fn aut362_llm_provider_falls_back_to_adapter_without_usage_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = std::env::temp_dir().join(format!("sddia-aut362-fb-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        let script = mock_script(
+            &dir,
+            r#"#!/bin/sh
+cat >/dev/null
+echo '{"success":true,"data":{"status":"executed"}}'
+"#,
+        );
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            serde_json::to_string(&json!({
+                "active_provider": "antigravity",
+                "providers": {
+                    "antigravity": {
+                        "command": script.display().to_string(),
+                        "models": { "execution": "gemini-4-hydrogen" }
+                    }
+                }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let entry = invoke_agent_phase(
+            &dir,
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(entry["status"], "executed", "{entry}");
+        assert_eq!(entry["llm_provider"], "antigravity", "{entry}");
+
+        let script2 = dir.join("mock-blank-usage.sh");
+        fs::write(
+            &script2,
+            r#"#!/bin/sh
+cat >/dev/null
+echo '{"success":true,"data":{"status":"executed","usage":{"provider":"   "}}}'
+"#,
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&script2).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script2, perms).unwrap();
+        let req = AgentInvocationRequest {
+            repo_root: dir.clone(),
+            process_name: "bug-fix".into(),
+            phase_name: "Ejecución".into(),
+            agents: vec!["tekton".into()],
+            thinking_profile: ThinkingProfile::Execution,
+            resolved_model: Some("gemini-4-hydrogen".into()),
+            unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
+            payload: json!({"operation": "AGENT_PHASE"}),
+            cwd: dir.clone(),
+            timeout_secs: 30,
+            timeout_floor_applied: false,
+            depth: 0,
+        };
+        let res = execute_cli_subcommand("antigravity", &script2.display().to_string(), &req);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(res.status, "executed", "{:?}", res.error);
+        assert_eq!(res.provider_id, "antigravity");
     }
 }
