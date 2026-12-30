@@ -20,7 +20,7 @@ phases:
   - id: doc_closure
     status: done
   - id: delivery_close
-    status: pending
+    status: done
 ---
 
 # Plan — AUT-360
@@ -30,4 +30,4 @@ phases:
 | T1 | `telemetry_execution.rs` + dispatch `main.rs` + `lib.rs` | done |
 | T2 | Registro F5 en `capabilities_manifest.rs` | done |
 | T3 | Tests `aut360_*` + oráculos `oracle-green.log` | done |
-| T4 | Seal `sddia-qa` release/debug + `delivery-close-cycle` | pending |
+| T4 | Seal `sddia-qa` release/debug + `delivery-close-cycle` | done |
