@@ -1,0 +1,13 @@
+=== verify-contracts-parity ===
+{"checked_schemas":19,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+=== KA-TOR ===
+{'binary_count': 42, 'crate_count': 42, 'stale_count': 0, 'missing_count': 0, 'success': True, 'profiles_checked': ['release', 'debug']}
+=== cargo test summary ===
+test verify_tools_index::tests::aut266_detects_legacy_tools_intact ... ok
+test verify_tools_index::tests::aut266_prunes_target_git_node_modules ... ok
+test verify_compiled_capsules::tests::check_binary_freshness_detects_stale_witness_and_newer_source ... ok
+test verify_compiled_capsules::tests::path_dep_of_non_live_organ_newer_than_binary_is_stale ... ok
+test verify_capability_contracts::tests::repo_capability_contracts_pass_qa_gate ... ok
+
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+

@@ -5,6 +5,7 @@ members = [
     "sddia-runtime-parity",
     "sddia-eda-catalog",
     "sddia-core",
+    "crates/sddia-audit-contracts",
     "sddia-event-manager-host",
     "ecosystem-health",
     "sddia-daemon-runtime",

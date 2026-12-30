@@ -5312,6 +5312,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sddia-audit-contracts"
+version = "0.1.0"
+dependencies = [
+ "schemars 0.8.22",
+ "sddia-core",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "sddia-core"
 version = "0.1.0"
 dependencies = [
@@ -5523,6 +5534,7 @@ dependencies = [
  "execute-process",
  "jsonschema",
  "regex",
+ "sddia-audit-contracts",
  "sddia-core",
  "sddia-eda-catalog",
  "sddia-event-manager-host",

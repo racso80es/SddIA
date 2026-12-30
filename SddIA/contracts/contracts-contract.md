@@ -52,6 +52,7 @@ SSOT de esquemas tipados (JSON Schema Draft 2020-12) para el intercambio interno
 | `sddia.process.fractured` | `1.1.0` | `sddia.process.fractured.schema.json` | `ProcessFracturedDto` |
 | `sddia.process.loop-fingerprint` | `1.0.0` | `sddia.process.loop-fingerprint.schema.json` | `LoopFingerprintDto` |
 | `sddia.process.execution-telemetry` | `1.0.0` | `sddia.process.execution-telemetry.schema.json` | `ProcessExecutionTelemetryDto` |
+| `sddia.audit.report` | `1.0.0` | `sddia.audit.report.schema.json` | `AuditReportEnvelopeSchema` |
 
 ## 4. Plantillas autorizadas (Imprenta)
 

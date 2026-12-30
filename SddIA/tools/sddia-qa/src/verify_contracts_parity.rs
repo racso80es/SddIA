@@ -40,6 +40,10 @@ const CYCLE_SCHEMA_CATALOG: &[(&str, &str, &str)] = &[
     ),
 ];
 
+const AUDIT_SCHEMA_CATALOG: &[(&str, &str, &str)] = &[
+    ("sddia.audit.report", "1.0.0", "sddia.audit.report"),
+];
+
 const TOPOLOGY_CONTRACT_KEYS: &[&str] = &[
     "agents",
     "actions",
@@ -179,6 +183,7 @@ fn emit_for(schema_id: &str, version: &str) -> Result<Value, String> {
         ("sddia.se.plan", "2.0.0") => Ok(sw_cycle_persist::emit_plan_schema()),
         ("sddia.se.execution", "2.0.0") => Ok(sw_cycle_persist::emit_execution_schema()),
         ("sddia.se.validacion", "2.0.0") => Ok(sw_cycle_persist::emit_validacion_schema()),
+        ("sddia.audit.report", "1.0.0") => Ok(sddia_audit_contracts::emit_audit_report_schema()),
         _ => Err(format!("catálogo desconocido: {schema_id}@{version}")),
     }
 }
@@ -288,6 +293,12 @@ pub fn run(repo: &Path, json_out: bool) -> i32 {
     check_catalog(
         &contracts_dir,
         execution_telemetry_schema_catalog(),
+        &mut errors,
+        &mut checked,
+    );
+    check_catalog(
+        &contracts_dir,
+        AUDIT_SCHEMA_CATALOG,
         &mut errors,
         &mut checked,
     );
