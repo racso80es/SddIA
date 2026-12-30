@@ -21,7 +21,7 @@ implementation_path_ref: "SddIA/tools/sddia-audit-kit"
 
 Cápsula satélite QA: agrega evidencia Canal 1 (`sddia-qa` sellado) y ventana Git preinyectada (`snapshot`); persiste informes de auditoría con par dual bajo `.SddIA/audits/<YYYY-MM>/<execution_id>/` (`persist`). No genera hallazgos ni invoca LLM.
 
-## Ops cerradas
+## Operaciones e interfaz
 
 | Op | Descripción |
 |----|-------------|
