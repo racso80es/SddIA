@@ -163,6 +163,14 @@ pub fn validate_data_against_schema(
                 .with_schema(schema_id, version)
                 .with_pointer("/data"));
             }
+            if dto.verdict != "refined" && dto.verdict != "needs_clarification" {
+                return Err(ContractError::new(
+                    "CONTRACT_ENUM",
+                    "verdict debe ser refined o needs_clarification",
+                )
+                .with_schema(schema_id, version)
+                .with_pointer("/data/verdict"));
+            }
             if data.get("locked_evidence").is_some() {
                 return Err(ContractError::new(
                     "CONTRACT_FORBIDDEN_FIELD",
