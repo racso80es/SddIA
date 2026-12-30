@@ -20,7 +20,7 @@ checks:
 branch: fix/aut-363
 branch_name: fix/aut-363
 feature_name: aut-363
-created: "2026-12-30"
+created: 2026-12-30
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-363
@@ -28,13 +28,13 @@ tracker_ref: AUT-363
 pbi_ref: AUT-363
 execution_id: cadad624-ecf8-4b28-a07f-25d22a16c3fd
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-- "P7_SDDIA_IO_VALIDATE_DEVIATION"
-- "RELEVO_IDE_VERIFICATION_SIMULATED"
-- "HOST_BYPASS_PROVISIONAL_IDE_KA_TOR_REBUILD"
+- P7_SDDIA_IO_VALIDATE_DEVIATION
+- RELEVO_IDE_VERIFICATION_SIMULATED
+- HOST_BYPASS_PROVISIONAL_IDE_KA_TOR_REBUILD
 git_changes:
 - SddIA/contracts/sddia.agent.refine-output.schema.json
 - SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
@@ -43,7 +43,9 @@ git_changes:
 - docs/audits/AUT-363.md
 - docs/fixes/aut-363/
 validated_base_sha: a051992438e2bce77366d0eed0a5b6f251271767
-validated_head_sha: 137cecc3d98a647216da3bbf40dab6466850351c
+validated_head_sha: dc22bcb74ba9f1755decdb21364a14eedf60d2fb
+validated_tree_sha: 99ca2d2ba1d6e008ef9896ef10d27dd7c58dfbf2
+diff_digest: sha256:9d3dd333cc070bfc70a73b10755fe13a9e611f78db5fbea8b89960336e8aacfb
 ---
 
 # Validación — AUT-363 (Argos)
