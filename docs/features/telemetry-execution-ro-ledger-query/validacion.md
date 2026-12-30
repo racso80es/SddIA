@@ -45,9 +45,9 @@ checks:
 blocking_findings: []
 non_blocking_findings:
 - 'relay: stabilization/design via refined-item; no segundo agente en host'
-- 'run-cargo-test no inyecta RUSTFLAGS=-Dwarnings; 180 passed vía wrapper; oracle-green.log declara -Dwarnings'
-- 'validate_execution_id acepta tokens alfanuméricos; not-a-uuid → NOT_FOUND fail-closed (exit 1)'
-- 'sello committed anclado en 2e67882b (ancestro de HEAD 5f07052b); verify-diff-digest ok:true'
+- run-cargo-test no inyecta RUSTFLAGS=-Dwarnings; 180 passed vía wrapper; oracle-green.log declara -Dwarnings
+- validate_execution_id acepta tokens alfanuméricos; not-a-uuid → NOT_FOUND fail-closed (exit 1)
+- sello committed anclado en 2e67882b (ancestro de HEAD 5f07052b); verify-diff-digest ok:true
 git_changes:
 - docs/features/telemetry-execution-ro-ledger-query/clarify.md
 - docs/features/telemetry-execution-ro-ledger-query/spec.md
@@ -55,9 +55,9 @@ git_changes:
 - docs/features/telemetry-execution-ro-ledger-query/_agent_handoff.md
 formal_evidence_detail: 'Evidence Bridge session+machine — TECH_FORMAL_EXECUTE_PROCESS=APTO GIT_EVIDENCE_VIA_GIT_MANAGER=APTO; machine source=prosthesis_subprocess @ 2026-12-30T13:02:22Z formal_evidence_detail=verify-process-integrity: OK notes=(none); session source=prosthesis_subprocess notes=(none); sin stdout inventado'
 validated_base_sha: 78ea4e69a3f41e3c0e324d31bc38fd70b9226fbd
-validated_head_sha: 2e67882b828ad779a8ce7ad371f317d51433c795
-validated_tree_sha: aa4684c63963f5c19dca25dad4d5458e422a32e8
-diff_digest: sha256:8c19368f9e27df501f7a9c7b6330e2ee312b3391f4204cc0204ad617de06db30
+validated_head_sha: c1802ee089f40196d4b3f38a48073bc115d7c66c
+validated_tree_sha: 404736b09c94f673eaa4cde7e4eaf5974446a886
+diff_digest: sha256:3be8f36ef08c87a91b0eb89fc347f918d420121cb3c88e39024b0db478fbece3
 ---
 
 # Validación — Verificación (Argos · feature)
