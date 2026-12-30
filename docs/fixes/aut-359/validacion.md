@@ -64,7 +64,9 @@ non_blocking_findings:
 - DOCS_AUDITS_AUT359_OUTSIDE_DOCS_FIXES
 - EXECUTE_PROCESS_LIB_SUITE_NOT_RERUN_FULL
 validated_base_sha: a9e2dc961772c6f44ec9743cd9972ff861012eab
-validated_head_sha: a9e2dc961772c6f44ec9743cd9972ff861012eab
+validated_head_sha: 364b6201844842731973471634ea2daa7cfa2035
+validated_tree_sha: 767144311bb9658c5b9a07dfe7ce7b5643314b38
+diff_digest: sha256:6b2e747fcc25c976768ede7fc486f47093383891ee272ec2a99aa94c17510ff0
 ---
 
 # Validación — AUT-359 (Argos / Verificación)
