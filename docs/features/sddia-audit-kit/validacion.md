@@ -1,7 +1,7 @@
 ---
 feature_name: sddia-audit-kit
-created: "2026-12-30"
-updated: "2026-12-30T21:10:00Z"
+created: 2026-12-30
+updated: 2026-12-30T21:10:00Z
 process: feature
 phase: Verificación
 agent: argos
@@ -12,8 +12,8 @@ persist_ref: docs/features/sddia-audit-kit
 pbi_ref: AUT-356
 tracker_ref: AUT-356
 document_id: PBI-AUD-2
-execution_id: "b31627c0-ef28-4fff-bba8-040a58175b17"
-refinement_execution_id: "df7bdfce-043e-468c-a807-19916e42fd3f"
+execution_id: b31627c0-ef28-4fff-bba8-040a58175b17
+refinement_execution_id: df7bdfce-043e-468c-a807-19916e42fd3f
 norm_ref: features-documentation-pattern
 global: APTO
 verdict: ok
@@ -22,8 +22,8 @@ pbi_archived: false
 evidence_bridge_source: native_state
 git_manager_invoked: true
 formal_execute_process: true
-formal_evidence_detail: "verify-process-integrity: OK"
-evidence_bridge_notes: "handoff-git-apto; handoff-formal-scan; idempotent-hit"
+formal_evidence_detail: 'verify-process-integrity: OK'
+evidence_bridge_notes: handoff-git-apto; handoff-formal-scan; idempotent-hit
 checks:
   TECH_FORMAL_EXECUTE_PROCESS: APTO
   GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
@@ -44,47 +44,51 @@ git_changes:
   base: main
   source: git-manager-mcp
   paths:
-    - SddIA/Cargo.lock
-    - SddIA/Cargo.toml
-    - SddIA/tools/index.md
-    - SddIA/tools/sddia-audit-kit.md
-    - SddIA/tools/sddia-audit-kit/
-    - docs/audits/AUT-356.md
-    - docs/features/sddia-audit-kit/
+  - SddIA/Cargo.lock
+  - SddIA/Cargo.toml
+  - SddIA/tools/index.md
+  - SddIA/tools/sddia-audit-kit.md
+  - SddIA/tools/sddia-audit-kit/
+  - docs/audits/AUT-356.md
+  - docs/features/sddia-audit-kit/
 resolved_previous_findings:
-  - id: BF-1
-    ac: AC-2
-    location: SddIA/tools/sddia-audit-kit/src/sanitize.rs
-    status: resolved
-    summary: "Bearer/Basic, múltiples URLs con credenciales y pares KEY=<redacted> seguidos de otro secreto corregidos y probados"
-  - id: BF-1B
-    ac: AC-2
-    location: SddIA/tools/sddia-audit-kit/src/sanitize.rs
-    status: resolved
-    summary: "pre_redact_sensitive_pairs usa is_delim_char solo ASCII y avances c.len_utf8(), preserva separadores y espacios horizontales ('estado: ok', 'hora: 12:30'), y redacta variantes KEY: \"val\", KEY:  val, KEY = val y PASSWORD: 'val'; cubierto por 3 tests unitarios bf1b_* y oracle_tests::sanitize_bf1b_utf8_and_legitimate_colons"
-  - id: BF-2
-    ac: AC-3
-    location: SddIA/tools/sddia-audit-kit/src/store.rs
-    status: resolved
-    summary: "reject_symlinks_in_chain recorre segmentos relativos desde self.base usando std::fs::symlink_metadata directamente; tests Unix de symlink vivo y colgante añadidos"
-  - id: NB-CLOCK
-    location: SddIA/tools/sddia-audit-kit/src/clock.rs
-    status: resolved
-    summary: "Migrado a div_euclid/rem_euclid con test year_month_pre_1970_utc"
+- id: BF-1
+  ac: AC-2
+  location: SddIA/tools/sddia-audit-kit/src/sanitize.rs
+  status: resolved
+  summary: Bearer/Basic, múltiples URLs con credenciales y pares KEY=<redacted> seguidos de otro secreto corregidos y probados
+- id: BF-1B
+  ac: AC-2
+  location: SddIA/tools/sddia-audit-kit/src/sanitize.rs
+  status: resolved
+  summary: 'pre_redact_sensitive_pairs usa is_delim_char solo ASCII y avances c.len_utf8(), preserva separadores y espacios horizontales (''estado: ok'', ''hora: 12:30''), y redacta variantes KEY: "val", KEY:  val, KEY = val y PASSWORD: ''val''; cubierto por 3 tests unitarios bf1b_* y oracle_tests::sanitize_bf1b_utf8_and_legitimate_colons'
+- id: BF-2
+  ac: AC-3
+  location: SddIA/tools/sddia-audit-kit/src/store.rs
+  status: resolved
+  summary: reject_symlinks_in_chain recorre segmentos relativos desde self.base usando std::fs::symlink_metadata directamente; tests Unix de symlink vivo y colgante añadidos
+- id: NB-CLOCK
+  location: SddIA/tools/sddia-audit-kit/src/clock.rs
+  status: resolved
+  summary: Migrado a div_euclid/rem_euclid con test year_month_pre_1970_utc
 blocking_findings: []
 non_blocking_findings:
-  - "SddIA/tools/sddia-audit-kit/src/sanitize.rs: redact_url_creds avanza `scan = rest_start + 1` tras `://` cuando existe `@` sin `:`; ante una URL malformada no-ASCII inmediatamente tras `://` podría desalinear char boundary (recomendado usar avance por `chars().next().len_utf8()` en futuro endurecimiento)"
-  - "SddIA/tools/sddia-audit-kit/src/canal1.rs: si sddia-qa existe sin testigo .sha256, resolve_binary devuelve Gap(\"binary_absent\") en lugar de Gap(\"witness_absent\") (spec.md §4.3); no ejecuta el binario"
-  - "SddIA/tools/sddia-audit-kit/src/clock.rs: parse() no rechaza sufijos basura tras 'Z' ni segmentos extra en la fecha"
-  - "SddIA/tools/sddia-audit-kit/src/main.rs: los mensajes de error emitidos por emit_error no pasan por Sanitizer (spec.md §3.2 recomienda evitar rutas absolutas/secretos también en texto de error)"
+- 'SddIA/tools/sddia-audit-kit/src/sanitize.rs: redact_url_creds avanza `scan = rest_start + 1` tras `://` cuando existe `@` sin `:`; ante una URL malformada no-ASCII inmediatamente tras `://` podría desalinear char boundary (recomendado usar avance por `chars().next().len_utf8()` en futuro endurecimiento)'
+- 'SddIA/tools/sddia-audit-kit/src/canal1.rs: si sddia-qa existe sin testigo .sha256, resolve_binary devuelve Gap("binary_absent") en lugar de Gap("witness_absent") (spec.md §4.3); no ejecuta el binario'
+- 'SddIA/tools/sddia-audit-kit/src/clock.rs: parse() no rechaza sufijos basura tras ''Z'' ni segmentos extra en la fecha'
+- 'SddIA/tools/sddia-audit-kit/src/main.rs: los mensajes de error emitidos por emit_error no pasan por Sanitizer (spec.md §3.2 recomienda evitar rutas absolutas/secretos también en texto de error)'
 oracle_evidence:
-  cargo_test_lib: "docs/features/sddia-audit-kit/oracle-green.log (55 passed: 17 sddia-audit-contracts + 38 sddia-audit-kit, RUSTFLAGS=-Dwarnings, 0 warnings)"
-  verify_compiled_capsules: "live sddia-qa: binary_count=43, crate_count=43, stale_count=0, missing_count=0, profiles=[release,debug], success=true"
-  verify_contracts_parity: "live sddia-qa: checked_schemas=19, errors=[], ok=true"
-  verify_tools_index: "live sddia-qa: definitions_count=21, index_count=21, findings_count=0, success=true"
-  capabilities_manifest: "live sddia-qa: sddia-audit-kit presente"
-  repo_baseline_status: "live sddia-qa: branch=feat/sddia-audit-kit, porcelain_count=7, head_eq_main_eq_origin=true"
-  witnesses_sha256: "release y debug presentes con source_sha256=sha256:bb8e7b96b25c1456536ddc2deed250635d2f00a6d4a580cd3d98c9100c944141"
+  cargo_test_lib: 'docs/features/sddia-audit-kit/oracle-green.log (55 passed: 17 sddia-audit-contracts + 38 sddia-audit-kit, RUSTFLAGS=-Dwarnings, 0 warnings)'
+  verify_compiled_capsules: 'live sddia-qa: binary_count=43, crate_count=43, stale_count=0, missing_count=0, profiles=[release,debug], success=true'
+  verify_contracts_parity: 'live sddia-qa: checked_schemas=19, errors=[], ok=true'
+  verify_tools_index: 'live sddia-qa: definitions_count=21, index_count=21, findings_count=0, success=true'
+  capabilities_manifest: 'live sddia-qa: sddia-audit-kit presente'
+  repo_baseline_status: 'live sddia-qa: branch=feat/sddia-audit-kit, porcelain_count=7, head_eq_main_eq_origin=true'
+  witnesses_sha256: release y debug presentes con source_sha256=sha256:bb8e7b96b25c1456536ddc2deed250635d2f00a6d4a580cd3d98c9100c944141
+validated_base_sha: 1b0fe52e020a3d95dcd2274378210ed777c24e83
+validated_head_sha: c9dedb3bedeb8908831a2c5752d0850301b9597d
+validated_tree_sha: 8242b1166057a11c1d461540cd4e1e940255bbfc
+diff_digest: sha256:c1cc591ea46822445c096f276573b5750ad9e7682473d002247be9497fc8cd05
 ---
 
 # Validación Argos — sddia-audit-kit (`AUT-356`, re-verificación final)
