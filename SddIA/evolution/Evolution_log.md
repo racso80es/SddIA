@@ -10,6 +10,8 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
 | `7119dd13-7d71-45d3-952b-b51fabe524fb` | 2026-12-30 | feat/sddia-audit-contracts — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7119dd13-7d71-45d3-952b-b51fabe524fb.md` |
+| `16cf35eb-9cbb-4201-b563-26fd8505874e` | 2026-12-30 | fix/aut-362 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/16cf35eb-9cbb-4201-b563-26fd8505874e.md` |
+| `d9d0ad67-ab74-4d6c-b1c5-135ee4c26be4` | 2026-12-30 | fix/aut-361 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/d9d0ad67-ab74-4d6c-b1c5-135ee4c26be4.md` |
 | `02c82d12-8b44-423e-ad0d-8d6a4dff6533` | 2026-12-30 | feat/aut-360-telemetry-execution-ro-ledger-query — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/02c82d12-8b44-423e-ad0d-8d6a4dff6533.md` |
 | `0085511d-6c77-4bdf-ba8f-89cf742fcd25` | 2026-12-30 | fix/aut-359 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/0085511d-6c77-4bdf-ba8f-89cf742fcd25.md` |
 | `86a6c09d-3c1b-460f-8ca9-75d648d0e9fd` | 2026-12-30 | fix/aut-358 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/86a6c09d-3c1b-460f-8ca9-75d648d0e9fd.md` |
