@@ -646,6 +646,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                         false,
                     ),
                     None,
+                    None,
                 ));
             }
             RemoteTrackerRefResolution::Seal(tr) => tracker_ref = Some(tr),
@@ -741,6 +742,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                     false,
                 ),
                 None,
+                None,
             ));
         }
         if status == "blocked" || status == "failed" {
@@ -783,6 +785,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                     false,
                 ),
                 None,
+                None,
             ));
         }
     }
@@ -813,16 +816,12 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 false,
                 phases_for_terminal("conflict", mayeuta_for_terminal, None, false),
                 None,
+                None,
             ));
         }
     }
 
     let verdict = read_verdict(&ws)?;
-    let mut verdict_kind = verdict
-        .get("verdict")
-        .and_then(|v| v.as_str())
-        .unwrap_or("needs_clarification")
-        .to_string();
     let mut open_questions: Vec<String> = verdict
         .get("open_questions")
         .and_then(|v| v.as_array())
@@ -832,6 +831,15 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 .collect()
         })
         .unwrap_or_default();
+    let (mut verdict_kind, verdict_diag) = normalize_refine_verdict_literal(
+        verdict
+            .get("verdict")
+            .and_then(|v| v.as_str())
+            .unwrap_or("needs_clarification"),
+    );
+    if let Some(d) = verdict_diag {
+        push_unique_open_question(&mut open_questions, d);
+    }
 
     let refined_md_path = ws.join("item.refined.md");
     let mut refined_body = if refined_md_path.is_file() {
@@ -862,9 +870,13 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             refined_body = dor::materialize_refined_body(&item_type, &dto.sections, &locked);
             fs::write(&refined_md_path, &refined_body).map_err(|e| e.to_string())?;
             if !dto.verdict.trim().is_empty() {
-                verdict_kind = dto.verdict.clone();
+                open_questions = dto.open_questions.clone();
+                let (norm, diag) = normalize_refine_verdict_literal(&dto.verdict);
+                verdict_kind = norm;
+                if let Some(d) = diag {
+                    push_unique_open_question(&mut open_questions, d);
+                }
             }
-            open_questions = dto.open_questions.clone();
         }
     }
 
@@ -915,6 +927,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 false,
             ),
             Some(&erosion),
+            None,
         ));
     }
 
@@ -928,8 +941,16 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             clarification_tracker_write_ops().is_empty(),
             "clarification debe ser inmutable"
         );
+        let oq_len = open_questions.len();
+        let refine_gate = refine_gate_diagnostic_json(&verdict_kind, dor_ok, oq_len);
+        push_unique_open_question(
+            &mut open_questions,
+            format!(
+                "refine_gate: verdict_kind={verdict_kind} dor_ok={dor_ok} open_questions_len={oq_len}"
+            ),
+        );
         return Ok(envelope_status(
-                repo,
+            repo,
             &item_ref,
             &item_type,
             tracker_ref.as_deref(),
@@ -946,6 +967,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 false,
             ),
             None,
+            Some(refine_gate),
         ));
     }
 
@@ -1079,7 +1101,40 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             remote,
         ),
         None,
+        None,
     ))
+}
+
+const REFINE_VERDICT_REFINED: &str = "refined";
+const REFINE_VERDICT_NEEDS: &str = "needs_clarification";
+
+/// Solo el literal `refined` habilita sellado; alias agente (`ok`, etc.) → needs_clarification + diagnóstico.
+fn normalize_refine_verdict_literal(raw: &str) -> (String, Option<String>) {
+    let t = raw.trim();
+    if t.is_empty() {
+        return (REFINE_VERDICT_NEEDS.to_string(), None);
+    }
+    if t == REFINE_VERDICT_REFINED || t == REFINE_VERDICT_NEEDS {
+        return (t.to_string(), None);
+    }
+    let diag = format!(
+        "refine_gate: verdict literal debe ser \"refined\" o \"needs_clarification\"; recibido: {t:?}"
+    );
+    (REFINE_VERDICT_NEEDS.to_string(), Some(diag))
+}
+
+fn push_unique_open_question(open_questions: &mut Vec<String>, msg: String) {
+    if !open_questions.iter().any(|q| q == &msg) {
+        open_questions.push(msg);
+    }
+}
+
+fn refine_gate_diagnostic_json(verdict_kind: &str, dor_ok: bool, open_questions_len: usize) -> Value {
+    json!({
+        "verdict_kind": verdict_kind,
+        "dor_ok": dor_ok,
+        "open_questions_len": open_questions_len,
+    })
 }
 
 fn envelope_status(
@@ -1095,6 +1150,7 @@ fn envelope_status(
     refined_event_pending: bool,
     phases: Vec<Value>,
     evidence_erosion: Option<&dor::EvidenceErosion>,
+    refine_gate: Option<Value>,
 ) -> OrchestratorEnvelope {
     let ws_json = crate::engine::diff_seal::path_for_json(repo, ws)
         .unwrap_or_else(|| ws.to_string_lossy().into_owned());
@@ -1115,6 +1171,9 @@ fn envelope_status(
         data["friction_id"] = json!(dor::FRICTION_EVIDENCE_EROSION);
         data["evidence_missing"] = json!(erosion.missing);
         data["evidence_injected_tracker_refs"] = json!(erosion.injected_tracker_refs);
+    }
+    if let Some(gate) = refine_gate {
+        data["refine_gate"] = gate;
     }
     OrchestratorEnvelope {
         success: true,
@@ -1227,6 +1286,26 @@ mod envelope_phases_tests {
     }
 
     #[test]
+    fn aut363_normalize_verdict_ok_to_needs_with_diagnostic() {
+        let (kind, diag) = super::normalize_refine_verdict_literal("ok");
+        assert_eq!(kind, "needs_clarification");
+        let d = diag.expect("diag");
+        assert!(d.contains("refined"));
+        assert!(d.contains("ok"));
+    }
+
+    #[test]
+    fn aut363_refine_gate_diagnostic_json_shape() {
+        let gate = super::refine_gate_diagnostic_json("needs_clarification", false, 2);
+        assert_eq!(gate.get("verdict_kind").and_then(|v| v.as_str()), Some("needs_clarification"));
+        assert_eq!(gate.get("dor_ok").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(
+            gate.get("open_questions_len").and_then(|v| v.as_u64()),
+            Some(2)
+        );
+    }
+
+    #[test]
     fn aut269_envelope_workspace_path_relative_to_repo() {
         let td = tempfile::tempdir().unwrap();
         let repo = td.path();
@@ -1250,6 +1329,7 @@ mod envelope_phases_tests {
                 Some("needs_clarification"),
                 false,
             ),
+            None,
             None,
         );
         let wp = env

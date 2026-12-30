@@ -683,11 +683,12 @@ def role_brief(agent: str, phase: str, process: str) -> str:
             "Lee `item.md` y `refine_input.json` (RefineInputDto tipado: item_type, "
             "dor_sections, locked_evidence) en workspace_path. "
             "Emite `refine_output.json` como RefineOutputDto JSON "
-            "(schema sddia.agent.refine-output, version 1.0.0): verdict, "
+            "(schema sddia.agent.refine-output, version 1.0.0): verdict MUST "
+            "be exactly `refined` o `needs_clarification` (prohibido alias `ok`), "
             "open_questions, dor_profile MUST equal item_type del input, "
             "sections map ONLY para títulos en dor_sections. "
-            "También escribe `verdict.json` compatible (verdict + open_questions) "
-            "para compat del handler. "
+            "También escribe `verdict.json` con el mismo par de veredictos "
+            "(verdict + open_questions) para compat del handler. "
             "NO reescribas el Markdown vendible como cuerpo DoR libre en "
             "`item.refined.md`; el handler materializa Markdown de forma determinista. "
             "NO uses fs_patch sobre el cuerpo vendible. "
@@ -1462,6 +1463,7 @@ def build_prompt(doc: dict[str, Any], evidence: dict[str, Any] | None = None) ->
                 "## refine-item — handoff Mayeuta",
                 f"- Entrada: `{workspace_path}/item.md` + `{workspace_path}/refine_input.json`.",
                 f"- Salidas obligatorias: `{workspace_path}/refine_output.json` + `{workspace_path}/verdict.json`.",
+                "- verdict en ambos JSON: solo `refined` o `needs_clarification` (nunca `ok` ni alias Argos).",
                 "- `item.refined.md` es propiedad del handler (no lo reescribas libremente como cuerpo DoR).",
                 "- Preserva locked_evidence; no inventes refs de tracker; no añadas secciones DoR extra.",
                 "- Puedes escribir en workspace_path con las herramientas del agente (no exiges persist_ref).",

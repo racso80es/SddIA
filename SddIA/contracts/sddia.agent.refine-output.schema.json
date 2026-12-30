@@ -25,7 +25,7 @@
     },
     "verdict": {
       "type": "string",
-      "minLength": 1,
+      "enum": ["refined", "needs_clarification"],
       "description": "refined | needs_clarification"
     },
     "open_questions": {

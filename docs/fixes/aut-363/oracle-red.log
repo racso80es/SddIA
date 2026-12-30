@@ -1,0 +1,4 @@
+# Ola 0 — AUT-363 (pre-patch, baseline a0519924)
+# Evidencia lógica: refine_item/run.rs copiaba dto.verdict sin normalizar ("ok" → needs_clarification silencioso).
+# Handler: wants_refined = verdict_kind == "refined" && dor_ok && open_questions.is_empty()
+# Sin campo data.refine_gate en envelope needs_clarification.
