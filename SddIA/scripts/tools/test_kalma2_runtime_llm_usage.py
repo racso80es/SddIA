@@ -9,6 +9,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 MOD_PATH = ROOT / "SddIA" / "scripts" / "tools" / "kalma2-agent-runtime-cursor.py"
@@ -123,8 +124,7 @@ class LlmUsageCaptureTests(unittest.TestCase):
     def test_run_cli_and_resolve_cli_argv_have_no_model_flag(self) -> None:
         sig = inspect.signature(self.rt.run_cli)
         self.assertNotIn("resolved_model", sig.parameters)
-        src = inspect.getsource(self.rt.run_cli)
-        self.assertNotIn("--model", src)
+        self.assertIn("model", sig.parameters)
         resolve_src = inspect.getsource(self.rt.resolve_cli)
         self.assertNotIn("--model", resolve_src)
         flags_src = inspect.getsource(self.rt._ensure_structured_output_flags)
@@ -139,6 +139,30 @@ class LlmUsageCaptureTests(unittest.TestCase):
             else:
                 os.environ["SDDIA_AGENT_RUNTIME_CLI"] = prev
         self.assertNotIn("--model", argv)
+
+        captured: dict[str, list[str]] = {}
+
+        def fake_run(cmd, **_kw):
+            captured["cmd"] = list(cmd)
+
+            class Proc:
+                returncode = 0
+                stdout = b'{"type":"result","result":"Veredicto: ok"}'
+                stderr = b""
+
+            return Proc()
+
+        with mock.patch.object(
+            self.rt, "resolve_cli", return_value=["cursor-agent", "--print", "--trust"]
+        ):
+            with mock.patch.object(self.rt.subprocess, "run", side_effect=fake_run):
+                ok, _out, _err = self.rt.run_cli(
+                    Path("."), "prompt", "Ejecución", model="claude-opus-5-5"
+                )
+        self.assertTrue(ok)
+        spawned = captured["cmd"]
+        self.assertIn("--model", spawned)
+        self.assertIn("claude-opus-5-5", spawned)
 
     def test_sdk_requested_model_is_not_sealed(self) -> None:
         parsed = {"text": "ok"}

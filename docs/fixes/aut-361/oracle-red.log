@@ -1,0 +1,83 @@
+AUT-361 Ola 0 — oráculos en rojo (antes de mutar run_cli / run_agent_phase productivos)
+captured: 2026-12-30
+execution_id: 0602923e-c337-4077-9139-0bbe644cb99f
+branch: fix/aut-361
+persist_ref: docs/fixes/aut-361
+pbi_ref: AUT-361
+canal PBI: .SddIA/state/tracker-outbound/AUT-361.jsonl (fichero local AUT-361 ausente)
+
+=== MCP git_status (baseline pre-parche) ===
+?? docs/audits/AUT-361.md
+?? docs/fixes/aut-361/
+
+=== MCP sw_cycle_persist ===
+resolve_persist_ref kind=bug-fix slug=aut-361 → canonical: docs/fixes/aut-361, persist_ref: docs/fixes/aut-361, legacy_alias: false.
+
+=== fs_read SddIA/scripts/tools/kalma2-agent-runtime-cursor.py run_cli L1580-1591 ===
+def run_cli(..., use_mcp: bool = False, timeout_secs: int | None = None):
+    cmd = resolve_cli()
+    if use_mcp:
+        cmd = _ensure_mcp_cli_flags(cmd)   # --approve-mcps + -f
+        cmd = _ensure_workspace_flag(cmd, cwd)
+Sin rama else: use_mcp false deja argv con --trust y sin -f/--force.
+Firma actual: no acepta model.
+
+=== fs_read _ensure_mcp_cli_flags L491-504 ===
+"""Headless Workspace 1×N: MCP exige --approve-mcps y -f (sin -f → tools rechazadas)."""
+Inserta --approve-mcps y -f/--force sólo si se llama. run_cli sólo lo llama si use_mcp.
+
+=== fs_read _ensure_noninteractive_agent_flags L556-567 ===
+Añade --trust a cursor-agent/agent si faltan --trust/-f/--yolo.
+--trust no sustituye a -f. Comentario de módulo L26: Autodetect cursor-agent/agent inyecta --trust.
+
+=== fs_read run_agent_phase L2299-2314 ===
+resolved_model = resolve_phase_model(doc)
+if backend == sdk: run_sdk(..., resolved_model)
+else:
+    # CLI: no se inventa --model (L-RESOLVE-SURFACE). El id queda en handoff para auditoría.
+    run_cli(cwd, prompt, phase, use_mcp=..., timeout_secs=...)  # sin model=
+Sobre éxito L2367 y fallo L2414: data.resolved_model = resolved_model de resolve_phase_model.
+
+=== fs_read resolve_phase_model L602-619 ===
+No consulta doc["resolved_model"].
+fallback = SDDIA_AGENT_RUNTIME_MODEL or composer-2.5
+Si llm_profiles/tier ausentes o SDDIA_LLM_TIER_* vacías → composer-2.5.
+
+=== fs_read test_kalma2_runtime_llm_usage.py test_run_cli_and_resolve_cli_argv_have_no_model_flag ===
+Vacuna AUT-346 vigente: run_cli sin parámetro resolved_model; fuente run_cli sin --model; resolve_cli y _ensure_structured_output_flags sin --model.
+
+=== fs_read .SddIA/workspaces/bug-fix/fa04abf6-ca22-4d3e-93b7-5591f337f2be/phase_reports.json ===
+AUT-358 design Dedalo thinking_profile=reasoning backend=cli resolved_model=composer-2.5
+usage sin model (L-SEAL). llm-runtime.local.json providers.cursor.models.reasoning=claude-opus-5-5.
+
+=== fs_read .SddIA/workspaces/bug-fix/f73bce0e-1b52-43e6-8c1a-1eba9b440de9/phase_reports.json ===
+AUT-359 design Dedalo thinking_profile=reasoning backend=cli resolved_model=composer-2.5
+usage sin model (L-SEAL).
+
+=== fs_read .SddIA/workspaces/bug-fix/0602923e-c337-4077-9139-0bbe644cb99f/phase_reports.json ===
+AUT-361 design Dedalo thinking_profile=reasoning backend=cli resolved_model=composer-2.5
+usage sin model. Misma fuga de despacho.
+
+=== vacuna roja aut361_ (añadida primero; cuerpo productivo NO mutado) ===
+Fichero: SddIA/scripts/tools/test_kalma2_runtime_aut361.py
+Intención post-fix (falla hoy):
+- aut361_run_cli_use_mcp_false_adds_force: mock subprocess.run; use_mcp=False; argv0 cursor-agent → hoy sin -f
+- spawn AGENT_PHASE / run_cli: hoy sin --model; resolve_dispatch_model aún no existe
+cmd MCP run_check executable=python3 arguments=[SddIA/scripts/tools/test_kalma2_runtime_llm_usage.py]
+resultado: CERBERO_DENY: executable not in whitelist
+cmd MCP run_check executable=SddIA/target/release/shell-executor arguments=[python3, ...]
+resultado: CERBERO_DENY: executable not in whitelist
+Oráculo unittest Python: NO EJECUTADO / Shell Rejected
+No se declara rojo mecánico unittest corrido. El rojo de producto queda anclado en fs_read de los sitios locked.
+
+=== peaje aut346 baseline (MCP sddia-qa) ===
+SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut346
+exit 0; 4 passed; 0 failed
+
+=== KA-TOR-01 baseline ===
+verify-compiled-capsules --json: success true; stale_count 0; missing_count 0; binary_count 42; crate_count 42
+
+=== veredicto Ola 0 ===
+ROJO estático: run_cli omite -f con use_mcp false; CLI AGENT_PHASE no pasa --model; resolve_phase_model ignora payload; phase_reports Dedalo reasoning cierran composer-2.5.
+Producto aún no mutado al capturar el rojo (sólo se añadió la vacuna aut361_).
+Unittest rojo: NO EJECUTADO / Shell Rejected (Cerbero).

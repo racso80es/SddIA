@@ -1,0 +1,12 @@
+=== unittest discover test_kalma2_runtime_*.py ===
+
+----------------------------------------------------------------------
+Ran 45 tests in 1.366s
+
+OK
+=== py_compile ===
+OK
+=== verify-tools-index ===
+{"definitions_count":20,"findings":[],"findings_count":0,"index_count":20,"success":true}
+=== KA-TOR ===
+{'binary_count': 42, 'crate_count': 42, 'stale_count': 0, 'missing_count': 0, 'success': True}

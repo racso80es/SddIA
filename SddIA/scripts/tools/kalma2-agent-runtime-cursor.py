@@ -488,6 +488,44 @@ def append_agent_stream_lines(path: Path, lines: Iterable[str]) -> None:
         print(f"[agent_stream] write fail-soft: {e}", flush=True)
 
 
+def _cursor_agent_bin(parts: list[str]) -> bool:
+    if not parts:
+        return False
+    return Path(parts[0]).name in ("cursor-agent", "agent")
+
+
+def _insert_before_print(parts: list[str], tokens: list[str]) -> list[str]:
+    out = list(parts)
+    insert_at = len(out)
+    for i, tok in enumerate(out):
+        if tok == "--print":
+            insert_at = i
+            break
+    for offset, tok in enumerate(tokens):
+        out.insert(insert_at + offset, tok)
+    return out
+
+
+def _ensure_headless_force_flag(parts: list[str]) -> list[str]:
+    """Inserta -f en cursor-agent/agent si faltan -f/--force. Idempotente. Custom CLI: no-op."""
+    if not _cursor_agent_bin(parts):
+        return parts
+    flags = set(parts[1:])
+    if "-f" in flags or "--force" in flags:
+        return parts
+    return _insert_before_print(parts, ["-f"])
+
+
+def _ensure_dispatch_model_flag(parts: list[str], model: str | None) -> list[str]:
+    """Inserta --model <id> en cursor-agent/agent si hay id y el flag aún no está. Custom CLI: no-op."""
+    mid = (model or "").strip()
+    if not mid or not _cursor_agent_bin(parts):
+        return parts
+    if "--model" in parts[1:]:
+        return parts
+    return _insert_before_print(parts, ["--model", mid])
+
+
 def _ensure_mcp_cli_flags(parts: list[str]) -> list[str]:
     """Headless Workspace 1×N: MCP exige --approve-mcps y -f (sin -f → tools rechazadas)."""
     out = list(parts)
@@ -597,6 +635,14 @@ TIER_ENV_KEYS = {
     "low": "SDDIA_LLM_TIER_LOW",
 }
 TIER_RANK = {"high": 3, "medium": 2, "low": 1, "none": 0}
+
+
+def resolve_dispatch_model(doc: dict[str, Any]) -> str:
+    """Id de despacho AGENT_PHASE: payload resolved_model no vacío, si no resolve_phase_model."""
+    raw = doc.get("resolved_model")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return resolve_phase_model(doc)
 
 
 def resolve_phase_model(doc: dict[str, Any]) -> str:
@@ -1584,11 +1630,14 @@ def run_cli(
     *,
     use_mcp: bool = False,
     timeout_secs: int | None = None,
+    model: str | None = None,
 ) -> tuple[bool, str, str]:
     cmd = resolve_cli()
+    cmd = _ensure_headless_force_flag(cmd)
     if use_mcp:
         cmd = _ensure_mcp_cli_flags(cmd)
         cmd = _ensure_workspace_flag(cmd, cwd)
+    cmd = _ensure_dispatch_model_flag(cmd, model)
     timeout = resolve_timeout_secs(phase, explicit=timeout_secs)
     try:
         proc = subprocess.run(
@@ -2296,11 +2345,10 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
         emit(True, data, None)
 
     prompt = build_prompt(doc, evidence)
-    resolved_model = resolve_phase_model(doc)
+    resolved_model = resolve_dispatch_model(doc)
     if backend == "sdk":
         ok, out, err = run_sdk(repo, prompt, resolved_model)
     else:
-        # CLI: no se inventa --model (L-RESOLVE-SURFACE). El id queda en handoff para auditoría.
         explicit_to = doc.get("timeout_secs")
         explicit_int: int | None = None
         if isinstance(explicit_to, bool):
@@ -2310,7 +2358,12 @@ def run_agent_phase(doc: dict[str, Any]) -> None:
         elif isinstance(explicit_to, str) and explicit_to.strip().isdigit():
             explicit_int = int(explicit_to.strip())
         ok, out, err = run_cli(
-            cwd, prompt, str(phase), use_mcp=use_mcp, timeout_secs=explicit_int
+            cwd,
+            prompt,
+            str(phase),
+            use_mcp=use_mcp,
+            timeout_secs=explicit_int,
+            model=resolved_model,
         )
 
     stream_file = resolve_agent_stream_path(doc, repo)
