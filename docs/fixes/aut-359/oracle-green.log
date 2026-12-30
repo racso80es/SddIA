@@ -1,0 +1,86 @@
+AUT-359 post-parche — oráculos MCP
+captured: 2026-12-30
+execution_id: f73bce0e-1b52-43e6-8c1a-1eba9b440de9
+persist_ref: docs/fixes/aut-359
+branch: fix/aut-359
+PBI canal: .SddIA/state/tracker-outbound/AUT-359.jsonl (fichero local AUT-359 ausente)
+sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-359 → canonical: docs/fixes/aut-359, legacy_alias: false
+
+=== MCP git_status (post-parche) ===
+ M SddIA/engine/execute-process/src/engine/executor.rs
+?? docs/audits/AUT-359.md
+?? docs/fixes/aut-359/
+errorSummary: null
+exitCode: 0
+
+=== sddia-qa repo-baseline-status --json ===
+{"branch":"fix/aut-359","head_eq_main_eq_origin":true,"head_full":"a9e2dc961772c6f44ec9743cd9972ff861012eab","head_short":"a9e2dc96","porcelain_count":3,"porcelain_paths":["SddIA/engine/execute-process/src/engine/executor.rs","docs/audits/AUT-359.md","docs/fixes/aut-359/"],"success":true,"worktree_clean":false}
+
+=== sddia-qa run-cargo-test --json -- -p execute-process --lib aut359_ ===
+exit: 0
+running 8 tests
+aut359_failed_verification_not_rewritten ... ok
+aut359_resume_doc_closure_global_no_apto_relaunches ... ok
+aut359_resume_doc_closure_lab_skip_kept ... ok
+aut359_resume_blocked_verification_relaunches ... ok
+aut359_no_apto_degrades_executed_verification ... ok
+aut359_resume_executed_verification_no_apto_relaunches ... ok
+aut359_resume_executed_verification_apto_skips ... ok
+aut359_apto_does_not_degrade_verification ... ok
+test result: ok. 8 passed; 0 failed; 1404 filtered out
+
+=== regresión aut344_ ===
+exit: 0
+11 passed; 0 failed; 1401 filtered out
+
+=== regresión aut312_ ===
+exit: 0
+6 passed; 0 failed; 1406 filtered out
+
+=== regresión aut268_ ===
+exit: 0
+6 passed; 0 failed; 1406 filtered out
+
+=== regresión aut75_argos ===
+exit: 0
+2 passed; 0 failed; 1410 filtered out
+
+=== regresión aut290_resume ===
+exit: 0
+1 passed; 0 failed; 1411 filtered out
+
+=== regresión aut321_resume_blocked_gate_allows ===
+exit: 0
+1 passed; 0 failed; 1411 filtered out
+
+=== rebuild host (Plan B Tekton) ===
+cmd: RUSTFLAGS="-Dwarnings" cargo test --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --lib
+exit: 0
+aut359_: 8 passed; execute-process lib 1411 passed; sddia-qa lib 173 passed
+cmd: cargo build --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --release (CARGO_TARGET_DIR=SddIA/target)
+exit: 0
+cmd: cargo build --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa (CARGO_TARGET_DIR=SddIA/target)
+exit: 0
+cmd: execute-process --seal-capsules names=[execute-process,sddia-qa] profile=release+debug write_genome=false write_witness=true
+exit: 0 count_ok=2 count_err=0
+
+=== sddia-qa verify-compiled-capsules --json (post-sellado) ===
+exit: 0
+success: true
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+profiles_checked: [release, debug]
+
+=== alcance ===
+producto: SddIA/engine/execute-process/src/engine/executor.rs
+persist: docs/fixes/aut-359/
+cero docs/todos/
+cero genoma de proceso
+cero residual_runner.rs / phase_capsules.rs / lifecycle_phase_action.rs
+
+=== veredicto oráculos post-parche ===
+Vacunas aut359_ 8/8 verdes. Regresión D8 verde.
+KA-TOR-01 verde: success true; stale_count 0; binary_count eq crate_count 42.
+rebuild host selective + sellado multiperfil OK.

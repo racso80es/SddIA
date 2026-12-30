@@ -329,6 +329,51 @@ fn blocked_validation_no_apto_delivery_entry(phase: &Value) -> Value {
     })
 }
 
+
+/// AUT-359 D1–D2: tras `validation_no_apto`, degrada Verificación `executed` a `blocked`.
+/// Solo reescribe `executed`. Conserva handler, lifecycle_validation, runtime_response,
+/// message, agent_ids y el resto de campos.
+fn degrade_verification_entry_on_validation_no_apto(entry: &mut Value) {
+    let status = entry.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    if status != "executed" {
+        return;
+    }
+    entry["status"] = json!("blocked");
+    entry["reason"] = json!("validation_no_apto");
+    entry["friction_id"] = json!("validacion_not_apto");
+    entry["skipped"] = json!(false);
+}
+
+fn phase_is_verification(phase: &Value) -> bool {
+    let pid = phase_id_of(phase).unwrap_or("");
+    let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    pid == "verification" || pname == "Verificación"
+}
+
+fn phase_is_doc_closure(phase: &Value) -> bool {
+    let pid = phase_id_of(phase).unwrap_or("");
+    let pname = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    pid == "doc_closure" || pname == "Cierre documental en rama"
+}
+
+/// AUT-359 D5: skip de cierre documental cuyo `reason` es `global=` y el token ≠ APTO.
+fn doc_closure_prior_is_non_apto_global_skip(prior: &Value) -> bool {
+    let skipped = prior
+        .get("skipped")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !skipped {
+        return false;
+    }
+    let Some(reason) = prior.get("reason").and_then(|v| v.as_str()) else {
+        return false;
+    };
+    let Some(token) = reason.strip_prefix("global=") else {
+        return false;
+    };
+    token.trim().to_uppercase() != "APTO"
+}
+
 fn barrier_from_phase_entry(
     entry: &Value,
     agent_only: bool,
@@ -624,6 +669,16 @@ fn resume_skip_or_block(
     inputs: &Value,
 ) -> Result<Option<Value>, Value> {
     let status = prior.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    // AUT-359 D4: Verificación histórica executed + validacion.md ≠ APTO relanza Argos.
+    if phase_is_verification(phase)
+        && super::lifecycle_phase_action::validacion_blocks_delivery_close(repo, inputs)
+    {
+        return Ok(None);
+    }
+    // AUT-359 D5: cierre documental skip global=≠APTO se relanza tras re-verificar.
+    if phase_is_doc_closure(phase) && doc_closure_prior_is_non_apto_global_skip(prior) {
+        return Ok(None);
+    }
     if status == "executed" {
         if phase_is_design(phase) {
             project_resume_design_artifacts(repo, inputs);
@@ -1514,6 +1569,8 @@ pub fn run_generic(
                     .to_string(),
             );
             barrier_reason = "validation_no_apto";
+            // D1: degradar DESPUÉS de armar la barrera y ANTES de persistir.
+            degrade_verification_entry_on_validation_no_apto(&mut entry);
         }
         if entry_is_interrupted(&entry) || super::process_signals::process_interrupted() {
             let mut fixed = entry;
@@ -2854,5 +2911,225 @@ mod tests {
         let src = include_str!("executor.rs");
         assert!(src.contains("validacion_blocks_delivery_close"));
         assert!(src.contains("validation_no_apto"));
+    }
+
+    fn aut359_executed_verification_entry() -> Value {
+        json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "executed",
+            "handler": "agent-runtime",
+            "message": "Veredicto: **fail** (`NO_APTO`)",
+            "agent_ids": ["argos"],
+            "lifecycle_validation": {"milestone": "ValidationNoApto", "success": true},
+            "runtime_response": {"success": true, "data": {"status": "executed"}}
+        })
+    }
+
+    fn aut359_write_validacion(repo: &Path, persist_rel: &str, global: &str) {
+        let persist = repo.join(persist_rel);
+        fs::create_dir_all(&persist).unwrap();
+        fs::write(
+            persist.join("validacion.md"),
+            format!("---\nglobal: {global}\n---\n\n# v\n"),
+        )
+        .unwrap();
+    }
+
+    fn aut359_verification_phase() -> Value {
+        json!({
+            "id": "verification",
+            "name": "Verificación",
+            "delegates_to": ["agent:argos"]
+        })
+    }
+
+    fn aut359_doc_closure_phase() -> Value {
+        json!({
+            "id": "doc_closure",
+            "name": "Cierre documental en rama",
+            "delegates_to": ["skill:filesystem-manager"]
+        })
+    }
+
+    #[test]
+    fn aut359_no_apto_degrades_executed_verification() {
+        let mut entry = aut359_executed_verification_entry();
+        degrade_verification_entry_on_validation_no_apto(&mut entry);
+        assert_eq!(entry["status"], "blocked");
+        assert_eq!(entry["reason"], "validation_no_apto");
+        assert_eq!(entry["friction_id"], "validacion_not_apto");
+        assert_eq!(entry["skipped"], false);
+        assert_eq!(entry["handler"], "agent-runtime");
+        assert_eq!(entry["lifecycle_validation"]["milestone"], "ValidationNoApto");
+        assert_eq!(entry["runtime_response"]["success"], true);
+        assert_eq!(entry["message"], "Veredicto: **fail** (`NO_APTO`)");
+        assert_eq!(entry["agent_ids"][0], "argos");
+        let src = include_str!("executor.rs");
+        let barrier = src
+            .find("barrier_reason = \"validation_no_apto\";")
+            .expect("barrier");
+        let degrade = src
+            .find("degrade_verification_entry_on_validation_no_apto(&mut entry);")
+            .expect("degrade call");
+        let persist = src
+            .find("        phase_reports[idx] = entry;\n        flush_reports")
+            .expect("persist");
+        assert!(barrier < degrade, "degrade must follow validation_no_apto barrier");
+        assert!(degrade < persist, "degrade must precede persist");
+    }
+
+    #[test]
+    fn aut359_apto_does_not_degrade_verification() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut359-apto");
+        aut359_write_validacion(repo, &persist_rel, "APTO");
+        let inputs = json!({ "persist_ref": persist_rel });
+        assert!(!crate::engine::lifecycle_phase_action::validacion_blocks_delivery_close(
+            repo, &inputs
+        ));
+        let mut entry = aut359_executed_verification_entry();
+        if crate::engine::lifecycle_phase_action::validacion_blocks_delivery_close(repo, &inputs) {
+            degrade_verification_entry_on_validation_no_apto(&mut entry);
+        }
+        assert_eq!(entry["status"], "executed");
+        assert!(entry.get("reason").is_none());
+    }
+
+    #[test]
+    fn aut359_resume_blocked_verification_relaunches() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = aut359_verification_phase();
+        let prior = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "blocked",
+            "reason": "validation_no_apto",
+            "friction_id": "validacion_not_apto",
+            "skipped": false
+        });
+        let inputs = json!({
+            "persist_ref": fix("aut359-resume-blocked"),
+            "execution_id": "aut359-resume-blocked",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("blocked verification should relaunch");
+        assert!(res.is_none(), "expected Ok(None), got {res:?}");
+    }
+
+    #[test]
+    fn aut359_resume_executed_verification_no_apto_relaunches() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut359-resume-noapto");
+        aut359_write_validacion(repo, &persist_rel, "NO_APTO");
+        let phase = aut359_verification_phase();
+        let prior = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "executed",
+            "handler": "agent-runtime"
+        });
+        let inputs = json!({
+            "persist_ref": persist_rel,
+            "execution_id": "aut359-resume-noapto",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("historical executed + NO_APTO should relaunch");
+        assert!(res.is_none(), "expected Ok(None), got {res:?}");
+    }
+
+    #[test]
+    fn aut359_resume_executed_verification_apto_skips() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let persist_rel = fix("aut359-resume-apto");
+        aut359_write_validacion(repo, &persist_rel, "APTO");
+        let phase = aut359_verification_phase();
+        let prior = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "executed",
+            "handler": "agent-runtime"
+        });
+        let inputs = json!({
+            "persist_ref": persist_rel,
+            "execution_id": "aut359-resume-apto",
+            "resume": true
+        });
+        let skipped = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("APTO executed verification")
+            .expect("skip");
+        assert_eq!(skipped["reason"], "resume_already_executed");
+        assert_eq!(skipped["status"], "executed");
+    }
+
+    #[test]
+    fn aut359_resume_doc_closure_global_no_apto_relaunches() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = aut359_doc_closure_phase();
+        let prior = json!({
+            "phase_id": "doc_closure",
+            "phase_name": "Cierre documental en rama",
+            "status": "executed",
+            "skipped": true,
+            "reason": "global=NO_APTO",
+            "handler": "feature-pbi-archive"
+        });
+        let inputs = json!({
+            "persist_ref": fix("aut359-doc-noapto"),
+            "execution_id": "aut359-doc-noapto",
+            "resume": true
+        });
+        let res = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("doc_closure global=NO_APTO should relaunch");
+        assert!(res.is_none(), "expected Ok(None), got {res:?}");
+    }
+
+    #[test]
+    fn aut359_resume_doc_closure_lab_skip_kept() {
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        let phase = aut359_doc_closure_phase();
+        let prior = json!({
+            "phase_id": "doc_closure",
+            "phase_name": "Cierre documental en rama",
+            "status": "executed",
+            "skipped": true,
+            "reason": "SDDIA_LAB_SKIP_PBI_ARCHIVE",
+            "handler": "feature-pbi-archive"
+        });
+        let inputs = json!({
+            "persist_ref": fix("aut359-doc-lab"),
+            "execution_id": "aut359-doc-lab",
+            "resume": true
+        });
+        let skipped = resume_skip_or_block(repo, "bug-fix", &phase, &prior, &inputs)
+            .expect("lab skip")
+            .expect("kept");
+        assert_eq!(skipped["reason"], "resume_already_executed");
+        assert_eq!(skipped["status"], "executed");
+    }
+
+    #[test]
+    fn aut359_failed_verification_not_rewritten() {
+        let mut entry = json!({
+            "phase_id": "verification",
+            "phase_name": "Verificación",
+            "status": "failed",
+            "handler": "agent-runtime",
+            "message": "runtime failed"
+        });
+        degrade_verification_entry_on_validation_no_apto(&mut entry);
+        assert_eq!(entry["status"], "failed");
+        assert_eq!(entry["handler"], "agent-runtime");
+        assert_eq!(entry["message"], "runtime failed");
+        assert!(entry.get("reason").is_none());
+        assert!(entry.get("friction_id").is_none());
     }
 }
