@@ -16,6 +16,9 @@ Contrato normativo de la familia: `actions-contract.md` (no constituye una acci�
 
 | Name | UUID | Versión | Context | Descripción | Capabilities |
 |------|------|---------|---------|-------------|--------------|
+| audit-report-persist | `08585044-d0f2-419d-a0fd-7b06934ab9c6` | 1.0.0 | quality-assurance | Fase 3 declarativa: persiste el par de informes vía tool:sddia-audit-kit#persist. | `audit_report_persist` |
+| cognitive-readonly-audit | `e7cd3a00-68e7-4dd3-9cb5-f1b32c38cc4f` | 1.0.0 | quality-assurance | Puerta de política entre snapshot y persist: define el contrato de salida cognitiva sin ejecutar inferencia LLM. | `cognitive_readonly_audit` |
+| audit-deterministic-snapshot | `b0602075-fa47-48f6-8df4-89ffadec0ac5` | 1.0.0 | quality-assurance | Puerta declarativa de la Fase 1 de auditoría: dispara la operación snapshot de tool:sddia-audit-kit bajo contexto quality-assurance. | `audit_deterministic_snapshot` |
 | observe-kaizen-friction-cluster | `9313e6cf-1cbe-423d-9c86-f1b2e0e62589` | 1.0.0 | ecosystem-evolution | Observador dominio de clúster de fricción: atestación efímera bajo `telemetry/clusters/`. | `observe_kaizen_friction_cluster` |
 | evaluate-telemetry-friction-cluster | `3ebfc670-6aad-4731-9a63-048ca9ccd30e` | 1.0.0 | ecosystem-evolution | Suscriptor `Raw_Execution_Finished`: alarma reactiva `Kaizen_Friction_Cluster_Detected` sin Linear. | `evaluate_telemetry_friction_clus` |
 | materialize-telemetry-session-rollup | `4c8249c1-9620-495d-8dc1-98245aaa6d08` | 1.0.0 | ecosystem-evolution | Suscriptor `Session_Closed`: rollup compacto de jornada en `rollups/<YYYY-MM-DD>.json`. | `materialize_telemetry_session_ro` |
@@ -59,6 +62,9 @@ Ninguno. `actions-contract.md` es el contrato de familia, no una fila del catál
 
 - **Sincronización:** diez definiciones de acción con identidad atómica; reflejadas en sendas filas del catálogo.
 - **Metadatos:** valores de la tabla (incl. **Capabilities**) copiados desde el YAML de cada `{name}.md` al momento de indexación.
+
+
+
 
 
 

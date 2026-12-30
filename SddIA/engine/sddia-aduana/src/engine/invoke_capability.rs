@@ -6,7 +6,7 @@ use crate::engine::capsules::{
     has_wasmtime, invoke_capsule_subprocess, parse_capsule_stdout, CapsuleInvokeResult,
 };
 use crate::engine::cerbero_di_rbac::{
-    authorize_persist_invoke, record_capsule_kind_mismatch, validate_capsule_context_rbac,
+    authorize_granular_tool_invoke, record_capsule_kind_mismatch, validate_capsule_context_rbac,
     validate_di_rbac, write_cerbero_di_dead_letter,
 };
 use crate::engine::execution_guard::hooks::{
@@ -248,16 +248,18 @@ fn resolve_capsule_for_kind(
 fn apply_pre_invoke_gates(req: &InvokeCapabilityRequest<'_>) -> Result<(), String> {
     load_hierarchical_env(req.repo)?;
 
-    if req.kind == CapabilityKind::Tool && req.name == "sw-cycle-persist" {
-        authorize_persist_invoke(req.repo, req.payload, req.process_name).map_err(|e| {
-            write_cerbero_di_dead_letter(
-                req.repo,
-                &e,
-                "invoke_capability",
-                req.process_name.unwrap_or(""),
-            );
-            format!("{}: {}", e.code.as_str(), e.message)
-        })?;
+    if req.kind == CapabilityKind::Tool {
+        authorize_granular_tool_invoke(req.repo, req.name, req.payload, req.process_name).map_err(
+            |e| {
+                write_cerbero_di_dead_letter(
+                    req.repo,
+                    &e,
+                    "invoke_capability",
+                    req.process_name.unwrap_or(""),
+                );
+                format!("{}: {}", e.code.as_str(), e.message)
+            },
+        )?;
     }
     if !req.requester_policies.is_empty() {
         if req.payload.get("requires_capability").is_some() {

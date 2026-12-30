@@ -6,6 +6,8 @@ Contrato de familia: `process-contract.md` (no constituye un proceso ejecutable 
 
 | Name | UUID | Versión | Context | Aliases | Descripción |
 |------|------|---------|---------|---------|-------------|
+| wave-zero-probe | a67df258-0f6a-47f0-a509-762511d892ee | 1.0.0 | quality-assurance, tool:sddia-audit-kit#persist | — | Sonda wave-zero: mismas tres fases con input axes (4 permuta |
+| system-deep-audit | 4d88b7f5-b307-4d9c-b368-be3202eb7d99 | 1.0.0 | quality-assurance, tool:sddia-audit-kit#persist | — | Auditoría profunda en tres fases (snapshot, cognitiva read_o |
 | llm-interaction-audit | 21d1c95c-e4e3-41cf-b225-c323459b58ca | 1.0.0 | quality-assurance, filesystem-ops, tracker-operations | — | Registro opt-in de interacciones LLM y fricción de ./sddia-r |
 | instance-health-verify | 44f1b64c-8a88-4d1e-a8f5-6280b4a44ce2 | 1.0.0 | quality-assurance | — | Verificación post-deploy de instancia consumidor: unidades s |
 | aiua-stimulus-processing | 6c595785-e386-402f-b570-0b2aa6343051 | 1.3.0 | ecosystem-evolution | — | Latido ontológico de la Aiúa: contexto LanceDB, inyección de |
@@ -60,3 +62,5 @@ Contrato de familia: `process-contract.md` (no constituye un proceso ejecutable 
 | tracker-sync-replay | e1f2a3b4-c5d6-4789-a012-3456789abc01 | 2.0.0 | tracker-operations | — | Replay de sincronización. Un fetch_issue y reaplicación. |
 | tracker-stamp | f2a3b4c5-d6e7-4890-a123-456789abcdef | 2.0.0 | tracker-operations | — | Sello de ciclo vía tracker:lifecycle (fail-soft D5). |
 | tracker-markdown-apply | b7c8d9e0-f123-4567-89ab-cdef01234567 | 2.0.0 | tracker-operations, filesystem-ops, source-control | — | Réplica del ítem por tracker:lifecycle. |
+
+

@@ -1088,12 +1088,18 @@ fn execute_phase_body(
             &mut entry,
         );
         if super::agent_runtime::is_configured_for(repo, inputs) {
+            let mut agent_inputs = inputs.clone();
+            if super::read_only_phase_guard::phase_read_only(phase) {
+                if let Some(obj) = agent_inputs.as_object_mut() {
+                    obj.insert("agent_read_only".into(), json!(true));
+                }
+            }
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
                 process_name,
                 phase_name,
                 &delegates,
-                inputs,
+                &agent_inputs,
                 state,
                 resolved_bindings
                     .first()
@@ -1142,6 +1148,15 @@ fn execute_phase_body(
                 inputs,
                 &agent_entry,
             );
+            if super::read_only_phase_guard::phase_read_only(phase) {
+                if let Err(msg) = super::read_only_phase_guard::assert_worktree_clean_outside_workspace(
+                    repo, inputs, state,
+                ) {
+                    agent_entry["status"] = json!("failed");
+                    agent_entry["error"] = json!(msg);
+                    agent_entry["error_code"] = json!("READ_ONLY_WORKTREE_VIOLATION");
+                }
+            }
             return agent_entry;
         }
         entry["status"] = json!("simulated");
@@ -1161,6 +1176,15 @@ fn execute_phase_body(
             inputs,
             &entry,
         );
+        if super::read_only_phase_guard::phase_read_only(phase) {
+            if let Err(msg) = super::read_only_phase_guard::assert_worktree_clean_outside_workspace(
+                repo, inputs, state,
+            ) {
+                entry["status"] = json!("failed");
+                entry["error"] = json!(msg);
+                entry["error_code"] = json!("READ_ONLY_WORKTREE_VIOLATION");
+            }
+        }
         return entry;
     }
 

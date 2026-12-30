@@ -2210,12 +2210,18 @@ pub fn invoke_agent_phase(
     let agents = agent_names(delegates);
     let (llm_profiles, thinking_profile, all_none) = load_llm_profiles_with_thinking(repo, &agents);
 
+    let read_only = inputs
+        .get("agent_read_only")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
     let mut entry = json!({
         "phase_name": phase_name,
         "delegates_to": delegates,
         "handler": "agent-runtime",
         "agent_ids": agents,
         "thinking_profile": thinking_profile.as_str(),
+        "read_only": read_only,
     });
     if let Some(di) = &di_binding {
         entry["di_binding"] = di.clone();
