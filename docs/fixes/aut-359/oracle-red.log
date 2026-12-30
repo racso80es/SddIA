@@ -1,0 +1,95 @@
+# Ola 0 — oráculos en rojo AUT-359 (KZ-PRM-01)
+# timestamp: 2026-12-30T06:55Z
+# persist_ref: docs/fixes/aut-359 (PersistKind::Fix; sw_cycle_persist resolve_persist_ref kind=bug-fix slug=aut-359)
+# sw_cycle_persist: canonical docs/fixes/aut-359, legacy_alias false
+# PBI canal: .SddIA/state/tracker-outbound/AUT-359.jsonl (cuerpo Linear no materializado como fichero local AUT-359)
+# ejecucion viva evidencia AUT-344: 0551f3c4-4c4f-463a-88f5-cb00961e0e86
+# baseline git (MCP git_status → git-manager):
+#   ?? docs/audits/AUT-359.md
+#   ?? docs/fixes/aut-359/
+# oraculo tests: SddIA/target/release/sddia-qa (basename sddia-qa; PATH bare no encontrado)
+
+## D1 — Verificación executed se persiste tras validation_no_apto
+
+executor.rs L1505-1517 (pre-parche):
+- if phase_name == "Verificación" && process_has_doc_cascade_delivery && validacion_blocks_delivery_close
+- barrier_prior = entry.status (fallback "executed")
+- barrier_reason = "validation_no_apto"
+- NO muta entry["status"]
+- NO escribe reason / friction_id en el entry de Verificación
+
+executor.rs L1538-1539 (pre-parche):
+- phase_reports[idx] = entry; flush_reports → phase_reports.json copia executed
+
+barrier_from_phase_entry L332-372:
+- agent_phase_blocks_downstream("blocked") es true
+- degradar ANTES de armar la barrera saltaría Cierre documental (prior_agent_phase_not_executed)
+- orden locked: armar validation_no_apto con status executed, DESPUÉS degradar
+
+## Resume — executed ⇒ skip
+
+executor.rs L619-638 resume_skip_or_block (pre-parche):
+- status == "executed" → skipped true, reason resume_already_executed, handler execution-resume
+- no relee validacion.md
+
+executor.rs L662-706:
+- status blocked fuera de Diseño → Ok(None) relanza
+
+## Cierre documental skip global=≠APTO
+
+phase_capsules.rs L1944-1951:
+- global_v != APTO → status executed, skipped true, reason format!("global={g}")
+- resume del prior executed también emite resume_already_executed
+- lab skip SDDIA_LAB_SKIP_PBI_ARCHIVE debe conservarse
+
+## Evidencia viva workspace 0551f3c4-4c4f-463a-88f5-cb00961e0e86/phase_reports.json
+
+Verificación:
+- phase_id verification; status executed; handler agent-runtime
+- message: Veredicto: **fail** (`NO_APTO`)
+- lifecycle_validation.milestone: ValidationNoApto
+Cierre documental en rama:
+- status executed; skipped true; reason global=NO_APTO
+Cierre de entrega:
+- status blocked; friction_id validacion_not_apto; reason validation_no_apto
+
+## Oráculos Ola 0 (producto aún no mutado en cuerpo run_generic / resume)
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut359_
+running 0 tests — 0 passed; 0 failed; 1404 filtered out
+
+cmd: ... aut344_
+running 11 tests — 11 passed; 0 failed; 1393 filtered out
+
+cmd: ... aut312_
+running 6 tests — 6 passed; 0 failed; 1398 filtered out
+
+cmd: ... aut268_
+running 6 tests — 6 passed; 0 failed; 1398 filtered out
+
+cmd: ... aut75_argos
+running 2 tests — 2 passed; 0 failed; 1402 filtered out
+
+cmd: ... aut290_resume
+running 1 test — 1 passed; 0 failed; 1403 filtered out
+
+cmd: ... aut321_resume_blocked_gate_allows
+running 1 test — 1 passed; 0 failed; 1403 filtered out
+
+## Vacuna roja
+
+Añadido stub `degrade_verification_entry_on_validation_no_apto` no-op + vacuna.
+Cuerpo productivo de run_generic / resume_skip_or_block intacto en este paso.
+
+cmd: SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut359_no_apto_degrades_executed_verification
+exit_code: 101
+running 1 test
+test engine::executor::tests::aut359_no_apto_degrades_executed_verification ... FAILED
+assertion `left == right` failed
+  left: String("executed")
+ right: "blocked"
+test result: FAILED. 0 passed; 1 failed; 1404 filtered out
+
+## Veredicto Ola 0
+
+ROJO capturado. Helper no-op deja Verificación executed. Siguiente: degradar persist y cinturones de resume.
