@@ -1,0 +1,39 @@
+# Ola 0 — oráculos en rojo (AUT-355 / PBI-AUD-1)
+# Capturado ANTES de cambios productivos de Ola 1.
+# execution_id: a99cddb6-f73d-431a-8f25-da3882a00846
+# fecha: 2026-12-30
+
+## T0.1 Baseline git (MCP git_status → git-manager)
+?? docs/audits/AUT-355.md
+?? docs/features/sddia-audit-contracts/
+
+## T0.2 Huecos
+SddIA/crates/ → ENOENT (MCP fs_list)
+SddIA/contracts/sddia.audit.report.schema.json → ausente
+Catálogo SddIA/contracts/*.schema.json → 18 ficheros
+SddIA/Cargo.toml members → sin crates/sddia-audit-contracts
+
+## T0.2 Oráculo AC-1/AC-2 (sddia-qa run-cargo-test)
+executable: SddIA/target/release/sddia-qa
+arguments: ["run-cargo-test","--json","--","-p","sddia-audit-contracts","--lib"]
+exit_code: 101
+ok: false
+stderr_tail:
+error: package ID specification `sddia-audit-contracts` did not match any packages
+
+## T0.2 Oráculo paridad baseline (verify-contracts-parity --json)
+executable: SddIA/target/release/sddia-qa
+{"checked_schemas":18,"contracts_dir":"SddIA/contracts","errors":[],"ok":true}
+Nota: el id sddia.audit.report no está en el catálogo ni en emit_for; checked_schemas baseline = 18.
+
+## T0.2 KA-TOR-01 baseline (verify-compiled-capsules --json)
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+success: true
+SCAN_ROOTS no incluye SddIA/crates/ (crate lib-only no incrementa crate_count).
+
+## Nota sddia-qa PATH
+run_check executable sddia-qa → executable not found on PATH.
+Ruta release admitida: SddIA/target/release/sddia-qa (basename sddia-qa).

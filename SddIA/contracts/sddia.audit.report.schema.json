@@ -1,0 +1,465 @@
+{
+  "$id": "sddia.audit.report",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "definitions": {
+    "ArtifactIdentitySchema": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/ArtifactKindSchema"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ArtifactKindSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paired"
+      ],
+      "type": "object"
+    },
+    "ArtifactProducerSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "execution_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "execution_id"
+      ],
+      "type": "object"
+    },
+    "AuditCategory": {
+      "enum": [
+        "security",
+        "contract_drift",
+        "dead_code",
+        "coupling",
+        "telemetry"
+      ],
+      "type": "string"
+    },
+    "AuditEffortEst": {
+      "enum": [
+        "S",
+        "M"
+      ],
+      "type": "string"
+    },
+    "AuditFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "$ref": "#/definitions/AuditCategory"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "invariant_ref": {
+          "type": "string"
+        },
+        "location": {
+          "$ref": "#/definitions/AuditLocation"
+        },
+        "recommended_action": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/definitions/AuditSeverity"
+        }
+      },
+      "required": [
+        "category",
+        "evidence",
+        "id",
+        "invariant_ref",
+        "location",
+        "recommended_action",
+        "severity"
+      ],
+      "type": "object"
+    },
+    "AuditKind": {
+      "enum": [
+        "system_deep_audit",
+        "wave_zero_probe"
+      ],
+      "type": "string"
+    },
+    "AuditLayer": {
+      "enum": [
+        "core",
+        "engine",
+        "capsule",
+        "genome"
+      ],
+      "type": "string"
+    },
+    "AuditLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "line_end": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "line_start": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "path": {
+          "$ref": "#/definitions/AuditRelPath"
+        }
+      },
+      "required": [
+        "line_end",
+        "line_start",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AuditRelPath": {
+      "type": "string"
+    },
+    "AuditReportDerived": {
+      "additionalProperties": false,
+      "properties": {
+        "counts_by_severity": {
+          "$ref": "#/definitions/SeverityCounts"
+        },
+        "total_findings": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "verdict": {
+          "$ref": "#/definitions/AuditVerdict"
+        }
+      },
+      "required": [
+        "counts_by_severity",
+        "total_findings",
+        "verdict"
+      ],
+      "type": "object"
+    },
+    "AuditReportPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "audit_kind": {
+          "$ref": "#/definitions/AuditKind"
+        },
+        "base_head_sha": {
+          "$ref": "#/definitions/GitSha40"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/definitions/AuditFinding"
+          },
+          "type": "array"
+        },
+        "pbi_candidates": {
+          "items": {
+            "$ref": "#/definitions/PbiCandidate"
+          },
+          "type": "array"
+        },
+        "profile_or_initiative": {
+          "$ref": "#/definitions/AuditSlug"
+        },
+        "schema_version": {
+          "type": "string"
+        },
+        "unverified_gaps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wave_zero_matrix": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WaveZeroMatrix"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "audit_kind",
+        "base_head_sha",
+        "findings",
+        "pbi_candidates",
+        "profile_or_initiative",
+        "schema_version",
+        "unverified_gaps"
+      ],
+      "type": "object"
+    },
+    "AuditSeverity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low"
+      ],
+      "type": "string"
+    },
+    "AuditSlug": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "AuditVerdict": {
+      "enum": [
+        "AUDIT_OK",
+        "AUDIT_PARTIAL",
+        "AUDIT_FINDINGS"
+      ],
+      "type": "string"
+    },
+    "ConstitutionRef": {
+      "type": "string"
+    },
+    "GitSha40": {
+      "maxLength": 40,
+      "minLength": 40,
+      "type": "string"
+    },
+    "IntegrityBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "narrative_sha256": {
+          "type": "string"
+        },
+        "state_sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrative_sha256",
+        "state_sha256"
+      ],
+      "type": "object"
+    },
+    "PbiCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptance_hint": {
+          "type": "string"
+        },
+        "effort_est": {
+          "$ref": "#/definitions/AuditEffortEst"
+        },
+        "layer": {
+          "$ref": "#/definitions/AuditLayer"
+        },
+        "linked_findings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "acceptance_hint",
+        "effort_est",
+        "layer",
+        "linked_findings",
+        "title"
+      ],
+      "type": "object"
+    },
+    "SealBlockSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "payload_sha256": {
+          "type": "string"
+        },
+        "sealed_at": {
+          "type": "string"
+        },
+        "sealer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload_sha256",
+        "sealed_at",
+        "sealer"
+      ],
+      "type": "object"
+    },
+    "SeverityCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "critical": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "high": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "low": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "medium": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "critical",
+        "high",
+        "low",
+        "medium"
+      ],
+      "type": "object"
+    },
+    "WaveZeroAxis": {
+      "additionalProperties": false,
+      "properties": {
+        "coupled_paths": {
+          "items": {
+            "$ref": "#/definitions/AuditRelPath"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "linked_findings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "objective": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "coupled_paths",
+        "id",
+        "linked_findings",
+        "objective",
+        "summary",
+        "title"
+      ],
+      "type": "object"
+    },
+    "WaveZeroMatrix": {
+      "additionalProperties": false,
+      "properties": {
+        "axes": {
+          "items": {
+            "$ref": "#/definitions/WaveZeroAxis"
+          },
+          "type": "array"
+        },
+        "constitution_ref": {
+          "$ref": "#/definitions/ConstitutionRef"
+        },
+        "initiative_id": {
+          "$ref": "#/definitions/AuditSlug"
+        },
+        "pbi_sequence": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "axes",
+        "constitution_ref",
+        "initiative_id",
+        "pbi_sequence"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "derived": {
+      "$ref": "#/definitions/AuditReportDerived"
+    },
+    "identity": {
+      "$ref": "#/definitions/ArtifactIdentitySchema"
+    },
+    "integrity": {
+      "$ref": "#/definitions/IntegrityBlockSchema"
+    },
+    "payload": {
+      "$ref": "#/definitions/AuditReportPayload"
+    },
+    "producer": {
+      "$ref": "#/definitions/ArtifactProducerSchema"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "sealed": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/SealBlockSchema"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "derived",
+    "identity",
+    "integrity",
+    "payload",
+    "producer",
+    "schema_version"
+  ],
+  "title": "AuditReportEnvelopeSchema",
+  "type": "object"
+}
