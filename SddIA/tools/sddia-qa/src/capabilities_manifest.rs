@@ -61,6 +61,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "runtime-concurrency-status",
         "runtime-proofs-status",
         "sanitized-config",
+        "telemetry-execution",
         "telemetry-rollup",
         "telemetry-session-close",
         "validate-evolution-contract",
@@ -589,6 +590,11 @@ const F_EXECUTION_STATUS: &[CliFlag] = &[
     fl("--json", false, true, None),
     fl("--execution-id", true, true, Some("ID")),
 ];
+const F_TELEMETRY_EXECUTION: &[CliFlag] = &[
+    fl("--json", false, true, None),
+    fl("--execution-id", true, true, Some("ID")),
+    fl("--date", true, false, Some("YYYY-MM-DD")),
+];
 const F_SANITIZED_CONFIG: &[CliFlag] = &[
     fl("--json", false, true, None),
     fl("--get", true, false, Some("KEY")),
@@ -645,6 +651,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("runtime-concurrency-status", F_CONCURRENCY),
     ("runtime-proofs-status", F_PROOFS),
     ("sanitized-config", F_SANITIZED_CONFIG),
+    ("telemetry-execution", F_TELEMETRY_EXECUTION),
     ("telemetry-rollup", F_ROLLUP),
     ("telemetry-session-close", F_SESSION),
     ("validate-evolution-contract", F_VALIDATE_EVOL),
@@ -1187,6 +1194,10 @@ mod tests {
         assert_eq!(
             flag_names(&value, "telemetry-rollup"),
             ["--json", "--date", "--tracker-ref", "--since", "--until"]
+        );
+        assert_eq!(
+            flag_names(&value, "telemetry-execution"),
+            ["--json", "--execution-id", "--date"]
         );
         let cap = value["qa_commands"]
             .as_array()

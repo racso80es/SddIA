@@ -1,0 +1,12 @@
+{
+  "source_process": "feature",
+  "persist_ref": "docs/features/telemetry-execution-ro-ledger-query",
+  "branch_name": "feat/aut-360-telemetry-execution-ro-ledger-query",
+  "target_branch": "main",
+  "tracker_ref": "AUT-360",
+  "project_slug": "core",
+  "execution_id": "d11f508d-3866-4085-b328-c6beceef0f72",
+  "correlation_id": "d11f508d-3866-4085-b328-c6beceef0f72",
+  "pr_title": "feat(qa): consulta RO telemetry-execution por execution_id (AUT-360)",
+  "pr_body": "## Summary\n- Nuevo subcomando `sddia-qa telemetry-execution --json --execution-id <ID> [--date YYYY-MM-DD]`.\n- Lectura RO del ledger diario `.SddIA/telemetry/executions/` con salida JSON sanitizada DA-2 y bloque `llm_usage`.\n- Registro F5 (`qa_commands` 50) y tests `aut360_*`.\n\n## Test plan\n- [x] `RUSTFLAGS=\"-Dwarnings\" cargo test -p sddia-qa --lib`\n- [x] `sddia-qa verify-compiled-capsules --json` (42/42, stale 0)\n- [x] `sddia-qa verify-capability-contracts --json`\n- [x] Smoke `telemetry-execution` sobre ledger histórico\n\nLinear: AUT-360"
+}

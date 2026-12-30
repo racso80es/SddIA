@@ -1,0 +1,25 @@
+## cargo test -p sddia-qa --lib (RUSTFLAGS=-Dwarnings)
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+
+## verify-compiled-capsules --json
+binary_count: 42
+crate_count: 42
+stale_count: 0
+missing_count: 0
+success: true
+
+## capabilities-manifest --json (F5)
+qa_commands: 50
+telemetry-execution cli_flags: --json, --execution-id, --date
+
+## verify-capability-contracts --json
+ok: true
+checked_contracts: 21
+
+## smoke telemetry-execution
+execution_id: 06314c9e-ae3f-4e83-87e6-1c02828fcab1
+date: 2026-12-04
+success: true
+llm_usage.source: unavailable
+DA-2 absolute host paths in stdout: 0
+secrets in stdout: 0

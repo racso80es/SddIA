@@ -19,6 +19,7 @@ pub mod rollup_path;
 pub mod runtime_concurrency_status;
 pub mod runtime_proofs_status;
 pub mod sanitized_config;
+pub mod telemetry_execution;
 pub mod verify_tools_index;
 pub mod verify_capability_contracts;
 pub mod verify_compiled_capsules;
