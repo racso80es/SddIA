@@ -1,4 +1,5 @@
 ---
+
 feature_name: sddia-audit-kit-genome-cerbero-r2
 process: feature
 created: "2026-12-30T22:00:00+00:00"
@@ -14,8 +15,8 @@ phases:
     status: done
   - id: verify
     status: done
+execution_id: "fa30c670-6a24-49b4-83a2-414d2d998792"
 ---
-
 # Plan — AUT-357
 
 | Fase | Entrega |

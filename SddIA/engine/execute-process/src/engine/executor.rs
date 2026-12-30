@@ -1089,11 +1089,12 @@ fn execute_phase_body(
         );
         if super::agent_runtime::is_configured_for(repo, inputs) {
             let mut agent_inputs = inputs.clone();
-            if super::read_only_phase_guard::phase_read_only(phase) {
-                if let Some(obj) = agent_inputs.as_object_mut() {
-                    obj.insert("agent_read_only".into(), json!(true));
-                }
-            }
+            super::read_only_phase_guard::prepare_read_only_phase(
+                repo,
+                phase,
+                state,
+                &mut agent_inputs,
+            );
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
                 process_name,
@@ -1148,15 +1149,13 @@ fn execute_phase_body(
                 inputs,
                 &agent_entry,
             );
-            if super::read_only_phase_guard::phase_read_only(phase) {
-                if let Err(msg) = super::read_only_phase_guard::assert_worktree_clean_outside_workspace(
-                    repo, inputs, state,
-                ) {
-                    agent_entry["status"] = json!("failed");
-                    agent_entry["error"] = json!(msg);
-                    agent_entry["error_code"] = json!("READ_ONLY_WORKTREE_VIOLATION");
-                }
-            }
+            super::read_only_phase_guard::fail_entry_on_read_only_violation(
+                repo,
+                phase,
+                inputs,
+                state,
+                &mut agent_entry,
+            );
             return agent_entry;
         }
         entry["status"] = json!("simulated");
@@ -1177,14 +1176,11 @@ fn execute_phase_body(
             &entry,
         );
         if super::read_only_phase_guard::phase_read_only(phase) {
-            if let Err(msg) = super::read_only_phase_guard::assert_worktree_clean_outside_workspace(
-                repo, inputs, state,
-            ) {
-                entry["status"] = json!("failed");
-                entry["error"] = json!(msg);
-                entry["error_code"] = json!("READ_ONLY_WORKTREE_VIOLATION");
-            }
+            let _ = super::read_only_phase_guard::begin_read_only_snapshot(repo, state);
         }
+        super::read_only_phase_guard::fail_entry_on_read_only_violation(
+            repo, phase, inputs, state, &mut entry,
+        );
         return entry;
     }
 

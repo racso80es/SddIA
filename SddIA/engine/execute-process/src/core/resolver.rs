@@ -41,6 +41,9 @@ const DEFAULTABLE: &[&str] = &[
     "tracker_ref",
     "project_slug",
     "resume",
+    "stop_after",
+    "audit_report_payload",
+    "narrative_md",
 ];
 
 pub type ProcessDef = HashMap<String, YamlValue>;
@@ -301,6 +304,80 @@ pub fn validate_process_inputs_ex(
             }))
             .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
         );
+    }
+    validate_semantic_process_inputs(canonical, obj)?;
+    Ok(())
+}
+
+const AUDIT_PROFILES: &[&str] = &[
+    "red-team-security",
+    "constitutional-drift",
+    "pruning-man30",
+    "lab-meta-telemetry",
+];
+
+fn validate_semantic_process_inputs(
+    canonical: &str,
+    obj: &serde_json::Map<String, Value>,
+) -> Result<(), String> {
+    if canonical == "system-deep-audit" {
+        let profile = obj
+            .get("profile")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                serde_json::to_string(&json!({
+                    "code": "INPUT_VALIDATION",
+                    "message": "profile inválido o ausente para system-deep-audit",
+                }))
+                .unwrap_or_else(|_| "INPUT_VALIDATION".into())
+            })?;
+        if !AUDIT_PROFILES.contains(&profile) {
+            return Err(
+                serde_json::to_string(&json!({
+                    "code": "INPUT_VALIDATION",
+                    "message": format!("profile fuera de enum cerrado: {profile}"),
+                }))
+                .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
+            );
+        }
+    }
+    if canonical == "wave-zero-probe" {
+        let axes = obj.get("axes").and_then(|v| v.as_array()).ok_or_else(|| {
+            "axes debe ser array de 4 elementos".to_string()
+        })?;
+        if axes.len() != 4 {
+            return Err(
+                serde_json::to_string(&json!({
+                    "code": "INPUT_VALIDATION",
+                    "message": format!("axes debe tener exactamente 4 elementos (tiene {})", axes.len()),
+                }))
+                .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
+            );
+        }
+        let mut seen = HashSet::new();
+        for item in axes {
+            let s = item.as_str().unwrap_or("").trim();
+            if s.is_empty() || !AUDIT_PROFILES.contains(&s) {
+                return Err(
+                    serde_json::to_string(&json!({
+                        "code": "INPUT_VALIDATION",
+                        "message": format!("axes contiene valor fuera de enum: {s}"),
+                    }))
+                    .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
+                );
+            }
+            if !seen.insert(s.to_string()) {
+                return Err(
+                    serde_json::to_string(&json!({
+                        "code": "INPUT_VALIDATION",
+                        "message": "axes contiene duplicados",
+                    }))
+                    .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
+                );
+            }
+        }
     }
     Ok(())
 }

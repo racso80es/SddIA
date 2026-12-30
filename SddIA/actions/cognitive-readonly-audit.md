@@ -1,15 +1,20 @@
 ---
 uuid: "e7cd3a00-68e7-4dd3-9cb5-f1b32c38cc4f"
 name: "cognitive-readonly-audit"
-version: "1.0.0"
+version: "1.0.1"
 contract: "actions-contract v1.3.0"
 context: "quality-assurance"
 capabilities:
-  - "cognitive_readonly_audit"
-hash_signature: "sha256:5e791e9d827ad39346778cf07a6bfde08cc66cf4c68ecfdc3ca0f427e08fc2d9"
+  - "cognitive-readonly-audit"
+  - "audit-report-contract"
+hash_signature: "sha256:dc9849b20928804b8da5ab3fce337270040c4cd2a4cd6b2615567d69197da0f6"
+inputs:
+  - "snapshot_payload": "Salida saneada de Fase 1"
+  - "profile_axes": "Perfil o ejes declarativos del proceso padre"
+outputs:
+  - "audit_report_payload": "Contrato sddia.audit.report"
+  - "narrative_md": "Markdown narrativo sin proveedor LLM en esta acción"
 ---
-
-# Acción: cognitive-readonly-audit
 
 ## Propósito
 

@@ -1,15 +1,20 @@
 ---
 uuid: "b0602075-fa47-48f6-8df4-89ffadec0ac5"
 name: "audit-deterministic-snapshot"
-version: "1.0.0"
+version: "1.0.1"
 contract: "actions-contract v1.3.0"
 context: "quality-assurance"
 capabilities:
-  - "audit_deterministic_snapshot"
-hash_signature: "sha256:bd3ae61a2ed00ef06cac875f399620394536bf926b787bd55f550e9c1b1679a8"
+  - "audit-deterministic-snapshot"
+  - "delegate-tool-sddia-audit-kit"
+hash_signature: "sha256:2f669d8508d5dc6e2219f683a042eb4b824bd2d14e6eb4096f0a37ffb6f8e378"
+inputs:
+  - "execution_id": "UUID v4 de la ejecución de auditoría"
+  - "audit_scope": "Objeto opcional de ámbito (agnóstico)"
+outputs:
+  - "snapshot_payload": "Evidencia agregada saneada (Canal 1 + ventana Git)"
+  - "success": "boolean"
 ---
-
-# Acción: audit-deterministic-snapshot
 
 ## Propósito
 

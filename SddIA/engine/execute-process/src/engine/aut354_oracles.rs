@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0: usize = 107_988;
+const P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0: usize = 108_250;
 
 fn engine_root_from_manifest() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));

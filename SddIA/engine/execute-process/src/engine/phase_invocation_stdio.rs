@@ -24,12 +24,15 @@ fn invocations_for_phase(inv: &Value, phase_name: &str) -> Option<Value> {
     None
 }
 
-fn resolve_from_process_input(inputs: &Value, key: &str) -> Option<Value> {
+fn resolve_from_process_input(inputs: &Value, key: &str) -> Result<Value, String> {
     let k = key.trim();
     if k.is_empty() {
-        return None;
+        return Err("from_process_input: clave vacía".into());
     }
-    inputs.get(k).cloned()
+    inputs
+        .get(k)
+        .cloned()
+        .ok_or_else(|| format!("from_process_input missing: {k}"))
 }
 
 fn resolve_from_process_inputs(inputs: &Value, keys: &[Value]) -> Value {
@@ -47,20 +50,39 @@ fn resolve_from_process_inputs(inputs: &Value, keys: &[Value]) -> Value {
     Value::Object(map)
 }
 
+fn is_marker_object(obj: &Map<String, Value>) -> bool {
+    obj.contains_key("from_process_input")
+        || obj.contains_key("from_process_inputs")
+        || obj.contains_key("from_process_state")
+}
+
 fn build_from_stdin_spec(spec: &Value, inputs: &Value, state: &Value) -> Result<Value, String> {
-    if let Some(literal) = spec.as_object() {
-        if literal.contains_key("from_process_input") {
-            let key = literal
-                .get("from_process_input")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
-            return resolve_from_process_input(inputs, key)
-                .ok_or_else(|| format!("from_process_input missing: {key}"));
+    if let Some(s) = spec.as_str() {
+        return Ok(Value::String(s.to_string()));
+    }
+    if let Some(n) = spec.as_number() {
+        return Ok(Value::Number(n.clone()));
+    }
+    if let Some(b) = spec.as_bool() {
+        return Ok(Value::Bool(b));
+    }
+    if let Some(arr) = spec.as_array() {
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            out.push(build_from_stdin_spec(item, inputs, state)?);
         }
-        if let Some(arr) = literal.get("from_process_inputs").and_then(|v| v.as_array()) {
+        return Ok(Value::Array(out));
+    }
+    if let Some(obj) = spec.as_object() {
+        if obj.len() == 1 {
+            if let Some(key) = obj.get("from_process_input").and_then(|v| v.as_str()) {
+                return resolve_from_process_input(inputs, key);
+            }
+        }
+        if let Some(arr) = obj.get("from_process_inputs").and_then(|v| v.as_array()) {
             return Ok(resolve_from_process_inputs(inputs, arr));
         }
-        if let Some(key) = literal.get("from_process_state").and_then(|v| v.as_str()) {
+        if let Some(key) = obj.get("from_process_state").and_then(|v| v.as_str()) {
             let k = key.trim();
             if k == "workspace_path" {
                 return state
@@ -74,27 +96,15 @@ fn build_from_stdin_spec(spec: &Value, inputs: &Value, state: &Value) -> Result<
                 .cloned()
                 .ok_or_else(|| format!("from_process_state missing: {k}"));
         }
-    }
-    if let Some(obj) = spec.as_object() {
+        if is_marker_object(obj) {
+            return Err("stdin_spec: marcador incompleto".into());
+        }
         let mut out = Map::new();
         for (k, v) in obj {
-            if k == "from_process_input"
-                || k == "from_process_inputs"
-                || k == "from_process_state"
-                || k == "json_dumps"
-            {
+            if k == "json_dumps" {
                 continue;
             }
-            let built = if v.is_object()
-                && (v.get("from_process_input").is_some()
-                    || v.get("from_process_inputs").is_some()
-                    || v.get("from_process_state").is_some())
-            {
-                build_from_stdin_spec(v, inputs, state)?
-            } else {
-                v.clone()
-            };
-            out.insert(k.clone(), built);
+            out.insert(k.clone(), build_from_stdin_spec(v, inputs, state)?);
         }
         return Ok(Value::Object(out));
     }
@@ -109,27 +119,34 @@ pub fn resolve_invocation_payload(
     capsule_id: &str,
     inputs: &Value,
     state: &Value,
-) -> Option<Value> {
+) -> Result<Option<Value>, String> {
     if process_name.trim().is_empty() || phase_name.trim().is_empty() {
-        return None;
+        return Ok(None);
     }
-    let inv = phase_invocations_from_process(repo, process_name)?;
-    let invocations = invocations_for_phase(&inv, phase_name)?.as_array()?.clone();
-    for item in &invocations {
+    let Some(inv) = phase_invocations_from_process(repo, process_name) else {
+        return Ok(None);
+    };
+    let Some(invocations) = invocations_for_phase(&inv, phase_name) else {
+        return Ok(None);
+    };
+    let Some(arr) = invocations.as_array() else {
+        return Ok(None);
+    };
+    for item in arr {
         let cap = item.get("capsule").and_then(|v| v.as_str()).unwrap_or("");
         if cap != capsule_id {
             continue;
         }
         if let Some(lit) = item.get("stdin_json") {
             if lit.is_object() || lit.is_array() {
-                return Some(lit.clone());
+                return Ok(Some(lit.clone()));
             }
         }
         if let Some(spec) = item.get("stdin_spec") {
-            return build_from_stdin_spec(spec, inputs, state).ok();
+            return build_from_stdin_spec(spec, inputs, state).map(Some);
         }
     }
-    None
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -190,10 +207,39 @@ phases:
             &json!({}),
             &json!({}),
         )
+        .unwrap()
         .expect("payload");
-        assert_eq!(
-            payload["request"]["op"],
-            json!("snapshot")
-        );
+        assert_eq!(payload["request"]["op"], json!("snapshot"));
+    }
+
+    #[test]
+    fn nested_stdin_spec_resolves_persist_request() {
+        let spec = json!({
+            "meta": {
+                "schemaVersion": "2.0",
+                "entityKind": "tool",
+                "entityId": "sddia-audit-kit"
+            },
+            "request": {
+                "op": "persist",
+                "execution_id": { "from_process_input": "execution_id" },
+                "narrative_md": { "from_process_input": "narrative_md" },
+                "payload": { "from_process_input": "audit_report_payload" },
+                "producer": {
+                    "agent": "system-deep-audit",
+                    "execution_id": { "from_process_input": "execution_id" }
+                }
+            }
+        });
+        let inputs = json!({
+            "execution_id": "e1",
+            "narrative_md": "md",
+            "audit_report_payload": { "schema": "x" }
+        });
+        let built = build_from_stdin_spec(&spec, &inputs, &json!({})).unwrap();
+        assert_eq!(built["request"]["execution_id"], json!("e1"));
+        assert_eq!(built["request"]["narrative_md"], json!("md"));
+        assert_eq!(built["request"]["producer"]["execution_id"], json!("e1"));
+        assert_eq!(built["request"]["payload"], json!({ "schema": "x" }));
     }
 }

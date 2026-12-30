@@ -1,0 +1,14 @@
+AUT-357 remediation oracle-green (host, RUSTFLAGS=-Dwarnings)
+cargo test -p sddia-aduana --lib: 111 passed 0 failed
+cargo test -p execute-process --lib: 1421 passed 0 failed 1 ignored
+cargo test -p sddia-invoke --lib: 16 passed 0 failed
+cold F1 stop_after=snapshot: success=true phases=[snapshot:executed,cognitive:skipped,persist:skipped]
+cold F3 resume+persist (SDDIA_AGENT_RUNTIME_COMMAND unset): success=true persist:executed; audit-report.{md,json} under .SddIA/audits/1970-01/aut357-cold-56e29b4c-939c-407f-b7cd-c4f2f077e08f/
+verify-compiled-capsules: binary_count=crate_count stale_count=0 success=true
+verify-tools-index: definitions_count=index_count=21 findings_count=0 success=true
+verify-contracts-parity: ok=true errors=[]
+gate-entity-no-anemia: scanned=225 violation_count=0
+capabilities-manifest F5: 3 actions + 2 processes present
+evolution-write AUT-357: success exitCode=0 (1cc58244-aa61-473a-99cd-a61fc4dfccf5)
+P7: 0 B sddia-io diff vs main; 0 handlers/deps nuevos execute-process
+validacion.md: no editado manualmente (KZ-PRM-06)

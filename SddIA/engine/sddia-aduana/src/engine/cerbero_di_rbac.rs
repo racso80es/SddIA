@@ -461,6 +461,13 @@ fn resolve_policies_for_tool_invoke(
     provider: &str,
 ) -> Result<Vec<String>, CerberoDiError> {
     let process_inputs = persist_inputs_from_payload(payload);
+    if process_inputs.get("target_executor_rbac").is_some() {
+        let policies = resolve_requester_policies(&ProcessDef::new(), &process_inputs);
+        if policies.is_empty() {
+            return Err(tool_op_deny(provider, op, "ordinary-missing"));
+        }
+        return Ok(policies);
+    }
     let policies = if let Some(name) = process_name.filter(|s| !s.trim().is_empty()) {
         match ports::ports().load_process_def(repo, name) {
             Ok((_, def, _)) => resolve_requester_policies(&def, &process_inputs),
@@ -1089,5 +1096,18 @@ context: quality-assurance
     fn ac_aut357_quota_exceeded_fail_closed() {
         let err = deny_on_provider_quota_exceeded("quota_exceeded").unwrap_err();
         assert_eq!(err.code, CerberoDiCode::QuotaExceeded);
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_empty_op_denied() {
+        let err = authorize_audit_kit_operation(&qa_policies(), &HashSet::new(), "").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_seal_op_denied() {
+        let err =
+            authorize_audit_kit_operation(&qa_policies(), &HashSet::new(), "seal").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
     }
 }

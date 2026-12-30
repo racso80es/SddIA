@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-357: genoma auditoría (3 acciones + 2 procesos) y remediación Cerbero R2",
+    "motive": "Alta declarativa audit-kit en genoma SddIA y cierre BF-1 evolution para entidades UUID de system-deep-audit / wave-zero-probe.",
+    "impact_summary": "SddIA/actions audit-*; SddIA/process system-deep-audit wave-zero-probe; Cerbero y execute-process residual_runner.",
+    "change_type": "alta"
+  }
+}

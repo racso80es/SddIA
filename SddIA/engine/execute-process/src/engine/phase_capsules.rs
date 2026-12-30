@@ -1766,9 +1766,9 @@ fn build_capsule_payload(
     name: &str,
     inputs: &Value,
     state: &Value,
-) -> Value {
+) -> Result<Value, String> {
     let capsule_id = format!("{kind}:{name}");
-    if let Some(inv) = super::phase_invocation_stdio::resolve_invocation_payload(
+    match super::phase_invocation_stdio::resolve_invocation_payload(
         repo,
         process_name,
         phase_name,
@@ -1776,15 +1776,17 @@ fn build_capsule_payload(
         inputs,
         state,
     ) {
-        return inv;
+        Ok(Some(inv)) => return Ok(inv),
+        Ok(None) => {}
+        Err(e) => return Err(e),
     }
     if kind == "tool" && name == "io-choke" {
-        return json!({
+        return Ok(json!({
             "workspace_path": inputs.get("workspace_path"),
             "target_file": inputs.get("target_file").unwrap_or(&json!(".capsule-smoke-target")),
-        });
+        }));
     }
-    inputs.clone()
+    Ok(inputs.clone())
 }
 
 /// Intenta invocar delegados skill:/tool: con cápsula resoluble (P5).
@@ -1809,16 +1811,29 @@ pub fn try_invoke_delegates(
         let Some((kind, name)) = delegate_prefix(s) else {
             continue;
         };
-        let base = build_capsule_payload(
+        let base = match build_capsule_payload(
             repo, process_name, phase_name, kind, name, inputs, state,
-        );
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                return Some(json!({
+                    "status": "failed",
+                    "handler": "phase-invocation-stdio",
+                    "error": e,
+                }));
+            }
+        };
         let payload =
             super::capability_di_resolver::merge_first_di_binding(&base, di_bindings);
         if kind == "tool" {
+            let auth_payload = json!({
+                "process_inputs": inputs,
+                "request": payload.get("request").cloned().unwrap_or_else(|| payload.clone()),
+            });
             if let Err(e) = sddia_aduana::engine::cerbero_di_rbac::authorize_granular_tool_invoke(
                 repo,
                 name,
-                &payload,
+                &auth_payload,
                 Some(process_name),
             ) {
                 sddia_aduana::engine::cerbero_di_rbac::write_cerbero_di_dead_letter(
