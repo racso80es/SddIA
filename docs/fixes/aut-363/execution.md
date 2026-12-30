@@ -53,6 +53,19 @@ phases_closed:
 
 Semilla objetivo citaba **0 B** en `SddIA/sddia-io`. Se tocó `SddIA/sddia-io/src/validate.rs` (`CONTRACT_ENUM` en `verdict`) para cerrar AC-3 con paridad de contrato. Resto de radio: `refine_item/run.rs`, contrato `sddia.agent.refine-output.schema.json`, prótesis Kalma2, docs `docs/fixes/aut-363/`, peaje `docs/audits/AUT-363.md`.
 
-## Cierre documental (Tekton)
+## Commit git-manager (inicial)
 
-`validacion.md` **sin** `global: APTO` hasta fase Verificación / DCC (`KZ-PRM-06`).
+`operation_type: commit` → `137cecc3` (`exitCode: 0`, pre-commit `verify-process-integrity: OK`).
+
+## Reanudación bug-fix + KA-TOR-01
+
+Primera resume: `doc_closure` bloqueó por `validacion_global_missing` (relevo IDE, Argos `simulated`). Tras materializar `validacion.md` (Argos) + `oracle-green.log`:
+
+- `cargo test --lib` `-p execute-process -p sddia-qa`: **1418** + **180** passed (`RUSTFLAGS="-Dwarnings"`).
+- Build selective debug+release `-p execute-process -p sddia-qa`.
+- `--seal-capsules` **42/42** release y debug (`write_witness: true`).
+- `verify-compiled-capsules`: `stale_count: 0`, `missing_count: 0`, `binary_count: 42`.
+
+## Cierre documental
+
+`validacion.md` sellado Argos `global: APTO` tras oráculos (relevo IDE; no Tekton en clave `global`).

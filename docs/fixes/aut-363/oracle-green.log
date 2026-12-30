@@ -1,0 +1,48 @@
+# Oráculos post-fix — AUT-363
+
+Proceso: bug-fix | Fase: Ejecución / Verificación
+
+## 1. Vacunas aut363_* (AC-1, AC-2)
+
+Comando: `RUSTFLAGS="-Dwarnings" CARGO_TARGET_DIR=SddIA/target cargo test --manifest-path SddIA/Cargo.toml -p execute-process --lib aut363_`
+
+```text
+running 2 tests
+test engine::handlers::refine_item::run::envelope_phases_tests::aut363_normalize_verdict_ok_to_needs_with_diagnostic ... ok
+test engine::handlers::refine_item::run::envelope_phases_tests::aut363_refine_gate_diagnostic_json_shape ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored
+```
+
+## 2. Suite lib selectiva (AC-4, AC-5)
+
+Comando: `RUSTFLAGS="-Dwarnings" CARGO_TARGET_DIR=SddIA/target cargo test --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa --lib`
+
+```text
+test result: ok. 1418 passed; 0 failed; 1 ignored
+test result: ok. 180 passed; 0 failed; 0 ignored
+```
+
+## 3. Contratos (AC-3, AC-5)
+
+`SddIA/target/release/sddia-qa verify-contracts-parity --json`: `ok: true`, `checked_schemas: 19`, `errors: []`
+
+## 4. KA-TOR-01 — rebuild y sellado multiperfil [BYPASS_PROVISIONAL_IDE]
+
+Build: `CARGO_TARGET_DIR=SddIA/target cargo build --manifest-path SddIA/Cargo.toml -p execute-process -p sddia-qa` (debug + `--release`)
+
+Sellado: `SddIA/target/release/execute-process --seal-capsules` (`write_genome: false`, `write_witness: true`, 42 nombres F5, perfiles `release` y `debug`):
+
+```text
+profile release: count_ok 42 count_err 0
+profile debug: count_ok 42 count_err 0
+```
+
+`SddIA/target/release/sddia-qa verify-compiled-capsules --json`: `success: true`, `binary_count: 42`, `crate_count: 42`, `stale_count: 0`, `missing_count: 0`, `profiles_checked: ["release", "debug"]`.
+
+## 5. git-manager commit inicial
+
+`operation_type: commit` → `[fix/aut-363 137cecc3] fix(refine-item): refine_gate diagnóstico explícito ante verdict ok (AUT-363)` (`exitCode: 0`).
+
+## 6. Radio P7 (desviación documentada)
+
+Touch: `SddIA/engine/execute-process/.../refine_item/run.rs`, `SddIA/contracts/sddia.agent.refine-output.schema.json`, `SddIA/sddia-io/src/validate.rs`, `SddIA/scripts/tools/kalma2-agent-runtime-cursor.py`, `docs/fixes/aut-363/`, `docs/audits/AUT-363.md`.

@@ -1,0 +1,10 @@
+{
+  "source_process": "bug-fix",
+  "persist_ref": "docs/fixes/aut-363",
+  "branch_name": "fix/aut-363",
+  "project_slug": "core",
+  "tracker_ref": "AUT-363",
+  "target_branch": "main",
+  "pr_title": "fix(refine-item): refine_gate diagnóstico explícito (AUT-363)",
+  "pr_body": "## Summary\n- Normaliza verdict refine: solo `refined` sella; alias (`ok`) → `needs_clarification` con `refine_gate` y open_questions explícitos.\n- Enum en `sddia.agent.refine-output` + `CONTRACT_ENUM` en `sddia-io`.\n- Prompt Kalma2: prohibido alias `ok` en handoff refine-item.\n\n## Test plan\n- [x] `cargo test -p execute-process --lib aut363_`\n- [x] `cargo test -p execute-process -p sddia-qa --lib`\n- [x] `sddia-qa verify-contracts-parity` / `verify-compiled-capsules`\n"
+}
