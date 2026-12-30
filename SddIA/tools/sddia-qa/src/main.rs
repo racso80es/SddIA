@@ -89,6 +89,7 @@ Comandos:\n\
   repo-baseline-status [--json]\n\
   runtime-concurrency-status [--json] [--execution-id <ID>]\n\
   execution-status --json --execution-id <ID>\n\
+  telemetry-execution --json --execution-id <ID> [--date YYYY-MM-DD]\n\
   sanitized-config --json [--get <KEY> | --set <KEY> --value <VAL>]\n\
   memory-store-status --json\n\
   memory-query --json [--request-file <REL>]\n\
@@ -273,6 +274,7 @@ fn main() {
         "migrate-evolution-history" => migrate_evolution_history::run(&repo, rest),
         "evolution-write" => evolution_write::run(&repo, rest),
         "execution-status" => sddia_qa::execution_status::run(&repo, rest),
+        "telemetry-execution" => sddia_qa::telemetry_execution::run(&repo, rest),
         "sanitized-config" => sddia_qa::sanitized_config::run(&repo, rest),
         "memory-store-status" => sddia_qa::memory_store_status::run(&repo, rest),
         "memory-query" => sddia_qa::memory_query::run(&repo, rest),
