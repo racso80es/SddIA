@@ -1,4 +1,5 @@
 ---
+
 feature_name: telemetry-execution-ro-ledger-query
 created: "2026-12-30"
 process: feature
@@ -6,8 +7,8 @@ branch_name: feat/aut-360-telemetry-execution-ro-ledger-query
 persist_ref: docs/features/telemetry-execution-ro-ledger-query
 tracker_ref: AUT-360
 document_id: PBI-CORE-TELEMETRY-EXECUTION-RO-LEDGER-QUERY
+execution_id: "d11f508d-3866-4085-b328-c6beceef0f72"
 ---
-
 # Spec — AUT-360
 
 ## Subcomando `telemetry-execution`
