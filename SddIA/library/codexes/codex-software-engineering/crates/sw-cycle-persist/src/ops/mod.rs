@@ -11,7 +11,8 @@ mod verify_diff_seal;
 pub use check_open_acs::check_open_acs;
 pub use criteria::{extract_criteria, render_objectives_v2_narrative};
 pub use epoch_io::{
-    archive_validacion_gate_v2, census, execution_oracles_state,
+    archive_pre_done_gate, archive_validacion_gate_v2, census, execution_oracles_state,
+    ArchivePreDoneGate,
     feature_pbi_archive_precheck, feature_pbi_archive_skip_phase, lifecycle_execution_oracles_incomplete_v2,
     lifecycle_if_v2, lifecycle_v2, lifecycle_v2_bool_from_persist_ref, materialize_objectives_epoch_aware,
     materialize_validacion_if_v2,

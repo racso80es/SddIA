@@ -2,7 +2,7 @@
 
 use super::capsules::skill_git_invoke_for;
 use super::cycle_persist::{PersistKind, PersistRef, RepoArtifactFs};
-use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, workspace_apply_v2_keys, workspace_wire_objectives_relative};
+use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative, workspace_apply_v2_keys};
 use super::domain_profile::resolve_execution_profile;
 use super::execution_registry::resume_requested;
 use super::project_binding::{self, DeliveryMode};
@@ -916,22 +916,25 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         .map(|b| b.project_root.as_path())
         .unwrap_or(repo);
     let refined_body = super::lifecycle_phase_action::strip_markdown_frontmatter(refined);
-    let (objectives_rel, v2_keys) = match workspace_wire_objectives_relative(
-        &RepoArtifactFs::new(fs_root),
-        &persist_ref,
-        genesis,
-        &objectives_body,
-        &process_label,
-        refined_body,
-        &task_name,
-        &summary,
-        execution_id_meta,
-    ) {
-        Ok(pair) => pair,
+    let art_fs = RepoArtifactFs::new(fs_root);
+    let (objectives_rel, v2_keys) = match PersistRef::parse_existing(&persist_ref) {
+        Ok(pref) => wire_objectives_relative(
+            &art_fs,
+            &pref,
+            genesis,
+            &objectives_body,
+            &process_label,
+            refined_body,
+            &task_name,
+            &summary,
+            execution_id_meta,
+        )?,
         Err(_) if genesis == GenesisSchema::V2 => {
             return Err("V2_GENESIS_REQUIRES_PERSIST_REF".into());
         }
-        Err(_) if let Some(persist_dir) = abs_persist_dir => {
+        Err(_) => {
+            let persist_dir = abs_persist_dir
+                .unwrap_or_else(|| repo.join(persist_ref.trim().trim_start_matches("./")));
             fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
             let objectives_path = persist_dir.join("objectives.md");
             if !objectives_path.is_file() {
@@ -945,7 +948,6 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned());
             (rel, None)
         }
-        Err(e) => return Err(e),
     };
 
     let delivery_process = matches!(process_name, "feature" | "bug-fix" | "refactorization");

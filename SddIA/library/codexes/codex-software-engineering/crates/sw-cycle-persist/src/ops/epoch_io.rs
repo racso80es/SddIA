@@ -133,6 +133,7 @@ pub struct ObjectivesMaterializeReport {
     pub objectives_rel: String,
     pub v2_created: bool,
     pub v2_reentry: bool,
+    pub v1_created: bool,
     pub criteria_count: usize,
 }
 
@@ -157,6 +158,7 @@ pub fn materialize_objectives_epoch_aware(
                 objectives_rel: rel,
                 v2_created: false,
                 v2_reentry: true,
+                v1_created: false,
                 criteria_count: payload.criteria.len(),
             });
         }
@@ -185,24 +187,26 @@ pub fn materialize_objectives_epoch_aware(
                 objectives_rel: objectives_md_rel,
                 v2_created: true,
                 v2_reentry: false,
+                v1_created: false,
                 criteria_count: count,
             });
         }
         ExpedienteCensus::New | ExpedienteCensus::V1 => {
-            let rel_canon = objectives_md_rel.clone();
-            if !fs.exists(&rel_canon) {
-                fs.write_text(&rel_canon, objectives_body)
-                    .map_err(|e| e.to_string())?;
-            }
             let rel_read = format!("{}/objectives.md", persist.as_relative_path());
+            let (objectives_rel, v1_created) = if fs.exists(&rel_read) {
+                (rel_read, false)
+            } else if fs.exists(&objectives_md_rel) {
+                (objectives_md_rel, false)
+            } else {
+                fs.write_text(&rel_read, objectives_body)
+                    .map_err(|e| e.to_string())?;
+                (rel_read, true)
+            };
             return Ok(ObjectivesMaterializeReport {
-                objectives_rel: if fs.exists(&rel_read) {
-                    rel_read
-                } else {
-                    rel_canon
-                },
+                objectives_rel,
                 v2_created: false,
                 v2_reentry: false,
+                v1_created,
                 criteria_count: 0,
             });
         }
@@ -399,7 +403,7 @@ pub fn maybe_v1_upsert_objectives_execution(
     report: &ObjectivesMaterializeReport,
     execution_id: Option<&str>,
 ) -> Result<(), String> {
-    if report.v2_created || report.v2_reentry {
+    if report.v2_created || report.v2_reentry || report.v1_created {
         return Ok(());
     }
     let Some(eid) = execution_id else {
@@ -423,7 +427,8 @@ fn upsert_execution_id_in_markdown(text: &str, eid: &str) -> Option<String> {
     let rest = trimmed.strip_prefix("---")?;
     let end = rest.find("\n---")?;
     let fm = rest[..end].trim_end();
-    let body = rest[end + 4..].trim_start();
+    let after_fm = &rest[end + 4..];
+    let body = after_fm.strip_prefix('\n').unwrap_or(after_fm);
     let mut lines: Vec<String> = fm
         .lines()
         .filter(|l| !l.trim_start().starts_with("execution_id:"))
@@ -476,6 +481,52 @@ pub enum FeatureArchivePrecheck {
     Legacy,
     Skip(&'static str),
     Proceed,
+}
+
+/// Precheck archivo PBI: censo → global APTO → (después) `done_gate` → `pbi_archived`.
+#[derive(Debug, Clone)]
+pub enum ArchivePreDoneGate {
+    Skip(&'static str),
+    LegacyV1,
+    V2Apto { pbi_archived: bool },
+}
+
+pub fn archive_pre_done_gate(
+    fs: &dyn ArtifactFsPort,
+    persist: &PersistRef,
+) -> Result<ArchivePreDoneGate, String> {
+    use super::read_validacion::read_validacion;
+    match census(fs, persist)? {
+        ExpedienteCensus::V2 => {
+            if !slot_json_exists(fs, persist, "validacion") {
+                return Ok(ArchivePreDoneGate::Skip("validacion.json ausente"));
+            }
+            let (payload, _) = read_payload::<ValidacionPayloadV2>(fs, persist, "validacion")?;
+            if payload.global != GlobalVerdictV2::Apto {
+                return Ok(ArchivePreDoneGate::Skip("global=NO_APTO"));
+            }
+            Ok(ArchivePreDoneGate::V2Apto {
+                pbi_archived: payload.pbi_archived,
+            })
+        }
+        ExpedienteCensus::New | ExpedienteCensus::V1 => {
+            let val_md = format!("{}/validacion.md", persist.as_relative_path());
+            if !fs.exists(&val_md) {
+                return Ok(ArchivePreDoneGate::Skip("validacion.md ausente"));
+            }
+            let manifest = read_validacion(fs, persist)?;
+            let global_v = manifest
+                .global
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .to_uppercase();
+            if global_v != "APTO" {
+                return Ok(ArchivePreDoneGate::Skip("global=NO_APTO"));
+            }
+            Ok(ArchivePreDoneGate::LegacyV1)
+        }
+    }
 }
 
 pub fn feature_pbi_archive_skip_phase(
@@ -643,7 +694,7 @@ pub fn ppr_v2_apply_after_verdict(
         .ok_or_else(|| "branch ausente".to_string())?;
     let execution_id = runtime_str(inputs, "execution_id")
         .or_else(|| runtime_str(state, "execution_id"))
-        .ok_or_else(|| "execution_id ausente".to_string())?;
+        .ok_or_else(|| "V2_PRODUCER_EXECUTION_ID_MISSING".to_string())?;
     let feature_name = pref.as_relative_path().rsplit('/').next().unwrap_or("feature");
     ppr_v2_apply_state(
         fs,
@@ -812,6 +863,12 @@ fn sanitize_git_changes(paths: &[String]) -> Result<Vec<String>, String> {
         }
         if t.starts_with('/') || t.starts_with('\\') || t.contains(":\\") {
             return Err("git_changes: ruta absoluta prohibida".into());
+        }
+        if t.len() >= 3 {
+            let b: Vec<char> = t.chars().take(3).collect();
+            if b[0].is_ascii_alphabetic() && b[1] == ':' && (b[2] == '/' || b[2] == '\\') {
+                return Err("git_changes: ruta absoluta prohibida".into());
+            }
         }
         if t.split('/').any(|seg| seg == "..") || t.split('\\').any(|seg| seg == "..") {
             return Err("git_changes: segmento .. prohibido".into());

@@ -30,6 +30,13 @@ agent: tekton
 - `lifecycle_phase_action` / `phase_capsules` — ramas v2 vía `lifecycle_v2_*` / `feature_pbi_archive_*`.
 - Tests: `tests/aut370_epoch_producers.rs` (fuera de P7 `walkdir_rs`).
 
+## Remediación Ruta 3 (2026-12-31)
+
+1. **`workspace_init.rs`:** `PersistRef::parse_existing` sin catch-all; errores de dominio (`MixedSchemaVersion`, `CRITERIA_EXTRACTION_EMPTY`, `V2_PRODUCER_EXECUTION_ID_MISSING`) propagados; V2 + parse err → `V2_GENESIS_REQUIRES_PERSIST_REF`; V1 legacy en `DD-PARSE`.
+2. **`epoch_io.rs` + `phase_capsules.rs`:** `ArchivePreDoneGate` / `archive_pre_done_gate` — censo fail-closed → `validacion`/`global: APTO` → `done_gate` → `pbi_archived`; literal `V2_PRODUCER_EXECUTION_ID_MISSING`; `sanitize_git_changes` rechaza `X:/`/`X:\`; alias V1 singular sin duplicado; `v1_created` + preservación `\n\n` tras frontmatter.
+3. **`criteria.rs`:** `trim_start_matches` `*`/`_`, separador `.`, `clean_table_name` primera celda antes de `|`.
+4. **Tests:** `aut370_epoch_producers` **22** casos (+ `reentry_v1_with_optin_stays_v1`, alias V1, lifecycle delivery gate, PPR windows/missing execution, workspace mixed); SWCP `--lib` **73** passed.
+
 ## Remediación Ruta 2 (2026-12-31)
 
 1. **`epoch_io.rs`:** eliminado `census_is_v2`; `census` explícito en PPR/lifecycle; `MixedSchemaVersion` → `Err` en PPR (`FRICTION_REVIEW_VERDICT_CONTRACT`) y fail-closed en lifecycle (`forge_ready=false`, `oracles_incomplete=true`, `validacion_blocks=true`); helper `workspace_wire_objectives_relative`.
@@ -52,14 +59,15 @@ agent: tekton
 | `ppr_review_verdict.rs` | 235 | 241 | +6 |
 | `lifecycle_phase_action.rs` | 829 | 837 | +8 |
 | `phase_capsules.rs` | 4227 | 4231 | +4 |
-| **Total ámbito** | **108965** | **108982** | **+17** |
+| **Total ámbito** | **108965** | **108967** | **+2** |
 
-- `0f8f1a26` → Ruta 2: **108985 → 108982** (Δ **−3** en `execute-process/src/`).
-- `aut354_ac3_p7_line_budget`: **APTO** (`108982` ≤ `109000`, `rc=0`).
+- Base post-Ruta-2 @ `9e5de4b1`: **108982** → Ruta 3 HEAD: **108967** (Δ neto **−15** LOC en ámbito `walkdir_rs`).
+- `aut354_ac3_p7_line_budget`: **APTO** (`108967` ≤ `109000`, `rc=0`).
 - Incidentes transitorios: job **43434** (`109143`, exit `101`); job **43435** (`109027`, exit enmascarado por `rg` — prohibido repetir).
 - `sddia-io/imprenta.rs` **5912 B**; `sddia-core/`, `handlers/`, `execute-process/Cargo.toml`: **0** diff vs `main`.
 
 ## Verificación
 
 - Evidencia empírica en `oracle-green.log` (`rc` real por oráculo, sin pipes sobre `cargo test`).
-- Bundle `cargo test -p sw-cycle-persist -p execute-process -p sddia-qa --lib` devolvió `rc=101` por fallos masivos de tests `workspace_init` con worktree no limpio (133); oráculos AUT-370 (`p7`, `aut370_epoch_producers`, `sw-cycle-persist --lib`) en verde.
+- `execute-process --lib`: **1433/1433** (`rc=0`, fuera de sandbox; fallos previos en sandbox por `Operación no permitida` en `.git` efímero, no regresión de `workspace_init`).
+- `workspace_init --lib`: **41/41** en muestreo unitario; no hubo **133** fallos reales de módulo `workspace_init` en Ruta 2.

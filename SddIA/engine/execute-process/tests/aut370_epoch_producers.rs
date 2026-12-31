@@ -11,8 +11,9 @@ use std::fs;
 use sw_cycle_persist::dto_v2::execution::{ExecutionItemV2, ExecutionPayloadV2, ItemStatusV2};
 use sw_cycle_persist::dto_v2::validacion::{GlobalVerdictV2, ValidacionPayloadV2};
 use sw_cycle_persist::ops::{
-    census, materialize_objectives_epoch_aware, resolve_genesis_schema_from, write_pair,
-    wire_objectives_relative, workspace_wire_objectives_relative, ExpedienteCensus, GenesisSchema,
+    census, materialize_objectives_epoch_aware, maybe_v1_upsert_objectives_execution,
+    resolve_genesis_schema_from, validacion_payload_from_verdict, write_pair, wire_objectives_relative,
+    workspace_wire_objectives_relative, ExpedienteCensus, GenesisSchema, VerdictProjectionInput,
 };
 use sw_cycle_persist::{ArtifactFsPort, FakeArtifactFs};
 use uuid::Uuid;
@@ -477,6 +478,185 @@ fn archive_mixed_is_err() {
     .unwrap_err();
     assert!(!err.is_empty());
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reentry_v1_with_optin_stays_v1() {
+    let fs = FakeArtifactFs::new();
+    let persist = feat("aut370-v1-optin");
+    let body = "---\n---\n\n# Objetivos\n";
+    let (rel, keys) = wire_objectives_relative(
+        &fs,
+        &persist,
+        GenesisSchema::V1,
+        body,
+        "feature",
+        "AC-1: x\n",
+        "aut370-v1-optin",
+        "seed",
+        Some("e1"),
+    )
+    .unwrap();
+    assert!(keys.is_none());
+    assert_eq!(census(&fs, &persist).unwrap(), ExpedienteCensus::V1);
+    assert_eq!(fs.read_text(&rel).unwrap(), body);
+}
+
+#[test]
+fn v1_alias_no_duplicate_plural_write() {
+    let fs = FakeArtifactFs::new();
+    let persist = feat("aut370-v1-alias");
+    let rel_read = format!("{}/objectives.md", persist.as_relative_path());
+    fs.write_text(&rel_read, "---\n---\n\nlegacy\n").unwrap();
+    let rep = materialize_objectives_epoch_aware(
+        &fs,
+        &persist,
+        GenesisSchema::V1,
+        "---\nnew\n---\n",
+        "feature",
+        "text",
+        "aut370-v1-alias",
+        "seed",
+        None,
+    )
+    .unwrap();
+    assert!(!rep.v1_created);
+    assert_eq!(rep.objectives_rel, rel_read);
+    assert_eq!(fs.read_text(&rel_read).unwrap(), "---\n---\n\nlegacy\n");
+}
+
+#[test]
+fn v1_reentry_upsert_preserves_blank_line_after_frontmatter() {
+    let fs = FakeArtifactFs::new();
+    let persist = feat("aut370-v1-upsert");
+    let initial = "---\nfeature: x\n---\n\n# Body\n";
+    let rel = format!("{}/objectives.md", persist.as_relative_path());
+    fs.write_text(&rel, initial).unwrap();
+    let rep = materialize_objectives_epoch_aware(
+        &fs,
+        &persist,
+        GenesisSchema::V1,
+        "---\nignored\n---\n",
+        "feature",
+        "text",
+        "aut370-v1-upsert",
+        "seed",
+        Some("e-new"),
+    )
+    .unwrap();
+    assert!(!rep.v1_created);
+    maybe_v1_upsert_objectives_execution(&fs, &rep, Some("e-new")).unwrap();
+    let updated = fs.read_text(&rel).unwrap();
+    assert!(updated.contains("execution_id: \"e-new\""));
+    assert!(updated.contains("---\n\n# Body"));
+}
+
+#[test]
+fn lifecycle_v2_delivery_gate_from_validacion_json() {
+    let dir = std::env::temp_dir().join(format!("aut370-v2-gate-{}", Uuid::new_v4()));
+    fs::create_dir_all(&dir).unwrap();
+    let persist = feat("aut370-v2-gate");
+    seed_v2_on_disk(&dir, &persist, "e-gate");
+    let repo = dir.as_path();
+    let art = RepoArtifactFs::new(repo);
+    let inputs = json!({"persist_ref": persist.as_relative_path()});
+    assert!(!lifecycle_phase_action::validacion_blocks_delivery_close(repo, &inputs));
+    let no_apto = ValidacionPayloadV2 {
+        feature_name: "aut370-v2-gate".into(),
+        branch: "b".into(),
+        global: GlobalVerdictV2::NoApto,
+        checks: vec![],
+        git_changes: vec![],
+        pbi_archived: false,
+        validated_base_sha: None,
+        validated_head_sha: None,
+        validated_tree_sha: None,
+        diff_digest: None,
+        non_blocking_findings: vec![],
+    };
+    write_pair(
+        &art,
+        persist.as_relative_path(),
+        "validacion",
+        serde_json::to_value(&no_apto).unwrap(),
+        "---\nglobal: NO_APTO\n---\n",
+        "test",
+        "e-gate",
+    )
+    .unwrap();
+    assert!(lifecycle_phase_action::validacion_blocks_delivery_close(repo, &inputs));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ppr_v2_rejects_windows_git_changes_and_missing_execution_id() {
+    let fs = FakeArtifactFs::new();
+    let persist = feat("aut370-ppr-git");
+    seed_v2_pair_fs(&fs, &persist, "e-git");
+    let mut checks: BTreeMap<String, String> = BTreeMap::new();
+    checks.insert("T".into(), "APTO".into());
+    let input = VerdictProjectionInput {
+        feature_name: "aut370-ppr-git",
+        branch: "b",
+        global: "APTO",
+        checks: &checks,
+        git_changes: Some(&["C:/foo".into()]),
+        non_blocking_findings: &[],
+    };
+    assert!(validacion_payload_from_verdict(&input, None).is_err());
+    let dir = std::env::temp_dir().join(format!("aut370-ppr-eid-{}", Uuid::new_v4()));
+    let persist = feat("aut370-ppr-eid");
+    let persist_dir = dir.join(persist.as_relative_path());
+    let ws = dir.join("ws");
+    fs::create_dir_all(&persist_dir).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    seed_v2_on_disk(&dir, &persist, "e-v2");
+    let mut checks2: BTreeMap<String, String> = BTreeMap::new();
+    checks2.insert("T".into(), "APTO".into());
+    let dto = ReviewVerdictDto {
+        schema: ReviewVerdictDto::SCHEMA_ID.into(),
+        version: ReviewVerdictDto::SCHEMA_VERSION.into(),
+        global: "APTO".into(),
+        checks: checks2,
+        git_changes: None,
+        branch: Some("feat/test".into()),
+        formal_evidence_detail: None,
+        verdict: "aprobado".into(),
+        blocking_findings: vec![],
+        non_blocking_findings: vec![],
+        body_markdown: "# ok\n".into(),
+    };
+    fs::write(ws.join("verdict.json"), serde_json::to_vec_pretty(&dto).unwrap()).unwrap();
+    let mut state = json!({});
+    let inputs = json!({
+        "persist_ref": persist.as_relative_path(),
+        "workspace_path": ws.to_string_lossy(),
+        "branch_name": "feat/test",
+    });
+    let err = ppr_review_verdict::materialize_validacion_after_veredicto(dir.as_path(), &mut state, &inputs)
+        .unwrap_err();
+    assert!(err.contains("V2_PRODUCER_EXECUTION_ID_MISSING"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn workspace_mixed_propagates_not_v2_genesis_err() {
+    let fs = FakeArtifactFs::new();
+    let persist = feat("aut370-mix-prop");
+    mixed_expediente_fs(&fs, &persist);
+    let err = wire_objectives_relative(
+        &fs,
+        &persist,
+        GenesisSchema::V2,
+        "---\n---\n",
+        "feature",
+        "AC-1: x\n",
+        "aut370-mix-prop",
+        "seed",
+        Some("e"),
+    )
+    .unwrap_err();
+    assert!(!err.contains("V2_GENESIS_REQUIRES_PERSIST_REF"));
 }
 
 #[test]

@@ -107,10 +107,7 @@ fn parse_ac_definitoria_line(line: &str) -> Option<(String, String)> {
   } else {
     after_id
   };
-  let after_id = after_id
-    .strip_prefix(|c: char| c == '*' || c == '_')
-    .unwrap_or(after_id)
-    .trim();
+  let after_id = after_id.trim_start_matches(|c: char| c == '*' || c == '_').trim();
   if !is_name_separator(after_id) {
     return None;
   }
@@ -166,16 +163,20 @@ fn is_name_separator(s: &str) -> bool {
     return false;
   }
   let c = t.chars().next().unwrap();
-  c == ':' || c == '|' || c == '—' || c == '–' || c == '-'
+  c == ':' || c == '|' || c == '—' || c == '–' || c == '-' || c == '.'
 }
 
 fn clean_table_name(s: &str) -> String {
-  let mut t = s.trim().to_string();
-  if t.starts_with('|') {
-    t = t.trim_start_matches('|').trim().to_string();
+  let t = s.trim();
+  if t.contains('|') {
+    let cell = t
+      .split('|')
+      .map(str::trim)
+      .find(|c| !c.is_empty())
+      .unwrap_or(t);
+    return cell.trim_matches('*').trim().trim_matches('\\').to_string();
   }
-  t = t.trim_matches('*').trim().to_string();
-  t.split_whitespace().collect::<Vec<_>>().join(" ")
+  t.trim_matches('*').trim().to_string()
 }
 
 fn extract_criterio_de_cierre(refined: &str) -> Option<Vec<CriterionV2>> {
@@ -247,7 +248,15 @@ mod tests {
     assert_eq!(a, b);
     assert_eq!(a.len(), 2);
     assert_eq!(a[0].id, "AC-1");
+    assert_eq!(a[0].name, "Primero");
     assert_eq!(a[1].id, "AC-2");
+  }
+
+  #[test]
+  fn criteria_ac_dot_separator() {
+    let c = extract_criteria("feature", "AC-1. Detalle\n", "seed").unwrap();
+    assert_eq!(c[0].id, "AC-1");
+    assert!(c[0].name.contains("Detalle"));
   }
 
   #[test]
