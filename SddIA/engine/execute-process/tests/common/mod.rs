@@ -310,3 +310,32 @@ pub fn assert_pending_subscriber_deliveries(repo: &Path, event_type: &str, _min_
 pub fn cleanup(repo: &Path) {
     let _ = fs::remove_dir_all(repo);
 }
+
+/// Paridad `test_lab::ParallelLabGuard` + mock EDA para integración AUT-375 (Vía A).
+pub fn parallel_mock_scope() -> BackendGuard {
+    install_backend(Path::new("."), LabBackend::Mock)
+}
+
+/// Paridad `test_lab::fs_lab_tempdir` sin depender de `eda_port::test_lab` (cfg interno).
+pub fn fs_lab_tempdir() -> (BackendGuard, tempfile::TempDir) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let g = install_backend(tmp.path(), LabBackend::Mock);
+    (g, tmp)
+}
+
+/// Paridad `test_lab::list_ecsts_by_event_type`.
+pub fn list_ecsts_by_event_type(repo: &Path, event_type: &str) -> Vec<Value> {
+    use sddia_core::ports::event_manager::ListEventsRequest;
+    eda_port::with_event_port(repo, "aut375_list_events_by_type", |port| {
+        port.list_events(ListEventsRequest {
+            family: None,
+            event_type: Some(event_type.to_string()),
+            state: None,
+            limit: Some(10_000),
+            cursor: None,
+        })
+        .map(|r| r.events.into_iter().map(|e| e.ecst).collect())
+        .map_err(|e| e.to_string())
+    })
+    .unwrap_or_default()
+}
