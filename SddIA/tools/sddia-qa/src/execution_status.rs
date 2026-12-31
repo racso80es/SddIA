@@ -200,6 +200,59 @@ fn load_review_verdict(ws_dir: &Path) -> Option<ReviewVerdictView> {
     })
 }
 
+struct RefineVerdictView {
+    verdict: String,
+    open_questions: Vec<String>,
+}
+
+fn is_refine_item(entry: &Value) -> bool {
+    entry.get("process_name").and_then(|v| v.as_str()) == Some("refine-item")
+}
+
+fn load_refine_verdict(ws_dir: &Path) -> Option<RefineVerdictView> {
+    let v = read_json_file(&ws_dir.join("verdict.json"))?;
+    let obj = v.as_object()?;
+    let verdict = obj.get("verdict")?.as_str()?.trim();
+    if verdict.is_empty() {
+        return None;
+    }
+    let arr = obj.get("open_questions")?.as_array()?;
+    let open_questions = arr
+        .iter()
+        .filter_map(|item| item.as_str().map(str::to_string))
+        .collect();
+    Some(RefineVerdictView {
+        verdict: verdict.to_string(),
+        open_questions,
+    })
+}
+
+fn load_refine_brief(repo: &Path, ws_dir: &Path) -> Value {
+    let Some(v) = read_json_file(&ws_dir.join("brief.json")) else {
+        return Value::Null;
+    };
+    let Some(obj) = v.as_object() else {
+        return Value::Null;
+    };
+    let mut out = serde_json::Map::new();
+    for key in ["item_ref", "item_type", "tracker_ref"] {
+        if let Some(s) = obj
+            .get(key)
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            out.insert(key.to_string(), sanitize_str_field(repo, s));
+        }
+    }
+    if out.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(out)
+    }
+}
+
+
 fn sanitize_str_field(repo: &Path, raw: &str) -> Value {
     Value::String(sanitize_owned(repo, raw))
 }
@@ -317,8 +370,23 @@ fn success_payload(repo: &Path, eid: &str, entry: &Value) -> Result<Value, Execu
         .and_then(|v| v.as_u64())
         .unwrap_or(pgid as u64) as u32;
     let sanitized = sanitize_value(repo, entry.clone());
-    let (verdict, blocked_phase, blocking_findings) =
+    let (mut verdict, blocked_phase, blocking_findings) =
         project_execution_diagnostics(repo, entry, &status);
+    let mut open_questions = Value::Null;
+    let mut brief = Value::Null;
+    if is_refine_item(entry) {
+        if let Some(ws_dir) = resolve_workspace_dir(repo, entry) {
+            if let Some(rv) = load_refine_verdict(&ws_dir) {
+                verdict = sanitize_str_field(repo, &rv.verdict);
+                open_questions = sanitize_str_list(repo, &rv.open_questions);
+                brief = load_refine_brief(repo, &ws_dir);
+            } else {
+                verdict = Value::Null;
+            }
+        } else {
+            verdict = Value::Null;
+        }
+    }
     let lifecycle = lifecycle_flags(&status, pgid, pid);
     let process_alive = lifecycle
         .get("process_alive")
@@ -334,6 +402,8 @@ fn success_payload(repo: &Path, eid: &str, entry: &Value) -> Result<Value, Execu
         "verdict": verdict,
         "blocked_phase": blocked_phase,
         "blocking_findings": blocking_findings,
+        "open_questions": open_questions,
+        "brief": brief,
         "death_reason": death_reason,
         "output_schema": { "$id": SCHEMA_ID },
     });
@@ -951,6 +1021,168 @@ mod tests {
             body["blocking_findings"],
             json!(["friction_id:remote_ci_checks_pending"])
         );
+    }
+
+    #[test]
+    fn aut366_refine_completed_projects_verdict_oq_brief() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-completed/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        write_ws_file(
+            &ws_dir,
+            "verdict.json",
+            br#"{"verdict":"refined","open_questions":[]}"#,
+        );
+        write_ws_file(
+            &ws_dir,
+            "brief.json",
+            br#"{"item_ref":"AUT-366","item_type":"kaizen","tracker_ref":"AUT-366","labels":["x"],"updated_at":"t"}"#,
+        );
+        seed_indexed(repo, "aut366-completed", "refine-item", ws, "docs/features/aut-366", "completed");
+        let body = collect_ok(repo, "aut366-completed");
+        assert_eq!(body["verdict"], "refined");
+        assert_eq!(body["open_questions"], json!([]));
+        let brief = body.get("brief").expect("brief");
+        assert_eq!(brief["item_ref"], "AUT-366");
+        assert_eq!(brief["item_type"], "kaizen");
+        assert_eq!(brief["tracker_ref"], "AUT-366");
+        assert!(brief.get("labels").is_none());
+        assert!(brief.get("updated_at").is_none());
+    }
+
+    #[test]
+    fn aut366_refine_running_projects_open_questions() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-running/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        write_ws_file(
+            &ws_dir,
+            "verdict.json",
+            br#"{"verdict":"needs_clarification","open_questions":["q1"]}"#,
+        );
+        seed_indexed(repo, "aut366-running", "refine-item", ws, "docs/features/x", "running");
+        let body = collect_ok(repo, "aut366-running");
+        assert_eq!(body["verdict"], "needs_clarification");
+        assert_eq!(body["open_questions"], json!(["q1"]));
+        assert_eq!(body["blocked_phase"], Value::Null);
+        assert_eq!(body["blocking_findings"], json!([]));
+    }
+
+    #[test]
+    fn aut366_refine_blocked_keeps_aut336_findings() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-blocked/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        write_ws_file(
+            &ws_dir,
+            "verdict.json",
+            br#"{"verdict":"refined","open_questions":[]}"#,
+        );
+        let report = json!({
+            "phases": [{
+                "phase_name": "Validación DoR",
+                "status": "blocked",
+                "friction_id": "x",
+            }],
+        });
+        write_ws_file(
+            &ws_dir,
+            "execution_report.json",
+            &serde_json::to_vec(&report).unwrap(),
+        );
+        seed_indexed(repo, "aut366-blocked", "refine-item", ws, "docs/features/x", "blocked");
+        let body = collect_ok(repo, "aut366-blocked");
+        assert_eq!(body["verdict"], "refined");
+        assert_eq!(body["blocked_phase"], "Validación DoR");
+    }
+
+    #[test]
+    fn aut366_refine_missing_ws_sentinels() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-missing/";
+        seed_indexed(repo, "aut366-missing", "refine-item", ws, "docs/features/x", "completed");
+        let body = collect_ok(repo, "aut366-missing");
+        assert_eq!(body["verdict"], Value::Null);
+        assert_eq!(body["open_questions"], Value::Null);
+        assert_eq!(body["brief"], Value::Null);
+    }
+
+    #[test]
+    fn aut366_refine_invalid_verdict_sentinels() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-bad-verdict/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        write_ws_file(&ws_dir, "verdict.json", br#"{"verdict":""}"#);
+        write_ws_file(
+            &ws_dir,
+            "brief.json",
+            br#"{"item_ref":"AUT-366","item_type":"kaizen","tracker_ref":"AUT-366"}"#,
+        );
+        seed_indexed(
+            repo,
+            "aut366-bad-verdict",
+            "refine-item",
+            ws,
+            "docs/features/x",
+            "completed",
+        );
+        let body = collect_ok(repo, "aut366-bad-verdict");
+        assert_eq!(body["verdict"], Value::Null);
+        assert_eq!(body["open_questions"], Value::Null);
+        assert_eq!(body["brief"], Value::Null);
+    }
+
+    #[test]
+    fn aut366_non_refine_unchanged() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/feature/aut366-feature/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        write_ws_file(
+            &ws_dir,
+            "verdict.json",
+            br#"{"verdict":"refined","open_questions":["q"]}"#,
+        );
+        seed_indexed(repo, "aut366-feature", "feature", ws, "docs/features/x", "completed");
+        let body = collect_ok(repo, "aut366-feature");
+        assert_eq!(body["verdict"], Value::Null);
+        assert_eq!(body["open_questions"], Value::Null);
+        assert_eq!(body["brief"], Value::Null);
+    }
+
+    #[test]
+    fn aut366_refine_da2_sanitizes_projection() {
+        let tmp = TempDir::new().unwrap();
+        let repo = tmp.path();
+        let ws = ".SddIA/workspaces/refine-item/aut366-da2/";
+        let ws_dir = repo.join(ws);
+        fs::create_dir_all(&ws_dir).unwrap();
+        let abs = repo.join("secret-abs").to_string_lossy().to_string();
+        write_ws_file(
+            &ws_dir,
+            "verdict.json",
+            &format!(r#"{{"verdict":"refined","open_questions":["{abs}"]}}"#).into_bytes(),
+        );
+        write_ws_file(
+            &ws_dir,
+            "brief.json",
+            &format!(r#"{{"item_ref":"{abs}","item_type":"kaizen","tracker_ref":"AUT-366"}}"#)
+                .into_bytes(),
+        );
+        seed_indexed(repo, "aut366-da2", "refine-item", ws, "docs/features/x", "completed");
+        let body = collect_ok(repo, "aut366-da2");
+        let raw = serde_json::to_string(&body).unwrap();
+        assert!(!json_has_absolute_host_paths(&raw));
     }
 
     #[test]

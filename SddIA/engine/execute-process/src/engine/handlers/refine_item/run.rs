@@ -13,6 +13,8 @@ use crate::engine::agent_runtime::invoke_agent_phase;
 use crate::engine::item_lifecycle_frontmatter::yaml_patch_refinement_refined;
 use crate::core::store_lock_contention;
 use crate::engine::route_domain_core::materialize_pending_domain_event;
+use crate::engine::execution_telemetry_peaje;
+use crate::engine::telemetry_execution_ledger;
 use crate::envelope::OrchestratorEnvelope;
 use chrono::Utc;
 use sddia_io::{LockedEvidenceDto, RefineInputDto, RefineOutputDto};
@@ -257,6 +259,91 @@ fn refine_f1_status(envelope: &OrchestratorEnvelope) -> &'static str {
     }
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RefineLedgerOutcome {
+    Skipped,
+    Written,
+    Error(String),
+}
+
+fn relativize_ledger_error(repo: &Path, err: &str) -> String {
+    if let Ok(root) = repo.canonicalize() {
+        if let Some(suffix) = err.strip_prefix("ledger mkdir ") {
+            let path = Path::new(suffix.trim());
+            if let Ok(rel) = path.strip_prefix(&root) {
+                return format!("ledger mkdir {}", rel.display());
+            }
+        }
+        let prefix = format!("{}/", root.display());
+        if let Some(stripped) = err.strip_prefix(&prefix) {
+            return stripped.to_string();
+        }
+    }
+    let prefix = format!("{}/", repo.display());
+    err.strip_prefix(&prefix).unwrap_or(err).to_string()
+}
+
+fn phase_reports_from_envelope(envelope: &OrchestratorEnvelope) -> Vec<Value> {
+    envelope
+        .execution_report
+        .as_ref()
+        .and_then(|r| r.get("phases"))
+        .and_then(|p| p.as_array())
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn emit_refine_ledger(
+    repo: &Path,
+    inputs: &Value,
+    execution_id: &str,
+    ws: &Path,
+    envelope: &OrchestratorEnvelope,
+    final_status: &str,
+    duration_ms: i64,
+) -> RefineLedgerOutcome {
+    if !matches!(final_status, "completed" | "blocked" | "failed") {
+        return RefineLedgerOutcome::Skipped;
+    }
+    let workspace_path = refine_ws_rel(repo, ws, execution_id);
+    let state = json!({
+        "execution_id": execution_id,
+        "workspace_path": workspace_path,
+        "phase_reports": phase_reports_from_envelope(envelope),
+    });
+    let finished_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let event_id = Uuid::new_v4().to_string();
+    let Some(dto) = execution_telemetry_peaje::build_peaje_execution_telemetry(
+        repo,
+        &event_id,
+        PROCESS,
+        &state,
+        inputs,
+        envelope.exit_code,
+        duration_ms,
+        &finished_at,
+    ) else {
+        return RefineLedgerOutcome::Skipped;
+    };
+    match telemetry_execution_ledger::persist_execution_telemetry(repo, execution_id, &dto) {
+        Some(err) => RefineLedgerOutcome::Error(err),
+        None => RefineLedgerOutcome::Written,
+    }
+}
+
+fn project_refine_ledger_error(repo: &Path, envelope: &mut OrchestratorEnvelope, err: String) {
+    let rel = relativize_ledger_error(repo, &err);
+    if let Some(data) = envelope.data.as_mut() {
+        if let Some(obj) = data.as_object_mut() {
+            obj.insert(
+                "execution_telemetry_ledger_error".into(),
+                json!(rel),
+            );
+        }
+    }
+}
+
 fn refine_error_envelope(
     repo: &Path,
     execution_id: &str,
@@ -477,6 +564,7 @@ fn snapshot_from_fetch(body: &Value) -> Result<FetchSnapshot, String> {
 }
 
 pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> {
+    let started = std::time::Instant::now();
     let execution_id =
         str_field(inputs, "execution_id").unwrap_or_else(|| Uuid::new_v4().to_string());
     if str_field(inputs, "item_ref").is_none() {
@@ -521,7 +609,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
     flush_refine_index(repo, &inputs_mut, &execution_id, &ws, "running");
 
     let outcome = run_refine_body(repo, &inputs_mut);
-    let envelope = match outcome {
+    let mut envelope = match outcome {
         Ok(env) => env,
         Err(detail) => {
             let qs = load_open_questions(&ws);
@@ -529,13 +617,27 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         }
     };
     persist_refine_reports(&ws, &envelope);
+    let final_status = refine_f1_status(&envelope);
     flush_refine_index(
         repo,
         &inputs_mut,
         &execution_id,
         &ws,
-        refine_f1_status(&envelope),
+        final_status,
     );
+    let duration_ms = started.elapsed().as_millis() as i64;
+    match emit_refine_ledger(
+        repo,
+        &inputs_mut,
+        &execution_id,
+        &ws,
+        &envelope,
+        final_status,
+        duration_ms,
+    ) {
+        RefineLedgerOutcome::Error(e) => project_refine_ledger_error(repo, &mut envelope, e),
+        RefineLedgerOutcome::Skipped | RefineLedgerOutcome::Written => {}
+    }
     Ok(envelope)
 }
 
@@ -1494,5 +1596,187 @@ mod aut351_refine_f1_red {
             .unwrap()
             .expect("F1");
         assert_eq!(got["status"], "failed");
+    }
+}
+
+#[cfg(test)]
+mod aut366_refine_ledger {
+    use super::*;
+    use serde_json::json;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn boot_ports() {
+        crate::engine::ports_orchestrator::boot_aduana_ports();
+    }
+
+    fn seed_cumulo_telemetry(repo: &std::path::Path) {
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry/"}}"#,
+        )
+        .unwrap();
+    }
+
+    fn find_ledger_file(repo: &std::path::Path, eid: &str) -> Option<PathBuf> {
+        let root = repo.join(".SddIA/telemetry/executions");
+        if !root.is_dir() {
+            return None;
+        }
+        for day in fs::read_dir(&root).ok()? {
+            let day = day.ok()?.path();
+            for name in [format!("{eid}.json"), format!("{eid}-refine-item.json")] {
+                let p = day.join(&name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn aut366_refine_ledger_completed_seam() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let eid = "aut366-ledger-done";
+        let ws = workspace_dir(repo, eid);
+        fs::create_dir_all(&ws).unwrap();
+        let phases = phases_for_terminal(
+            "refined",
+            MayeutaPhaseReport::WithStatus("executed"),
+            Some("executed"),
+            false,
+        );
+        let envelope = envelope_status(
+            repo,
+            "AUT-366",
+            "kaizen",
+            Some("AUT-366"),
+            eid,
+            &ws,
+            "refined",
+            &[],
+            None,
+            false,
+            phases,
+            None,
+            None,
+        );
+        let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
+        match emit_refine_ledger(repo, &inputs, eid, &ws, &envelope, "completed", 1) {
+            RefineLedgerOutcome::Written => {}
+            other => panic!("expected Written, got {other:?}"),
+        }
+        let path = find_ledger_file(repo, eid).expect("ledger file");
+        let disk: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(disk["process_name"], "refine-item");
+        assert_eq!(disk["tracker_ref"], "AUT-366");
+        assert_eq!(disk["status"], "completed");
+        assert!(disk["duration_ms"].as_i64().unwrap_or(-1) >= 0);
+    }
+
+    #[test]
+    fn aut366_refine_ledger_failed_via_run() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let eid = "aut366-fail-run";
+        let ws = workspace_dir(repo, eid);
+        fs::create_dir_all(&ws).unwrap();
+        let env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[]);
+        assert_eq!(env.success, false);
+        assert_eq!(env.exit_code, 1);
+        let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
+        let final_status = refine_f1_status(&env);
+        assert_eq!(final_status, "failed");
+        match emit_refine_ledger(repo, &inputs, eid, &ws, &env, final_status, 3) {
+            RefineLedgerOutcome::Written => {}
+            other => panic!("expected Written, got {other:?}"),
+        }
+        let path = find_ledger_file(repo, eid).expect("ledger");
+        let disk: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(disk["status"], "failed");
+        assert_eq!(disk["exit_code"], 1);
+        assert!(env.data.as_ref().and_then(|d| d.get("execution_telemetry_ledger_error")).is_none());
+    }
+
+    #[test]
+    fn aut366_refine_ledger_skips_awaiting() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let eid = "aut366-await";
+        let ws = workspace_dir(repo, eid);
+        fs::create_dir_all(&ws).unwrap();
+        let envelope = envelope_status(
+            repo,
+            "AUT-366",
+            "kaizen",
+            Some("AUT-366"),
+            eid,
+            &ws,
+            "awaiting_agents",
+            &[],
+            None,
+            false,
+            phases_for_terminal(
+                "awaiting_agents",
+                MayeutaPhaseReport::WithStatus("awaiting_agents"),
+                None,
+                false,
+            ),
+            None,
+            None,
+        );
+        let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
+        assert_eq!(
+            emit_refine_ledger(repo, &inputs, eid, &ws, &envelope, "awaiting_agents", 0),
+            RefineLedgerOutcome::Skipped
+        );
+        assert!(find_ledger_file(repo, eid).is_none());
+    }
+
+    #[test]
+    fn aut366_refine_ledger_error_fail_soft() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        fs::create_dir_all(repo.join(".SddIA")).unwrap();
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        let bogus = repo.join(".SddIA/telemetry-root-file");
+        fs::write(&bogus, "not-a-dir").unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry-root-file"}}"#,
+        )
+        .unwrap();
+        let eid = "aut366-ledger-err";
+        let ws = workspace_dir(repo, eid);
+        fs::create_dir_all(&ws).unwrap();
+        let mut env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[]);
+        let before_code = env.exit_code;
+        let before_success = env.success;
+        let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
+        let final_status = refine_f1_status(&env);
+        match emit_refine_ledger(repo, &inputs, eid, &ws, &env, final_status, 0) {
+            RefineLedgerOutcome::Error(e) => project_refine_ledger_error(repo, &mut env, e),
+            other => panic!("expected ledger Error, got {other:?}"),
+        }
+        assert_eq!(env.success, before_success);
+        assert_eq!(env.exit_code, before_code);
+        let err = env
+            .data
+            .as_ref()
+            .and_then(|d| d.get("execution_telemetry_ledger_error"))
+            .and_then(|v| v.as_str())
+            .expect("ledger error key");
+        assert!(!err.contains(repo.to_string_lossy().as_ref()));
+        assert!(!err.starts_with('/'));
     }
 }

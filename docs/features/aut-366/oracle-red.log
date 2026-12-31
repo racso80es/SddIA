@@ -1,0 +1,12 @@
+# Ola 0 — oráculos en rojo (AUT-366, Tekton, 2026-12-31)
+
+## Ledger refine-item
+- `fs_list .SddIA/telemetry/executions/2026-12-31`: 34 entradas; **sin** `ceaaf32d-88a0-432c-be00-99c3dc1e63c5.json`.
+
+## Baseline código (pre-forja)
+- `handlers/refine_item/run.rs::run`: sin `Instant`, sin tramo ledger antes de `Ok(envelope)`.
+- `execution_status.rs::success_payload`: sin claves `open_questions` / `brief`.
+
+## CLI vivo (binario release pre-rebuild)
+- `sddia-qa execution-status --execution-id ceaaf32d…`: `success: true`, `verdict: null` (sin proyección RI).
+- `telemetry-execution` ceaaf32d…: NOT_FOUND esperado (ausente en ledger).
