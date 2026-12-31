@@ -1,6 +1,7 @@
 //! AUT-75 — sello de estado del ítem como acción de fase (no vía suscriptor de eventos).
 
 use super::cycle_persist::{self, PersistRef, RepoArtifactFs};
+use sw_cycle_persist::ops::{lifecycle_v2_bool_from_persist_ref, LifecycleV2Op};
 use super::handlers::tracker_stamp;
 use super::item_lifecycle_frontmatter::{
     self, yaml_patch_forge_closed, yaml_patch_forge_started, yaml_patch_pr_opened,
@@ -52,12 +53,17 @@ pub fn persist_ref_from_inputs(repo: &Path, inputs: &Value) -> Option<PathBuf> {
     Some(p)
 }
 
+fn v2(repo: &Path, inputs: &Value, op: LifecycleV2Op) -> Option<bool> {
+    str_field(inputs, "persist_ref").and_then(|p| lifecycle_v2_bool_from_persist_ref(&RepoArtifactFs::new(repo), &p, op))
+}
+
 pub fn persist_forge_artifacts_ready(repo: &Path, inputs: &Value) -> bool {
-    persist_ref_from_inputs(repo, inputs)
-        .map(|dir| {
-            dir.join("implementation.md").is_file() && dir.join("execution.md").is_file()
-        })
-        .unwrap_or(false)
+    let Some(dir) = persist_ref_from_inputs(repo, inputs) else {
+        return false;
+    };
+    let impl_ok = dir.join("implementation.md").is_file();
+    if let Some(v) = v2(repo, inputs, LifecycleV2Op::ForgeReady(impl_ok)) { return v; }
+    impl_ok && dir.join("execution.md").is_file()
 }
 
 /// AUT-166: strip YAML frontmatter (`---` … `---`) and return the markdown body.
@@ -90,6 +96,7 @@ pub fn execution_body_oracles_incomplete(body: &str) -> bool {
 
 /// `true` when `execution.md` exists under `persist_ref` and its body trips the incomplete predicate.
 pub fn persist_execution_oracles_incomplete(repo: &Path, inputs: &Value) -> bool {
+    if let Some(v) = v2(repo, inputs, LifecycleV2Op::OraclesIncomplete) { return v; }
     let Some(dir) = persist_ref_from_inputs(repo, inputs) else {
         return false;
     };
@@ -117,6 +124,7 @@ fn read_validacion_global(repo: &Path, inputs: &Value) -> Option<String> {
 /// AUT-344 D7: `validacion.md` existe y `global` trim uppercase ≠ `APTO`.
 /// Ausencia de fichero = false (el invoke DCC ya espera si falta el fichero).
 pub fn validacion_blocks_delivery_close(repo: &Path, inputs: &Value) -> bool {
+    if let Some(v) = v2(repo, inputs, LifecycleV2Op::ValidacionBlocks(read_validacion_global(repo, inputs))) { return v; }
     let Some(dir) = persist_ref_from_inputs(repo, inputs) else {
         return false;
     };

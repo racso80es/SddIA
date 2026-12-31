@@ -1972,42 +1972,27 @@ pub fn capsule_feature_pbi_archive(
         }));
     }
     let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
-    let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
-    if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": "validacion.md ausente",
-        }));
-    }
-    let manifest = match super::cycle_persist::read_cycle_validacion(&art_fs, &persist) {
-        Ok(m) => m,
-        Err(_) => {
+    let archive_pre = sw_cycle_persist::ops::archive_pre_done_gate(&art_fs, &persist)?;
+    match &archive_pre {
+        sw_cycle_persist::ops::ArchivePreDoneGate::Skip(reason) => {
             return Ok(json!({
                 "status": "executed",
                 "handler": "feature-pbi-archive",
                 "skipped": true,
-                "reason": "validacion.md ausente",
+                "reason": *reason,
             }));
         }
-    };
-    let global_v = manifest
-        .global
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .to_uppercase();
-    if global_v != "APTO" {
-        let g = manifest.global.as_deref().unwrap_or("?");
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": format!("global={g}"),
-        }));
+        sw_cycle_persist::ops::ArchivePreDoneGate::V2Apto { pbi_archived: false } => {
+            return Ok(json!({
+                "status": "executed",
+                "handler": "feature-pbi-archive",
+                "skipped": true,
+                "reason": "pbi_archived != true",
+            }));
+        }
+        sw_cycle_persist::ops::ArchivePreDoneGate::LegacyV1
+        | sw_cycle_persist::ops::ArchivePreDoneGate::V2Apto { pbi_archived: true } => {}
     }
-
     let gate = super::done_gate::resolve_done_gate(repo, &persist_ref).unwrap_or(
         super::project_binding::DoneGate::Git,
     );
@@ -2035,21 +2020,23 @@ pub fn capsule_feature_pbi_archive(
             Err(e) => return Err(e),
         }
     }
-
-    let fm = super::cycle_persist::read_frontmatter_map(&art_fs, &val_rel)?;
-    let archived = fm.get("pbi_archived");
-    let ok_archived = matches!(archived, Some(v) if v.as_bool() == Some(true))
-        || archived
-            .and_then(|v| v.as_str())
-            .map(|s| matches!(s.to_lowercase().as_str(), "true" | "1"))
-            .unwrap_or(false);
-    if !ok_archived {
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": "pbi_archived != true",
-        }));
+    if matches!(archive_pre, sw_cycle_persist::ops::ArchivePreDoneGate::LegacyV1) {
+        let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
+        let fm = super::cycle_persist::read_frontmatter_map(&art_fs, &val_rel)?;
+        let archived = fm.get("pbi_archived");
+        let ok_archived = matches!(archived, Some(v) if v.as_bool() == Some(true))
+            || archived
+                .and_then(|v| v.as_str())
+                .map(|s| matches!(s.to_lowercase().as_str(), "true" | "1"))
+                .unwrap_or(false);
+        if !ok_archived {
+            return Ok(json!({
+                "status": "executed",
+                "handler": "feature-pbi-archive",
+                "skipped": true,
+                "reason": "pbi_archived != true",
+            }));
+        }
     }
     let pbi_path = if let Some(todo) = str_field(inputs, "related_todo") {
         let p = repo.join(todo.replace('\\', "/"));

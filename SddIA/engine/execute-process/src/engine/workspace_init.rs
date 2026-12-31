@@ -1,9 +1,8 @@
 //! Inicialización de espacio de trabajo (git-manager + objectives.md).
 
 use super::capsules::skill_git_invoke_for;
-use super::cycle_persist::{
-    self, ArtifactFsPort, PersistKind, PersistRef, RepoArtifactFs,
-};
+use super::cycle_persist::{PersistKind, PersistRef, RepoArtifactFs};
+use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative, workspace_apply_v2_keys};
 use super::domain_profile::resolve_execution_profile;
 use super::execution_registry::resume_requested;
 use super::project_binding::{self, DeliveryMode};
@@ -903,56 +902,55 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         "---\nfeature_name: {task_name}\ncreated: \"{created}\"\nprocess: {process_label}\nbranch_name: {branch_name}\npersist_ref: {persist_ref}\n{pbi_line}{execution_id_line}---\n\n# Objetivos — {task_name}\n\n## Misión\n\n{summary}\n\n## Alcance (manifiesto)\n\nInicialización de contexto vía orquestador nativo `execute-process` (laboratorio).\n\n## Ley aplicada\n\n- Git exclusivamente vía `skill:git-manager`.\n- Jerarquía: Acción → Agente → Skill → Tools.\n"
     );
 
-    // FS: abs bajo project_root si hubo bind; residual absoluto sin bind; si no, PersistRef canónico.
     let abs_persist_dir: Option<PathBuf> = persist_abs_opt.or_else(|| {
         Path::new(&persist_ref)
             .is_absolute()
             .then(|| PathBuf::from(&persist_ref))
     });
-    let objectives_rel = if let Some(persist_dir) = abs_persist_dir {
-        fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
-        let objectives_path = persist_dir.join("objectives.md");
-        if !objectives_path.is_file() {
-            fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
-        } else if let Some(eid) = execution_id_meta {
-            upsert_execution_id_file(&objectives_path, eid)?;
+    let genesis = resolve_genesis_schema_from(
+        inputs.get("cycle_schema").and_then(|v| v.as_str()),
+        env_truthy("SDDIA_CYCLE_PERSIST_V2"),
+    )?;
+    let fs_root = bound
+        .as_ref()
+        .map(|b| b.project_root.as_path())
+        .unwrap_or(repo);
+    let refined_body = super::lifecycle_phase_action::strip_markdown_frontmatter(refined);
+    let art_fs = RepoArtifactFs::new(fs_root);
+    let (objectives_rel, v2_keys) = match PersistRef::parse_existing(&persist_ref) {
+        Ok(pref) => wire_objectives_relative(
+            &art_fs,
+            &pref,
+            genesis,
+            &objectives_body,
+            &process_label,
+            refined_body,
+            &task_name,
+            &summary,
+            execution_id_meta,
+        )?,
+        Err(_) if genesis == GenesisSchema::V2 => {
+            return Err("V2_GENESIS_REQUIRES_PERSIST_REF".into());
         }
-        objectives_path
-            .strip_prefix(repo)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| {
-                // Cliente fuera del árbol Core: relativo al project_root si aplica.
-                bound
-                    .as_ref()
-                    .and_then(|b| {
-                        objectives_path
-                            .strip_prefix(&b.project_root)
-                            .ok()
-                            .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    })
-                    .unwrap_or_else(|| objectives_path.to_string_lossy().into_owned())
-            })
-    } else {
-        let pref = PersistRef::parse_existing(&persist_ref).map_err(|e| e.to_string())?;
-        let art_fs = RepoArtifactFs::new(repo);
-        let objectives_rel = cycle_persist::persist_file_rel_canonical(&pref, "objectives.md");
-        if !art_fs.exists(&objectives_rel) {
-            cycle_persist::materialize_objectives(&art_fs, &pref, &objectives_body)?;
-        } else if let Some(eid) = execution_id_meta {
-            let text = art_fs
-                .read_text(&objectives_rel)
-                .map_err(|e| e.to_string())?;
-            if let Some(updated) = upsert_execution_id_in_markdown(&text, eid) {
-                art_fs
-                    .write_text(&objectives_rel, &updated)
-                    .map_err(|e| e.to_string())?;
+        Err(_) => {
+            let persist_dir = abs_persist_dir
+                .unwrap_or_else(|| repo.join(persist_ref.trim().trim_start_matches("./")));
+            fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
+            let objectives_path = persist_dir.join("objectives.md");
+            if !objectives_path.is_file() {
+                fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
+            } else if let Some(eid) = execution_id_meta {
+                upsert_execution_id_file(&objectives_path, eid)?;
             }
+            let rel = objectives_path
+                .strip_prefix(repo)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned());
+            (rel, None)
         }
-        objectives_rel
     };
 
     let delivery_process = matches!(process_name, "feature" | "bug-fix" | "refactorization");
-    // L-WI / KA-STOP-7: Work_Initiated se emite solo al entrar en agent:tekton (no en Fase 1).
     let work_initiated = json!(null);
 
     let lifecycle_forge_started = if delivery_process {
@@ -961,22 +959,25 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         json!(null)
     };
 
-    Ok(json!({
-        "feature_name": task_name,
-        "task_name": task_name,
-        "process_label": process_label,
-        "branch_name": branch_name,
-        "persist_ref": persist_ref,
-        "objectives_path": objectives_rel,
-        "git_steps": git_steps,
-        "work_initiated": work_initiated,
-        "work_initiated_emitted": false,
-        "lifecycle_forge_started": lifecycle_forge_started,
-        "execution_profile": profile.to_json(),
-        "delivery_mode": bound.as_ref().map(|b| b.delivery_mode.as_str()),
-        "delivery_mode_source": bound.as_ref().map(|b| b.delivery_mode_source),
-        "project_root": bound.as_ref().and_then(|b| crate::engine::diff_seal::path_for_json(repo, &b.project_root)),
-    }))
+    Ok(workspace_apply_v2_keys(
+        json!({
+            "feature_name": task_name,
+            "task_name": task_name,
+            "process_label": process_label,
+            "branch_name": branch_name,
+            "persist_ref": persist_ref,
+            "objectives_path": objectives_rel,
+            "git_steps": git_steps,
+            "work_initiated": work_initiated,
+            "work_initiated_emitted": false,
+            "lifecycle_forge_started": lifecycle_forge_started,
+            "execution_profile": profile.to_json(),
+            "delivery_mode": bound.as_ref().map(|b| b.delivery_mode.as_str()),
+            "delivery_mode_source": bound.as_ref().map(|b| b.delivery_mode_source),
+            "project_root": bound.as_ref().and_then(|b| crate::engine::diff_seal::path_for_json(repo, &b.project_root)),
+        }),
+        v2_keys,
+    ))
 }
 
 fn input_non_empty_str(inputs: &Value, key: &str) -> bool {

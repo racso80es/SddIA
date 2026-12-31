@@ -1,0 +1,13 @@
+# AUT-370 Ruta 3 — evidencia oráculos (rc sin enmascarar, logs efímeros purgados al cierre)
+
+build_release_4p rc=0
+build_debug_4p rc=0
+seal_release slug_count=4 rc=0
+seal_debug slug_count=4 rc=0
+aut354_ac3_p7_line_budget total=108967<=109000 rc=0
+sw-cycle-persist_lib 73passed rc=0
+sddia-qa_lib 187passed rc=0
+aut370_epoch_producers 22passed rc=0
+execute-process_lib 1433passed rc=0
+verify-contracts-parity ok=true findings=0 rc=0
+verify-compiled-capsules binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true rc=0
