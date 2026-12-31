@@ -25,39 +25,43 @@ checks:
 branch: feat/aut-366
 branch_name: feat/aut-366
 feature_name: aut-366
-created: "2026-12-31"
-updated: "2026-12-31"
+created: 2026-12-31
+updated: 2026-12-31
 process: feature
 phase: Verificación
 persist_ref: docs/features/aut-366
 tracker_ref: AUT-366
 pbi_ref: AUT-366
-execution_id: "94ebb9e8-3a8b-4f0e-83f5-b1fd7429c90f"
+execution_id: 94ebb9e8-3a8b-4f0e-83f5-b1fd7429c90f
 agent: argos
 norm_ref: features-documentation-pattern
 evidence_source: prosthesis_subprocess
-git_evidence_digest: "937511f1595756f97fa9c3ca2c37293e"
-formal_evidence_detail: "verify-process-integrity: OK"
+git_evidence_digest: 937511f1595756f97fa9c3ca2c37293e
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-  - "TELEMETRY_HISTORICAL_CEAAF32D_NOT_FOUND: ejecución histórica previa al despliegue sin backfill (conforme a L-SCOPE)."
-  - "REFINE_LEDGER_TESTS_SEAM: aut366_refine_ledger_failed_via_run y aut366_refine_ledger_error_fail_soft ejercitan emit_refine_ledger directamente en lugar de run() end-to-end; el enganche en run() L628-L640 está auditado por código y aut351_ ejercita run()."
-  - "RELATIVIZE_LEDGER_RENAME_EDGE: relativize_ledger_error en run.rs normaliza prefijo 'ledger mkdir ' y raíz de repo, pero no el caso infrecuente 'ledger rename '."
+- 'TELEMETRY_HISTORICAL_CEAAF32D_NOT_FOUND: ejecución histórica previa al despliegue sin backfill (conforme a L-SCOPE).'
+- 'REFINE_LEDGER_TESTS_SEAM: aut366_refine_ledger_failed_via_run y aut366_refine_ledger_error_fail_soft ejercitan emit_refine_ledger directamente en lugar de run() end-to-end; el enganche en run() L628-L640 está auditado por código y aut351_ ejercita run().'
+- 'RELATIVIZE_LEDGER_RENAME_EDGE: relativize_ledger_error en run.rs normaliza prefijo ''ledger mkdir '' y raíz de repo, pero no el caso infrecuente ''ledger rename ''.'
 oracle_evidence:
-  AC-1: "run.rs::emit_refine_ledger enganchado tras flush final F1; aut366_refine_ledger_* (4/4 ok vía sddia-qa run-cargo-test)"
-  AC-2: "humo vivo sddia-qa execution-status --json --execution-id ceaaf32d-88a0-432c-be00-99c3dc1e63c5 -> verdict='refined', open_questions=[], brief={item_ref,item_type,tracker_ref}"
-  AC-3: "aut366_refine_missing_ws_sentinels y aut366_refine_invalid_verdict_sentinels ok"
-  AC-4: "execution_status tests 27/27 ok (incl. aut290_, aut330_, aut336_, aut345_, aut366_non_refine_unchanged); load_review_verdict y SCHEMA_ID 1.0.0 intactos"
-  AC-5: "0 rutas absolutas de host en humo CLI vivo; aut366_refine_da2_sanitizes_projection y aut366_refine_ledger_error_fail_soft ok"
-  AC-6: "sddia-qa --lib 187/187 ok; execute-process --lib aut366_ (4/4), refine_item (47/47), aut351_ (6/6), aut346_ (4/4), aut354_ (6/6) ok; oracle-green.log registra corrida completa con RUSTFLAGS=-Dwarnings"
-  AC-7: "verify-compiled-capsules --json vivo: success=true, binary_count=43, crate_count=43, stale_count=0, missing_count=0 (release+debug); aut354_ac3_p7_line_budget ok"
+  AC-1: run.rs::emit_refine_ledger enganchado tras flush final F1; aut366_refine_ledger_* (4/4 ok vía sddia-qa run-cargo-test)
+  AC-2: humo vivo sddia-qa execution-status --json --execution-id ceaaf32d-88a0-432c-be00-99c3dc1e63c5 -> verdict='refined', open_questions=[], brief={item_ref,item_type,tracker_ref}
+  AC-3: aut366_refine_missing_ws_sentinels y aut366_refine_invalid_verdict_sentinels ok
+  AC-4: execution_status tests 27/27 ok (incl. aut290_, aut330_, aut336_, aut345_, aut366_non_refine_unchanged); load_review_verdict y SCHEMA_ID 1.0.0 intactos
+  AC-5: 0 rutas absolutas de host en humo CLI vivo; aut366_refine_da2_sanitizes_projection y aut366_refine_ledger_error_fail_soft ok
+  AC-6: sddia-qa --lib 187/187 ok; execute-process --lib aut366_ (4/4), refine_item (47/47), aut351_ (6/6), aut346_ (4/4), aut354_ (6/6) ok; oracle-green.log registra corrida completa con RUSTFLAGS=-Dwarnings
+  AC-7: 'verify-compiled-capsules --json vivo: success=true, binary_count=43, crate_count=43, stale_count=0, missing_count=0 (release+debug); aut354_ac3_p7_line_budget ok'
 git_changes:
-  - SddIA/engine/execute-process/src/engine/aut354_oracles.rs
-  - SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
-  - SddIA/tools/sddia-qa/src/execution_status.rs
-  - docs/audits/AUT-366.md
-  - docs/features/aut-366/
+- SddIA/engine/execute-process/src/engine/aut354_oracles.rs
+- SddIA/engine/execute-process/src/engine/handlers/refine_item/run.rs
+- SddIA/tools/sddia-qa/src/execution_status.rs
+- docs/audits/AUT-366.md
+- docs/features/aut-366/
+validated_base_sha: 842eec43ff87ed343d1c1a65ca2bd33c2be0db70
+validated_head_sha: bcf746092f8be3fb857b8639d0f5d8bdc4275fa7
+validated_tree_sha: 586a195f6573fb6e2d7eb36dd101327752bebb7d
+diff_digest: sha256:ca5424f5b563b2a0f6068cde3e10cbc521592017a9236a409e0082dc9100197d
 ---
 
 # Validación Argos — AUT-366 (`feat/aut-366`)
