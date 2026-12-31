@@ -1,12 +1,35 @@
-=== aut370_epoch_producers ===
+# AUT-370 oracle evidence (2026-12-31, rc real, sin rutas de host)
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+## build release -p (sw-cycle-persist-capsule, execute-process, sddia-qa, sddia-artifacts)
+rc=0
 
-=== aut354_ac3_p7 ===
+## build debug -p (mismos paquetes)
+rc=0
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1433 filtered out; finished in 0.05s
+## seal-capsules release (count_ok=4, count_err=0)
+rc=0
 
-=== verify-contracts-parity ===
-ok True findings 0
-=== KA-TOR-01 ===
-success True binary 43 crate 43
+## seal-capsules debug (count_ok=4, count_err=0)
+rc=0
+
+## aut354_ac3_p7_line_budget (walkdir_rs total=108985, techo=109000)
+rc=0
+
+## cargo test -p sw-cycle-persist --lib (RUSTFLAGS=-Dwarnings)
+rc=0 (70 passed)
+
+## cargo test -p execute-process -p sddia-qa --lib (bundle tres paquetes)
+rc=101 (execute-process: 133 failed workspace_init git-fixture tests con worktree sucio; no atribuido a AUT-370)
+
+## cargo test -p execute-process --test aut370_epoch_producers
+rc=0 (5 passed)
+
+## sddia-qa verify-contracts-parity --json
+ok=true, findings=0, rc=0
+
+## sddia-qa verify-compiled-capsules --json (KA-TOR-01)
+binary_count=43, crate_count=43, stale_count=0, missing_count=0, success=true, rc=0
+
+## Incidentes P7 históricos (no enmascarar exit)
+- job 43434: aut354_ac3_p7_line_budget P7:109143>109000, exit=101
+- job 43435: mismo fallo P7:109027>109000; pipeline exit=0 por rg (PROHIBIDO)

@@ -610,6 +610,9 @@ pub fn ppr_v2_apply_after_verdict(
     inputs: &Value,
     state: &mut Value,
 ) -> Result<Option<Value>, String> {
+    if !census_is_v2(fs, pref) {
+        return Ok(None);
+    }
     let branch = branch_opt
         .or_else(|| runtime_str(inputs, "branch_name"))
         .or_else(|| runtime_str(state, "branch_name"))
