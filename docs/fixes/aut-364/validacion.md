@@ -22,7 +22,7 @@ checks:
 branch: fix/aut-364
 branch_name: fix/aut-364
 feature_name: aut-364
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-364
@@ -30,22 +30,27 @@ tracker_ref: AUT-364
 pbi_ref: AUT-364
 agent: argos
 runtime_evidence_source: prosthesis_subprocess
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "45ccae4830ebac8c9554c7327a7cf5a7"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 45ccae4830ebac8c9554c7327a7cf5a7
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-  - "PBI_FILE_NOT_MATERIALIZED: fichero PBI AUT-364 no materializado en piloto; alcance anclado en semilla y objectives.md"
-  - "TEKTON_PYTHON_HOST_BYPASS_AND_SUMMARY_LOGS: python3 denegado en MCP run_check (Cerbero); vacunas auditadas línea a línea por Argos"
-  - "AC-6: evidencia viva validada sobre EXEC 89589e2a-25d2-413e-b53c-5f64a42aa89e (telemetry-execution, phase_reports.json y telemetry-rollup)"
-  - "DOCS_AUDITS_AUT364_PRESENT: docs/audits/AUT-364.md corresponde al artefacto automático llm-interaction-audit"
+- 'PBI_FILE_NOT_MATERIALIZED: fichero PBI AUT-364 no materializado en piloto; alcance anclado en semilla y objectives.md'
+- 'TEKTON_PYTHON_HOST_BYPASS_AND_SUMMARY_LOGS: python3 denegado en MCP run_check (Cerbero); vacunas auditadas línea a línea por Argos'
+- 'AC-6: evidencia viva validada sobre EXEC 89589e2a-25d2-413e-b53c-5f64a42aa89e (telemetry-execution, phase_reports.json y telemetry-rollup)'
+- 'DOCS_AUDITS_AUT364_PRESENT: docs/audits/AUT-364.md corresponde al artefacto automático llm-interaction-audit'
 git_changes:
-  - SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
-  - SddIA/scripts/tools/test_kalma2_runtime_aut364.py
-  - docs/audits/AUT-364.md
-  - docs/fixes/aut-364/
-execution_id: "4cc80df1-7f3f-49a8-ad30-4cb0db11e265"
+- SddIA/scripts/tools/kalma2-agent-runtime-cursor.py
+- SddIA/scripts/tools/test_kalma2_runtime_aut364.py
+- docs/audits/AUT-364.md
+- docs/fixes/aut-364/
+execution_id: 4cc80df1-7f3f-49a8-ad30-4cb0db11e265
+validated_base_sha: aedb73bf487fa5f18b76a3d14218bf8cafe5aec5
+validated_head_sha: 14e5f80da202328f7728ed5af8e4faa16a5c2416
+validated_tree_sha: 6fc2be9543dbf4e52e78c8115a44b3ba054df2ce
+diff_digest: sha256:0af3d568e1705318f171086a078ef7124f29663e908d5772b3a99d24fe2c08e2
 ---
+
 # Validación — AUT-364 (Argos)
 
 ## Dictamen
