@@ -41,6 +41,7 @@ pub enum FrictionCodeDto {
     PegamentoCognitivo,
     ProcessInterrupted,
     CapabilityProviderMismatch,
+    AgentVerdictBlocked,
     Unclassified,
 }
 
@@ -184,13 +185,115 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             "PEGAMENTO_COGNITIVO" => FrictionCodeDto::PegamentoCognitivo,
             "PROCESS_INTERRUPTED" => FrictionCodeDto::ProcessInterrupted,
             "CAPABILITY_PROVIDER_MISMATCH" => FrictionCodeDto::CapabilityProviderMismatch,
-            _ => FrictionCodeDto::Unclassified,
+            "gate-entity-no-anemia failed" => FrictionCodeDto::EntityAnemiaViolation,
+            "SNAPSHOT_DIRTY_SKIPPED" => FrictionCodeDto::DirtyWorktreeUnclosed,
+            _ => classify_agent_prose(trimmed),
         }
     };
     FrictionCodeEntryDto {
         code,
         raw_code: raw.to_string(),
     }
+}
+
+fn strip_inline_markdown(s: &str) -> String {
+    s.replace("**", "").replace("__", "").replace('`', "")
+}
+
+fn strip_initial_bullet(s: &str) -> &str {
+    let t = s.trim_start();
+    for prefix in ["- ", "* ", "> "] {
+        if t.starts_with(prefix) {
+            return t[prefix.len()..].trim_start();
+        }
+    }
+    t
+}
+
+fn token_trim_for_prose(token: &str) -> &str {
+    token.trim_matches(|c: char| {
+        matches!(c, '"' | '\'' | ',' | ';' | ')' | '(' | '[' | ']' | '`')
+    })
+}
+
+fn token_is_ephemeral_instance_path(token: &str) -> bool {
+    let t = token_trim_for_prose(token);
+    t.starts_with(".SddIA/workspaces/")
+        || t.starts_with(".SddIA/telemetry/")
+        || t.starts_with(".SddIA/state/")
+}
+
+fn cap_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    s.chars().take(max).collect()
+}
+
+/// Prosa de fase bloqueada: markdown, viñetas, DA-2 y tope 200 caracteres (AUT-365).
+pub fn normalize_friction_prose(raw: &str) -> String {
+    let stripped = strip_inline_markdown(raw);
+    let bullet = strip_initial_bullet(stripped.trim());
+    let mut out = String::new();
+    for token in bullet.split_whitespace() {
+        let t = token_trim_for_prose(token);
+        if t.is_empty()
+            || token_is_absolute_host_path(t)
+            || token_is_timestamp(t)
+            || token_is_ephemeral_instance_path(t)
+        {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(t);
+    }
+    let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    cap_chars(&collapsed, 200)
+}
+
+fn classify_agent_prose(trimmed: &str) -> FrictionCodeDto {
+    let md = strip_inline_markdown(trimmed);
+    let plain = strip_initial_bullet(md.trim());
+    if plain.is_empty() {
+        return FrictionCodeDto::Unclassified;
+    }
+    if plain.contains("stale_count") || plain.contains("rebuild release") {
+        return FrictionCodeDto::KaTor01Drift;
+    }
+    let lower = plain.to_ascii_lowercase();
+    if lower.starts_with("veredicto: blocked")
+        || lower.starts_with("veredicto: no_apto")
+        || lower.starts_with("veredicto: no apto")
+        || lower.starts_with("verdict: blocked")
+    {
+        return FrictionCodeDto::AgentVerdictBlocked;
+    }
+    let mut segment = String::new();
+    for ch in plain.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            segment.push(ch);
+        } else if segment == "NO_APTO" {
+            return FrictionCodeDto::AgentVerdictBlocked;
+        } else {
+            segment.clear();
+        }
+    }
+    if segment == "NO_APTO" {
+        return FrictionCodeDto::AgentVerdictBlocked;
+    }
+    if plain.len() >= 3 {
+        let b = plain.as_bytes();
+        if b[0] == b'B' && b[1] == b'F' && b[2] == b'-' {
+            if let Some(next) = plain.chars().nth(3) {
+                if next.is_ascii_digit() {
+                    return FrictionCodeDto::AgentVerdictBlocked;
+                }
+            }
+        }
+    }
+    FrictionCodeDto::Unclassified
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -1000,5 +1103,124 @@ mod tests {
             FrictionCodeDto::ContrabandoSustrato
         );
         assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+    }
+
+    const AUT365_P1: &str = "Veredicto: **blocked**.";
+    const AUT365_P2: &str = "Veredicto: **blocked** (requiere rebuild release de `execute-process` y `sddia-qa` fuera de la aduana MCP para cerrar `stale_count: 0`).";
+    const AUT365_P3: &str = "- **Bloqueos (`NO_APTO`, BF-1…BF-7):** (1) las 3 acciones omiten el modo determinista y el contrato de lectura única; (2) el plan no refleja el estado real del workspace; (3) Argos exige parche quirúrgico sin handlers nuevos ni rutas absolutas de host en tests --lib; continúa con viñetas y decoración markdown que hoy fragmentan friction_pareto en UNCLASSIFIED…";
+    const AUT365_P4: &str = "gate-entity-no-anemia failed";
+    const AUT365_P5: &str = "SNAPSHOT_DIRTY_SKIPPED";
+    const AUT365_P6: &str = " - `BF-3R` (`AC-4`) y `BF-4R` (`AC-5`): `cerbero_di_rbac.rs` duplica la comprobación de RBAC y omite el código estructurado en fases blocked de Verificación Argos; el rollup del 2026-12-31 registra esta prosa como UNCLASSIFIED hasta AUT-365…";
+
+    #[test]
+    fn aut365_pareto_prose_maps_to_canonical_codes() {
+        assert_eq!(
+            map_friction_code(AUT365_P1).code,
+            FrictionCodeDto::AgentVerdictBlocked
+        );
+        assert_eq!(
+            map_friction_code(AUT365_P2).code,
+            FrictionCodeDto::KaTor01Drift
+        );
+        assert_eq!(
+            map_friction_code(AUT365_P3).code,
+            FrictionCodeDto::AgentVerdictBlocked
+        );
+        assert_eq!(
+            map_friction_code(AUT365_P4).code,
+            FrictionCodeDto::EntityAnemiaViolation
+        );
+        assert_eq!(
+            map_friction_code(AUT365_P5).code,
+            FrictionCodeDto::DirtyWorktreeUnclosed
+        );
+        assert_eq!(
+            map_friction_code(AUT365_P6).code,
+            FrictionCodeDto::AgentVerdictBlocked
+        );
+    }
+
+    #[test]
+    fn aut365_stale_rebuild_precedes_verdict() {
+        assert_eq!(
+            map_friction_code(AUT365_P2).code,
+            FrictionCodeDto::KaTor01Drift
+        );
+        assert_ne!(
+            map_friction_code(AUT365_P2).code,
+            FrictionCodeDto::AgentVerdictBlocked
+        );
+    }
+
+    #[test]
+    fn aut365_exact_literals_reject_affixes() {
+        assert_eq!(
+            map_friction_code("x SNAPSHOT_DIRTY_SKIPPED").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("gate-entity-no-anemia failed x").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("prefix CONTRABANDO_SUSTRATO").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("ESPERA_SINCRONA_O_SONDEO tail").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("PEGAMENTO_COGNITIVO extra").code,
+            FrictionCodeDto::Unclassified
+        );
+        assert_eq!(
+            map_friction_code("execution.md frontmatter YAML ilegible").code,
+            FrictionCodeDto::Unclassified
+        );
+    }
+
+    #[test]
+    fn aut365_normalize_prose_strips_markdown_and_bullets() {
+        let raw = "- **Veredicto:** `blocked` con __énfasis__";
+        let once = normalize_friction_prose(raw);
+        assert!(!once.contains("**"));
+        assert!(!once.contains('`'));
+        assert!(!once.starts_with("- "));
+        assert_eq!(normalize_friction_prose(&once), once);
+    }
+
+    #[test]
+    fn aut365_normalize_prose_drops_da2_paths() {
+        let host = ['/', 'h', 'o', 'm', 'e', '/', 'u', '/', 's', 'e', 'c', 'r', 'e', 't']
+            .iter()
+            .collect::<String>();
+        let raw = format!(
+            "bloqueo en {host} y .SddIA/workspaces/bug-fix/exec-id/agent_stream.ndjson 2026-12-31T08:00:00Z",
+            host = host
+        );
+        let n = normalize_friction_prose(&raw);
+        assert!(!n.contains(&host));
+        assert!(!n.contains(".SddIA/workspaces/"));
+        assert!(!n.contains("2026-12-31"));
+    }
+
+    #[test]
+    fn aut365_normalize_prose_caps_on_char_boundary() {
+        let n = normalize_friction_prose(AUT365_P3);
+        assert!(n.chars().count() <= 200);
+        assert!(!n.contains("**"));
+        std::panic::catch_unwind(|| n.chars().last()).expect("char boundary ok");
+    }
+
+    #[test]
+    fn aut365_agent_verdict_blocked_serde_token_abi_110() {
+        let wire = serde_json::to_value(FrictionCodeDto::AgentVerdictBlocked).expect("serde");
+        assert_eq!(wire.as_str(), Some("AGENT_VERDICT_BLOCKED"));
+        assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+        let extra = serde_json::from_str::<FrictionCodeEntryDto>(
+            r#"{"code":"QA_ATTESTATION_REQUIRED","raw_code":"x","hack":true}"#,
+        );
+        assert!(extra.is_err());
     }
 }

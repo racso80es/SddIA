@@ -28,6 +28,7 @@
         "PEGAMENTO_COGNITIVO",
         "PROCESS_INTERRUPTED",
         "CAPABILITY_PROVIDER_MISMATCH",
+        "AGENT_VERDICT_BLOCKED",
         "UNCLASSIFIED"
       ],
       "type": "string"

@@ -1,8 +1,8 @@
 //! Builder puro ProcessExecutionTelemetry (AUT-163).
 
 use crate::execution_telemetry_contracts::{
-    map_friction_code, FrictionCodeEntryDto, LlmUsageDto, PhaseTelemetryDto,
-    ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
+    map_friction_code, normalize_friction_prose, FrictionCodeDto, FrictionCodeEntryDto, LlmUsageDto,
+    PhaseTelemetryDto, ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
 };
 use serde_json::Value;
 
@@ -14,6 +14,39 @@ const CODE_KEYS: &[&str] = &[
     "error_code",
     "failed_phase_code",
 ];
+
+fn trim_friction_token(token: &str) -> &str {
+    token.trim_matches(|c: char| {
+        matches!(
+            c,
+            '"' | '\'' | ',' | ';' | ')' | '(' | '[' | ']' | '`' | '.'
+        )
+    })
+}
+
+fn normalize_friction_raw_message(message: &str) -> Option<String> {
+    let n = normalize_friction_prose(message);
+    if n.is_empty() {
+        return None;
+    }
+    let raw = if map_friction_code(&n).code != FrictionCodeDto::Unclassified {
+        n.clone()
+    } else {
+        let mut extracted = None;
+        for token in n.split_whitespace() {
+            let tok = trim_friction_token(token);
+            if tok.is_empty() {
+                continue;
+            }
+            if map_friction_code(tok).code != FrictionCodeDto::Unclassified {
+                extracted = Some(tok.to_string());
+                break;
+            }
+        }
+        extracted.unwrap_or(n)
+    };
+    Some(raw)
+}
 
 fn phase_name_of(report: &Value) -> String {
     report
@@ -37,7 +70,9 @@ fn extract_raw_codes(report: &Value) -> Vec<String> {
     if let Some(s) = report.get("message").and_then(|v| v.as_str()) {
         let t = s.trim();
         if !t.is_empty() && report_status(report) == "blocked" {
-            out.push(t.to_string());
+            if let Some(raw) = normalize_friction_raw_message(t) {
+                out.push(raw);
+            }
         }
     }
     out
@@ -208,6 +243,10 @@ mod tests {
     };
     use serde_json::json;
 
+    const P1: &str = "Veredicto: **blocked**.";
+    const P3: &str = "- **Bloqueos (`NO_APTO`, BF-1…BF-7):** (1) las 3 acciones omiten";
+    const P6: &str = " - `BF-3R` (`AC-4`) y `BF-4R` (`AC-5`): `cerbero_di_rbac.rs` duplica";
+
     #[test]
     fn derive_stop_after_global_status() {
         let reports = vec![
@@ -317,5 +356,65 @@ mod tests {
         assert_eq!(dto.friction_codes.len(), 1);
         assert_eq!(dto.friction_codes[0].code, FrictionCodeDto::ProcessFracturedLoop);
         assert_eq!(dto.llm_usage.source, LlmUsageSourceDto::Unavailable);
+    }
+
+    #[test]
+    fn aut365_builder_blocked_message_normalized_raw_code() {
+        for (msg, expected) in [
+            (P1, FrictionCodeDto::AgentVerdictBlocked),
+            (P3, FrictionCodeDto::AgentVerdictBlocked),
+            (P6, FrictionCodeDto::AgentVerdictBlocked),
+        ] {
+            let phase = project_phase_telemetry(&json!({
+                "phase_name": "Verificación",
+                "status": "blocked",
+                "message": msg,
+            }));
+            let fc = phase.friction_code.expect("friction");
+            assert_eq!(fc.code, expected);
+            assert!(!fc.raw_code.contains("**"));
+            assert!(!fc.raw_code.contains('`'));
+            assert!(fc.raw_code.chars().count() <= 200);
+        }
+        let p1 = project_phase_telemetry(&json!({
+            "phase_name": "V",
+            "status": "blocked",
+            "message": P1,
+        }));
+        assert_eq!(p1.friction_code.unwrap().raw_code, "Veredicto: blocked.");
+    }
+
+    #[test]
+    fn aut365_builder_extracts_canonical_token_from_prose() {
+        let msg = "Fase bloqueada por HEADLESS_SHELL_DENIED tras reintento";
+        let phase = project_phase_telemetry(&json!({
+            "phase_name": "Ejecución",
+            "status": "blocked",
+            "message": msg,
+        }));
+        let fc = phase.friction_code.expect("fc");
+        assert_eq!(fc.code, FrictionCodeDto::HeadlessShellDenied);
+        assert_eq!(fc.raw_code, "HEADLESS_SHELL_DENIED");
+    }
+
+    #[test]
+    fn aut365_builder_dedups_typographic_variants() {
+        let reports = vec![
+            json!({"phase_name": "A", "status": "blocked", "message": P1}),
+            json!({"phase_name": "B", "status": "blocked", "message": "Veredicto: blocked."}),
+        ];
+        let codes = collect_friction_codes(&reports, &json!({}));
+        assert_eq!(codes.len(), 1);
+        assert_eq!(codes[0].code, FrictionCodeDto::AgentVerdictBlocked);
+    }
+
+    #[test]
+    fn aut365_builder_non_blocked_message_ignored() {
+        let phase = project_phase_telemetry(&json!({
+            "phase_name": "Ejecución",
+            "status": "executed",
+            "message": P1,
+        }));
+        assert!(phase.friction_code.is_none());
     }
 }
