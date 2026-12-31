@@ -183,6 +183,9 @@ pub fn bootstrap_workspace(
     if let Some(obj) = state.as_object_mut() {
         obj.insert("execution_id".into(), Value::String(execution_id.clone()));
         obj.insert("workspace_path".into(), Value::String(ws_str.clone()));
+        obj.entry("as_of_utc").or_insert_with(|| {
+            Value::String(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        });
     }
     if let Some(obj) = process_inputs.as_object_mut() {
         obj.insert("execution_id".into(), Value::String(execution_id.clone()));
@@ -289,5 +292,22 @@ mod tests {
         .expect_err("fuera de repo");
         assert_eq!(err, "workspace_path fuera del repo");
         assert!(state.get("workspace_path").is_none());
+    }
+
+    #[test]
+    fn aut368_as_of_utc_idempotent_on_bootstrap() {
+        let td = tempfile::tempdir().expect("temp");
+        let repo = td.path();
+        let mut inputs = json!({"execution_id": "aut368"});
+        let mut state = json!({"as_of_utc": "2026-01-01T00:00:00Z"});
+        bootstrap_workspace(
+            repo,
+            "bug-fix",
+            ".SddIA/workspaces/{process_name}/{execution_id}",
+            &mut inputs,
+            &mut state,
+        )
+        .expect("bootstrap");
+        assert_eq!(state["as_of_utc"], json!("2026-01-01T00:00:00Z"));
     }
 }

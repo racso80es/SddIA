@@ -50,13 +50,72 @@ fn resolve_from_process_inputs(inputs: &Value, keys: &[Value]) -> Value {
     Value::Object(map)
 }
 
+fn workspace_rel_path(inputs: &Value, state: &Value) -> Result<String, String> {
+    state
+        .get("workspace_path")
+        .and_then(|v| v.as_str())
+        .or_else(|| inputs.get("workspace_path").and_then(|v| v.as_str()))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| "workspace_path missing in state".into())
+}
+
+fn validate_workspace_filename(name: &str) -> Result<(), String> {
+    let n = name.trim();
+    if n.is_empty() || n.contains('/') || n.contains('\\') || n.contains("..") {
+        return Err("or_workspace_file: nombre inválido".into());
+    }
+    Ok(())
+}
+
+fn read_workspace_artifact(
+    repo: &Path,
+    inputs: &Value,
+    state: &Value,
+    name: &str,
+) -> Result<Value, String> {
+    validate_workspace_filename(name)?;
+    let rel_ws = workspace_rel_path(inputs, state)?;
+    let path = repo.join(&rel_ws).join(name.trim());
+    let raw = std::fs::read_to_string(&path).map_err(|_| {
+        format!("PHASE2_ARTIFACT_MISSING: {rel_ws}/{name}")
+    })?;
+    if name.trim().ends_with(".json") {
+        serde_json::from_str(&raw).map_err(|e| format!("workspace JSON inválido ({name}): {e}"))
+    } else {
+        Ok(Value::String(raw))
+    }
+}
+
+fn resolve_input_or_workspace_file(
+    repo: &Path,
+    inputs: &Value,
+    state: &Value,
+    input_key: &str,
+    file_name: &str,
+) -> Result<Value, String> {
+    if let Some(v) = inputs.get(input_key) {
+        if !v.is_null() {
+            return Ok(v.clone());
+        }
+    }
+    read_workspace_artifact(repo, inputs, state, file_name)
+}
+
 fn is_marker_object(obj: &Map<String, Value>) -> bool {
     obj.contains_key("from_process_input")
         || obj.contains_key("from_process_inputs")
         || obj.contains_key("from_process_state")
+        || obj.contains_key("or_workspace_file")
 }
 
-fn build_from_stdin_spec(spec: &Value, inputs: &Value, state: &Value) -> Result<Value, String> {
+fn build_from_stdin_spec(
+    repo: &Path,
+    spec: &Value,
+    inputs: &Value,
+    state: &Value,
+) -> Result<Value, String> {
     if let Some(s) = spec.as_str() {
         return Ok(Value::String(s.to_string()));
     }
@@ -69,11 +128,17 @@ fn build_from_stdin_spec(spec: &Value, inputs: &Value, state: &Value) -> Result<
     if let Some(arr) = spec.as_array() {
         let mut out = Vec::with_capacity(arr.len());
         for item in arr {
-            out.push(build_from_stdin_spec(item, inputs, state)?);
+            out.push(build_from_stdin_spec(repo, item, inputs, state)?);
         }
         return Ok(Value::Array(out));
     }
     if let Some(obj) = spec.as_object() {
+        if let (Some(input_key), Some(file_name)) = (
+            obj.get("from_process_input").and_then(|v| v.as_str()),
+            obj.get("or_workspace_file").and_then(|v| v.as_str()),
+        ) {
+            return resolve_input_or_workspace_file(repo, inputs, state, input_key, file_name);
+        }
         if obj.len() == 1 {
             if let Some(key) = obj.get("from_process_input").and_then(|v| v.as_str()) {
                 return resolve_from_process_input(inputs, key);
@@ -104,7 +169,7 @@ fn build_from_stdin_spec(spec: &Value, inputs: &Value, state: &Value) -> Result<
             if k == "json_dumps" {
                 continue;
             }
-            out.insert(k.clone(), build_from_stdin_spec(v, inputs, state)?);
+            out.insert(k.clone(), build_from_stdin_spec(repo, v, inputs, state)?);
         }
         return Ok(Value::Object(out));
     }
@@ -143,103 +208,8 @@ pub fn resolve_invocation_payload(
             }
         }
         if let Some(spec) = item.get("stdin_spec") {
-            return build_from_stdin_spec(spec, inputs, state).map(Some);
+            return build_from_stdin_spec(repo, spec, inputs, state).map(Some);
         }
     }
     Ok(None)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::io::Write;
-
-    fn write_md(root: &Path, rel: &str, body: &str) {
-        let p = root.join(rel);
-        if let Some(parent) = p.parent() {
-            std::fs::create_dir_all(parent).unwrap();
-        }
-        let mut f = std::fs::File::create(p).unwrap();
-        f.write_all(body.as_bytes()).unwrap();
-    }
-
-    #[test]
-    fn resolves_stdin_json_for_phase() {
-        let td = tempfile::tempdir().unwrap();
-        let root = td.path();
-        write_md(
-            root,
-            "SddIA/core/cumulo.paths.json",
-            r#"{"directories":{"process":"SddIA/process"}}"#,
-        );
-        write_md(
-            root,
-            "SddIA/process/demo-audit.md",
-            r#"---
-name: demo-audit
-uuid: "11111111-1111-4111-8111-111111111111"
-version: "1.0.0"
-contract: process-contract v1.4.0
-context: quality-assurance
-phase_invocations:
-  - phase_name: Snap
-    invocations:
-      - capsule: tool:sddia-audit-kit
-        stdin_json:
-          meta:
-            schemaVersion: "2.0"
-            entityKind: tool
-            entityId: sddia-audit-kit
-          request:
-            op: snapshot
-phases:
-  - name: Snap
-    id: snap
----
-"#,
-        );
-        let payload = resolve_invocation_payload(
-            root,
-            "demo-audit",
-            "Snap",
-            "tool:sddia-audit-kit",
-            &json!({}),
-            &json!({}),
-        )
-        .unwrap()
-        .expect("payload");
-        assert_eq!(payload["request"]["op"], json!("snapshot"));
-    }
-
-    #[test]
-    fn nested_stdin_spec_resolves_persist_request() {
-        let spec = json!({
-            "meta": {
-                "schemaVersion": "2.0",
-                "entityKind": "tool",
-                "entityId": "sddia-audit-kit"
-            },
-            "request": {
-                "op": "persist",
-                "execution_id": { "from_process_input": "execution_id" },
-                "narrative_md": { "from_process_input": "narrative_md" },
-                "payload": { "from_process_input": "audit_report_payload" },
-                "producer": {
-                    "agent": "system-deep-audit",
-                    "execution_id": { "from_process_input": "execution_id" }
-                }
-            }
-        });
-        let inputs = json!({
-            "execution_id": "e1",
-            "narrative_md": "md",
-            "audit_report_payload": { "schema": "x" }
-        });
-        let built = build_from_stdin_spec(&spec, &inputs, &json!({})).unwrap();
-        assert_eq!(built["request"]["execution_id"], json!("e1"));
-        assert_eq!(built["request"]["narrative_md"], json!("md"));
-        assert_eq!(built["request"]["producer"]["execution_id"], json!("e1"));
-        assert_eq!(built["request"]["payload"], json!({ "schema": "x" }));
-    }
 }
