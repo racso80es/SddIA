@@ -1,4 +1,5 @@
 ---
+
 feature_name: sddia-audit-kit-genome-cerbero-r2
 created: "2026-12-30"
 updated: "2026-12-30"
@@ -8,7 +9,6 @@ persist_ref: docs/features/sddia-audit-kit-genome-cerbero-r2
 pbi_ref: AUT-357
 tracker_ref: AUT-357
 document_id: PBI-AUD-3
-execution_id: "fa30c670-6a24-49b4-83a2-414d2d998792"
 refinement_execution_id: "529c8ea7-b739-4de5-92a8-b68d1ddd4c60"
 norm_ref: features-documentation-pattern
 status: requisitos-estabilizados
@@ -21,8 +21,8 @@ effort_reestimate: M
 value_class: BLINDAJE
 depends_on:
   - AUT-356
+execution_id: "d5d5bbb2-f91d-49c5-9bb4-b274e319e322"
 ---
-
 # Objetivos — sddia-audit-kit-genome-cerbero-r2
 
 ## Misión
