@@ -31,27 +31,31 @@ git_changes:
 branch: fix/aut-367
 branch_name: fix/aut-367
 feature_name: aut-367
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-367
 tracker_ref: AUT-367
 pbi_ref: AUT-367
-execution_id: "167054cd-255e-45f7-8616-1685f1b130e3"
+execution_id: 167054cd-255e-45f7-8616-1685f1b130e3
 agent: argos
 runtime_evidence_source: native_state
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "b668349cc29df8b0415314d1793cc821"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: b668349cc29df8b0415314d1793cc821
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-- "PBI_FILE_NOT_MATERIALIZED: cuerpo del PBI AUT-367 no materializado en piloto (.SddIA/state/tracker-outbound/AUT-367.jsonl solo contiene eventos); alcance anclado en semilla y objectives.md"
-- "TEST_CONSOLIDATION_FOR_P7_LINE_BUDGET: las 12 funciones de test inicialmente proyectadas en plan.md se consolidaron en 6 tests aut367_* manteniendo 100% de las aserciones de AC-1..AC-6 para respetar el presupuesto Ola 0 de aut354_ac3_p7_line_budget (<= 109000 LOC)"
-- "DA2_TEST_HOST_PREFIX_LITERAL: en relative_anchor.rs (aut367_anchor_ok_bad_idempotent), el caso negativo de ruta POSIX de usuario se expresa como literal directo mientras el caso Windows usa concatenacion por char; eda_event_token_hygiene pasa sin incidencias"
-- "EVOL_AUTO_SEAL_PENDING_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 4 ficheros de producto de execute-process; el sello de evolucion corresponde al cierre DCC"
-- "IMPLEMENTATION_MD_STALE_PENDING_NOTE: implementation.md conserva una seccion final 'Pendiente fuera de este diff' previa a la remediacion en host (AC-7 y AC-8 ya cerrados y verificados en vivo)"
-- "DOCS_AUDITS_AUT367_PRESENT: docs/audits/AUT-367.md corresponde al artefacto automatico llm-interaction-audit"
-- "OOS_IS_MEMORY_QUERY_PHASE_FEATURE_ONLY: is_memory_query_phase sigue limitado a process=feature (hallazgo fuera de alcance registrado en spec.md para agent:cumulo / Kaizen_Alert_Required; 0 escrituras en docs/todos/)"
+- 'PBI_FILE_NOT_MATERIALIZED: cuerpo del PBI AUT-367 no materializado en piloto (.SddIA/state/tracker-outbound/AUT-367.jsonl solo contiene eventos); alcance anclado en semilla y objectives.md'
+- 'TEST_CONSOLIDATION_FOR_P7_LINE_BUDGET: las 12 funciones de test inicialmente proyectadas en plan.md se consolidaron en 6 tests aut367_* manteniendo 100% de las aserciones de AC-1..AC-6 para respetar el presupuesto Ola 0 de aut354_ac3_p7_line_budget (<= 109000 LOC)'
+- 'DA2_TEST_HOST_PREFIX_LITERAL: en relative_anchor.rs (aut367_anchor_ok_bad_idempotent), el caso negativo de ruta POSIX de usuario se expresa como literal directo mientras el caso Windows usa concatenacion por char; eda_event_token_hygiene pasa sin incidencias'
+- 'EVOL_AUTO_SEAL_PENDING_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 4 ficheros de producto de execute-process; el sello de evolucion corresponde al cierre DCC'
+- 'IMPLEMENTATION_MD_STALE_PENDING_NOTE: implementation.md conserva una seccion final ''Pendiente fuera de este diff'' previa a la remediacion en host (AC-7 y AC-8 ya cerrados y verificados en vivo)'
+- 'DOCS_AUDITS_AUT367_PRESENT: docs/audits/AUT-367.md corresponde al artefacto automatico llm-interaction-audit'
+- 'OOS_IS_MEMORY_QUERY_PHASE_FEATURE_ONLY: is_memory_query_phase sigue limitado a process=feature (hallazgo fuera de alcance registrado en spec.md para agent:cumulo / Kaizen_Alert_Required; 0 escrituras en docs/todos/)'
+validated_base_sha: 02fe1e0f95ef7b6f163af7468bb5054746388ccd
+validated_head_sha: efbc5f71ae4cbd9b729e32819d41b8f600365f77
+validated_tree_sha: fa11a4a82b41292cc189bdf9738e49b01ae23b56
+diff_digest: sha256:71c3a7dbf4b7d0eb3cd1d0df439825af90da186df11c0c1c644111d601e516ad
 ---
 
 # Validación — AUT-367 (Argos / Verificación)
