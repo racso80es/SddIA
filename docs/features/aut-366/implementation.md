@@ -27,5 +27,5 @@ updated: "2026-12-31"
 ## Sin diff (spec)
 `engine/mod.rs`, peaje completo, `sddia-io`, manifiesto `io_contracts`, `load_review_verdict`.
 
-## Pendiente sellado (host)
-Rebuild release `execute-process` + `sddia-qa`, `--seal-capsules`, `verify-compiled-capsules` hasta `stale_count: 0` (hoy `source_drift` en ambos).
+## Sellado (host, 2026-12-31)
+`cargo build` debug+release `-p execute-process -p sddia-qa`; `--seal-capsules` release+debug; `verify-compiled-capsules` → `stale_count: 0`.
