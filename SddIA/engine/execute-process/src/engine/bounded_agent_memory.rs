@@ -3,6 +3,7 @@
 
 use super::capsules::invoke_tool_capsule_json;
 use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
+use super::relative_anchor::{normalize_relative_file_anchor, path_token_is_absolute_host};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -101,15 +102,6 @@ pub fn is_tekton_execution_phase(process_name: &str, phase_name: &str, agents: &
     phase_slug(phase_name).starts_with("ejecuc") || phase_slug(phase_name) == "execution"
 }
 
-fn path_token_is_absolute_host(raw: &str) -> bool {
-    let t = raw.trim();
-    if t.starts_with('/') || t.starts_with("~/") {
-        return true;
-    }
-    let b = t.as_bytes();
-    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
-}
-
 fn truncate_chars(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -122,6 +114,8 @@ pub fn memory_query_seed_from_inputs(inputs: &Value) -> Option<String> {
         "refined_requirements",
         "bug_summary",
         "refactor_goal",
+        "description",
+        "pbi_body",
     ] {
         if let Some(s) = inputs
             .get(key)
@@ -132,7 +126,27 @@ pub fn memory_query_seed_from_inputs(inputs: &Value) -> Option<String> {
             return Some(truncate_chars(s, SEED_MAX_CHARS));
         }
     }
-    None
+    let mut parts = Vec::new();
+    if let Some(s) = inputs
+        .get("pbi_ref")
+        .or_else(|| inputs.get("tracker_ref"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        parts.push(s.to_string());
+    }
+    for key in ["feature_name", "persist_ref"] {
+        if let Some(s) = inputs
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            parts.push(s.to_string());
+        }
+    }
+    (!parts.is_empty()).then(|| truncate_chars(&parts.join(" "), SEED_MAX_CHARS))
 }
 
 fn resolve_source_fingerprint(atom: &MemoryAtom) -> Option<String> {
@@ -161,6 +175,13 @@ fn resolve_source_uri(atom: &MemoryAtom) -> Option<String> {
                     return None;
                 }
                 return Some(s.to_string());
+            }
+        }
+        if let Some(s) = obj.get("identity").and_then(|v| v.as_str()).map(str::trim) {
+            if !s.is_empty() {
+                if let Some(p) = normalize_relative_file_anchor(s) {
+                    return Some(p);
+                }
             }
         }
         for key in ["store_key", "source_hint"] {
@@ -1128,5 +1149,109 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&files[0]).unwrap()).unwrap();
         assert_eq!(sample.outcome, "abstain");
         assert!(!sample.memory_query_error);
+    }
+
+    #[test]
+    fn aut367_seed_fallback_chain() {
+        let cases: [(Value, Option<&str>); 7] = [
+            (json!({"refined_requirements":"r","bug_summary":"b"}), Some("r")),
+            (json!({"bug_summary":"b"}), Some("b")),
+            (json!({"description":"d","pbi_body":"p"}), Some("d")),
+            (json!({"pbi_body":"p"}), Some("p")),
+            (
+                json!({"pbi_ref":"AUT-1","feature_name":"demo","persist_ref":"docs/features/demo"}),
+                Some("AUT-1 demo docs/features/demo"),
+            ),
+            (json!({"tracker_ref":"AUT-2"}), Some("AUT-2")),
+            (json!({}), None),
+        ];
+        for (inp, exp) in cases {
+            assert_eq!(
+                memory_query_seed_from_inputs(&inp).as_deref(),
+                exp,
+                "{inp}"
+            );
+        }
+        let mut long = String::new();
+        while long.chars().count() <= 600 {
+            long.push('é');
+        }
+        let seed = memory_query_seed_from_inputs(&json!({"description": long})).unwrap();
+        assert_eq!(seed.chars().count(), SEED_MAX_CHARS);
+        assert!(seed.is_char_boundary(seed.len()));
+    }
+
+    #[test]
+    fn aut367_source_uri_prefers_identity_over_store_key() {
+        let uri = |p: Value| try_format_fragment(&sample_atom("id", p)).map(|f| f.source_uri);
+        let pairs: [(Value, Option<&str>); 6] = [
+            (json!({"source_uri":"docs/x","identity":"docs/y","store_key":"k","fingerprint":"fp"}), Some("docs/x")),
+            (json!({"identity":"docs/features/demo","store_key":".SddIA/vector_store/lancedb","fingerprint":"fp"}), Some("docs/features/demo")),
+            (json!({"identity":"?? docs/fixes/x/","store_key":".SddIA/vector_store/lancedb","fingerprint":"fp"}), Some("docs/fixes/x")),
+            (json!({"source_uri":"/absolute/host/path","fingerprint":"fp"}), None),
+            (json!({"identity":"execute-process","store_key":".SddIA/vector_store/lancedb","fingerprint":"fp"}), Some(".SddIA/vector_store/lancedb")),
+            (json!({"fingerprint":"fp-ok","store_key":"rel/store"}), Some("rel/store")),
+        ];
+        for (p, want) in pairs {
+            assert_eq!(uri(p).as_deref(), want);
+        }
+    }
+
+    #[test]
+    fn aut367_e2e_projected_file_atom_crosses_evidence() {
+        use super::super::memory_atom_project::{
+            project_passive_coactivation, PassiveCoactivationItem, PassiveCoactivationSnapshot,
+        };
+        use sddia_telemetry_rollup::{
+            aggregate_memory_samples_with_evidence, anchor_crosses, SessionEvidenceIndex,
+        };
+        let mock = InMemoryMemoryMock::new();
+        let sk = ".SddIA/vector_store/lancedb";
+        project_passive_coactivation(
+            &mock,
+            &PassiveCoactivationSnapshot {
+                execution_id: "ex-aut367".into(),
+                items: vec![PassiveCoactivationItem {
+                    kind: "file".into(),
+                    identity: "docs/features/demo".into(),
+                    source_hint: "test".into(),
+                }],
+            },
+            sk,
+        )
+        .unwrap();
+        let BoundedMemoryOutcome::Inject(fragments) =
+            query_bounded_atoms(&mock, Some("demo feature"))
+        else {
+            panic!("inject");
+        };
+        assert_eq!(fragments[0].source_uri, "docs/features/demo");
+        let anchor = InjectedAtomAnchorDto::from_bounded_provenance(
+            &fragments[0].source_uri,
+            &fragments[0].source_fingerprint,
+        )
+        .unwrap();
+        let mut evidence = SessionEvidenceIndex::empty();
+        evidence.tokens.insert("docs/features/demo/spec.md".into());
+        assert!(anchor_crosses(&anchor, &evidence));
+        let sample = MemoryQuerySampleDto {
+            observed_at_utc: "2026-12-31T12:00:00Z".into(),
+            execution_id: Some("ex-aut367".into()),
+            process_name: Some("feature".into()),
+            phase_name: Some("design".into()),
+            agent: Some("dedalo".into()),
+            outcome: "inject".into(),
+            memory_query_error: false,
+            fragments_injected: 1,
+            memory_tokens_injected: fragments_injected_tokens(&fragments),
+            duration_ms: 1,
+            contract_id: None,
+            contract_version: None,
+            handshake_compatible: None,
+            injected_anchors: injected_anchors_from_fragments(&fragments),
+        };
+        assert!(
+            aggregate_memory_samples_with_evidence(&[sample], &evidence).useful_hit_rate > 0.0
+        );
     }
 }

@@ -38,6 +38,7 @@ pub mod radamanto_batch_core;
 pub mod memory_evolution_ingest_core;
 pub mod memory_atom_project;
 pub mod memory_provider_resolve;
+pub mod relative_anchor;
 pub mod telemetry_batch_stub;
 pub mod telemetry_compliance_core;
 pub mod item_lifecycle_frontmatter;
