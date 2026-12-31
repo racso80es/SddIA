@@ -49,27 +49,31 @@ git_changes:
 branch: fix/aut-369
 branch_name: fix/aut-369
 feature_name: aut-369
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-369
 tracker_ref: AUT-369
 pbi_ref: AUT-369
-execution_id: "412efc4a-03d6-406d-9f6f-be935341988f"
+execution_id: 412efc4a-03d6-406d-9f6f-be935341988f
 agent: argos
 runtime_evidence_source: native_state
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "50ebe7d998ab14399ab4359dd2474926"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 50ebe7d998ab14399ab4359dd2474926
 git_manager_invoked: true
-head_sha: "b8a435d90523f4da2ece480d8739c1f7a95a4a89"
-merge_base: "31e1dd60ae00dcd94e6b93a57d4cd10f79065c87"
+head_sha: b8a435d90523f4da2ece480d8739c1f7a95a4a89
+merge_base: 31e1dd60ae00dcd94e6b93a57d4cd10f79065c87
 blocking_findings: []
 non_blocking_findings:
-- "AC6_SDDIA_CORE_DELTA_ZERO: en b8a435d9 se preservó sddia-core sin delta respecto a 31e1dd60 (P7 / plan T0-T4), moviendo el wire serde de RelRepoPath a sw-cycle-persist/src/dto_v2/check.rs y exponiendo write_bytes_atomic vía sw-cycle-persist/src/atomic_write.rs. Los 6 hallazgos de la semilla AUT-369 quedan cubiertos en sw-cycle-persist y RepoArtifactFs y cargo test -p sddia-core pasa (43/43, contract_suite verde), pero DualInMemoryBackend en sddia-core/src/ports/cycle_artifact_store/dual_store.rs conserva unwrap_or_default() en patch_state y no valida narrativa en seal (deuda menor diferida para futuro PBI de sddia-core)."
-- "DOC_IMPLEMENTATION_SDDIA_CORE_DRIFT: docs/fixes/aut-369/implementation.md conserva la lista de ficheros de la ronda 1 (cita rel_repo_path.rs y dual_store.rs en sddia-core que quedaron con delta 0 en b8a435d9 y omite sw-cycle-persist/src/atomic_write.rs y lib.rs)."
-- "EVOLUTION_DEFERRED_TO_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED sobre los 10 ficheros de SddIA/ antes de delivery-close-cycle; por contrato (delivery-close-cycle), la fase materializar_evolution ejecuta sddia-qa evolution-write y commitea SddIA/evolution/ antes de aduana_evolution y sello_diff_validacion."
-- "PBI_FILE_NOT_MATERIALIZED: el fichero del PBI AUT-369 y el acta 9c8b5eb8 no están materializados en el piloto; el alcance queda anclado en semilla, objectives.md y spec.md."
-- "SEAL_UNIT_TESTS_NOTE: la implementación de seal en fs_dual_store.rs invoca verify_state_hash, read_verified_narrative y write_envelope_only (cumpliendo D3); conviene añadir tests unitarios dedicados de fallo/no-reescritura para seal análogos a los de patch_state."
+- 'AC6_SDDIA_CORE_DELTA_ZERO: en b8a435d9 se preservó sddia-core sin delta respecto a 31e1dd60 (P7 / plan T0-T4), moviendo el wire serde de RelRepoPath a sw-cycle-persist/src/dto_v2/check.rs y exponiendo write_bytes_atomic vía sw-cycle-persist/src/atomic_write.rs. Los 6 hallazgos de la semilla AUT-369 quedan cubiertos en sw-cycle-persist y RepoArtifactFs y cargo test -p sddia-core pasa (43/43, contract_suite verde), pero DualInMemoryBackend en sddia-core/src/ports/cycle_artifact_store/dual_store.rs conserva unwrap_or_default() en patch_state y no valida narrativa en seal (deuda menor diferida para futuro PBI de sddia-core).'
+- 'DOC_IMPLEMENTATION_SDDIA_CORE_DRIFT: docs/fixes/aut-369/implementation.md conserva la lista de ficheros de la ronda 1 (cita rel_repo_path.rs y dual_store.rs en sddia-core que quedaron con delta 0 en b8a435d9 y omite sw-cycle-persist/src/atomic_write.rs y lib.rs).'
+- 'EVOLUTION_DEFERRED_TO_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED sobre los 10 ficheros de SddIA/ antes de delivery-close-cycle; por contrato (delivery-close-cycle), la fase materializar_evolution ejecuta sddia-qa evolution-write y commitea SddIA/evolution/ antes de aduana_evolution y sello_diff_validacion.'
+- 'PBI_FILE_NOT_MATERIALIZED: el fichero del PBI AUT-369 y el acta 9c8b5eb8 no están materializados en el piloto; el alcance queda anclado en semilla, objectives.md y spec.md.'
+- 'SEAL_UNIT_TESTS_NOTE: la implementación de seal en fs_dual_store.rs invoca verify_state_hash, read_verified_narrative y write_envelope_only (cumpliendo D3); conviene añadir tests unitarios dedicados de fallo/no-reescritura para seal análogos a los de patch_state.'
+validated_base_sha: 31e1dd60ae00dcd94e6b93a57d4cd10f79065c87
+validated_head_sha: 6d89479e2c7b4ff9c153a18533bfcbda991df7fe
+validated_tree_sha: 624c276ef05f0ee8d37ca0493440f1501c9c0ee9
+diff_digest: sha256:d27e12be7b91fdebc14b740ca6d55c7e3379824cd0647bbdb3a6b07b22a95f96
 ---
 
 # Validación — AUT-369 (Argos / Verificación)
