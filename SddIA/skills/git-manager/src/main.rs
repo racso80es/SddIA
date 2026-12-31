@@ -1,4 +1,5 @@
-use sddia_io::{emit_error, emit_success, read_stdin_json};
+use sddia_io::{emit_error, read_stdin_json};
+mod envelope;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -10,17 +11,8 @@ fn fail(msg: &str) -> ! {
     std::process::exit(1);
 }
 
-fn ok(data: Value, git_exit: i32) {
-    let success = git_exit == 0;
-    let mut out = json!({
-        "success": success,
-        "exitCode": git_exit,
-        "data": data
-    });
-    if !success {
-        out["error"] = data.get("errorSummary").cloned().unwrap_or(json!("git exited with non-zero status"));
-    }
-    emit_success(Some(out));
+fn ok(data: Value, git_exit: i32) -> ! {
+    envelope::finish_ok(data, git_exit);
 }
 
 fn assert_safe_token(token: &str, field: &str) {
@@ -523,6 +515,8 @@ mod tests {
             );
         };
         git(&["init", "-b", "main"]);
+        git(&["config", "user.email", "test@example.com"]);
+        git(&["config", "user.name", "test"]);
         fs::write(dir.join("f"), "x").unwrap();
         git(&["add", "f"]);
         git(&["commit", "-m", "init"]);

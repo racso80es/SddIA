@@ -1,0 +1,22 @@
+# oracle-green — AUT-195 (Tekton host)
+process: bug-fix
+tracker_ref: AUT-195
+branch: fix/aut-195
+execution_id: 54330caa-960b-4514-9485-dc0387ea5618
+
+## cargo test -p git-manager (RUSTFLAGS=-Dwarnings, CARGO_TARGET_DIR=SddIA/target)
+--tests: 8 unit + 6 commit_summary + 3 envelope_failure = 17 passed; 0 failed
+
+## cargo build -p git-manager
+release: OK
+debug: OK
+
+## execute-process --seal-capsules (git-manager only, write_genome=false)
+profile release: count_ok=1 stale=0
+profile debug: count_ok=1 stale=0
+
+## sddia-qa verify-compiled-capsules --json (post-seal)
+binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
+
+## sddia-qa verify-tools-index --json
+success=true
