@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-370-productores-v2-epoch-aware
 created: "2026-12-31"
 updated: "2026-12-31"
@@ -10,7 +11,6 @@ branch_name: feat/aut-370-productores-v2-epoch-aware
 persist_ref: docs/features/aut-370-productores-v2-epoch-aware
 pbi_ref: AUT-370
 tracker_ref: AUT-370
-execution_id: "6624254c-e539-42f2-82bf-7c50d699ca8c"
 refinement_execution_id: "37ebd309-1e15-41cc-885f-e57ef3bf8df2"
 norm_ref: features-documentation-pattern
 value_class: ARQUITECTURA
@@ -26,8 +26,8 @@ audit_findings:
   - WZ-E1-05
 depends_on:
   - AUT-369
+execution_id: "93d5ba13-b292-4d46-ac28-431c30669f86"
 ---
-
 # Clarificación — aut-370-productores-v2-epoch-aware
 
 Transcript Mayeuta (2026-12-31). Fase **Estabilización de Requisitos** del proceso `feature`.

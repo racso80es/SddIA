@@ -1,13 +1,13 @@
 ---
+
 feature_name: aut-370-productores-v2-epoch-aware
 process: feature
 pbi_ref: AUT-370
 updated: "2026-12-31"
-execution_id: "6624254c-e539-42f2-82bf-7c50d699ca8c"
 phase: Verificación
 agent: tekton
+execution_id: "93d5ba13-b292-4d46-ac28-431c30669f86"
 ---
-
 # Ejecución — AUT-370 (remediación Ruta 3)
 
 ## Alcance

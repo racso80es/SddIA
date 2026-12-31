@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-370-productores-v2-epoch-aware
 created: "2026-12-31"
 updated: "2026-12-31"
@@ -9,14 +10,13 @@ branch_name: feat/aut-370-productores-v2-epoch-aware
 persist_ref: docs/features/aut-370-productores-v2-epoch-aware
 pbi_ref: AUT-370
 tracker_ref: AUT-370
-execution_id: "6624254c-e539-42f2-82bf-7c50d699ca8c"
 norm_ref: features-documentation-pattern
 depends_on:
   - AUT-369
 status: ready_for_execution
 dedalo_verdict: ok
+execution_id: "93d5ba13-b292-4d46-ac28-431c30669f86"
 ---
-
 # Spec — AUT-370 (PBI-4b): productores y escritores de ciclo epoch-aware sobre `sw-cycle-persist` v2
 
 Entradas: `objectives.md`, `clarify.md` (D0–D6, AC-1…AC-7), semilla refinada `AUT-370` (`refine-item` `37ebd309-1e15-41cc-885f-e57ef3bf8df2`).
