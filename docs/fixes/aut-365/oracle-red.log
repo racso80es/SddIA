@@ -1,0 +1,15 @@
+# Ola 0 — AUT-365 oracle-red (pre-fix baseline)
+
+## Builder (execution_telemetry_build.rs)
+- extract_raw_codes: message blocked → out.push(t.to_string()) sin normalizar.
+
+## Mapper (execution_telemetry_contracts.rs)
+- P1–P6 → map_friction_code → Unclassified (sin matchers Veredicto/NO_APTO/BF-/gate-entity/SNAPSHOT).
+- Sin variante AgentVerdictBlocked en enum.
+
+## Rollups
+- 2026-12-30.json: 5× UNCLASSIFIED (P1–P5)
+- 2026-12-31.json: 1× UNCLASSIFIED (P6)
+
+## Vacuna aut365_
+- NO EJECUTADO (pre-implementación; esperado en rojo si existiera stub).

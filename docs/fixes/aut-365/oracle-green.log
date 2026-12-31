@@ -1,0 +1,6 @@
+# Ola verde — AUT-365
+
+- sddia-qa run-cargo-test -- -p sddia-io --lib aut365_: 11 passed (ok)
+- sddia-qa run-cargo-test -- -p sddia-io --lib: 62 passed (ok)
+- sddia-qa verify-contracts-parity --json: ok
+- sddia-qa verify-compiled-capsules --json: stale_count=40, success=false (execute-process/sddia-qa drift — rebuild release no ejecutado vía aduana)
