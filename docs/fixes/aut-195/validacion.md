@@ -28,37 +28,41 @@ checks:
   GATE_CAPSULE_KIND: APTO
   GATE_NO_ENV_BYPASS: APTO
 git_changes:
-  - SddIA/skills/git-manager/src/envelope.rs
-  - SddIA/skills/git-manager/src/main.rs
-  - SddIA/skills/git-manager/tests/commit_summary.rs
-  - SddIA/skills/git-manager/tests/envelope_failure.rs
-  - docs/audits/AUT-195.md
-  - docs/fixes/aut-195/execution.md
-  - docs/fixes/aut-195/implementation.md
-  - docs/fixes/aut-195/objectives.md
-  - docs/fixes/aut-195/oracle-green.log
-  - docs/fixes/aut-195/spec.md
-  - docs/fixes/aut-195/validacion.md
+- SddIA/skills/git-manager/src/envelope.rs
+- SddIA/skills/git-manager/src/main.rs
+- SddIA/skills/git-manager/tests/commit_summary.rs
+- SddIA/skills/git-manager/tests/envelope_failure.rs
+- docs/audits/AUT-195.md
+- docs/fixes/aut-195/execution.md
+- docs/fixes/aut-195/implementation.md
+- docs/fixes/aut-195/objectives.md
+- docs/fixes/aut-195/oracle-green.log
+- docs/fixes/aut-195/spec.md
+- docs/fixes/aut-195/validacion.md
 branch: fix/aut-195
 branch_name: fix/aut-195
 feature_name: aut-195
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-195
 tracker_ref: AUT-195
 pbi_ref: AUT-195
-execution_id: "54330caa-960b-4514-9485-dc0387ea5618"
+execution_id: 54330caa-960b-4514-9485-dc0387ea5618
 agent: argos
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "955ea2b1fe13aa1a8afe0038c4f3682e"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 955ea2b1fe13aa1a8afe0038c4f3682e
 git_evidence_source: native_state
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-  - PBI_FILE_AUT195_NOT_IN_REPO
-  - DOCS_NARRATIVE_STALE_PRE_SEAL_NOTE
-  - EXECUTE_PROCESS_LIB_FULL_SUITE_NOT_RUN
+- PBI_FILE_AUT195_NOT_IN_REPO
+- DOCS_NARRATIVE_STALE_PRE_SEAL_NOTE
+- EXECUTE_PROCESS_LIB_FULL_SUITE_NOT_RUN
+validated_base_sha: 5079abd864bd82b5e06b5556a13f570d39c2df85
+validated_head_sha: 8ce2a12727689c50a61041c21685bfe9efe2e493
+validated_tree_sha: adc0c3758b1d3884a20a095876b4b7c0705c3ca2
+diff_digest: sha256:2b62bb761850ce68f3ed2a1df7b1e61668cabdfecdf218c8e96813cb5486f9e9
 ---
 
 # Validación — AUT-195 (Argos / Verificación)
