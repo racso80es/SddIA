@@ -1,6 +1,7 @@
 //! Proyección de cierre: anomalías recovered → episodic_memory; co-activación → capability_usage; dominio SE.
 
 use super::capsules::{invoke_tool_capsule_json, tool_invoke_error_message};
+use super::relative_anchor::normalize_relative_file_anchor;
 use super::memory_provider_resolve::{resolve_memory_tool_id, CAP_EVOLUTION_STORE};
 use super::workspace::load_paths_config;
 use serde_json::{json, Value};
@@ -77,11 +78,6 @@ fn store_key_is_absolute_host(raw: &str) -> bool {
     }
     let b = t.as_bytes();
     b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
-}
-
-fn path_token_is_relative(rel: &str) -> bool {
-    let t = rel.trim();
-    !t.is_empty() && !store_key_is_absolute_host(t)
 }
 
 fn looks_like_windows_abs_path(tok: &str) -> bool {
@@ -416,14 +412,13 @@ pub fn build_passive_coactivation_snapshot(
         if let Some(p) = state
             .get(key)
             .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| path_token_is_relative(s))
+            .and_then(normalize_relative_file_anchor)
         {
-            let k = ("file".into(), p.to_string());
+            let k = ("file".into(), p.clone());
             if seen.insert(k) {
                 items.push(PassiveCoactivationItem {
                     kind: "file".into(),
-                    identity: p.to_string(),
+                    identity: p,
                     source_hint: key.to_string(),
                 });
             }
@@ -444,21 +439,14 @@ fn collect_relative_files_from_value(
 ) {
     match v {
         Value::String(s) => {
-            let t = s.trim();
-            if t.contains('/') && path_token_is_relative(t) && t.len() <= 512 {
-                let looks_path = t.starts_with("docs/")
-                    || t.starts_with("SddIA/")
-                    || t.contains("/features/")
-                    || t.contains("/fixes/");
-                if looks_path {
-                    let key = ("file".into(), t.to_string());
-                    if seen.insert(key) {
-                        items.push(PassiveCoactivationItem {
-                            kind: "file".into(),
-                            identity: t.to_string(),
-                            source_hint: "phase_report".into(),
-                        });
-                    }
+            if let Some(p) = normalize_relative_file_anchor(s) {
+                let key = ("file".into(), p.clone());
+                if seen.insert(key) {
+                    items.push(PassiveCoactivationItem {
+                        kind: "file".into(),
+                        identity: p,
+                        source_hint: "phase_report".into(),
+                    });
                 }
             }
         }
@@ -487,19 +475,36 @@ pub fn project_passive_coactivation(
     let mut skipped = 0u32;
 
     for item in &snapshot.items {
-        let identity = item.identity.trim();
-        if identity.is_empty() {
+        let identity_raw = item.identity.trim();
+        if identity_raw.is_empty() {
             skipped = skipped.saturating_add(1);
             continue;
         }
+        let (identity, payload) = if item.kind == "file" {
+            let Some(p) = normalize_relative_file_anchor(identity_raw) else {
+                skipped = skipped.saturating_add(1);
+                continue;
+            };
+            let payload = json!({
+                "kind": item.kind,
+                "identity": p,
+                "execution_id": snapshot.execution_id,
+                "source_hint": item.source_hint,
+                "store_key": store_key,
+                "source_uri": p,
+            });
+            (p, payload)
+        } else {
+            let payload = json!({
+                "kind": item.kind,
+                "identity": identity_raw,
+                "execution_id": snapshot.execution_id,
+                "source_hint": item.source_hint,
+                "store_key": store_key,
+            });
+            (identity_raw.to_string(), payload)
+        };
         let logical = format!("capability:{}:{}", item.kind, identity);
-        let payload = json!({
-            "kind": item.kind,
-            "identity": identity,
-            "execution_id": snapshot.execution_id,
-            "source_hint": item.source_hint,
-            "store_key": store_key,
-        });
         let atom = MemoryAtom {
             id: logical.clone(),
             atom_id: Some(logical),
@@ -920,4 +925,79 @@ mod tests {
             "expected InjectedFault, got {err:?}"
         );
     }
+    #[test]
+    fn aut367_snapshot_filters_dirty_phase_strings() {
+        let snap = build_passive_coactivation_snapshot(
+            "exec",
+            &json!({"persist_ref": "  ./docs/fixes/aut-367/  "}),
+            &[json!([
+                "?? docs/fixes/x/",
+                "- docs/a.md",
+                "`docs/b.md`",
+                "docs/c.md\nmás",
+                "ver docs/d.md",
+                ".SddIA/workspaces/bug-fix/u",
+            ])],
+        );
+        let mut files: Vec<_> = snap
+            .items
+            .iter()
+            .filter(|i| i.kind == "file")
+            .map(|i| i.identity.as_str())
+            .collect();
+        files.sort_unstable();
+        assert_eq!(
+            files,
+            [
+                "docs/a.md",
+                "docs/b.md",
+                "docs/fixes/aut-367",
+                "docs/fixes/x"
+            ]
+        );
+    }
+
+    #[test]
+    fn aut367_coactivation_file_emits_source_uri() {
+        let mock = InMemoryMemoryMock::new();
+        let sk = ".SddIA/vector_store/lancedb";
+        let snap = PassiveCoactivationSnapshot {
+            execution_id: "ex".into(),
+            items: vec![
+                PassiveCoactivationItem {
+                    kind: "file".into(),
+                    identity: "docs/features/demo".into(),
+                    source_hint: "t".into(),
+                },
+                PassiveCoactivationItem {
+                    kind: "file".into(),
+                    identity: "docs/c.md\nmás".into(),
+                    source_hint: "t".into(),
+                },
+                PassiveCoactivationItem {
+                    kind: "capsule".into(),
+                    identity: "cap-a".into(),
+                    source_hint: "t".into(),
+                },
+            ],
+        };
+        let (u, s) = project_passive_coactivation(&mock, &snap, sk).unwrap();
+        assert_eq!((u, s), (2, 1));
+        let file = mock
+            .get_atom(GetAtomRequest {
+                id: "capability:file:docs/features/demo".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            file.payload.get("source_uri").and_then(|v| v.as_str()),
+            Some("docs/features/demo")
+        );
+        let cap = mock
+            .get_atom(GetAtomRequest {
+                id: "capability:capsule:cap-a".into(),
+            })
+            .unwrap();
+        assert!(cap.payload.get("source_uri").is_none());
+    }
+
 }
