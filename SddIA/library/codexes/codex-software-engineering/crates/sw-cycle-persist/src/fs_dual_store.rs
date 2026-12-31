@@ -72,6 +72,49 @@ fn verify_narrative_hash(narrative: &str, expected: &Sha256Digest) -> Result<(),
     Ok(())
 }
 
+fn read_verified_narrative(
+    fs: &dyn ArtifactFsPort,
+    loc: &DualLocator,
+    md_path: &str,
+    env: &ArtifactEnvelope<Value, Value>,
+) -> Result<String, CycleArtifactStoreError> {
+    let md_exists = fs.exists(md_path);
+    if loc.kind.paired {
+        if !md_exists {
+            return Err(CycleArtifactStoreError::PairIncomplete(
+                loc.base_name.clone(),
+            ));
+        }
+        let narrative = fs
+            .read_text(md_path)
+            .map_err(|e| CycleArtifactStoreError::NotFound(e.to_string()))?;
+        verify_narrative_hash(&narrative, &env.integrity.narrative_sha256)?;
+        return Ok(narrative);
+    }
+    if md_exists {
+        let narrative = fs
+            .read_text(md_path)
+            .map_err(|e| CycleArtifactStoreError::NotFound(e.to_string()))?;
+        verify_narrative_hash(&narrative, &env.integrity.narrative_sha256)?;
+        Ok(narrative)
+    } else {
+        Ok(String::new())
+    }
+}
+
+fn write_envelope_only(
+    fs: &dyn ArtifactFsPort,
+    json_path: &str,
+    env: &ArtifactEnvelope<Value, Value>,
+) -> Result<(), CycleArtifactStoreError> {
+    let mut body = serde_json::to_string_pretty(env)
+        .map_err(|e| CycleArtifactStoreError::Storage(e.to_string()))?;
+    body.push('\n');
+    fs.write_text(json_path, &body)
+        .map_err(|e| CycleArtifactStoreError::Storage(e.to_string()))?;
+    Ok(())
+}
+
 fn read_envelope(
     fs: &dyn ArtifactFsPort,
     json_path: &str,
@@ -262,11 +305,9 @@ impl DualArtifactStore for FsDualArtifactStore<'_> {
         computer: &dyn DerivableComputer,
     ) -> Result<DualWriteResult, CycleArtifactStoreError> {
         let (json_path, md_path) = paths(&req.locator);
-        let narrative = self
-            .fs
-            .read_text(&md_path)
-            .unwrap_or_default();
         let mut env = read_envelope(self.fs, &json_path)?;
+        verify_state_hash(&env)?;
+        let narrative = read_verified_narrative(self.fs, &req.locator, &md_path, &env)?;
         let preserved_narr_hash = env.integrity.narrative_sha256.clone();
         let derived = computer.compute_derived(&req.payload)?;
         env.payload = req.payload;
@@ -275,18 +316,15 @@ impl DualArtifactStore for FsDualArtifactStore<'_> {
         let (state_h, _) = compute_integrity(&env, &narrative)?;
         env.integrity.state_sha256 = state_h;
         env.integrity.narrative_sha256 = preserved_narr_hash;
-        write_envelope_and_md(self.fs, &json_path, &md_path, &env, &narrative)?;
+        write_envelope_only(self.fs, &json_path, &env)?;
         Ok(DualWriteResult { envelope: env })
     }
 
     fn seal(&self, req: DualSealRequest) -> Result<DualWriteResult, CycleArtifactStoreError> {
         let (json_path, md_path) = paths(&req.locator);
-        let narrative = self
-            .fs
-            .read_text(&md_path)
-            .unwrap_or_default();
         let mut env = read_envelope(self.fs, &json_path)?;
         verify_state_hash(&env)?;
+        let _narrative = read_verified_narrative(self.fs, &req.locator, &md_path, &env)?;
         let state_digest = env.integrity.state_sha256.clone();
         if let Some(ref existing) = env.sealed {
             if existing.payload_sha256.as_str() == state_digest.as_str() {
@@ -306,7 +344,7 @@ impl DualArtifactStore for FsDualArtifactStore<'_> {
                 "sealed.payload_sha256 debe coincidir con integrity.state_sha256".into(),
             ));
         }
-        write_envelope_and_md(self.fs, &json_path, &md_path, &env, &narrative)?;
+        write_envelope_only(self.fs, &json_path, &env)?;
         Ok(DualWriteResult { envelope: env })
     }
 
@@ -403,7 +441,9 @@ mod tests {
     use crate::persist_ref::{PersistKind, PersistRef};
     use crate::testing::FakeArtifactFs;
     use crate::domain_computer::SeDomainComputer;
-    use sddia_core::ports::cycle_artifact_store::{ArtifactIdentity, ArtifactProducer, DualSealRequest};
+    use sddia_core::ports::cycle_artifact_store::{
+        ArtifactIdentity, ArtifactProducer, DualPatchStateRequest, DualSealRequest,
+    };
     use sddia_core::primitives::{ArtifactKind, RelRepoPath, Rfc3339Timestamp};
 
     fn sample_objectives_payload() -> Value {
@@ -617,6 +657,121 @@ mod tests {
             )
             .unwrap_err();
         assert!(matches!(err, CycleArtifactStoreError::PairIncomplete(_)));
+    }
+
+    #[test]
+    fn patch_state_does_not_rewrite_md() {
+        let fs = FakeArtifactFs::new();
+        let dir = "docs/features/exp-patch-md";
+        let loc = write_sample(&fs, dir);
+        let store = FsDualArtifactStore::new(&fs);
+        let computer = SeDomainComputer::for_kind("objectives").unwrap();
+        let (_, md_path) = paths(&loc);
+        let md_before = fs.read_text(&md_path).unwrap();
+        let snap_before = fs.snapshot();
+        store
+            .patch_state(
+                DualPatchStateRequest {
+                    locator: loc.clone(),
+                    payload: sample_objectives_payload(),
+                    producer: ArtifactProducer {
+                        agent: "t2".into(),
+                        execution_id: "e2".into(),
+                    },
+                },
+                &computer,
+            )
+            .unwrap();
+        assert_eq!(fs.read_text(&md_path).unwrap(), md_before);
+        assert_eq!(fs.snapshot().get(&md_path), snap_before.get(&md_path));
+    }
+
+    #[test]
+    fn patch_state_tampered_narrative_fails_without_json_change() {
+        let fs = FakeArtifactFs::new();
+        let dir = "docs/features/exp-patch-narr";
+        let loc = write_sample(&fs, dir);
+        let store = FsDualArtifactStore::new(&fs);
+        let computer = SeDomainComputer::for_kind("objectives").unwrap();
+        let (json_path, md_path) = paths(&loc);
+        let json_before = fs.read_text(&json_path).unwrap();
+        fs.seed(&md_path, "# tampered");
+        let err = store
+            .patch_state(
+                DualPatchStateRequest {
+                    locator: loc,
+                    payload: sample_objectives_payload(),
+                    producer: ArtifactProducer {
+                        agent: "t".into(),
+                        execution_id: "e".into(),
+                    },
+                },
+                &computer,
+            )
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            CycleArtifactStoreError::NarrativeIntegrityMismatch(_)
+        ));
+        assert_eq!(fs.read_text(&json_path).unwrap(), json_before);
+    }
+
+    #[test]
+    fn patch_state_missing_md_pair_incomplete() {
+        let fs = FakeArtifactFs::new();
+        let dir = "docs/features/exp-patch-missing";
+        let computer = SeDomainComputer::for_kind("objectives").unwrap();
+        let loc = write_sample(&fs, dir);
+        let (json_path, md_path) = paths(&loc);
+        let fs2 = FakeArtifactFs::new();
+        fs2.seed(&json_path, &fs.read_text(&json_path).unwrap());
+        let store2 = FsDualArtifactStore::new(&fs2);
+        let err = store2
+            .patch_state(
+                DualPatchStateRequest {
+                    locator: loc,
+                    payload: sample_objectives_payload(),
+                    producer: ArtifactProducer {
+                        agent: "t".into(),
+                        execution_id: "e".into(),
+                    },
+                },
+                &computer,
+            )
+            .unwrap_err();
+        assert!(matches!(err, CycleArtifactStoreError::PairIncomplete(_)));
+        assert!(!fs2.exists(&md_path));
+    }
+
+    #[test]
+    fn patch_state_tampered_state_hash_fails() {
+        let fs = FakeArtifactFs::new();
+        let dir = "docs/features/exp-patch-state";
+        let loc = write_sample(&fs, dir);
+        let store = FsDualArtifactStore::new(&fs);
+        let computer = SeDomainComputer::for_kind("objectives").unwrap();
+        let (json_path, _) = paths(&loc);
+        let mut env: ArtifactEnvelope<Value, Value> = read_envelope(&fs, &json_path).unwrap();
+        env.integrity.state_sha256 =
+            Sha256Digest::parse("sha256:0000000000000000000000000000000000000000000000000000000000000000")
+                .unwrap();
+        let mut body = serde_json::to_string_pretty(&env).unwrap();
+        body.push('\n');
+        fs.seed(&json_path, &body);
+        let err = store
+            .patch_state(
+                DualPatchStateRequest {
+                    locator: loc,
+                    payload: sample_objectives_payload(),
+                    producer: ArtifactProducer {
+                        agent: "t".into(),
+                        execution_id: "e".into(),
+                    },
+                },
+                &computer,
+            )
+            .unwrap_err();
+        assert!(matches!(err, CycleArtifactStoreError::StateIntegrityMismatch(_)));
     }
 
     #[test]
