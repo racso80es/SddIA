@@ -3,7 +3,7 @@ context:
 - quality-assurance
 - tool:sddia-audit-kit#persist
 contract: process-contract v1.5.0
-hash_signature: "sha256:7ebc16c38ad5cb5a30232a9dc7e90221d40a73f6393cddc76f13e9d212dfb737"
+hash_signature: "sha256:37966579139661aac320c8345b6ba9ec3ac07fcba16440228495c2d32fa28205"
 inputs:
 - stop_after: id de fase opcional
 - resume: boolean
@@ -28,13 +28,14 @@ phase_invocations:
 - invocations:
   - capsule: tool:sddia-audit-kit
     on_error: abort
-    stdin_json:
+    stdin_spec:
       meta:
         entityId: sddia-audit-kit
         entityKind: tool
         schemaVersion: '2.0'
       request:
-        as_of: 1970-01-01T00:00:00Z
+        as_of:
+          from_process_state: as_of_utc
         op: snapshot
         scope_paths: []
         window_days: 7
@@ -48,14 +49,17 @@ phase_invocations:
         entityKind: tool
         schemaVersion: '2.0'
       request:
-        as_of: 1970-01-01T00:00:00Z
+        as_of:
+          from_process_state: as_of_utc
         execution_id:
           from_process_input: execution_id
         narrative_md:
           from_process_input: narrative_md
+          or_workspace_file: narrative.md
         op: persist
         payload:
           from_process_input: audit_report_payload
+          or_workspace_file: audit_report_payload.json
         producer:
           agent: wave-zero-probe
           execution_id:
@@ -70,7 +74,7 @@ phases:
 - delegates_to:
   - agent:argos
   id: cognitive_audit
-  intent: Cognición read_only.
+  intent: 'Cognición read_only; escribe audit_report_payload.json y narrative.md en la raíz del workspace de ejecución.'
   name: Cognitive audit
   read_only: true
 - delegates_to:
@@ -92,3 +96,7 @@ Sonda wave-zero con las mismas tres fases que `system-deep-audit`, parametrizada
 ## Operación
 
 Invocación vía `./sddia-run.sh --process wave-zero-probe`; `phase_invocations` alimentan `tool:sddia-audit-kit#snapshot` y `#persist` con meta capsule-json-io v2.
+
+El orquestador fija `state.as_of_utc` (RFC3339 UTC) en el bootstrap del workspace; snapshot y persist usan el mismo `as_of` vía `from_process_state: as_of_utc`.
+
+Tras la fase cognitiva (Argos), Fase 3 carga `audit_report_payload.json` y `narrative.md` desde la raíz del workspace si no se pasan en `process_inputs` (`or_workspace_file`).
