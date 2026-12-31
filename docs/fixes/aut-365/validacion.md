@@ -21,34 +21,38 @@ checks:
   P7_SCOPE: APTO
   KA-TOR-01: APTO
 git_changes:
-  - SddIA/contracts/sddia.process.execution-telemetry.schema.json
-  - SddIA/sddia-io/src/execution_telemetry_build.rs
-  - SddIA/sddia-io/src/execution_telemetry_contracts.rs
-  - docs/audits/AUT-365.md
-  - docs/fixes/aut-365/
+- SddIA/contracts/sddia.process.execution-telemetry.schema.json
+- SddIA/sddia-io/src/execution_telemetry_build.rs
+- SddIA/sddia-io/src/execution_telemetry_contracts.rs
+- docs/audits/AUT-365.md
+- docs/fixes/aut-365/
 branch: fix/aut-365
 branch_name: fix/aut-365
 feature_name: aut-365
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-365
 tracker_ref: AUT-365
 pbi_ref: AUT-365
-execution_id: "12ef72dc-f4d3-4b0a-8a1f-000a4bec55c7"
+execution_id: 12ef72dc-f4d3-4b0a-8a1f-000a4bec55c7
 agent: argos
 runtime_evidence_source: prosthesis_subprocess
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "866475b9e16886721dfd9a2449fb177c"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 866475b9e16886721dfd9a2449fb177c
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-  - "PBI_FILE_NOT_MATERIALIZED: fichero PBI AUT-365 no materializado en piloto; alcance anclado en semilla y objectives.md"
-  - "PARAPHRASED_UNIT_FIXTURES_P3_P6: AUT365_P3 y AUT365_P6 conservan prefijos/tokens y ellipsis multibyte pero parafrasean el tramo final; verificado en vivo contra literales exactos del ledger 2026-12-30/31 con sddia-qa telemetry-rollup (0 UNCLASSIFIED)"
-  - "DA2_TEST_PARTIAL_PREFIX_ASSERTIONS: vacuna DA-2 ejercita ruta host, .SddIA/workspaces/ y timestamp; implementacion auditada cubre tambien ~/..., C:\\/C:/, .SddIA/telemetry/ y .SddIA/state/"
-  - "EVOL_AUTO_SEAL_PENDING_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 3 ficheros de producto; correlato de evolucion corresponde al cierre DCC"
-  - "DOCS_AUDITS_AUT365_PRESENT: docs/audits/AUT-365.md corresponde al artefacto automatico llm-interaction-audit"
-  - "COMMIT_HISTORY_TWO_COMMITS_ON_BRANCH: execution.md cita 70914cfe; HEAD actual en fix/aut-365 es c5ddecb1 (commit documental posterior de cierre T4)"
+- 'PBI_FILE_NOT_MATERIALIZED: fichero PBI AUT-365 no materializado en piloto; alcance anclado en semilla y objectives.md'
+- 'PARAPHRASED_UNIT_FIXTURES_P3_P6: AUT365_P3 y AUT365_P6 conservan prefijos/tokens y ellipsis multibyte pero parafrasean el tramo final; verificado en vivo contra literales exactos del ledger 2026-12-30/31 con sddia-qa telemetry-rollup (0 UNCLASSIFIED)'
+- 'DA2_TEST_PARTIAL_PREFIX_ASSERTIONS: vacuna DA-2 ejercita ruta host, .SddIA/workspaces/ y timestamp; implementacion auditada cubre tambien ~/..., C:\/C:/, .SddIA/telemetry/ y .SddIA/state/'
+- 'EVOL_AUTO_SEAL_PENDING_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 3 ficheros de producto; correlato de evolucion corresponde al cierre DCC'
+- 'DOCS_AUDITS_AUT365_PRESENT: docs/audits/AUT-365.md corresponde al artefacto automatico llm-interaction-audit'
+- 'COMMIT_HISTORY_TWO_COMMITS_ON_BRANCH: execution.md cita 70914cfe; HEAD actual en fix/aut-365 es c5ddecb1 (commit documental posterior de cierre T4)'
+validated_base_sha: 68b89d3d8e6ada866b6d40f403d4f9c52156c55b
+validated_head_sha: 0efbb0f9837654ab018363e62c25cffe47958982
+validated_tree_sha: 31039a6c8810eb95b6484befb53f669aa75742e1
+diff_digest: sha256:c7343b8ba12ffaabdcef1b41dbe9e51cb7aabf411ad2e8953a59585f4aa7ce03
 ---
 
 # Validación — AUT-365 (Argos / Verificación)
