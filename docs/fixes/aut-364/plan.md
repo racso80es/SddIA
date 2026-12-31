@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-364
 created: "2026-12-31"
 process: bug-fix
@@ -6,12 +7,11 @@ phase: design
 branch_name: fix/aut-364
 persist_ref: docs/fixes/aut-364
 pbi_ref: AUT-364
-execution_id: "89589e2a-25d2-413e-b53c-5f64a42aa89e"
 agent: dedalo
 spec_ref: docs/fixes/aut-364/spec.md
 status: design-ready
+execution_id: "4cc80df1-7f3f-49a8-ad30-4cb0db11e265"
 ---
-
 # Plan — AUT-364 (blueprint Tekton)
 
 Contrato: `spec.md` (D1–D8, AC-1…AC-6). Orden estricto; cada paso con evidencia real o declaración explícita de bloqueo.

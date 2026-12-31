@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-364
 created: "2026-12-31"
 process: bug-fix
@@ -7,7 +8,6 @@ branch_name: fix/aut-364
 persist_ref: docs/fixes/aut-364
 pbi_ref: AUT-364
 tracker_ref: AUT-364
-execution_id: "89589e2a-25d2-413e-b53c-5f64a42aa89e"
 priority: high
 effort_est: S
 value_class: BLINDAJE
@@ -23,8 +23,8 @@ related:
   - AUT-362
 impacts_doc: false
 dedalo_verdict: ok
+execution_id: "4cc80df1-7f3f-49a8-ad30-4cb0db11e265"
 ---
-
 # Spec — AUT-364: `usage` de fase sin `model` sellado → `by_provider_model` vacío en rollup
 
 Entrada: `objectives.md` + semilla inyectada AUT-364 + `async_inputs.json` del workspace. `PersistKind::Fix` → `docs/fixes/aut-364`.
