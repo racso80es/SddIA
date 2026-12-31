@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-366
 created: "2026-12-31"
 updated: "2026-12-31"
@@ -10,7 +11,6 @@ branch_name: feat/aut-366
 persist_ref: docs/features/aut-366
 pbi_ref: AUT-366
 tracker_ref: AUT-366
-execution_id: "94ebb9e8-3a8b-4f0e-83f5-b1fd7429c90f"
 refinement_execution_id: "ceaaf32d-88a0-432c-be00-99c3dc1e63c5"
 norm_ref: features-documentation-pattern
 value_class: OBSERVABILIDAD
@@ -19,8 +19,8 @@ priority: medium
 mayeuta_verdict: ok
 depends_on:
   - AUT-336
+execution_id: "94ebb9e8-3a8b-4f0e-83f5-b1fd7429c90f"
 ---
-
 # Objetivos — aut-366
 
 ## Misión
