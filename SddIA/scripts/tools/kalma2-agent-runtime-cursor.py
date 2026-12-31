@@ -227,7 +227,7 @@ def seal_verified_llm_attrs(
 
 
 def parse_cli_structured_stdout(stdout: str) -> dict[str, Any]:
-    """Parsea NDJSON stream-json o JSON único; devuelve {text, usage?, model?, provider?}."""
+    """Parsea NDJSON stream-json o JSON único; devuelve {text, usage?, model?, provider?} (model de result o system/init)."""
     result: dict[str, Any] = {"text": ""}
     raw = stdout or ""
     lines = [ln for ln in raw.splitlines() if ln.strip()]
@@ -255,8 +255,13 @@ def parse_cli_structured_stdout(stdout: str) -> dict[str, Any]:
 
     text_parts: list[str] = []
     terminal: dict[str, Any] | None = None
+    init_model: str | None = None
     for rec in records:
         typ = str(rec.get("type") or "").strip().lower()
+        if typ == "system" and str(rec.get("subtype") or "").strip().lower() == "init":
+            m = rec.get("model")
+            if isinstance(m, str) and m.strip():
+                init_model = m.strip()
         if typ == "assistant":
             msg = rec.get("message")
             if isinstance(msg, dict):
@@ -293,6 +298,8 @@ def parse_cli_structured_stdout(stdout: str) -> dict[str, Any]:
             v = terminal.get(attr)
             if isinstance(v, str) and v.strip():
                 result[attr] = v.strip()
+        if "model" not in result and init_model is not None:
+            result["model"] = init_model
 
     result["text"] = "\n".join(p for p in text_parts if p).strip() or raw
     return result
