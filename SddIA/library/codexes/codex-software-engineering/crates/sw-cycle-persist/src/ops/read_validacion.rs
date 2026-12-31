@@ -48,7 +48,7 @@ fn project_validacion_v2(
         .read(
             DualReadRequest {
                 locator: loc,
-                mode: ReadMode::StateOnly,
+                mode: ReadMode::Full,
             },
             &computer,
         )

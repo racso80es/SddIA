@@ -30,9 +30,14 @@ impl CheckResult {
             "APTO" | "PASS" | "OK" | "CLOSED" => Self::Apto,
             "NO_APTO" | "NO-APTO" | "FAIL" | "FAILED" => Self::NoApto,
             "OPEN" | "PENDING" => Self::Open,
-            "N/A" | "NA" | "NOT_APPLICABLE" | "NOT-APPLICABLE" | "NOT APPLICABLE" => {
-                Self::NotApplicable
-            }
+            "N/A"
+            | "NA"
+            | "NOT_APPLICABLE"
+            | "NOT-APPLICABLE"
+            | "NOT APPLICABLE"
+            | "NO_APLICABLE"
+            | "NO-APLICABLE"
+            | "NO APLICABLE" => Self::NotApplicable,
             other => Self::Other(other.to_string()),
         }
     }
@@ -161,6 +166,16 @@ non_blocking_findings:
         assert_eq!(CheckResult::parse("n/a"), CheckResult::NotApplicable);
         assert!(CheckResult::parse("N/A").is_closed());
         assert!(CheckResult::parse("NOT_APPLICABLE").is_closed());
+    }
+
+    #[test]
+    fn spanish_no_aplicable_parses_closed() {
+        assert_eq!(CheckResult::parse("NO_APLICABLE"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("no-aplicable"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("No Aplicable"), CheckResult::NotApplicable);
+        assert!(CheckResult::parse("NO_APLICABLE").is_closed());
+        assert_eq!(CheckResult::parse("NO_APTO"), CheckResult::NoApto);
+        assert!(!CheckResult::parse("NO_APTO").is_closed());
     }
 
     #[test]

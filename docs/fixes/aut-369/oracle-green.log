@@ -1,0 +1,11 @@
+AUT-369 oracle-green (host-local, rutas relativas al repo)
+
+cargo test -p sw-cycle-persist --lib RUSTFLAGS=-Dwarnings: 63 passed, 0 failed
+cargo test -p execute-process --test repo_artifact_fs: 3 passed
+cargo test -p execute-process --lib aut354_ac3_p7_line_budget: ok
+sddia-qa verify-compiled-capsules: binary_count==crate_count, stale_count=0, missing_count=0, success=true
+sddia-qa verify-contracts-parity: ok=true, errors=[]
+
+Capsulas selladas (release+debug): sw-cycle-persist, execute-process, sddia-qa, sddia-artifacts
+
+P7: sddia-core delta 0; sddia-io delta 0 B; execute-process handlers/Cargo.toml delta 0

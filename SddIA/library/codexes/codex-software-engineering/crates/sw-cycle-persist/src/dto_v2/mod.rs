@@ -46,6 +46,58 @@ mod tests {
     }
 
     #[test]
+    fn no_apto_is_not_closed_and_derived_lists_open() {
+        assert!(!CheckOutcome::NoApto {
+            reason: "x".into()
+        }
+        .is_closed());
+        let payload = validacion::ValidacionPayloadV2 {
+            feature_name: "f".into(),
+            branch: "b".into(),
+            global: validacion::GlobalVerdictV2::NoApto,
+            checks: vec![CheckV2 {
+                id: "AC-1".into(),
+                name: "n".into(),
+                outcome: CheckOutcome::NoApto {
+                    reason: "fail".into(),
+                },
+                evidence: vec![],
+            }],
+            git_changes: vec![],
+            pbi_archived: false,
+            validated_base_sha: None,
+            validated_head_sha: None,
+            validated_tree_sha: None,
+            diff_digest: None,
+            non_blocking_findings: vec![],
+        };
+        let derived = validacion::ValidacionPayloadV2::compute_derived(&payload);
+        assert!(!derived.all_closed);
+        assert_eq!(derived.open_check_ids, vec!["AC-1"]);
+    }
+
+    #[test]
+    fn evidence_artifact_rel_path_rejects_bad_and_roundtrips() {
+        use sddia_core::primitives::RelRepoPath;
+
+        let good = format!(
+            r#"{{"kind":"artifact","rel_path":"docs/fixes/x/a.log"}}"#
+        );
+        let anchor: EvidenceAnchor = serde_json::from_str(&good).unwrap();
+        match anchor {
+            EvidenceAnchor::Artifact { rel_path } => {
+                assert_eq!(rel_path.as_str(), "docs/fixes/x/a.log");
+            }
+            _ => panic!("expected artifact"),
+        }
+        for bad in [r#""/abs""#, r#""../x""#, r#""a\\b""#, r#""""#] {
+            let raw = format!(r#"{{"kind":"artifact","rel_path":{bad}}}"#);
+            assert!(serde_json::from_str::<EvidenceAnchor>(&raw).is_err());
+        }
+        let _ = RelRepoPath::parse("docs/fixes/x/a.log").unwrap();
+    }
+
+    #[test]
     fn execution_derived_counts_applied() {
         let p = ExecutionPayloadV2 {
             feature_name: "f".into(),

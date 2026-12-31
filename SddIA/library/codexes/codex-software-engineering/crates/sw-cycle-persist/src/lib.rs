@@ -1,5 +1,6 @@
 //! Dominio codex-software-engineering — persistencia documental de ciclo (MAN-60).
 
+pub mod atomic_write;
 pub mod domain_computer;
 pub mod dto_v2;
 pub mod epoch;
@@ -14,6 +15,7 @@ pub mod slots;
 pub mod testing;
 pub mod validacion_manifest;
 
+pub use atomic_write::write_bytes_atomic;
 pub use git_sha40::{GitSha40, GitSha40Error};
 pub use objectives_manifest::{CriterionEntry, ObjectivesManifest};
 pub use persist_ref::{PersistKind, PersistRef, PersistRefError};
