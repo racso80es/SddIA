@@ -1,0 +1,18 @@
+=== Ola 0 (pre-fix) test_kalma2_runtime_aut364.py ===
+FAIL: aut364_init_model_sealed_when_result_lacks_model (model None != Composer 2.5)
+FAIL: aut364_run_agent_phase_emits_sealed_pair_from_init
+FAIL: aut364_seal_never_reads_dispatch_model (docstring false positive; vacuna ajustada a cuerpo sin docstrings)
+GUARD: aut364_blank_init_model_is_ignored ok
+GUARD: aut364_no_init_keeps_lseal_without_model ok
+GUARD: aut364_result_model_wins_over_init ok
+
+=== Baseline P0 (pre-fix) ===
+Ran 10 tests in 0.009s — OK (test_kalma2_runtime_llm_usage.py)
+Ran 8 tests in 0.007s — OK (test_kalma2_runtime_aut361.py)
+Ran 27 tests in 1.306s — OK (test_kalma2_runtime_timeout.py)
+
+=== MCP sddia-qa (pre-fix, mismo commit base) ===
+run-cargo-test -p sddia-aduana --lib aut346: ok (4 passed)
+run-cargo-test -p execute-process --lib aut346: ok (4 passed)
+run-cargo-test -p sddia-telemetry-rollup --lib llm_coverage: ok (4 passed)
+verify-compiled-capsules --json: success true, stale_count 0, missing_count 0

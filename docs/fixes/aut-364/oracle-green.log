@@ -1,0 +1,11 @@
+=== Post-fix Python (host shell; MCP run_check CERBERO_DENY python3) ===
+test_kalma2_runtime_aut364.py: 6 passed
+ test_kalma2_runtime_llm_usage.py: 10 passed
+test_kalma2_runtime_aut361.py: 8 passed
+test_kalma2_runtime_timeout.py: 27 passed
+
+=== MCP sddia-qa post-fix ===
+run-cargo-test -p sddia-aduana --lib aut346: ok (4 passed; aut346_s3_does_not_copy_local_resolved_model ok)
+run-cargo-test -p execute-process --lib aut346: ok (4 passed)
+run-cargo-test -p sddia-telemetry-rollup --lib llm_coverage: ok (4 passed; aut346_mixed_provider_model_buckets ok)
+verify-compiled-capsules --json: success true, stale_count 0, missing_count 0
