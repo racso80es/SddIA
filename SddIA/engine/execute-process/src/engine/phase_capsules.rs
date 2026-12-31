@@ -1972,6 +1972,9 @@ pub fn capsule_feature_pbi_archive(
         }));
     }
     let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
+    let mut v2_archive_ready = false;
+    match sw_cycle_persist::ops::feature_pbi_archive_skip_phase(&art_fs, &persist)? { Some(skip) if skip.is_null() => {} Some(skip) => return Ok(skip), None => v2_archive_ready = true }
+    if !v2_archive_ready {
     let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
     if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {
         return Ok(json!({
@@ -2050,6 +2053,7 @@ pub fn capsule_feature_pbi_archive(
             "skipped": true,
             "reason": "pbi_archived != true",
         }));
+    }
     }
     let pbi_path = if let Some(todo) = str_field(inputs, "related_todo") {
         let p = repo.join(todo.replace('\\', "/"));

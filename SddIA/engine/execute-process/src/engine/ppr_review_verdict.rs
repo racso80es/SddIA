@@ -7,6 +7,9 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::engine::cycle_persist::{PersistRef, RepoArtifactFs};
+use sw_cycle_persist::ops::ppr_v2_apply_after_verdict;
+
 pub const FRICTION_REVIEW_VERDICT_CONTRACT: &str = "review_verdict_contract_invalid";
 
 fn str_field(v: &Value, key: &str) -> Option<String> {
@@ -93,6 +96,9 @@ pub fn materialize_validacion_after_veredicto(
     let artifact = dto.to_imprenta_artifact(&persist);
     reject_source_code_target(&artifact.target_path, &artifact.template_id)?;
     let markdown = materialize_artifact_markdown(&artifact)?;
+    if let Some(pref) = PersistRef::parse_existing(persist.trim()).ok() {
+        if let Some(phase) = ppr_v2_apply_after_verdict(&RepoArtifactFs::new(repo), &pref, &persist, &markdown, &dto.global, &dto.verdict, &dto.schema, &dto.version, &dto.checks, dto.git_changes.as_deref(), &dto.non_blocking_findings, dto.branch.clone(), inputs, state).map_err(|e| format!("{FRICTION_REVIEW_VERDICT_CONTRACT}: {e}"))? { return Ok(phase); }
+    }
     let out_path = repo.join(
         persist
             .trim()
