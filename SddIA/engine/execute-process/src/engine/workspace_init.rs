@@ -2,7 +2,7 @@
 
 use super::capsules::skill_git_invoke_for;
 use super::cycle_persist::{PersistKind, PersistRef, RepoArtifactFs};
-use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative, workspace_apply_v2_keys};
+use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, workspace_apply_v2_keys, workspace_wire_objectives_relative};
 use super::domain_profile::resolve_execution_profile;
 use super::execution_registry::resume_requested;
 use super::project_binding::{self, DeliveryMode};
@@ -911,44 +911,41 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         inputs.get("cycle_schema").and_then(|v| v.as_str()),
         env_truthy("SDDIA_CYCLE_PERSIST_V2"),
     )?;
-    let (objectives_rel, v2_keys) = if let Some(persist_dir) = abs_persist_dir {
-        if genesis == GenesisSchema::V2 {
+    let fs_root = bound
+        .as_ref()
+        .map(|b| b.project_root.as_path())
+        .unwrap_or(repo);
+    let refined_body = super::lifecycle_phase_action::strip_markdown_frontmatter(refined);
+    let (objectives_rel, v2_keys) = match workspace_wire_objectives_relative(
+        &RepoArtifactFs::new(fs_root),
+        &persist_ref,
+        genesis,
+        &objectives_body,
+        &process_label,
+        refined_body,
+        &task_name,
+        &summary,
+        execution_id_meta,
+    ) {
+        Ok(pair) => pair,
+        Err(_) if genesis == GenesisSchema::V2 => {
             return Err("V2_GENESIS_REQUIRES_PERSIST_REF".into());
         }
-        fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
-        let objectives_path = persist_dir.join("objectives.md");
-        if !objectives_path.is_file() {
-            fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
-        } else if let Some(eid) = execution_id_meta {
-            upsert_execution_id_file(&objectives_path, eid)?;
+        Err(_) if let Some(persist_dir) = abs_persist_dir => {
+            fs::create_dir_all(&persist_dir).map_err(|e| e.to_string())?;
+            let objectives_path = persist_dir.join("objectives.md");
+            if !objectives_path.is_file() {
+                fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
+            } else if let Some(eid) = execution_id_meta {
+                upsert_execution_id_file(&objectives_path, eid)?;
+            }
+            let rel = objectives_path
+                .strip_prefix(repo)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| objectives_path.to_string_lossy().into_owned());
+            (rel, None)
         }
-        let rel = objectives_path
-            .strip_prefix(repo)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| {
-                bound
-                    .as_ref()
-                    .and_then(|b| {
-                        objectives_path
-                            .strip_prefix(&b.project_root)
-                            .ok()
-                            .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    })
-                    .unwrap_or_else(|| objectives_path.to_string_lossy().into_owned())
-            });
-        (rel, None)
-    } else {
-        wire_objectives_relative(
-            &RepoArtifactFs::new(repo),
-            &PersistRef::parse_existing(&persist_ref).map_err(|e| e.to_string())?,
-            genesis,
-            &objectives_body,
-            &process_label,
-            super::lifecycle_phase_action::strip_markdown_frontmatter(refined),
-            &task_name,
-            &summary,
-            execution_id_meta,
-        )?
+        Err(e) => return Err(e),
     };
 
     let delivery_process = matches!(process_name, "feature" | "bug-fix" | "refactorization");

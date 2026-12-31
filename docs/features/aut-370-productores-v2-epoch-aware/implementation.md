@@ -30,9 +30,17 @@ agent: tekton
 - `lifecycle_phase_action` / `phase_capsules` — ramas v2 vía `lifecycle_v2_*` / `feature_pbi_archive_*`.
 - Tests: `tests/aut370_epoch_producers.rs` (fuera de P7 `walkdir_rs`).
 
-## Fix Tekton (cierre 2026-12-31)
+## Remediación Ruta 2 (2026-12-31)
 
-- `epoch_io::ppr_v2_apply_after_verdict`: cortocircuito `Ok(None)` cuando el expediente no es `V2Strict`, para no romper PPR v1 sin `execution_id`.
+1. **`epoch_io.rs`:** eliminado `census_is_v2`; `census` explícito en PPR/lifecycle; `MixedSchemaVersion` → `Err` en PPR (`FRICTION_REVIEW_VERDICT_CONTRACT`) y fail-closed en lifecycle (`forge_ready=false`, `oracles_incomplete=true`, `validacion_blocks=true`); helper `workspace_wire_objectives_relative`.
+2. **`phase_capsules.rs`:** `done_gate` / `check_linear_closure` antes de rama v1/v2 archivo.
+3. **`workspace_init.rs`:** `fs_root` = binding `project_root` o `repo`; sin bloqueo V2 por `persist_abs_opt`; fallback v1 legacy en `DD-PARSE`.
+4. **`criteria.rs`:** `parse_ac_at_line_start` + `trim_start_matches` para `**AC-n**`.
+5. **Tests:** `aut370_epoch_producers.rs` (16) + `mixed_census` / `criteria_bold` en `--lib` SWCP.
+
+## Fix Tekton (cierre previo)
+
+- `epoch_io::ppr_v2_apply_after_verdict`: `Ok(None)` solo en `V1|New`, no ante `Err(census)`.
 
 ## Barrera P7
 
@@ -44,9 +52,10 @@ agent: tekton
 | `ppr_review_verdict.rs` | 235 | 241 | +6 |
 | `lifecycle_phase_action.rs` | 829 | 837 | +8 |
 | `phase_capsules.rs` | 4227 | 4231 | +4 |
-| **Total ámbito** | **108965** | **108985** | **+20** |
+| **Total ámbito** | **108965** | **108982** | **+17** |
 
-- `aut354_ac3_p7_line_budget`: **APTO** (`108985` ≤ `109000`, `rc=0` en corrida idempotente 2026-12-31).
+- `0f8f1a26` → Ruta 2: **108985 → 108982** (Δ **−3** en `execute-process/src/`).
+- `aut354_ac3_p7_line_budget`: **APTO** (`108982` ≤ `109000`, `rc=0`).
 - Incidentes transitorios: job **43434** (`109143`, exit `101`); job **43435** (`109027`, exit enmascarado por `rg` — prohibido repetir).
 - `sddia-io/imprenta.rs` **5912 B**; `sddia-core/`, `handlers/`, `execute-process/Cargo.toml`: **0** diff vs `main`.
 

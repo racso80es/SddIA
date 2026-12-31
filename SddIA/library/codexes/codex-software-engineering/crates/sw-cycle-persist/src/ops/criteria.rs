@@ -93,11 +93,11 @@ fn parse_ac_definitoria_line(line: &str) -> Option<(String, String)> {
   if work.starts_with('|') {
     work = work.trim_start_matches('|').trim();
   }
-  let (id, sep_idx) = find_ac_token(work)?;
+  work = work.trim_start_matches(|c: char| c == '*' || c == '_');
+  let (id, sep_idx) = parse_ac_at_line_start(work)?;
   let after_id = work[sep_idx..].trim_start();
   let after_id = after_id
-    .strip_prefix(|c: char| c == '*' || c == '_')
-    .unwrap_or(after_id)
+    .trim_start_matches(|c: char| c == '*' || c == '_')
     .trim();
   let after_id = if after_id.starts_with('(') {
     after_id
@@ -141,22 +141,23 @@ fn parse_ordered_or_bullet(s: &str) -> Option<(u32, &str)> {
   None
 }
 
-fn find_ac_token(s: &str) -> Option<(String, usize)> {
-  let upper = s.to_uppercase();
-  let mut search = 0usize;
-  while let Some(pos) = upper[search..].find("AC-") {
-    let start = search + pos;
-    let rest = &s[start + 3..];
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if digits.is_empty() || digits.len() > 3 {
-      search = start + 3;
-      continue;
-    }
-        let id = s[start..start + 3 + digits.len()].to_string();
-        let end = start + 3 + digits.len();
-        return Some((id, end));
+fn parse_ac_at_line_start(s: &str) -> Option<(String, usize)> {
+  let t = s.trim_start();
+  if t.len() < 4 {
+    return None;
   }
-  None
+  let upper = t.to_uppercase();
+  if !upper.starts_with("AC-") {
+    return None;
+  }
+  let rest = &t[3..];
+  let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+  if digits.is_empty() || digits.len() > 3 {
+    return None;
+  }
+  let end = 3 + digits.len();
+  let id = t[..end].to_string();
+  Some((id, end))
 }
 
 fn is_name_separator(s: &str) -> bool {
@@ -267,5 +268,14 @@ mod tests {
     let c = extract_criteria("feature", "solo texto", "mision").unwrap();
     assert_eq!(c[0].id, "OBJ-1");
     assert_eq!(c[0].name, "mision");
+  }
+
+  #[test]
+  fn criteria_bold_ac_prefix_and_prose_mention_ignored() {
+    let refined = "**AC-1** (D4): texto\nmención AC-99 en prosa\n";
+    let c = extract_criteria("feature", refined, "seed").unwrap();
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].id, "AC-1");
+    assert!(c[0].name.contains("texto"));
   }
 }

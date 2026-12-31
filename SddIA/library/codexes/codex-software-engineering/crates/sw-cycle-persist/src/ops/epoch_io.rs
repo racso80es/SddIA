@@ -291,7 +291,8 @@ pub fn execution_oracles_state(fs: &dyn ArtifactFsPort, persist: &PersistRef) ->
             }
             Err(_) => ExecutionEpochCheck::V2IncompleteOrError,
         },
-        _ => ExecutionEpochCheck::LegacyV1,
+        Ok(ExpedienteCensus::New | ExpedienteCensus::V1) => ExecutionEpochCheck::LegacyV1,
+        Err(_) => ExecutionEpochCheck::V2IncompleteOrError,
     }
 }
 
@@ -362,10 +363,6 @@ fn outcome_from_check_value(val: &str) -> CheckOutcome {
             }
         }
     }
-}
-
-pub fn census_is_v2(fs: &dyn ArtifactFsPort, persist: &PersistRef) -> bool {
-    matches!(census(fs, persist), Ok(ExpedienteCensus::V2))
 }
 
 pub fn objectives_v2_phase_map(
@@ -579,6 +576,32 @@ pub fn wire_objectives_relative(
     Ok((rep.objectives_rel, keys))
 }
 
+/// Puente `workspace_init`: `PersistRef` relativo sobre `fs_root` (binding o repo).
+pub fn workspace_wire_objectives_relative(
+    fs: &dyn ArtifactFsPort,
+    persist_ref: &str,
+    genesis: GenesisSchema,
+    objectives_body: &str,
+    process_label: &str,
+    refined_body: &str,
+    task_name: &str,
+    summary: &str,
+    execution_id: Option<&str>,
+) -> Result<(String, Option<serde_json::Map<String, Value>>), String> {
+    let pref = PersistRef::parse_existing(persist_ref).map_err(|e| e.to_string())?;
+    wire_objectives_relative(
+        fs,
+        &pref,
+        genesis,
+        objectives_body,
+        process_label,
+        refined_body,
+        task_name,
+        summary,
+        execution_id,
+    )
+}
+
 pub fn workspace_apply_v2_keys(mut out: Value, keys: Option<serde_json::Map<String, Value>>) -> Value {
     if let (Some(obj), Some(m)) = (out.as_object_mut(), keys) {
         obj.extend(m);
@@ -610,8 +633,9 @@ pub fn ppr_v2_apply_after_verdict(
     inputs: &Value,
     state: &mut Value,
 ) -> Result<Option<Value>, String> {
-    if !census_is_v2(fs, pref) {
-        return Ok(None);
+    match census(fs, pref)? {
+        ExpedienteCensus::V1 | ExpedienteCensus::New => return Ok(None),
+        ExpedienteCensus::V2 => {}
     }
     let branch = branch_opt
         .or_else(|| runtime_str(inputs, "branch_name"))
@@ -689,8 +713,9 @@ pub fn materialize_validacion_if_v2(
     version: &str,
     verdict: &str,
 ) -> Result<Option<(Value, Value, bool)>, String> {
-    if !census_is_v2(fs, pref) {
-        return Ok(None);
+    match census(fs, pref)? {
+        ExpedienteCensus::V1 | ExpedienteCensus::New => return Ok(None),
+        ExpedienteCensus::V2 => {}
     }
     Ok(Some(ppr_v2_run(
         fs, pref, persist_ref, narrative, branch, feature_name, global, checks, git_changes,
@@ -712,7 +737,15 @@ pub fn lifecycle_if_v2(
     persist: &PersistRef,
     op: LifecycleV2Op,
 ) -> Option<bool> {
-    census_is_v2(fs, persist).then(|| lifecycle_v2(fs, persist, op))
+    match census(fs, persist) {
+        Ok(ExpedienteCensus::V2) => Some(lifecycle_v2(fs, persist, op)),
+        Ok(ExpedienteCensus::New | ExpedienteCensus::V1) => None,
+        Err(_) => Some(match op {
+            LifecycleV2Op::ForgeReady(_) => false,
+            LifecycleV2Op::OraclesIncomplete => true,
+            LifecycleV2Op::ValidacionBlocks(_) => true,
+        }),
+    }
 }
 
 pub fn ppr_v2_run(
@@ -814,6 +847,33 @@ mod tests {
         let fs = FakeArtifactFs::new();
         let persist = PersistRef::canonical(PersistKind::Feature, "aut370-new").unwrap();
         assert_eq!(census(&fs, &persist).unwrap(), ExpedienteCensus::New);
+    }
+
+    #[test]
+    fn mixed_census_err_not_v1_or_v2() {
+        let fs = FakeArtifactFs::new();
+        let persist = PersistRef::canonical(PersistKind::Feature, "aut370-mixed").unwrap();
+        let dir = persist.as_relative_path();
+        let body = "---\n---\n\n# Objetivos\n";
+        wire_objectives_relative(
+            &fs,
+            &persist,
+            GenesisSchema::V2,
+            body,
+            "feature",
+            "AC-1: uno\n",
+            "aut370-mixed",
+            "seed",
+            Some("e-mix-lib"),
+        )
+        .unwrap();
+        fs.write_text(&format!("{dir}/validacion.md"), "---\nglobal: APTO\n---\n")
+            .unwrap();
+        assert!(census(&fs, &persist).is_err());
+        assert!(matches!(
+            lifecycle_if_v2(&fs, &persist, LifecycleV2Op::ForgeReady(true)),
+            Some(false)
+        ));
     }
 
     #[test]

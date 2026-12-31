@@ -1972,45 +1972,6 @@ pub fn capsule_feature_pbi_archive(
         }));
     }
     let art_fs = super::cycle_persist::RepoArtifactFs::new(repo);
-    let mut v2_archive_ready = false;
-    match sw_cycle_persist::ops::feature_pbi_archive_skip_phase(&art_fs, &persist)? { Some(skip) if skip.is_null() => {} Some(skip) => return Ok(skip), None => v2_archive_ready = true }
-    if !v2_archive_ready {
-    let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
-    if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": "validacion.md ausente",
-        }));
-    }
-    let manifest = match super::cycle_persist::read_cycle_validacion(&art_fs, &persist) {
-        Ok(m) => m,
-        Err(_) => {
-            return Ok(json!({
-                "status": "executed",
-                "handler": "feature-pbi-archive",
-                "skipped": true,
-                "reason": "validacion.md ausente",
-            }));
-        }
-    };
-    let global_v = manifest
-        .global
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .to_uppercase();
-    if global_v != "APTO" {
-        let g = manifest.global.as_deref().unwrap_or("?");
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": format!("global={g}"),
-        }));
-    }
-
     let gate = super::done_gate::resolve_done_gate(repo, &persist_ref).unwrap_or(
         super::project_binding::DoneGate::Git,
     );
@@ -2038,22 +1999,61 @@ pub fn capsule_feature_pbi_archive(
             Err(e) => return Err(e),
         }
     }
-
-    let fm = super::cycle_persist::read_frontmatter_map(&art_fs, &val_rel)?;
-    let archived = fm.get("pbi_archived");
-    let ok_archived = matches!(archived, Some(v) if v.as_bool() == Some(true))
-        || archived
-            .and_then(|v| v.as_str())
-            .map(|s| matches!(s.to_lowercase().as_str(), "true" | "1"))
-            .unwrap_or(false);
-    if !ok_archived {
-        return Ok(json!({
-            "status": "executed",
-            "handler": "feature-pbi-archive",
-            "skipped": true,
-            "reason": "pbi_archived != true",
-        }));
-    }
+    match sw_cycle_persist::ops::feature_pbi_archive_skip_phase(&art_fs, &persist)? {
+        Some(skip) if skip.is_null() => {
+            let val_rel = super::cycle_persist::persist_file_rel(&persist, "validacion.md");
+            if !super::cycle_persist::ArtifactFsPort::exists(&art_fs, &val_rel) {
+                return Ok(json!({
+                    "status": "executed",
+                    "handler": "feature-pbi-archive",
+                    "skipped": true,
+                    "reason": "validacion.md ausente",
+                }));
+            }
+            let manifest = match super::cycle_persist::read_cycle_validacion(&art_fs, &persist) {
+                Ok(m) => m,
+                Err(_) => {
+                    return Ok(json!({
+                        "status": "executed",
+                        "handler": "feature-pbi-archive",
+                        "skipped": true,
+                        "reason": "validacion.md ausente",
+                    }));
+                }
+            };
+            let global_v = manifest
+                .global
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .to_uppercase();
+            if global_v != "APTO" {
+                let g = manifest.global.as_deref().unwrap_or("?");
+                return Ok(json!({
+                    "status": "executed",
+                    "handler": "feature-pbi-archive",
+                    "skipped": true,
+                    "reason": format!("global={g}"),
+                }));
+            }
+            let fm = super::cycle_persist::read_frontmatter_map(&art_fs, &val_rel)?;
+            let archived = fm.get("pbi_archived");
+            let ok_archived = matches!(archived, Some(v) if v.as_bool() == Some(true))
+                || archived
+                    .and_then(|v| v.as_str())
+                    .map(|s| matches!(s.to_lowercase().as_str(), "true" | "1"))
+                    .unwrap_or(false);
+            if !ok_archived {
+                return Ok(json!({
+                    "status": "executed",
+                    "handler": "feature-pbi-archive",
+                    "skipped": true,
+                    "reason": "pbi_archived != true",
+                }));
+            }
+        }
+        Some(skip) => return Ok(skip),
+        None => {}
     }
     let pbi_path = if let Some(todo) = str_field(inputs, "related_todo") {
         let p = repo.join(todo.replace('\\', "/"));
