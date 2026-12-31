@@ -1089,12 +1089,19 @@ fn execute_phase_body(
         );
         if super::agent_runtime::is_configured_for(repo, inputs) {
             let mut agent_inputs = inputs.clone();
-            super::read_only_phase_guard::prepare_read_only_phase(
+            if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
                 repo,
                 phase,
                 state,
                 &mut agent_inputs,
-            );
+            ) {
+                return json!({
+                    "phase_name": phase_name,
+                    "status": "failed",
+                    "error": msg,
+                    "error_code": "READ_ONLY_BASELINE_CAPTURE",
+                });
+            }
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
                 process_name,
@@ -1175,8 +1182,17 @@ fn execute_phase_body(
             inputs,
             &entry,
         );
-        if super::read_only_phase_guard::phase_read_only(phase) {
-            let _ = super::read_only_phase_guard::begin_read_only_snapshot(repo, state);
+        let mut ro_inputs = inputs.clone();
+        if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
+            repo,
+            phase,
+            state,
+            &mut ro_inputs,
+        ) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
         }
         super::read_only_phase_guard::fail_entry_on_read_only_violation(
             repo, phase, inputs, state, &mut entry,

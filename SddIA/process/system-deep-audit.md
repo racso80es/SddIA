@@ -11,6 +11,14 @@ inputs:
 - profile: enum red-team-security|constitutional-drift|pruning-man30|lab-meta-telemetry
 - audit_report_payload: Payload para persist (fase 3)
 - narrative_md: Markdown para persist
+input_semantics:
+  profile:
+    kind: enum
+    values:
+    - red-team-security
+    - constitutional-drift
+    - pruning-man30
+    - lab-meta-telemetry
 name: system-deep-audit
 outputs:
 - audit_report_paths: Rutas bajo .SddIA/audits/

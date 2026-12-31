@@ -1,17 +1,20 @@
 ---
 
+
 feature_name: sddia-audit-kit-genome-cerbero-r2
 process: feature
 created: "2026-12-30T22:00:00+00:00"
 branch_name: feat/sddia-audit-kit-genome-cerbero-r2
 persist_ref: docs/features/sddia-audit-kit-genome-cerbero-r2
 pbi_ref: AUT-357
-execution_id: "fa30c670-6a24-49b4-83a2-414d2d998792"
+execution_id: "5389d745-35b0-462f-bc84-0d8315963c61"
 ---
 # Implementación
 
-Genoma: `entity-manager` update en 3 acciones (inputs/outputs v1.0.1); evolution `1cc58244-aa61-473a-99cd-a61fc4dfccf5`.
+R1: genoma acciones v1.0.1; `phase_invocation_stdio`; stop_after/resume; manifest `actions`; evolution `1cc58244`.
 
-Motor: `phase_invocation_stdio` recursivo; `resolver` profile/axes + DEFAULTABLE stop_after; `read_only_phase_guard` vía git-manager + delta porcelana; `residual_runner` stop_after/resume + guarda read_only; Cerbero `target_executor_rbac` + tests seal/op vacía; `sddia-invoke` `process_name: None`; `capabilities-manifest` proyección `actions`.
+R2 (BF-1R…BF-4R): `input_semantics` en `system-deep-audit` / `wave-zero-probe` + evaluador genérico `validate_semantic_from_process_def` (0 literales proceso en `resolver.rs`); Cerbero `GRANULAR_TOOL_TABLE` + fix `resolve_policies_for_tool_invoke` (contexto proceso con solo `allowed_ops`); `read_only_phase_guard` fail-closed baseline, solo `workspace_path` (sin `.SddIA/audits/`); evolution r2 + `gate-evolution --range`.
 
-Evidencia: `oracle-green.log` (cargo --lib, cold F1+F3, gates). `validacion.md` sin edición manual.
+NB-1: `as_of` 1970 en proceso sin cambio. NB-2: diff pre-dirty read_only no implementado. NB-3: `P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0=108420`. NB-4: conteos en `oracle-green.log` vía `sddia-qa run-cargo-test`.
+
+`validacion.md` no editado manualmente (KZ-PRM-06).

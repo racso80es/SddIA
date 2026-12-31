@@ -1113,7 +1113,17 @@ fn execute_phase_body_residual(
             &mut entry,
         );
         let mut agent_inputs = inputs.clone();
-        super::read_only_phase_guard::prepare_read_only_phase(repo, phase, state, &mut agent_inputs);
+        if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
+            repo,
+            phase,
+            state,
+            &mut agent_inputs,
+        ) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
+        }
         if super::agent_runtime::is_configured() {
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
@@ -1167,7 +1177,12 @@ fn execute_phase_body_residual(
     }
 
     if super::read_only_phase_guard::phase_read_only(phase) {
-        let _ = super::read_only_phase_guard::begin_read_only_snapshot(repo, state);
+        if let Err(msg) = super::read_only_phase_guard::begin_read_only_snapshot(repo, state) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
+        }
     }
 
     if let Some(capsule_entry) =

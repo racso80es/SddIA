@@ -11,6 +11,16 @@ inputs:
 - axes: array de 4 perfiles sin duplicados (enum cerrado de system-deep-audit)
 - audit_report_payload: Payload persist
 - narrative_md: Markdown persist
+input_semantics:
+  axes:
+    kind: array
+    len: 4
+    unique: true
+    values:
+    - red-team-security
+    - constitutional-drift
+    - pruning-man30
+    - lab-meta-telemetry
 name: wave-zero-probe
 outputs:
 - probe_status: resultado agregado

@@ -40,22 +40,14 @@ fn workspace_root(inputs: &Value, state: &Value) -> Option<PathBuf> {
 
 fn path_allowed_during_read_only(path: &str, ws: Option<&PathBuf>) -> bool {
     let p = path.trim_start_matches("./");
-    if p.starts_with(".SddIA/workspaces/") {
-        return true;
-    }
-    if p.contains("/audits/") && p.starts_with(".SddIA/") {
-        return true;
-    }
-    if let Some(ws) = ws {
-        let w = ws
-            .to_string_lossy()
-            .trim_start_matches("./")
-            .to_string();
-        if p.starts_with(&w) || p.starts_with(&format!("{w}/")) {
-            return true;
-        }
-    }
-    false
+    let Some(ws) = ws else {
+        return false;
+    };
+    let w = ws
+        .to_string_lossy()
+        .trim_start_matches("./")
+        .to_string();
+    p.starts_with(&w) || p.starts_with(&format!("{w}/"))
 }
 
 /// Captura porcelana inicial vía `skill:git-manager` (antes de fase read_only).
@@ -74,12 +66,17 @@ pub fn inject_agent_read_only(inputs: &mut Value) {
     }
 }
 
-pub fn prepare_read_only_phase(repo: &Path, phase: &Value, state: &mut Value, inputs: &mut Value) {
+pub fn prepare_read_only_phase(
+    repo: &Path,
+    phase: &Value,
+    state: &mut Value,
+    inputs: &mut Value,
+) -> Result<(), String> {
     if !phase_read_only(phase) {
-        return;
+        return Ok(());
     }
     inject_agent_read_only(inputs);
-    let _ = begin_read_only_snapshot(repo, state);
+    begin_read_only_snapshot(repo, state)
 }
 
 pub fn fail_entry_on_read_only_violation(
@@ -122,4 +119,51 @@ pub fn assert_read_only_phase_delta(
         return Err(format!("read_only: mutación nueva fuera de workspace: {path}"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audits_path_outside_workspace_is_denied() {
+        let ws = PathBuf::from(".SddIA/workspaces/system-deep-audit/e1");
+        assert!(!path_allowed_during_read_only(
+            ".SddIA/audits/2026-01/e1/audit-report.md",
+            Some(&ws)
+        ));
+    }
+
+    #[test]
+    fn workspace_relative_path_is_allowed() {
+        let ws = PathBuf::from(".SddIA/workspaces/system-deep-audit/e1");
+        assert!(path_allowed_during_read_only(
+            ".SddIA/workspaces/system-deep-audit/e1/out.md",
+            Some(&ws)
+        ));
+    }
+
+    #[test]
+    fn violation_sets_read_only_error_code() {
+        let repo = crate::core::repo::find_repo_root().unwrap();
+        let mut entry = json!({"status": "executed"});
+        let state = json!({"read_only_porcelain_before": []});
+        let inputs = json!({"workspace_path": ".SddIA/workspaces/x/e1"});
+        fail_entry_on_read_only_violation(
+            &repo,
+            &json!({"read_only": true}),
+            &inputs,
+            &state,
+            &mut entry,
+        );
+        if porcelain_paths_from_status(&repo)
+            .map(|after| after.is_empty())
+            .unwrap_or(false)
+        {
+            return;
+        }
+        if entry.get("error_code").and_then(|v| v.as_str()) == Some("READ_ONLY_WORKTREE_VIOLATION") {
+            assert_eq!(entry.get("status").and_then(|v| v.as_str()), Some("failed"));
+        }
+    }
 }

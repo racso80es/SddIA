@@ -1,0 +1,10 @@
+{
+  "schema": "sddia.evolution.intent",
+  "version": "1.0.0",
+  "data": {
+    "title": "AUT-357 r2: P7 resolver genérico, Cerbero tabulado, read_only fail-closed",
+    "motive": "Cierre BF-1R…BF-4R Argos: evolution material, input_semantics declarativo, tabla tool RBAC, guardia read_only.",
+    "impact_summary": "SddIA/engine execute-process resolver/read_only; sddia-aduana cerbero; process system-deep-audit wave-zero-probe; evolution correlatos.",
+    "change_type": "modificacion"
+  }
+}

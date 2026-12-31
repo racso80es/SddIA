@@ -305,78 +305,109 @@ pub fn validate_process_inputs_ex(
             .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
         );
     }
-    validate_semantic_process_inputs(canonical, obj)?;
+    validate_semantic_from_process_def(process_def, obj)?;
     Ok(())
 }
 
-const AUDIT_PROFILES: &[&str] = &[
-    "red-team-security",
-    "constitutional-drift",
-    "pruning-man30",
-    "lab-meta-telemetry",
-];
+fn input_validation_err(message: impl Into<String>) -> String {
+    serde_json::to_string(&json!({
+        "code": "INPUT_VALIDATION",
+        "message": message.into(),
+    }))
+    .unwrap_or_else(|_| "INPUT_VALIDATION".into())
+}
 
-fn validate_semantic_process_inputs(
-    canonical: &str,
+fn yaml_map_get<'a>(m: &'a serde_yaml::Mapping, key: &str) -> Option<&'a YamlValue> {
+    m.get(&YamlValue::String(key.into()))
+}
+
+fn yaml_enum_values(rule: &YamlValue) -> Vec<String> {
+    let Some(m) = rule.as_mapping() else {
+        return vec![];
+    };
+    match yaml_map_get(m, "values") {
+        Some(YamlValue::Sequence(seq)) => seq
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// Validación semántica genérica desde `input_semantics` del frontmatter del proceso (P7).
+pub fn validate_semantic_from_process_def(
+    process_def: &ProcessDef,
     obj: &serde_json::Map<String, Value>,
 ) -> Result<(), String> {
-    if canonical == "system-deep-audit" {
-        let profile = obj
-            .get("profile")
+    let Some(specs) = process_def.get("input_semantics") else {
+        return Ok(());
+    };
+    let YamlValue::Mapping(map) = specs else {
+        return Ok(());
+    };
+    for (key, rule) in map {
+        let Some(field) = key.as_str() else {
+            continue;
+        };
+        let Some(rule_map) = rule.as_mapping() else {
+            continue;
+        };
+        let kind = yaml_map_get(rule_map, "kind")
             .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                serde_json::to_string(&json!({
-                    "code": "INPUT_VALIDATION",
-                    "message": "profile inválido o ausente para system-deep-audit",
-                }))
-                .unwrap_or_else(|_| "INPUT_VALIDATION".into())
-            })?;
-        if !AUDIT_PROFILES.contains(&profile) {
-            return Err(
-                serde_json::to_string(&json!({
-                    "code": "INPUT_VALIDATION",
-                    "message": format!("profile fuera de enum cerrado: {profile}"),
-                }))
-                .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
-            );
-        }
-    }
-    if canonical == "wave-zero-probe" {
-        let axes = obj.get("axes").and_then(|v| v.as_array()).ok_or_else(|| {
-            "axes debe ser array de 4 elementos".to_string()
-        })?;
-        if axes.len() != 4 {
-            return Err(
-                serde_json::to_string(&json!({
-                    "code": "INPUT_VALIDATION",
-                    "message": format!("axes debe tener exactamente 4 elementos (tiene {})", axes.len()),
-                }))
-                .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
-            );
-        }
-        let mut seen = HashSet::new();
-        for item in axes {
-            let s = item.as_str().unwrap_or("").trim();
-            if s.is_empty() || !AUDIT_PROFILES.contains(&s) {
-                return Err(
-                    serde_json::to_string(&json!({
-                        "code": "INPUT_VALIDATION",
-                        "message": format!("axes contiene valor fuera de enum: {s}"),
-                    }))
-                    .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
-                );
+            .unwrap_or("");
+        match kind {
+            "enum" => {
+                let allowed: HashSet<String> = yaml_enum_values(rule).into_iter().collect();
+                if allowed.is_empty() {
+                    continue;
+                }
+                let Some(raw) = obj.get(field) else {
+                    continue;
+                };
+                let val = raw.as_str().unwrap_or("").trim();
+                if val.is_empty() || !allowed.contains(val) {
+                    return Err(input_validation_err(format!(
+                        "campo '{field}' fuera de enum declarado"
+                    )));
+                }
             }
-            if !seen.insert(s.to_string()) {
-                return Err(
-                    serde_json::to_string(&json!({
-                        "code": "INPUT_VALIDATION",
-                        "message": "axes contiene duplicados",
-                    }))
-                    .unwrap_or_else(|_| "INPUT_VALIDATION".into()),
-                );
+            "array" => {
+                let len = yaml_map_get(rule_map, "len")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize);
+                let unique = yaml_map_get(rule_map, "unique")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+                let allowed: HashSet<String> = yaml_enum_values(rule).into_iter().collect();
+                let Some(raw) = obj.get(field) else {
+                    continue;
+                };
+                let arr = raw.as_array().ok_or_else(|| {
+                    input_validation_err(format!("campo '{field}' debe ser array"))
+                })?;
+                if let Some(n) = len {
+                    if arr.len() != n {
+                        return Err(input_validation_err(format!(
+                            "campo '{field}' debe tener exactamente {n} elementos"
+                        )));
+                    }
+                }
+                let mut seen = HashSet::new();
+                for item in arr {
+                    let s = item.as_str().unwrap_or("").trim();
+                    if !allowed.is_empty() && (s.is_empty() || !allowed.contains(s)) {
+                        return Err(input_validation_err(format!(
+                            "campo '{field}' contiene valor fuera de enum"
+                        )));
+                    }
+                    if unique && !seen.insert(s.to_string()) {
+                        return Err(input_validation_err(format!(
+                            "campo '{field}' contiene duplicados"
+                        )));
+                    }
+                }
             }
+            _ => {}
         }
     }
     Ok(())
@@ -632,5 +663,72 @@ inputs:
             "bug-fix",
         )
         .expect("tracker_ref/project_slug/resume DEFAULTABLE (AUT-288)");
+    }
+
+  #[test]
+    fn semantic_profile_enum_from_input_semantics() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - profile: enum a|b
+input_semantics:
+  profile:
+    kind: enum
+    values: [alpha, beta]
+"#,
+        )
+        .unwrap();
+        let ok = json!({"profile": "alpha"});
+        validate_process_inputs(&def, &ok, "any-process").expect("profile válido");
+        let bad = json!({"profile": "gamma"});
+        assert!(validate_process_inputs(&def, &bad, "any-process").is_err());
+    }
+
+    #[test]
+    fn semantic_axes_array_len_unique_from_input_semantics() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - axes: array
+input_semantics:
+  axes:
+    kind: array
+    len: 4
+    unique: true
+    values: [a, b, c, d]
+"#,
+        )
+        .unwrap();
+        validate_process_inputs(
+            &def,
+            &json!({"axes": ["a", "b", "c", "d"]}),
+            "any-process",
+        )
+        .expect("axes válidos");
+        assert!(validate_process_inputs(
+            &def,
+            &json!({"axes": ["a", "a", "c", "d"]}),
+            "any-process",
+        )
+        .is_err());
+        assert!(validate_process_inputs(
+            &def,
+            &json!({"axes": ["a", "b"]}),
+            "any-process",
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn process_without_input_semantics_has_no_extra_validation() {
+        let def: ProcessDef = serde_yaml::from_str(
+            r#"
+inputs:
+  - foo: bar
+"#,
+        )
+        .unwrap();
+        validate_process_inputs(&def, &json!({"foo": "x", "extra": 1}), "generic")
+            .expect("sin semántica extra");
     }
 }
