@@ -42,26 +42,30 @@ git_changes:
 branch: fix/aut-368
 branch_name: fix/aut-368
 feature_name: aut-368
-created: "2026-12-31"
+created: 2026-12-31
 process: bug-fix
 phase: Verificación
 persist_ref: docs/fixes/aut-368
 tracker_ref: AUT-368
 pbi_ref: AUT-368
-execution_id: "6efce64e-c991-4c2b-9f34-52bf6bcbb75f"
+execution_id: 6efce64e-c991-4c2b-9f34-52bf6bcbb75f
 agent: argos
 runtime_evidence_source: native_state
-formal_evidence_detail: "verify-process-integrity: OK"
-git_evidence_digest: "7682dd020a025b4f76e86fff3e3baa3a"
+formal_evidence_detail: 'verify-process-integrity: OK'
+git_evidence_digest: 7682dd020a025b4f76e86fff3e3baa3a
 git_manager_invoked: true
-head_sha: "728f85ceb1c0e4dc72dc1cd527bd5d8dfd0e56fb"
-merge_base: "57bf4f996baa1abe0c4c57bdc8ab58c5c97fb5b7"
+head_sha: 728f85ceb1c0e4dc72dc1cd527bd5d8dfd0e56fb
+merge_base: 57bf4f996baa1abe0c4c57bdc8ab58c5c97fb5b7
 blocking_findings: []
 non_blocking_findings:
-- "EVOLUTION_DEFERRED_TO_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED sobre los 5 ficheros bajo SddIA/ antes de delivery-close-cycle; por contrato (delivery-close-cycle v2.1.0), la fase materializar_evolution ejecuta sddia-qa evolution-write y commitea SddIA/evolution/ antes de aduana_evolution y sello_diff_validacion"
-- "PBI_FILE_NOT_MATERIALIZED: cuerpo del PBI AUT-368 no materializado en piloto (tracker.provider=linear); alcance anclado en semilla y objectives.md"
-- "RESUME_STATE_AS_OF_NOTE: state.as_of_utc es idempotente dentro de la misma corrida (or_insert_with); en reanudaciones entre invocaciones separadas que no rehidraten state en disco se genera un nuevo timestamp UTC"
-- "TRANSIENT_REFINE_TEST_PARALLELISM: en la primera ejecución de execute-process --lib falló ac_0c_creates_tracker_ref_when_missing por EOF en concurrencia; verificado en verde en aislamiento (0.13s) y en re-ejecución completa de execute-process --lib (1435 passed; 0 failed; 1 ignored)"
+- 'EVOLUTION_DEFERRED_TO_DCC: gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED sobre los 5 ficheros bajo SddIA/ antes de delivery-close-cycle; por contrato (delivery-close-cycle v2.1.0), la fase materializar_evolution ejecuta sddia-qa evolution-write y commitea SddIA/evolution/ antes de aduana_evolution y sello_diff_validacion'
+- 'PBI_FILE_NOT_MATERIALIZED: cuerpo del PBI AUT-368 no materializado en piloto (tracker.provider=linear); alcance anclado en semilla y objectives.md'
+- 'RESUME_STATE_AS_OF_NOTE: state.as_of_utc es idempotente dentro de la misma corrida (or_insert_with); en reanudaciones entre invocaciones separadas que no rehidraten state en disco se genera un nuevo timestamp UTC'
+- 'TRANSIENT_REFINE_TEST_PARALLELISM: en la primera ejecución de execute-process --lib falló ac_0c_creates_tracker_ref_when_missing por EOF en concurrencia; verificado en verde en aislamiento (0.13s) y en re-ejecución completa de execute-process --lib (1435 passed; 0 failed; 1 ignored)'
+validated_base_sha: 57bf4f996baa1abe0c4c57bdc8ab58c5c97fb5b7
+validated_head_sha: d8350ef876f688fd9066c34103322f28271d355c
+validated_tree_sha: 90349e6d1d2d8564af8fadb0db033c0a1b86de75
+diff_digest: sha256:e16428e504f6b7ef2631b6552d8f6f1d33a15664055cf1b920a886a19322c183
 ---
 
 # Validación — AUT-368 (Argos / Verificación)
