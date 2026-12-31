@@ -1,0 +1,47 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/racso/Proyectos/SddIA/SddIA/tools/wasi-poc/Cargo.toml
+workspace: /home/racso/Proyectos/SddIA/SddIA/Cargo.toml
+   Compiling execute-process v0.1.0 (/home/racso/Proyectos/SddIA/SddIA/engine/execute-process)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.02s
+     Running unittests src/lib.rs (SddIA/target/debug/deps/execute_process-4d9d3fdbdc7b540e)
+
+running 4 tests
+test engine::handlers::refine_item::run::aut366_refine_ledger::aut366_refine_ledger_skips_awaiting ... ok
+test engine::handlers::refine_item::run::aut366_refine_ledger::aut366_refine_ledger_error_fail_soft ... ok
+test engine::handlers::refine_item::run::aut366_refine_ledger::aut366_refine_ledger_failed_via_run ... ok
+test engine::handlers::refine_item::run::aut366_refine_ledger::aut366_refine_ledger_completed_seam ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1427 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (SddIA/target/debug/deps/sddia_qa-a856285fd604ff10)
+
+running 7 tests
+test execution_status::tests::aut366_refine_blocked_keeps_aut336_findings ... ok
+test execution_status::tests::aut366_non_refine_unchanged ... ok
+test execution_status::tests::aut366_refine_completed_projects_verdict_oq_brief ... ok
+test execution_status::tests::aut366_refine_running_projects_open_questions ... ok
+test execution_status::tests::aut366_refine_invalid_verdict_sentinels ... ok
+test execution_status::tests::aut366_refine_da2_sanitizes_projection ... ok
+test execution_status::tests::aut366_refine_missing_ws_sentinels ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 180 filtered out; finished in 0.00s
+
+
+## cargo test --lib -p execute-process -p sddia-qa
+test verify_compiled_capsules::tests::check_binary_freshness_detects_stale_witness_and_newer_source ... ok
+test verify_tools_index::tests::aut266_prunes_target_git_node_modules ... ok
+test verify_tools_index::tests::aut266_detects_legacy_tools_intact ... ok
+test verify_compiled_capsules::tests::path_dep_of_non_live_organ_newer_than_binary_is_stale ... ok
+test verify_capability_contracts::tests::repo_capability_contracts_pass_qa_gate ... ok
+
+test result: ok. 187 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+
+## verify-compiled-capsules
+{
+  "success": true,
+  "binary_count": 43,
+  "crate_count": 43,
+  "stale_count": 0,
+  "missing_count": 0
+}
