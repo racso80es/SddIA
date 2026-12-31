@@ -24,49 +24,53 @@ checks:
 branch: feat/aut-370-productores-v2-epoch-aware
 branch_name: feat/aut-370-productores-v2-epoch-aware
 feature_name: aut-370-productores-v2-epoch-aware
-created: "2026-12-31"
-updated: "2026-12-31"
+created: 2026-12-31
+updated: 2026-12-31
 process: feature
 phase: Verificación
 persist_ref: docs/features/aut-370-productores-v2-epoch-aware
 tracker_ref: AUT-370
 pbi_ref: AUT-370
-execution_id: "93d5ba13-b292-4d46-ac28-431c30669f86"
+execution_id: 93d5ba13-b292-4d46-ac28-431c30669f86
 agent: argos
 norm_ref: features-documentation-pattern
 evidence_source: prosthesis_subprocess
-git_evidence_digest: "f6c92bc55c46a6ba280ffb3622baec08"
-formal_evidence_detail: "verify-process-integrity: OK"
+git_evidence_digest: f6c92bc55c46a6ba280ffb3622baec08
+formal_evidence_detail: 'verify-process-integrity: OK'
 git_manager_invoked: true
 blocking_findings: []
 non_blocking_findings:
-  - "ARCHIVE_V2_PBI_ARCHIVED_ORDER_VS_SPEC: en phase_capsules.rs L1985-L1995, ArchivePreDoneGate::V2Apto { pbi_archived: false } retorna skip antes de done_gate mientras spec.md §4.5 situaba done_gate antes; fail-closed acorde a L-ARCHIVE-SEED en PBI-4b y sin impacto en V1ReadOnly ni DoneGate::Git."
-  - "CRITERIA_DOT_SEPARATOR_TRIM: en sw-cycle-persist/src/ops/criteria.rs L109-L111, is_name_separator admite '.' (AC-1. Detalle) pero trim_start_matches en name_part omite '.', conservando el punto inicial en name; id y determinismo intactos."
-  - "TEST_REENTRY_V1_WITH_OPTIN_SINGLE_PASS: en tests/aut370_epoch_producers.rs, reentry_v1_with_optin_stays_v1 invoca solo GenesisSchema::V1 sin segunda pasada con GenesisSchema::V2; el codigo productivo (materialize_objectives_epoch_aware) auditado conserva V1ReadOnly ante opt-in v2."
-  - "TEST_ARCHIVE_V2_FALSE_VS_MD_TRUE_SEAM: archive_v2_reads_pbi_archived_from_json_after_done_gate ejercita pbi_archived=true en JSON y no el caso cruzado JSON false vs frontmatter true; auditado por lectura directa en phase_capsules.rs L1985-L2040 (read_frontmatter_map restringido a LegacyV1)."
-  - "EVOL_AUTO_SEAL_PENDING_DCC: sddia-qa gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 9 ficheros productivos del diff; el registro de evolucion corresponde al cierre DCC."
-  - "DOCS_AUDITS_AUT370_PRESENT: docs/audits/AUT-370.md corresponde al artefacto automatico llm-interaction-audit."
-  - "OBSERVATIONAL_AUT367_TELEMETRY: consulta solo lectura de telemetry-rollup (2026-12-31) mantiene memory_usage.useful_hit_rate=0.0 (query_attempts=5, inject_count=5) y memory-store-status reporta memory_atoms.lance=626 filas (gemini-embedding-001 homogeneo, sin purga)."
+- 'ARCHIVE_V2_PBI_ARCHIVED_ORDER_VS_SPEC: en phase_capsules.rs L1985-L1995, ArchivePreDoneGate::V2Apto { pbi_archived: false } retorna skip antes de done_gate mientras spec.md §4.5 situaba done_gate antes; fail-closed acorde a L-ARCHIVE-SEED en PBI-4b y sin impacto en V1ReadOnly ni DoneGate::Git.'
+- 'CRITERIA_DOT_SEPARATOR_TRIM: en sw-cycle-persist/src/ops/criteria.rs L109-L111, is_name_separator admite ''.'' (AC-1. Detalle) pero trim_start_matches en name_part omite ''.'', conservando el punto inicial en name; id y determinismo intactos.'
+- 'TEST_REENTRY_V1_WITH_OPTIN_SINGLE_PASS: en tests/aut370_epoch_producers.rs, reentry_v1_with_optin_stays_v1 invoca solo GenesisSchema::V1 sin segunda pasada con GenesisSchema::V2; el codigo productivo (materialize_objectives_epoch_aware) auditado conserva V1ReadOnly ante opt-in v2.'
+- 'TEST_ARCHIVE_V2_FALSE_VS_MD_TRUE_SEAM: archive_v2_reads_pbi_archived_from_json_after_done_gate ejercita pbi_archived=true en JSON y no el caso cruzado JSON false vs frontmatter true; auditado por lectura directa en phase_capsules.rs L1985-L2040 (read_frontmatter_map restringido a LegacyV1).'
+- 'EVOL_AUTO_SEAL_PENDING_DCC: sddia-qa gate-evolution --range reporta EVOL_MATERIAL_UNREGISTERED en los 9 ficheros productivos del diff; el registro de evolucion corresponde al cierre DCC.'
+- 'DOCS_AUDITS_AUT370_PRESENT: docs/audits/AUT-370.md corresponde al artefacto automatico llm-interaction-audit.'
+- 'OBSERVATIONAL_AUT367_TELEMETRY: consulta solo lectura de telemetry-rollup (2026-12-31) mantiene memory_usage.useful_hit_rate=0.0 (query_attempts=5, inject_count=5) y memory-store-status reporta memory_atoms.lance=626 filas (gemini-embedding-001 homogeneo, sin purga).'
 oracle_evidence:
-  AC-1: "sw-cycle-persist --lib 73/73 ok (criteria_*, optin_precedence_input_over_env); aut370_epoch_producers genesis_*/reentry_*/workspace_wire_*/v1_* verdes en vivo via sddia-qa run-cargo-test"
-  AC-2: "ppr_v1_uses_imprenta_unchanged, ppr_v2_writes_dual_pair_and_reads_back, ppr_mixed_is_err_with_friction, ppr_v2_rejects_windows_git_changes_and_missing_execution_id verdes en vivo; sddia-io/src/imprenta.rs 0 B diff"
-  AC-3: "lifecycle_v2_forge_ready_from_execution_json, lifecycle_v2_delivery_gate_from_validacion_json, lifecycle_v2_mixed_fail_closed, archive_v2_reads_pbi_archived_from_json_after_done_gate, archive_mixed_is_err verdes en vivo"
-  AC-4: "genesis_without_optin_is_v1_byte_identical, parse_existing_*, mixed_is_err_workspace_materialize, workspace_mixed_propagates_not_v2_genesis_err y 1433/1433 execute-process --lib verdes en vivo"
-  AC-5: "sddia-qa run-cargo-test en vivo: execute-process --lib 1433/1433, sw-cycle-persist --lib 73/73, sddia-qa --lib 187/187, aut370_epoch_producers 22/22; verify-contracts-parity ok=true (19 schemas, 0 errors)"
-  AC-6: "sddia-qa verify-compiled-capsules --json en vivo: success=true, binary_count=43, crate_count=43, stale_count=0, missing_count=0, profiles_checked=[release, debug]"
-  AC-7: "gate-evolution --range confirma 9 ficheros productivos (0 en sddia-core/, 0 en sddia-io/, 0 en Cargo.toml, 0 en handlers/); aut354_ac3_p7_line_budget ok en vivo (108967 <= 109000); 0 rutas absolutas de host DA-2"
+  AC-1: sw-cycle-persist --lib 73/73 ok (criteria_*, optin_precedence_input_over_env); aut370_epoch_producers genesis_*/reentry_*/workspace_wire_*/v1_* verdes en vivo via sddia-qa run-cargo-test
+  AC-2: ppr_v1_uses_imprenta_unchanged, ppr_v2_writes_dual_pair_and_reads_back, ppr_mixed_is_err_with_friction, ppr_v2_rejects_windows_git_changes_and_missing_execution_id verdes en vivo; sddia-io/src/imprenta.rs 0 B diff
+  AC-3: lifecycle_v2_forge_ready_from_execution_json, lifecycle_v2_delivery_gate_from_validacion_json, lifecycle_v2_mixed_fail_closed, archive_v2_reads_pbi_archived_from_json_after_done_gate, archive_mixed_is_err verdes en vivo
+  AC-4: genesis_without_optin_is_v1_byte_identical, parse_existing_*, mixed_is_err_workspace_materialize, workspace_mixed_propagates_not_v2_genesis_err y 1433/1433 execute-process --lib verdes en vivo
+  AC-5: 'sddia-qa run-cargo-test en vivo: execute-process --lib 1433/1433, sw-cycle-persist --lib 73/73, sddia-qa --lib 187/187, aut370_epoch_producers 22/22; verify-contracts-parity ok=true (19 schemas, 0 errors)'
+  AC-6: 'sddia-qa verify-compiled-capsules --json en vivo: success=true, binary_count=43, crate_count=43, stale_count=0, missing_count=0, profiles_checked=[release, debug]'
+  AC-7: gate-evolution --range confirma 9 ficheros productivos (0 en sddia-core/, 0 en sddia-io/, 0 en Cargo.toml, 0 en handlers/); aut354_ac3_p7_line_budget ok en vivo (108967 <= 109000); 0 rutas absolutas de host DA-2
 git_changes:
-  - SddIA/engine/execute-process/src/engine/cycle_persist/mod.rs
-  - SddIA/engine/execute-process/src/engine/lifecycle_phase_action.rs
-  - SddIA/engine/execute-process/src/engine/phase_capsules.rs
-  - SddIA/engine/execute-process/src/engine/ppr_review_verdict.rs
-  - SddIA/engine/execute-process/src/engine/workspace_init.rs
-  - SddIA/engine/execute-process/tests/aut370_epoch_producers.rs
-  - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/criteria.rs
-  - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/epoch_io.rs
-  - SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/mod.rs
-  - docs/audits/AUT-370.md
-  - docs/features/aut-370-productores-v2-epoch-aware/
+- SddIA/engine/execute-process/src/engine/cycle_persist/mod.rs
+- SddIA/engine/execute-process/src/engine/lifecycle_phase_action.rs
+- SddIA/engine/execute-process/src/engine/phase_capsules.rs
+- SddIA/engine/execute-process/src/engine/ppr_review_verdict.rs
+- SddIA/engine/execute-process/src/engine/workspace_init.rs
+- SddIA/engine/execute-process/tests/aut370_epoch_producers.rs
+- SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/criteria.rs
+- SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/epoch_io.rs
+- SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/mod.rs
+- docs/audits/AUT-370.md
+- docs/features/aut-370-productores-v2-epoch-aware/
+validated_base_sha: 65472d3860f9e572728763152bee86e01ceb840c
+validated_head_sha: 976026c1f1d76dcc5a05a1688f0ee5a8ca2080e0
+validated_tree_sha: 377383778914b21866b3e4c633a7a5b87d116413
+diff_digest: sha256:aabf6cbd1941d27eef5780d8f4eadf390b6cd13b37be113390fa2d7074cdb907
 ---
 
 # Validación Argos — AUT-370 (`feat/aut-370-productores-v2-epoch-aware`)
