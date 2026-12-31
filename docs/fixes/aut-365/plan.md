@@ -25,7 +25,7 @@ phases:
     status: done
   - id: T4
     name: Rebuild consumidores y bitácora
-    status: in_progress
+    status: done
 ---
 
 # Plan — AUT-365

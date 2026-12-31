@@ -9,4 +9,4 @@ agent: tekton
 
 # Ejecución — AUT-365
 
-Fase **Ejecución** (Tekton): implementación post-Dedalo en host; restauración de `execution_telemetry_contracts.rs` tras truncado del runtime headless; tests `aut365_` y regresión `sddia-io --lib` verdes; rebuild consumidores KA-TOR-01 y sello multiperfil pendiente de acuse DCC.
+Tekton completó T1–T4: parche en `sddia-io` + schema, tests `aut365_` y regresión `sddia-io --lib` verdes, rebuild 40 consumidores stale (release/debug), sello multiperfil y KA-TOR-01 final `stale_count: 0`. Commit `70914cfe` en `fix/aut-365`. Reanudación del proceso para Verificación Argos y DCC.
