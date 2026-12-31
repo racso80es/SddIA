@@ -170,7 +170,8 @@ fn commit_summary_root_commit_inner_failure() {
             json!({"ref": "HEAD", "max_files": 30, "max_subject_chars": 200}),
         ),
     );
-    assert_eq!(code, 0, "envelope always 0 on emit_success: {body}");
+    assert_ne!(code, 0, "git_exit debe propagar código OS: {body}");
+    assert_eq!(body.get("success").and_then(|v| v.as_bool()), Some(false), "{body}");
     let inner = body.pointer("/result/success").and_then(|v| v.as_bool());
     assert_eq!(inner, Some(false), "{body}");
     let _ = fs::remove_dir_all(&repo);
