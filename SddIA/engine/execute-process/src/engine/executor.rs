@@ -1088,12 +1088,26 @@ fn execute_phase_body(
             &mut entry,
         );
         if super::agent_runtime::is_configured_for(repo, inputs) {
+            let mut agent_inputs = inputs.clone();
+            if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
+                repo,
+                phase,
+                state,
+                &mut agent_inputs,
+            ) {
+                return json!({
+                    "phase_name": phase_name,
+                    "status": "failed",
+                    "error": msg,
+                    "error_code": "READ_ONLY_BASELINE_CAPTURE",
+                });
+            }
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
                 process_name,
                 phase_name,
                 &delegates,
-                inputs,
+                &agent_inputs,
                 state,
                 resolved_bindings
                     .first()
@@ -1142,6 +1156,13 @@ fn execute_phase_body(
                 inputs,
                 &agent_entry,
             );
+            super::read_only_phase_guard::fail_entry_on_read_only_violation(
+                repo,
+                phase,
+                inputs,
+                state,
+                &mut agent_entry,
+            );
             return agent_entry;
         }
         entry["status"] = json!("simulated");
@@ -1160,6 +1181,21 @@ fn execute_phase_body(
             phase_id_of(phase).unwrap_or(phase_name),
             inputs,
             &entry,
+        );
+        let mut ro_inputs = inputs.clone();
+        if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
+            repo,
+            phase,
+            state,
+            &mut ro_inputs,
+        ) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
+        }
+        super::read_only_phase_guard::fail_entry_on_read_only_violation(
+            repo, phase, inputs, state, &mut entry,
         );
         return entry;
     }

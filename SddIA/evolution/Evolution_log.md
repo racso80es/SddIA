@@ -9,6 +9,8 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `336ba5cb-1e87-47d9-ba24-ad8425deb804` | 2026-12-31 | AUT-357 r2: P7 resolver genérico, Cerbero tabulado, read_only fail-closed — Cierre BF-1R…BF-4R Argos: evolution material, input_semantics declarativo, tabla tool RBAC, guardia read_only. | CANONICO | `SddIA/evolution/336ba5cb-1e87-47d9-ba24-ad8425deb804.md` |
+| `1cc58244-aa61-473a-99cd-a61fc4dfccf5` | 2026-12-30 | AUT-357: genoma auditoría (3 acciones + 2 procesos) y remediación Cerbero R2 — Alta declarativa audit-kit en genoma SddIA y cierre BF-1 evolution para entidades UUID de system-deep-audit / wave-zero-probe. | CANONICO | `SddIA/evolution/1cc58244-aa61-473a-99cd-a61fc4dfccf5.md` |
 | `04c03dc2-c19f-400b-bd87-aa66d4cca4f7` | 2026-12-30 | feat/sddia-audit-kit — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/04c03dc2-c19f-400b-bd87-aa66d4cca4f7.md` |
 | `0785e9bb-844e-499f-a814-01daaa39296b` | 2026-12-30 | fix/aut-363 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/0785e9bb-844e-499f-a814-01daaa39296b.md` |
 | `7119dd13-7d71-45d3-952b-b51fabe524fb` | 2026-12-30 | feat/sddia-audit-contracts — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/7119dd13-7d71-45d3-952b-b51fabe524fb.md` |

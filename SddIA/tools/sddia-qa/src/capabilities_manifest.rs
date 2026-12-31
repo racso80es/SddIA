@@ -758,6 +758,77 @@ fn rel_under_repo(repo: &Path, path: &Path) -> Option<String> {
 }
 
 /// Procesos RO: `process_search_roots` (domain → core), dedupe por `name`, orden `(name, rel)`.
+fn collect_actions_ro(repo: &Path) -> Vec<Value> {
+    let Ok(cfg) = load_paths_config(repo) else {
+        return Vec::new();
+    };
+    let Some(rel_raw) = cfg
+        .get("directories")
+        .and_then(|d| d.get("actions"))
+        .and_then(Value::as_str)
+    else {
+        return Vec::new();
+    };
+    let root = repo.join(rel_clean(rel_raw));
+    if !root.is_dir() {
+        return Vec::new();
+    }
+    let mut seen = BTreeSet::new();
+    let mut rows = Vec::new();
+    let mut files = Vec::new();
+    if let Ok(rd) = fs::read_dir(&root) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) == Some("md") {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    for path in files {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        if stem.is_empty() || stem == "index" || stem == "actions-contract" {
+            continue;
+        }
+        let fm = match load_frontmatter_yaml(&path) {
+            Ok(fm) => fm,
+            Err(_) => continue,
+        };
+        let fm_name = fm.get("name").and_then(YamlValue::as_str).map(str::trim);
+        let name = match fm_name {
+            Some(token) if is_relative_token(token) => token.to_string(),
+            _ => stem.to_string(),
+        };
+        if !is_relative_token(&name) || !seen.insert(name.clone()) {
+            continue;
+        }
+        let Some(rel) = rel_under_repo(repo, &path) else {
+            seen.remove(&name);
+            continue;
+        };
+        let contract = fm
+            .get("contract")
+            .and_then(YamlValue::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        let contract = summary_da2(contract);
+        rows.push(json!({
+            "name": name,
+            "contract": contract,
+            "inputs": io_list(fm.get("inputs")),
+            "outputs": io_list(fm.get("outputs")),
+            "rel": rel,
+        }));
+    }
+    rows.sort_by(|left, right| {
+        let ln = left["name"].as_str().unwrap_or("");
+        let rn = right["name"].as_str().unwrap_or("");
+        ln.cmp(rn)
+            .then_with(|| left["rel"].as_str().unwrap_or("").cmp(right["rel"].as_str().unwrap_or("")))
+    });
+    rows
+}
+
 fn collect_processes_ro(repo: &Path) -> Vec<Value> {
     let Ok(roots) = process_search_roots(repo) else {
         return Vec::new();
@@ -910,6 +981,7 @@ pub fn collect_manifest(repo: &Path) -> Result<Value, String> {
         },
         "qa_commands": commands,
         "processes": collect_processes_ro(repo),
+        "actions": collect_actions_ro(repo),
         "contracts": contracts_of(repo, &cfg),
         "dynamic_asset": {
             "descriptor": "dynamic_asset/1.0",

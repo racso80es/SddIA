@@ -77,6 +77,8 @@ pub mod telemetry_reactive;
 pub mod append_mayeuta_hypothesis;
 pub mod handlers;
 pub mod phase_capsules;
+pub mod phase_invocation_stdio;
+pub mod read_only_phase_guard;
 pub mod phase_terminal;
 pub mod policy_validator;
 pub mod process_signals;

@@ -15,8 +15,35 @@ use uuid::Uuid;
 
 const SKIP_ENV: &str = "SDDIA_LAB_SKIP_CAPABILITY_DI";
 const PERSIST_PROVIDER: &str = "tool:sw-cycle-persist";
-const PERSIST_OP_PREFIX: &str = "tool:sw-cycle-persist#";
+const AUDIT_KIT_PROVIDER: &str = "tool:sddia-audit-kit";
+
+struct GranularToolRbac {
+    slug: &'static str,
+    provider: &'static str,
+    op_prefix: &'static str,
+    allowed_ops_map_key: &'static str,
+}
+
+const GRANULAR_TOOL_TABLE: &[GranularToolRbac] = &[
+    GranularToolRbac {
+        slug: "sw-cycle-persist",
+        provider: PERSIST_PROVIDER,
+        op_prefix: "tool:sw-cycle-persist#",
+        allowed_ops_map_key: "sw-cycle-persist",
+    },
+    GranularToolRbac {
+        slug: "sddia-audit-kit",
+        provider: AUDIT_KIT_PROVIDER,
+        op_prefix: "tool:sddia-audit-kit#",
+        allowed_ops_map_key: "sddia-audit-kit",
+    },
+];
+
+fn granular_tool_entry(tool_name: &str) -> Option<&'static GranularToolRbac> {
+    GRANULAR_TOOL_TABLE.iter().find(|e| e.slug == tool_name)
+}
 const ORDINARY_CONTEXT: &str = "filesystem-ops";
+const QA_CONTEXT: &str = "quality-assurance";
 
 const ORDINARY_OPS: &[&str] = &[
     "read",
@@ -35,6 +62,7 @@ pub enum CerberoDiCode {
     EntityRevoked,
     ConfigError,
     CapsuleKindMismatch,
+    QuotaExceeded,
 }
 
 impl CerberoDiCode {
@@ -44,6 +72,7 @@ impl CerberoDiCode {
             Self::EntityRevoked => "CERBERO_ENTITY_REVOKED",
             Self::ConfigError => "CERBERO_CONFIG_ERROR",
             Self::CapsuleKindMismatch => "CERBERO_CAPSULE_KIND_MISMATCH",
+            Self::QuotaExceeded => "PROVIDER_QUOTA_EXCEEDED",
         }
     }
 }
@@ -201,10 +230,15 @@ pub fn resolve_requester_policies(process_def: &ProcessDef, process_inputs: &Val
     vec![]
 }
 
+fn is_tool_op_grant_token(p: &str) -> bool {
+    let t = p.trim();
+    t.starts_with("tool:") && t.contains('#')
+}
+
 fn persist_policies_for_context(requester_policies: &[String]) -> Vec<String> {
     requester_policies
         .iter()
-        .filter(|p| !p.starts_with(PERSIST_OP_PREFIX))
+        .filter(|p| !is_tool_op_grant_token(p))
         .cloned()
         .collect()
 }
@@ -226,12 +260,12 @@ fn provider_allowed_for_requester(
     provider_contexts.iter().any(|c| allowed.contains(c))
 }
 
-fn normalize_persist_op_token(raw: &str) -> Option<String> {
+fn normalize_tool_op_token(prefix: &str, raw: &str) -> Option<String> {
     let t = raw.trim();
     if t.is_empty() {
         return None;
     }
-    if let Some(rest) = t.strip_prefix(PERSIST_OP_PREFIX) {
+    if let Some(rest) = t.strip_prefix(prefix) {
         let op = rest.trim();
         if op.is_empty() {
             None
@@ -245,18 +279,29 @@ fn normalize_persist_op_token(raw: &str) -> Option<String> {
     }
 }
 
-fn collect_ops_from_array(out: &mut HashSet<String>, arr: &[Value]) {
+fn normalize_granular_op_token(entry: &GranularToolRbac, raw: &str) -> Option<String> {
+    normalize_tool_op_token(entry.op_prefix, raw)
+}
+
+fn collect_ops_from_array(
+    out: &mut HashSet<String>,
+    entry: &GranularToolRbac,
+    arr: &[Value],
+) {
     for item in arr {
         if let Some(s) = item.as_str() {
-            if let Some(op) = normalize_persist_op_token(s) {
+            if let Some(op) = normalize_granular_op_token(entry, s) {
                 out.insert(op);
+            } else if entry.slug == "sddia-audit-kit" && !s.contains('#') && !s.trim().is_empty() {
+                out.insert(s.trim().to_string());
             }
         }
     }
 }
 
 /// Recolecta grants de operación de `sw-cycle-persist` (lista, mapa o token `#op`).
-pub fn collect_persist_op_grants(
+fn collect_granular_tool_op_grants(
+    entry: &GranularToolRbac,
     process_inputs: &Value,
     requester_policies: &[String],
 ) -> HashSet<String> {
@@ -266,10 +311,13 @@ pub fn collect_persist_op_grants(
         .and_then(|v| v.get("allowed_ops"))
     {
         if let Some(arr) = allowed_ops.as_array() {
-            collect_ops_from_array(&mut out, arr);
+            collect_ops_from_array(&mut out, entry, arr);
         } else if let Some(map) = allowed_ops.as_object() {
-            if let Some(arr) = map.get("sw-cycle-persist").and_then(|v| v.as_array()) {
-                collect_ops_from_array(&mut out, arr);
+            if let Some(arr) = map
+                .get(entry.allowed_ops_map_key)
+                .and_then(|v| v.as_array())
+            {
+                collect_ops_from_array(&mut out, entry, arr);
             }
         }
     }
@@ -280,8 +328,8 @@ pub fn collect_persist_op_grants(
     {
         for item in arr {
             if let Some(s) = item.as_str() {
-                if s.trim().starts_with(PERSIST_OP_PREFIX) {
-                    if let Some(op) = normalize_persist_op_token(s) {
+                if s.trim().starts_with(entry.op_prefix) {
+                    if let Some(op) = normalize_granular_op_token(entry, s) {
                         out.insert(op);
                     }
                 }
@@ -289,8 +337,8 @@ pub fn collect_persist_op_grants(
         }
     }
     for policy in requester_policies {
-        if policy.trim().starts_with(PERSIST_OP_PREFIX) {
-            if let Some(op) = normalize_persist_op_token(policy) {
+        if policy.trim().starts_with(entry.op_prefix) {
+            if let Some(op) = normalize_granular_op_token(entry, policy) {
                 out.insert(op);
             }
         }
@@ -298,13 +346,46 @@ pub fn collect_persist_op_grants(
     out
 }
 
-fn persist_deny(op: &str, cause: &str) -> CerberoDiError {
+pub fn collect_persist_op_grants(
+    process_inputs: &Value,
+    requester_policies: &[String],
+) -> HashSet<String> {
+    collect_granular_tool_op_grants(
+        granular_tool_entry("sw-cycle-persist").expect("table"),
+        process_inputs,
+        requester_policies,
+    )
+}
+
+/// Grants de operación para `tool:sddia-audit-kit` (tokens `#op` y mapa allowed_ops).
+pub fn collect_audit_kit_op_grants(
+    process_inputs: &Value,
+    requester_policies: &[String],
+) -> HashSet<String> {
+    collect_granular_tool_op_grants(
+        granular_tool_entry("sddia-audit-kit").expect("table"),
+        process_inputs,
+        requester_policies,
+    )
+}
+
+fn tool_op_deny(provider: &str, op: &str, cause: &str) -> CerberoDiError {
     CerberoDiError {
         code: CerberoDiCode::RbacDenied,
-        message: format!(
-            "RBAC deny: provider '{PERSIST_PROVIDER}' op='{op}' cause={cause}"
-        ),
+        message: format!("RBAC deny: provider '{provider}' op='{op}' cause={cause}"),
     }
+}
+
+fn persist_deny(op: &str, cause: &str) -> CerberoDiError {
+    tool_op_deny(PERSIST_PROVIDER, op, cause)
+}
+
+fn audit_kit_deny(op: &str, cause: &str) -> CerberoDiError {
+    tool_op_deny(AUDIT_KIT_PROVIDER, op, cause)
+}
+
+fn has_qa_permission(requester_policies: &[String]) -> bool {
+    requester_policies.iter().any(|p| p == QA_CONTEXT)
 }
 
 fn has_ordinary_persist_permission(requester_policies: &[String]) -> bool {
@@ -342,6 +423,116 @@ pub fn authorize_persist_operation(
     Err(persist_deny(op, "unknown-op"))
 }
 
+/// Autoriza `tool:sddia-audit-kit` por operación (R2). Fail-closed.
+pub fn authorize_audit_kit_operation(
+    requester_policies: &[String],
+    op_grants: &HashSet<String>,
+    op: &str,
+) -> Result<(), CerberoDiError> {
+    let op = op.trim();
+    if op.is_empty() {
+        return Err(audit_kit_deny(op, "unknown-op"));
+    }
+    if !has_qa_permission(requester_policies) {
+        return Err(audit_kit_deny(op, "qa-context-missing"));
+    }
+    match op {
+        "snapshot" => Ok(()),
+        "persist" => {
+            if op_grants.contains("persist")
+                || requester_policies
+                    .iter()
+                    .any(|p| p.trim() == "tool:sddia-audit-kit#persist")
+            {
+                Ok(())
+            } else {
+                Err(audit_kit_deny(op, "persist-grant-missing"))
+            }
+        }
+        "seal" | _ => Err(audit_kit_deny(op, "unknown-op")),
+    }
+}
+
+fn resolve_policies_for_tool_invoke(
+    repo: &Path,
+    payload: &Value,
+    process_name: Option<&str>,
+    op: &str,
+    provider: &str,
+) -> Result<Vec<String>, CerberoDiError> {
+    let process_inputs = persist_inputs_from_payload(payload);
+    let policies = if let Some(name) = process_name.filter(|s| !s.trim().is_empty()) {
+        match ports::ports().load_process_def(repo, name) {
+            Ok((_, def, _)) => resolve_requester_policies(&def, &process_inputs),
+            Err(e) => {
+                if process_inputs.get("target_executor_rbac").is_some() {
+                    resolve_requester_policies(&ProcessDef::new(), &process_inputs)
+                } else {
+                    return Err(tool_op_deny(
+                        provider,
+                        op,
+                        &format!("ordinary-missing ({e})"),
+                    ));
+                }
+            }
+        }
+    } else if process_inputs.get("target_executor_rbac").is_some() {
+        resolve_requester_policies(&ProcessDef::new(), &process_inputs)
+    } else {
+        return Err(tool_op_deny(provider, op, "ordinary-missing"));
+    };
+    if policies.is_empty() {
+        return Err(tool_op_deny(provider, op, "ordinary-missing"));
+    }
+    Ok(policies)
+}
+
+fn authorize_granular_op(
+    entry: &GranularToolRbac,
+    requester_policies: &[String],
+    op_grants: &HashSet<String>,
+    op: &str,
+) -> Result<(), CerberoDiError> {
+    match entry.slug {
+        "sw-cycle-persist" => authorize_persist_operation(requester_policies, op_grants, op),
+        "sddia-audit-kit" => authorize_audit_kit_operation(requester_policies, op_grants, op),
+        _ => Ok(()),
+    }
+}
+
+/// Gate invoke-time unificado para tools con RBAC granular (tabla `tool:<slug>`).
+pub fn authorize_granular_tool_invoke(
+    repo: &Path,
+    tool_name: &str,
+    payload: &Value,
+    process_name: Option<&str>,
+) -> Result<(), CerberoDiError> {
+    let Some(entry) = granular_tool_entry(tool_name) else {
+        return Ok(());
+    };
+    let op = extract_persist_op(payload);
+    let policies =
+        resolve_policies_for_tool_invoke(repo, payload, process_name, &op, entry.provider)?;
+    let process_inputs = persist_inputs_from_payload(payload);
+    let grants = collect_granular_tool_op_grants(entry, &process_inputs, &policies);
+    authorize_granular_op(entry, &policies, &grants, &op)
+}
+
+/// Fail-closed explícito ante señal de cuota del proveedor (Cerbero / runtime).
+pub fn deny_on_provider_quota_exceeded(signal: &str) -> Result<(), CerberoDiError> {
+    let t = signal.trim();
+    if t.eq_ignore_ascii_case("quota_exceeded")
+        || t.eq_ignore_ascii_case("rate_limited")
+        || t == "PROVIDER_QUOTA_EXCEEDED"
+    {
+        return Err(CerberoDiError {
+            code: CerberoDiCode::QuotaExceeded,
+            message: "provider quota exceeded (fail-closed)".into(),
+        });
+    }
+    Ok(())
+}
+
 pub fn extract_persist_op(payload: &Value) -> String {
     payload
         .get("request")
@@ -366,30 +557,7 @@ pub fn authorize_persist_invoke(
     payload: &Value,
     process_name: Option<&str>,
 ) -> Result<(), CerberoDiError> {
-    let op = extract_persist_op(payload);
-    let process_inputs = persist_inputs_from_payload(payload);
-    let policies = if let Some(name) = process_name.filter(|s| !s.trim().is_empty()) {
-        match ports::ports().load_process_def(repo, name) {
-            Ok((_, def, _)) => resolve_requester_policies(&def, &process_inputs),
-            Err(e) => {
-                return Err(CerberoDiError {
-                    code: CerberoDiCode::RbacDenied,
-                    message: format!(
-                        "RBAC deny: provider '{PERSIST_PROVIDER}' op='{op}' cause=ordinary-missing ({e})"
-                    ),
-                });
-            }
-        }
-    } else if process_inputs.get("target_executor_rbac").is_some() {
-        resolve_requester_policies(&ProcessDef::new(), &process_inputs)
-    } else {
-        return Err(persist_deny(&op, "ordinary-missing"));
-    };
-    if policies.is_empty() {
-        return Err(persist_deny(&op, "ordinary-missing"));
-    }
-    let grants = collect_persist_op_grants(&process_inputs, &policies);
-    authorize_persist_operation(&policies, &grants, &op)
+    authorize_granular_tool_invoke(repo, "sw-cycle-persist", payload, process_name)
 }
 
 pub fn persist_requested_op(phase: &Value) -> Option<String> {
@@ -876,5 +1044,88 @@ context: quality-assurance
         ];
         let grants = collect_persist_op_grants(&json!({}), &policies);
         assert!(!grants.contains("seal"));
+    }
+
+    fn qa_policies() -> Vec<String> {
+        vec!["quality-assurance".into()]
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_snapshot_allow() {
+        let grants = collect_audit_kit_op_grants(&json!({}), &qa_policies());
+        authorize_audit_kit_operation(&qa_policies(), &grants, "snapshot").expect("snapshot");
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_persist_requires_grant() {
+        let grants = collect_audit_kit_op_grants(&json!({}), &qa_policies());
+        let err =
+            authorize_audit_kit_operation(&qa_policies(), &grants, "persist").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_persist_with_grant() {
+        let policies = vec![
+            "quality-assurance".into(),
+            "tool:sddia-audit-kit#persist".into(),
+        ];
+        let grants = collect_audit_kit_op_grants(&json!({}), &policies);
+        authorize_audit_kit_operation(&policies, &grants, "persist").expect("persist");
+    }
+
+    #[test]
+    fn ac_aut357_quota_exceeded_fail_closed() {
+        let err = deny_on_provider_quota_exceeded("quota_exceeded").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::QuotaExceeded);
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_empty_op_denied() {
+        let err = authorize_audit_kit_operation(&qa_policies(), &HashSet::new(), "").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut357_audit_kit_seal_op_denied() {
+        let err =
+            authorize_audit_kit_operation(&qa_policies(), &HashSet::new(), "seal").unwrap_err();
+        assert_eq!(err.code, CerberoDiCode::RbacDenied);
+    }
+
+    #[test]
+    fn ac_aut357_r3_allowed_ops_without_policies_uses_process_context() {
+        let def: ProcessDef = serde_yaml::from_str(
+            "context:\n  - quality-assurance\n  - tool:sddia-audit-kit#persist\n",
+        )
+        .unwrap();
+        let inputs = json!({
+            "target_executor_rbac": {
+                "allowed_ops": { "sddia-audit-kit": ["persist"] }
+            }
+        });
+        let policies = resolve_requester_policies(&def, &inputs);
+        assert!(policies.iter().any(|p| p == "quality-assurance"));
+        let grants = collect_audit_kit_op_grants(&inputs, &policies);
+        authorize_audit_kit_operation(&policies, &grants, "snapshot").expect("snapshot");
+    }
+
+    #[test]
+    fn ac_aut357_r3_persist_grant_from_allowed_ops_map() {
+        let def: ProcessDef = serde_yaml::from_str("context:\n  - quality-assurance\n").unwrap();
+        let inputs = json!({
+            "target_executor_rbac": {
+                "allowed_ops": { "sddia-audit-kit": ["persist"] }
+            }
+        });
+        let policies = resolve_requester_policies(&def, &inputs);
+        let grants = collect_audit_kit_op_grants(&inputs, &policies);
+        authorize_audit_kit_operation(&policies, &grants, "persist").expect("persist");
+    }
+
+    #[test]
+    fn ac_aut357_r3_granular_invoke_accepts_table_entry() {
+        assert!(granular_tool_entry("sddia-audit-kit").is_some());
+        assert!(granular_tool_entry("sw-cycle-persist").is_some());
     }
 }

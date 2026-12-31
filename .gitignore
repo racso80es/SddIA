@@ -28,6 +28,7 @@ docs/events/
 
 # Workspaces operativos impermanentes (Fase 2 EDA)
 .SddIA/workspaces/
+.SddIA/audits/
 .SddIA/radamanto/
 .SddIA/sandbox/
 .SddIA/telemetry-compliance/

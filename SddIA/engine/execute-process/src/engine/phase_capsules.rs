@@ -1758,14 +1758,35 @@ fn delegate_prefix(d: &str) -> Option<(&str, &str)> {
     None
 }
 
-fn build_capsule_payload(kind: &str, name: &str, inputs: &Value) -> Value {
+fn build_capsule_payload(
+    repo: &Path,
+    process_name: &str,
+    phase_name: &str,
+    kind: &str,
+    name: &str,
+    inputs: &Value,
+    state: &Value,
+) -> Result<Value, String> {
+    let capsule_id = format!("{kind}:{name}");
+    match super::phase_invocation_stdio::resolve_invocation_payload(
+        repo,
+        process_name,
+        phase_name,
+        &capsule_id,
+        inputs,
+        state,
+    ) {
+        Ok(Some(inv)) => return Ok(inv),
+        Ok(None) => {}
+        Err(e) => return Err(e),
+    }
     if kind == "tool" && name == "io-choke" {
-        return json!({
+        return Ok(json!({
             "workspace_path": inputs.get("workspace_path"),
             "target_file": inputs.get("target_file").unwrap_or(&json!(".capsule-smoke-target")),
-        });
+        }));
     }
-    inputs.clone()
+    Ok(inputs.clone())
 }
 
 /// Intenta invocar delegados skill:/tool: con cápsula resoluble (P5).
@@ -1790,9 +1811,45 @@ pub fn try_invoke_delegates(
         let Some((kind, name)) = delegate_prefix(s) else {
             continue;
         };
-        let base = build_capsule_payload(kind, name, inputs);
+        let base = match build_capsule_payload(
+            repo, process_name, phase_name, kind, name, inputs, state,
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                return Some(json!({
+                    "status": "failed",
+                    "handler": "phase-invocation-stdio",
+                    "error": e,
+                }));
+            }
+        };
         let payload =
             super::capability_di_resolver::merge_first_di_binding(&base, di_bindings);
+        if kind == "tool" {
+            let auth_payload = json!({
+                "process_inputs": inputs,
+                "request": payload.get("request").cloned().unwrap_or_else(|| payload.clone()),
+            });
+            if let Err(e) = sddia_aduana::engine::cerbero_di_rbac::authorize_granular_tool_invoke(
+                repo,
+                name,
+                &auth_payload,
+                Some(process_name),
+            ) {
+                sddia_aduana::engine::cerbero_di_rbac::write_cerbero_di_dead_letter(
+                    repo,
+                    &e,
+                    phase_name,
+                    process_name,
+                );
+                return Some(json!({
+                    "status": "failed",
+                    "handler": "cerbero-di-rbac",
+                    "error": e.message,
+                    "cerbero_di_code": e.code.as_str(),
+                }));
+            }
+        }
         // H9/qa.probe: validar envelope sddia-io (success/exitCode), no el `result` interno.
         match invoke_tool_capsule_json(repo, name, &payload, true) {
             Ok(cap) => {

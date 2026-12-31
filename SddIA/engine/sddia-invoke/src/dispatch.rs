@@ -49,7 +49,7 @@ fn run_cli_inner<D: CapabilityDispatch>(
         kind: cli.kind,
         name: &cli.name,
         payload: &payload,
-        process_name: Some("sddia-invoke"),
+        process_name: None,
         process_inputs: &payload,
         requester_policies: &policies,
         workspace_path: None,

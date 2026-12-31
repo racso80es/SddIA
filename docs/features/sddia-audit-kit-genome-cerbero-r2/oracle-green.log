@@ -1,0 +1,9 @@
+AUT-357 remediation-r2 oracle-green (sddia-qa run-cargo-test, RUSTFLAGS=-Dwarnings)
+sddia-aduana --lib: 114 passed 0 failed 0 ignored exit_code=0
+execute-process --lib: 1426 passed 0 failed 1 ignored exit_code=0
+sddia-invoke --lib: 16 passed 0 failed 0 ignored exit_code=0
+verify-compiled-capsules: binary_count=crate_count stale_count=0 success=true (post-release build)
+P7: 0 B sddia-io diff vs main; 0 literales proceso en resolver.rs; P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0=108420 (NB-3)
+validacion.md: no editado ni commiteado (KZ-PRM-06)
+NB-1 as_of 1970: sin cambio (persist fuera read_only)
+NB-2 dirty-file diff read_only: no implementado (documentado NB)

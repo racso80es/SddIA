@@ -17,8 +17,10 @@ use super::execution_workspace_report;
 use super::thermodynamic;
 use super::execution_registry::{
     flush_active_execution, hydrate_persist_ref_from_active_execution,
-    hydrate_project_slug_from_active_execution, resume_exempt_required_keys, stop_after_from_inputs,
+    hydrate_project_slug_from_active_execution, load_phase_reports, persist_phase_reports_atomic,
+    phase_id_of, resume_exempt_required_keys, resume_requested, stop_after_from_inputs,
 };
+use super::workspace::resolve_workspace_fs;
 use super::executor::final_active_status_from_reports;
 use super::workspace::bootstrap_workspace;
 use super::workspace_init::{
@@ -1110,13 +1112,25 @@ fn execute_phase_body_residual(
             state,
             &mut entry,
         );
+        let mut agent_inputs = inputs.clone();
+        if let Err(msg) = super::read_only_phase_guard::prepare_read_only_phase(
+            repo,
+            phase,
+            state,
+            &mut agent_inputs,
+        ) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
+        }
         if super::agent_runtime::is_configured() {
             let mut agent_entry = super::agent_runtime::invoke_agent_phase(
                 repo,
                 process_name,
                 phase_name,
                 &delegates,
-                inputs,
+                &agent_inputs,
                 state,
                 resolved_bindings.first().map(|b| {
                     crate::engine::capability_di_resolver::di_binding_object(b)
@@ -1149,11 +1163,26 @@ fn execute_phase_body_residual(
                 state,
                 &mut agent_entry,
             );
+            super::read_only_phase_guard::fail_entry_on_read_only_violation(
+                repo, phase, inputs, state, &mut agent_entry,
+            );
             return agent_entry;
         }
         entry["status"] = json!("simulated");
         entry["note"] = json!("agentes IDE; sin SDDIA_AGENT_RUNTIME_COMMAND");
+        super::read_only_phase_guard::fail_entry_on_read_only_violation(
+            repo, phase, inputs, state, &mut entry,
+        );
         return entry;
+    }
+
+    if super::read_only_phase_guard::phase_read_only(phase) {
+        if let Err(msg) = super::read_only_phase_guard::begin_read_only_snapshot(repo, state) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(msg);
+            entry["error_code"] = json!("READ_ONLY_BASELINE_CAPTURE");
+            return entry;
+        }
     }
 
     if let Some(capsule_entry) =
@@ -1164,6 +1193,9 @@ fn execute_phase_body_residual(
                 entry[k.clone()] = v.clone();
             }
         }
+        super::read_only_phase_guard::fail_entry_on_read_only_violation(
+            repo, phase, inputs, state, &mut entry,
+        );
         return entry;
     }
 
@@ -1203,6 +1235,55 @@ pub fn run(
     run_generic(repo, process_name, process_def, phases, process_inputs)
 }
 
+fn prior_report_for_phase<'a>(prior: &'a [Value], phase: &Value) -> Option<&'a Value> {
+    let name = phase.get("name").and_then(|v| v.as_str());
+    if let Some(pid) = phase_id_of(phase) {
+        if let Some(found) = prior
+            .iter()
+            .find(|r| r.get("phase_id").and_then(|v| v.as_str()) == Some(pid))
+        {
+            return Some(found);
+        }
+    }
+    prior
+        .iter()
+        .find(|r| r.get("phase_name").and_then(|v| v.as_str()) == name)
+}
+
+fn skipped_stop_after_report(phase: &Value) -> Value {
+    let phase_name = phase.get("name").and_then(|v| v.as_str()).unwrap_or("");
+    let mut entry = json!({
+        "phase_name": phase_name,
+        "status": "skipped",
+        "reason": "stop_after",
+        "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
+    });
+    if let Some(pid) = phase_id_of(phase) {
+        entry["phase_id"] = json!(pid);
+    }
+    entry
+}
+
+fn stop_after_satisfied(phase: &Value, stop_after: &[String], entry: &Value) -> bool {
+    if stop_after.is_empty() {
+        return false;
+    }
+    if entry.get("status").and_then(|v| v.as_str()) != Some("executed") {
+        return false;
+    }
+    phase_id_of(phase)
+        .map(|id| stop_after.iter().any(|s| s == id))
+        .unwrap_or(false)
+}
+
+fn flush_phase_reports_residual(repo: &Path, workspace_path: Option<&str>, reports: &[Value]) {
+    let Some(ws) = workspace_path.filter(|s| !s.trim().is_empty()) else {
+        return;
+    };
+    let abs = resolve_workspace_fs(repo, ws);
+    let _ = persist_phase_reports_atomic(&abs.to_string_lossy(), reports);
+}
+
 fn run_generic(
     repo: &Path,
     process_name: &str,
@@ -1239,6 +1320,7 @@ fn run_generic(
     bootstrap_workspace(repo, process_name, &template, &mut inputs_mut, &mut state)?;
 
     let stop_after = stop_after_from_inputs(&inputs_mut).unwrap_or_default();
+    let do_resume = resume_requested(&inputs_mut);
     let workspace_path_str = state
         .get("workspace_path")
         .or_else(|| state.get("workspace").and_then(|w| w.get("workspace_path")))
@@ -1259,6 +1341,16 @@ fn run_generic(
         &stop_after,
     );
 
+    let prior_reports: Vec<Value> = if do_resume {
+        workspace_path_str
+            .as_deref()
+            .map(|ws| resolve_workspace_fs(repo, ws))
+            .and_then(|abs| load_phase_reports(&abs.to_string_lossy()).ok().flatten())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
     let correlation_id = inputs_mut
         .get("correlation_id")
         .and_then(|v| v.as_str())
@@ -1266,12 +1358,25 @@ fn run_generic(
         .filter(|s| !s.is_empty());
     let mut phase_reports = Vec::new();
     for (phase_idx, phase) in phases.iter().enumerate() {
+        if do_resume {
+            if let Some(prev) = prior_report_for_phase(&prior_reports, phase) {
+                if prev.get("status").and_then(|v| v.as_str()) == Some("executed") {
+                    phase_reports.push(prev.clone());
+                    flush_phase_reports_residual(
+                        repo,
+                        workspace_path_str.as_deref(),
+                        &phase_reports,
+                    );
+                    continue;
+                }
+            }
+        }
         let phase_name = phase
             .get("name")
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let phase_t0 = Instant::now();
-        phase_reports.push(execution_workspace_report::inject_elapsed_ms(
+        let entry = execution_workspace_report::inject_elapsed_ms(
             execute_phase(
                 repo,
                 phase,
@@ -1281,7 +1386,25 @@ fn run_generic(
                 &mut state,
             ),
             phase_t0.elapsed().as_millis() as i64,
-        ));
+        );
+        phase_reports.push(entry.clone());
+        flush_phase_reports_residual(
+            repo,
+            workspace_path_str.as_deref(),
+            &phase_reports,
+        );
+        if stop_after_satisfied(phase, &stop_after, &entry) {
+            for rest in phases.iter().skip(phase_idx + 1) {
+                phase_reports.push(skipped_stop_after_report(rest));
+            }
+            state["phase_reports"] = json!(phase_reports);
+            flush_phase_reports_residual(
+                repo,
+                workspace_path_str.as_deref(),
+                &phase_reports,
+            );
+            break;
+        }
         if process_name == "pull-request-review" && phase_name == "Preparación de rama" {
             if let Some(precheck) = super::pull_request_review::ppr_remote_ci_pre_llm_precheck(
                 repo,
