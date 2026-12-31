@@ -1,0 +1,13 @@
+AUT-368 oracle-green — 2026-12-31T15:04:00Z
+branch=fix/aut-368 head=be081618
+
+F1 runtime-concurrency-status: mutating_active=[] debug_target_active=[] git_index_lock=false safe_to_mutate=true success=true
+F2 repo-baseline-status (post-commit): branch=fix/aut-368 head_short=be081618 worktree porcelain limited to validacion.md/_agent_handoff.md
+KA-TOR-01 verify-compiled-capsules: success=true binary_count=43 crate_count=43 stale_count=0 missing_count=0 profiles_checked=[release,debug]
+P7 aut354_ac3_p7_line_budget: ok total=108988/109000 (BYPASS_PROVISIONAL_IDE walkdir)
+aut368 tests: 1 lib + 4 integration ok
+execute-process --lib: 1435 passed 0 failed 1 ignored
+gate-entity-no-anemia --if-touched: ok violation_count=0
+audit-eda-coverage --scan: indexed_entities=184 orphan_count=0
+verify-process-integrity: OK
+seal-capsules: execute-process,sddia-qa release+debug count_ok=2 count_err=0

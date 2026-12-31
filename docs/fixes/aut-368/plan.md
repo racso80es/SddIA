@@ -8,6 +8,28 @@ consumer: tekton
 persist_ref: docs/fixes/aut-368
 pbi_ref: AUT-368
 execution_id: "6efce64e-c991-4c2b-9f34-52bf6bcbb75f"
+phases:
+  - id: paso0
+    name: Línea base P7
+    status: done
+  - id: paso1
+    name: Migrar tests inline
+    status: done
+  - id: paso2
+    name: as_of_utc en state
+    status: done
+  - id: paso3
+    name: Marcador or_workspace_file
+    status: done
+  - id: paso4
+    name: Procesos wave-zero / system-deep-audit
+    status: done
+  - id: paso5
+    name: Tests aut368
+    status: done
+  - id: paso6
+    name: Verificación y commit git-manager
+    status: done
 ---
 
 # Plan (blueprint) — AUT-368
