@@ -1,5 +1,8 @@
 {
-  "schema_version": "2.0.0",
+  "derived": {
+    "applied_count": 6,
+    "blocked_ids": []
+  },
   "identity": {
     "artifact_id": "docs/fixes/aut-379/execution",
     "kind": {
@@ -7,9 +10,9 @@
       "paired": true
     }
   },
-  "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+  "integrity": {
+    "narrative_sha256": "sha256:793304f53d743828cad7507836bd61d43cf19ff6f02e5a114a83c7eea2125e38",
+    "state_sha256": "sha256:1cc9b3e720b013799318a9f25ae7434be3031f193d645d93a85d44bc6262ac43"
   },
   "payload": {
     "feature_name": "aut-379",
@@ -60,12 +63,9 @@
       "L4 Higiene"
     ]
   },
-  "derived": {
-    "applied_count": 6,
-    "blocked_ids": []
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
   },
-  "integrity": {
-    "state_sha256": "sha256:1cc9b3e720b013799318a9f25ae7434be3031f193d645d93a85d44bc6262ac43",
-    "narrative_sha256": "sha256:6bb31885353d683f0729133c64ff0487a3993770cb8c15812931a16288b1aab9"
-  }
+  "schema_version": "2.0.0"
 }
