@@ -14,5 +14,5 @@ phases: [L1, L2, L3, L4]
 |------|--------|--------|
 | L1 | Parche `phases_for_terminal` + captura `mayeuta_runtime_response` | done |
 | L2 | Tests `aut377_` en `run.rs` | done |
-| L3 | `cargo test -p execute-process -p sddia-qa --lib`; KA-TOR-01 resellado | pending |
-| L4 | `implementation.md`, `oracle-green.log`, `validacion.md` APTO, DCC / PR | pending |
+| L3 | `cargo test -p execute-process -p sddia-qa --lib`; KA-TOR-01 resellado | done |
+| L4 | `implementation.md`, `oracle-green.log`, `validacion.md` APTO, DCC / PR | done |
