@@ -71,7 +71,9 @@ git_changes:
 - docs/audits/AUT-373.md
 - docs/features/aut-373-persistence-v2-e2e-activation/
 validated_base_sha: a54f8722f82d998cb1a3c9a0fab1c41a7f02af65
-validated_head_sha: ea901f3e6ef5bba275589f45c798b6b343a189e2
+validated_head_sha: 1fc6c113fcf9dadd62b5ef3620a083281d40df05
+validated_tree_sha: 574beb78ab45730510c6218faf1c9a74b536234e
+diff_digest: sha256:3a51e1354f6d9546672d5053cf16fb3ab71a434cdb3299635b52e05a573494e3
 ---
 
 # Validación Argos — AUT-373 (`feat/aut-373-persistence-v2-e2e-activation`)
