@@ -184,5 +184,5 @@ test "$rc" -eq 0
 - **Git:** solo `skill:git-manager` en DCC; reseal pre-push conserva su contrato de commit vigente sobre el path `.json`.
 - **KM:** no escribir `docs/todos/`.
 - **Handoff:** no editar `_agent_handoff.md` ni crear `validacion.md` a mano.
-- **CA CI:** el check `sddia-diff-digest` queda `PENDIENTE-CI` hasta `run_id` verde; no declarar APTO antes.
+- **CA CI:** en Ejecución/Verificación **pre-PR**, AC-4 se cierra con tests `ac4_ci_verify_*` + `sddia-qa verify-diff-digest --json --head <HEAD> --target-branch main` en verde; el check remoto `sddia-diff-digest` (`run_id` verde en GitHub Actions) se exige solo en compuerta **post-PR** (`pull-request-review` / `accept-pr`), no como bloqueo del cierre de fase Tekton ni de `delivery_close`.
 - **Criterios:** AC-1…AC-4 y oráculos de `clarify.md` D4; matriz `spec.md` §9.

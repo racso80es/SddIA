@@ -312,7 +312,7 @@ Cada AC tiene oráculo ejecutable. Ola 0 captura rojo **antes** de cambios produ
 | **AC-1** | `tests/aut372_diff_seal_v2.rs::ac1_v2_digest_excludes_json_includes_md_and_tamper_fails` + `--lib` filtro `diff_seal` (`digest_excludes_validacion_md_from_diff` regresión v1) + `sddia-qa verify-diff-digest` sobre fixture v2 |
 | **AC-2** | `ac2_dcc_and_reseal_seal_validacion_json_preserve_narrative` (convergencia `sealed.payload_sha256 == integrity.state_sha256`, `validacion.md` intacto) |
 | **AC-3** | `ac3_orphan_merge_v2_without_yaml_uses_envelope_anchor` (proof primario; fallback `execution_id` / `diff_digest`; sin falso orphan) |
-| **AC-4** | `ac4_ci_verify_v1_v2_and_fails_on_md_tamper_or_mixed` + job `sddia-diff-digest` (CA de CI: `PENDIENTE-CI` hasta `run_id` verde) |
+| **AC-4** | `ac4_ci_verify_v1_v2_and_fails_on_md_tamper_or_mixed` + `sddia-qa verify-diff-digest --json --head <HEAD> --target-branch main` con `ok: true` en fases **pre-PR** (Ejecución / Verificación / `delivery_close`). El job remoto GitHub Actions `sddia-diff-digest` con `run_id` verde es compuerta **post-PR** exclusiva (`pull-request-review` / `accept-pr` tras apertura de PR); no bloquea el cierre de Ejecución ni Verificación ni la apertura de PR. |
 
 ### 9.1 Unitarias `sw-cycle-persist --lib`
 
@@ -366,7 +366,7 @@ Blast radius de 4 binarios: el helper vive en la lib `sw-cycle-persist`; `execut
   - `diff_digest: None` post AUT-370: este PBI **escribe** el sello; hasta entonces PPR/QA bloquean `MissingSeal`.
   - Pathspec v2 mal enumerado reacoplaría sellos hermanos: el test `ac1_v2_sibling_v1_seal_does_not_recouple_digest` es gate.
   - Presupuesto P7: dominio en `SWCP` / `tests/`.
-  - CA de CI del job `sddia-diff-digest` no puede declararse APTO sin `run_id` verde.
+  - **Pre-PR:** no se declara APTO el job remoto `sddia-diff-digest` sin `run_id` verde, pero eso **no** bloquea Ejecución, Verificación ni `delivery_close` si AC-4 local (`ac4_ci_verify_*` + `verify-diff-digest` en verde). **Post-PR:** `run_id` verde del check remoto es obligatorio antes de `accept-pr`.
 
 ## Ley aplicada
 
