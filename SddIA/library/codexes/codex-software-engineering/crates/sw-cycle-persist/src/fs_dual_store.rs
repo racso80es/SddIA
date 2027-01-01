@@ -378,6 +378,22 @@ impl DualArtifactStore for FsDualArtifactStore<'_> {
     }
 }
 
+/// Retira `sealed` del envelope v2 reescribiendo solo `{slot}.json`.
+/// No muta `{slot}.md` ni `integrity.narrative_sha256`.
+/// No-op si `sealed` ya es `None`.
+pub fn clear_sealed_block(
+    fs: &dyn ArtifactFsPort,
+    locator: &DualLocator,
+) -> Result<(), CycleArtifactStoreError> {
+    let (json_path, _) = paths(locator);
+    let mut env = read_envelope(fs, &json_path)?;
+    if env.sealed.is_none() {
+        return Ok(());
+    }
+    env.sealed = None;
+    write_envelope_only(fs, &json_path, &env)
+}
+
 /// Helpers públicos para ops v2 de cápsula.
 pub fn expediente_locators(
     fs: &dyn ArtifactFsPort,
@@ -772,6 +788,28 @@ mod tests {
             )
             .unwrap_err();
         assert!(matches!(err, CycleArtifactStoreError::StateIntegrityMismatch(_)));
+    }
+
+    #[test]
+    fn clear_sealed_block_removes_sealed_without_touching_md() {
+        let fs = FakeArtifactFs::new();
+        let dir = "docs/features/exp-clear-seal";
+        let loc = write_sample(&fs, dir);
+        let store = FsDualArtifactStore::new(&fs);
+        let ts = Rfc3339Timestamp::parse("2026-01-01T00:00:00Z").unwrap();
+        store
+            .seal(DualSealRequest {
+                locator: loc.clone(),
+                sealer: "t".into(),
+                sealed_at: ts,
+            })
+            .unwrap();
+        let (_, md_path) = paths(&loc);
+        let md_before = fs.read_text(&md_path).unwrap();
+        clear_sealed_block(&fs, &loc).unwrap();
+        assert_eq!(fs.read_text(&md_path).unwrap(), md_before);
+        let env = read_envelope(&fs, &paths(&loc).0).unwrap();
+        assert!(env.sealed.is_none());
     }
 
     #[test]

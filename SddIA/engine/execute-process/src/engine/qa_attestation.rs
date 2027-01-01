@@ -476,11 +476,29 @@ fn persist_validacion_rel(repo: &Path, persist_ref: &str) -> String {
 }
 
 /// Rutas sucias fuera de `{persist_ref}/validacion.md` (gate pre-PR AUT-38 / AUT-36 CA-2).
+/// En `V2Strict` también se exceptúa `{persist_ref}/validacion.json` (AUT-372 L-WORKTREE).
 pub fn worktree_violations_except_validacion(
     repo: &Path,
     persist_ref: &str,
 ) -> Result<Vec<String>, String> {
-    let allowed = persist_validacion_rel(repo, persist_ref);
+    let allowed_md = persist_validacion_rel(repo, persist_ref);
+    let persist_dir = allowed_md
+        .trim_end_matches("/validacion.md")
+        .to_string();
+    let allowed_json = format!("{persist_dir}/validacion.json");
+    let v2 = {
+        let rel = persist_dir.as_str();
+        match cycle_persist::PersistRef::parse_existing(rel) {
+            Ok(pref) => matches!(
+                sw_cycle_persist::epoch::detect_epoch(
+                    &cycle_persist::RepoArtifactFs::new(repo),
+                    &pref
+                ),
+                Ok(sw_cycle_persist::epoch::ExpedienteEpoch::V2Strict)
+            ),
+            Err(_) => false,
+        }
+    };
     let out = Command::new("git")
         .args(["status", "--porcelain"])
         .current_dir(repo)
@@ -497,7 +515,7 @@ pub fn worktree_violations_except_validacion(
         let Some(path) = git_porcelain::porcelain_path_from_line(line) else {
             continue;
         };
-        if path == allowed {
+        if path == allowed_md || (v2 && path == allowed_json) {
             continue;
         }
         violations.push(path);

@@ -5,10 +5,12 @@ use crate::core::parser::parse_frontmatter_from_str;
 #[cfg(test)]
 use crate::core::parser::parse_frontmatter;
 use crate::engine::apto_coherence;
-use crate::engine::cycle_persist::{self, PersistRef};
+use crate::engine::cycle_persist::{self, GateEpochSnapshot, PersistRef};
+use sw_cycle_persist::epoch::{detect_epoch, ExpedienteEpoch};
 use sw_cycle_persist::ArtifactFsPort;
 use crate::engine::item_lifecycle_frontmatter::seal_markdown;
 use crate::engine::qa_attestation::tree_sha_for_commit;
+use sddia_core::primitives::Rfc3339Timestamp;
 use serde_json::{json, Value as JsonValue};
 use serde_yaml::Value as YamlValue;
 use sha2::{Digest, Sha256};
@@ -54,6 +56,72 @@ fn persist_rel(repo: &Path, persist_ref: &str) -> String {
 
 fn validacion_rel(repo: &Path, persist_ref: &str) -> String {
     format!("{}/validacion.md", persist_rel(repo, persist_ref).trim_end_matches('/'))
+}
+
+fn validacion_json_rel(repo: &Path, persist_ref: &str) -> String {
+    format!(
+        "{}/validacion.json",
+        persist_rel(repo, persist_ref).trim_end_matches('/')
+    )
+}
+
+fn persist_epoch(repo: &Path, persist_ref: &str) -> Result<ExpedienteEpoch, String> {
+    let rel = persist_rel(repo, persist_ref);
+    let Ok(pref) = PersistRef::parse_existing(rel.trim_end_matches('/')) else {
+        return Ok(ExpedienteEpoch::V1ReadOnly);
+    };
+    detect_epoch(&cycle_persist::RepoArtifactFs::new(repo), &pref).map_err(|e| {
+        if matches!(
+            e,
+            sddia_core::ports::cycle_artifact_store::CycleArtifactStoreError::MixedSchemaVersion(_)
+        ) {
+            format!("diff_seal_v2_mixed_schema: {e}")
+        } else {
+            e.to_string()
+        }
+    })
+}
+
+fn is_v2_strict(repo: &Path, persist_ref: &str) -> Result<bool, String> {
+    Ok(matches!(
+        persist_epoch(repo, persist_ref)?,
+        ExpedienteEpoch::V2Strict
+    ))
+}
+
+fn git_output_owned(repo: &Path, args: &[String]) -> Result<String, String> {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    git_output(repo, &refs)
+}
+
+fn apply_v2_diff_seal(
+    repo: &Path,
+    persist_ref: &str,
+    seal: &DiffSeal,
+    sealer: &str,
+) -> Result<(), String> {
+    let rel = persist_rel(repo, persist_ref);
+    let persist = PersistRef::parse_existing(rel.trim_end_matches('/'))
+        .map_err(|e| format!("persist_ref: {e}"))?;
+    let v2 = cycle_persist::ValidacionSealV2 {
+        validated_base_sha: cycle_persist::GitSha40::parse(&seal.validated_base_sha)
+            .map_err(|e| e.to_string())?,
+        validated_head_sha: cycle_persist::GitSha40::parse(&seal.validated_head_sha)
+            .map_err(|e| e.to_string())?,
+        validated_tree_sha: cycle_persist::GitSha40::parse(&seal.validated_tree_sha)
+            .map_err(|e| e.to_string())?,
+        diff_digest: seal.diff_digest.clone(),
+    };
+    let ts = Rfc3339Timestamp::parse(
+        &chrono::Utc::now()
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string(),
+    )
+    .map_err(|e| e.to_string())?;
+    let fs = cycle_persist::RepoArtifactFs::new(repo);
+    cycle_persist::seal_or_reseal_validacion_v2(&fs, &persist, &v2, sealer, ts)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 pub fn compute_diff_seal(
@@ -120,6 +188,42 @@ pub fn read_seal_from_validacion_at(
     head_sha: &str,
     persist_ref: &str,
 ) -> Result<Option<DiffSeal>, String> {
+    if is_v2_strict(repo, persist_ref)? {
+        let rel = persist_rel(repo, persist_ref);
+        let persist = PersistRef::parse_existing(rel.trim_end_matches('/'))
+            .map_err(|e| format!("persist_ref: {e}"))?;
+        let fs = cycle_persist::RepoArtifactFs::new(repo);
+        let manifest = cycle_persist::read_cycle_validacion(&fs, &persist)?;
+        let base = manifest
+            .validated_base_sha
+            .as_ref()
+            .map(|s| s.as_str().to_string())
+            .unwrap_or_default();
+        let head = manifest
+            .validated_head_sha
+            .as_ref()
+            .map(|s| s.as_str().to_string())
+            .unwrap_or_default();
+        let tree = manifest
+            .validated_tree_sha
+            .as_ref()
+            .map(|s| s.as_str().to_string())
+            .unwrap_or_default();
+        let digest = manifest.diff_digest.clone().unwrap_or_default();
+        if digest.trim().is_empty()
+            && base.trim().is_empty()
+            && head.trim().is_empty()
+            && tree.trim().is_empty()
+        {
+            return Ok(None);
+        }
+        return Ok(Some(DiffSeal {
+            validated_base_sha: base,
+            validated_head_sha: head,
+            validated_tree_sha: tree,
+            diff_digest: digest,
+        }));
+    }
     let rel = validacion_rel(repo, persist_ref);
     let fm = match load_frontmatter_at(repo, head_sha, &rel) {
         Ok(f) => f,
@@ -160,6 +264,27 @@ pub fn validacion_requires_ci_seal_check_at(
     head_sha: &str,
     persist_ref: &str,
 ) -> Result<bool, String> {
+    if is_v2_strict(repo, persist_ref)? {
+        let rel = persist_rel(repo, persist_ref);
+        let persist = PersistRef::parse_existing(rel.trim_end_matches('/'))
+            .map_err(|e| format!("persist_ref: {e}"))?;
+        let fs = cycle_persist::RepoArtifactFs::new(repo);
+        let epoch = cycle_persist::inspect_gate_epoch(&fs, &persist).map_err(|e| e.to_string())?;
+        let GateEpochSnapshot::V2Strict(snap) = epoch else {
+            return Ok(false);
+        };
+        let Some(val) = snap.validacion.as_ref() else {
+            return Ok(false);
+        };
+        let seal_present = val
+            .payload
+            .diff_digest
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .is_some();
+        return Ok(snap.global_apto() || seal_present);
+    }
     let rel = validacion_rel(repo, persist_ref);
     let fm = match load_frontmatter_at(repo, head_sha, &rel) {
         Ok(f) => f,
@@ -194,23 +319,74 @@ pub fn verify_diff_seal_at_head(
     if !validacion_requires_ci_seal_check_at(repo, head_sha, persist_ref)? {
         return Ok(());
     }
-    let path = validacion_rel(repo, persist_ref);
-    let fm = load_frontmatter_at(repo, head_sha, &path)?;
-    for key in SEAL_KEYS {
-        let present = fm
-            .get(key)
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .is_some();
-        if !present {
-            return Err(format!(
-                "{path}: falta campo de sello `{key}` (AUT-40 / AUT-36 CA-4)"
-            ));
+    let v2 = is_v2_strict(repo, persist_ref)?;
+    let path = if v2 {
+        validacion_json_rel(repo, persist_ref)
+    } else {
+        validacion_rel(repo, persist_ref)
+    };
+    if !v2 {
+        let fm = load_frontmatter_at(repo, head_sha, &path)?;
+        for key in SEAL_KEYS {
+            let present = fm
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_some();
+            if !present {
+                return Err(format!(
+                    "{path}: falta campo de sello `{key}` (AUT-40 / AUT-36 CA-4)"
+                ));
+            }
         }
     }
     let sealed = read_seal_from_validacion_at(repo, head_sha, persist_ref)?
-        .ok_or_else(|| format!("{path}: sello incompleto"))?;
+        .ok_or_else(|| {
+            if v2 {
+                format!("{path}: diff_seal_v2_missing_seal")
+            } else {
+                format!("{path}: sello incompleto")
+            }
+        })?;
+    if v2 {
+        for (key, val) in [
+            ("validated_base_sha", sealed.validated_base_sha.as_str()),
+            ("validated_head_sha", sealed.validated_head_sha.as_str()),
+            ("validated_tree_sha", sealed.validated_tree_sha.as_str()),
+            ("diff_digest", sealed.diff_digest.as_str()),
+        ] {
+            if val.trim().is_empty() {
+                return Err(format!(
+                    "{path}: falta campo de sello `{key}` (diff_seal_v2_missing_seal)"
+                ));
+            }
+        }
+        let rel = persist_rel(repo, persist_ref);
+        let persist = PersistRef::parse_existing(rel.trim_end_matches('/'))
+            .map_err(|e| format!("persist_ref: {e}"))?;
+        let fs = cycle_persist::RepoArtifactFs::new(repo);
+        cycle_persist::inspect_gate_epoch(&fs, &persist).map_err(|e| e.to_string())?;
+        let raw = fs
+            .read_text(&path)
+            .map_err(|e| format!("{path}: {e:?}"))?;
+        let env: JsonValue = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        if let Some(block) = env.get("sealed").filter(|v| !v.is_null()) {
+            let payload_sha = block
+                .get("payload_sha256")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let state_sha = env
+                .pointer("/integrity/state_sha256")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if payload_sha != state_sha {
+                return Err(format!(
+                    "{path}: sealed no converge (payload_sha256 != integrity.state_sha256)"
+                ));
+            }
+        }
+    }
     let computed_at_tip =
         compute_diff_seal_at_head(repo, head_sha, target_branch, persist_ref)?;
     if sealed.diff_digest != computed_at_tip.diff_digest {
@@ -337,9 +513,11 @@ pub fn list_persist_refs_with_validacion(repo: &Path, head_sha: &str) -> Result<
     let out = git_output(repo, &args)?;
     let mut refs: Vec<String> = out
         .lines()
-        .filter(|l| l.ends_with("/validacion.md"))
+        .filter(|l| l.ends_with("/validacion.md") || l.ends_with("/validacion.json"))
         .filter_map(|l| {
-            let base = l.trim_end_matches("/validacion.md");
+            let base = l
+                .strip_suffix("/validacion.json")
+                .or_else(|| l.strip_suffix("/validacion.md"))?;
             PersistRef::parse_existing(base)
                 .ok()
                 .map(|p| p.as_relative_path().to_string())
@@ -425,7 +603,7 @@ pub fn verify_diff_seal_ci(
             "checked": checked,
             "skipped": skipped,
             "errors": errors,
-            "scope": "persist_ref tocados en merge-base..head con validacion.md"
+            "scope": "persist_ref tocados en merge-base..head con validacion.md o validacion.json"
         }));
     }
     for persist_ref in persist_refs {
@@ -454,7 +632,7 @@ pub fn verify_diff_seal_ci(
         "checked": checked,
         "skipped": skipped,
         "errors": errors,
-        "scope": "persist_ref tocados en merge-base..head con validacion.md"
+        "scope": "persist_ref tocados en merge-base..head con validacion.md o validacion.json"
     }))
 }
 
@@ -536,6 +714,7 @@ pub fn validate_for_accept_pr_merge(
         if !validacion_requires_ci_seal_check_at(repo, &head, &persist)? {
             continue;
         }
+        // L-ACCEPT: verify_diff_seal_at_head es epoch-aware; V2Strict no lee YAML.
         verify_diff_seal_at_head(repo, &head, target_branch, &persist)?;
         apto_coherence::validate_apto_coherence(repo, &persist)
             .map_err(|f| f.to_error_string())?;
@@ -606,21 +785,34 @@ pub fn reseal_validacion_for_branch(
             return Ok(ResealOutcome::Unchanged);
         }
     }
-    apply_diff_seal_to_validacion(repo, persist_ref, &computed)?;
+    let v2 = is_v2_strict(repo, persist_ref)?;
+    if v2 {
+        apply_v2_diff_seal(repo, persist_ref, &computed, "reseal-pre-push")?;
+    } else {
+        apply_diff_seal_to_validacion(repo, persist_ref, &computed)?;
+    }
     if reseal_no_commit() {
         return Ok(ResealOutcome::Committed {
             diff_digest: computed.diff_digest,
             validated_head_sha: head_sha.to_string(),
         });
     }
-    let rel = validacion_rel(repo, persist_ref);
+    let rel = if v2 {
+        validacion_json_rel(repo, persist_ref)
+    } else {
+        validacion_rel(repo, persist_ref)
+    };
     let add = Command::new("git")
         .args(["add", &rel])
         .current_dir(repo)
         .status()
         .map_err(|e| format!("git add: {e}"))?;
     if !add.success() {
-        return Err("git add validacion.md falló".into());
+        return Err(if v2 {
+            "git add validacion.json falló".into()
+        } else {
+            "git add validacion.md falló".into()
+        });
     }
     let msg = format!("pre-push: re-sello diff validacion ({branch})");
     let commit = Command::new("git")
@@ -656,6 +848,24 @@ pub fn validacion_ready_for_seal(repo: &Path, persist_ref: &str) -> Result<(), S
     let fs = cycle_persist::RepoArtifactFs::new(repo);
     let persist = cycle_persist::PersistRef::parse_existing(persist_ref.trim())
         .map_err(|e| format!("persist_ref: {e}"))?;
+    if is_v2_strict(repo, persist_ref)? {
+        let epoch = cycle_persist::inspect_gate_epoch(&fs, &persist).map_err(|e| e.to_string())?;
+        let GateEpochSnapshot::V2Strict(snap) = epoch else {
+            return Err("época v2 esperada".into());
+        };
+        let json_rel = validacion_json_rel(repo, persist_ref);
+        let md_rel = validacion_rel(repo, persist_ref);
+        if !fs.exists(&json_rel) || !fs.exists(&md_rel) {
+            return Err("diff_seal_v2_pair_incomplete: par validacion.{json,md} incompleto".into());
+        }
+        if snap.validacion.is_none() {
+            return Err("validacion v2 ausente".into());
+        }
+        if !snap.global_apto() {
+            return Err("global no apto; se exige apto".into());
+        }
+        return Ok(());
+    }
     let rel = validacion_rel(repo, persist_ref);
     if !fs.exists(&rel) {
         return Err("validacion.md ausente".into());
@@ -694,28 +904,60 @@ pub fn apply_diff_seal_to_validacion(
     Ok(path)
 }
 
-/// Recalcula digest excluyendo `validacion.md` del `persist_ref` y el resto bajo `docs/` (AUT-40 multi-scope).
+/// Recalcula digest excluyendo artefactos de sello. Epoch-aware (AUT-372 L-DIGEST).
 pub fn recompute_digest_excluding_validacion(
     repo: &Path,
     base_sha: &str,
     head_sha: &str,
     persist_ref: &str,
 ) -> Result<String, String> {
-    let exclude = validacion_rel(repo, persist_ref);
-    let diff_text = git_output(
-        repo,
-        &[
-            "-c",
-            "diff.renames=false",
-            "diff",
-            &format!("{base_sha}..{head_sha}"),
-            "--",
-            ".",
-            &format!(":(exclude){exclude}"),
-            // Evita acoplamiento entre sellos de distintos persist_ref en el mismo PR.
-            ":(exclude)docs/**/validacion.md",
-        ],
-    )?;
+    let mut args: Vec<String> = vec![
+        "-c".into(),
+        "diff.renames=false".into(),
+        "diff".into(),
+        format!("{base_sha}..{head_sha}"),
+        "--".into(),
+        ".".into(),
+    ];
+    match persist_epoch(repo, persist_ref)? {
+        ExpedienteEpoch::V1ReadOnly => {
+            let exclude = validacion_rel(repo, persist_ref);
+            args.push(format!(":(exclude){exclude}"));
+            args.push(":(exclude)docs/**/validacion.md".into());
+        }
+        ExpedienteEpoch::V2Strict => {
+            let persist = persist_rel(repo, persist_ref);
+            let persist = persist.trim_end_matches('/');
+            args.push(format!(":(exclude){persist}/validacion.json"));
+            for root in [
+                "docs/features/**/validacion.json",
+                "docs/fixes/**/validacion.json",
+                "docs/refactor/**/validacion.json",
+                "docs/refactors/**/validacion.json",
+            ] {
+                args.push(format!(":(exclude){root}"));
+            }
+            let roots = cycle_persist::persist_kind_roots();
+            let mut ls: Vec<String> = vec![
+                "ls-tree".into(),
+                "-r".into(),
+                "--name-only".into(),
+                head_sha.into(),
+                "--".into(),
+            ];
+            ls.extend(roots.iter().map(|s| (*s).to_string()));
+            let listed = git_output_owned(repo, &ls)?;
+            for line in listed.lines() {
+                let Some(parent) = line.strip_suffix("/validacion.md") else {
+                    continue;
+                };
+                if parent != persist {
+                    args.push(format!(":(exclude){parent}/validacion.md"));
+                }
+            }
+        }
+    }
+    let diff_text = git_output_owned(repo, &args)?;
     let mut hasher = Sha256::new();
     hasher.update(diff_text.as_bytes());
     Ok(format!("sha256:{:x}", hasher.finalize()))

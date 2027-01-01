@@ -7,9 +7,11 @@ use super::phase_capsules::{
     capsule_evolution_materialize, capsule_evolution_write_before_digest,
     capsule_index_integrity_audit_gate, execute_delivery_close_phase,
 };
+use super::cycle_persist::{self, GateEpochSnapshot};
 use super::qa_attestation;
 use super::diff_seal;
 use super::project_binding::{self, BoundProject};
+use sddia_core::primitives::Rfc3339Timestamp;
 use super::tracker_pbi_meta;
 use super::route_domain_core::materialize_pending_domain_event;
 use super::thermodynamic;
@@ -815,15 +817,74 @@ fn capsule_diff_seal_validacion(repo: &Path, inputs: &Value, state: &Value) -> V
             return entry;
         }
     };
-    if let Err(e) = diff_seal::apply_diff_seal_to_validacion(repo, &persist_ref, &seal) {
+    let persist_trim = persist_ref
+        .trim()
+        .trim_start_matches("./")
+        .trim_end_matches('/');
+    let v2 = matches!(
+        cycle_persist::inspect_repo_epoch(repo, persist_trim),
+        Ok(GateEpochSnapshot::V2Strict(_))
+    );
+    if v2 {
+        let persist = match cycle_persist::PersistRef::parse_existing(persist_trim) {
+            Ok(p) => p,
+            Err(e) => {
+                entry["status"] = json!("failed");
+                entry["error"] = json!(format!("persist_ref: {e}"));
+                return entry;
+            }
+        };
+        let v2_seal = match (
+            cycle_persist::GitSha40::parse(&seal.validated_base_sha),
+            cycle_persist::GitSha40::parse(&seal.validated_head_sha),
+            cycle_persist::GitSha40::parse(&seal.validated_tree_sha),
+        ) {
+            (Ok(b), Ok(h), Ok(t)) => cycle_persist::ValidacionSealV2 {
+                validated_base_sha: b,
+                validated_head_sha: h,
+                validated_tree_sha: t,
+                diff_digest: seal.diff_digest.clone(),
+            },
+            _ => {
+                entry["status"] = json!("failed");
+                entry["error"] = json!("SHA de sello inválido");
+                return entry;
+            }
+        };
+        let ts = match Rfc3339Timestamp::parse(
+            &chrono::Utc::now()
+                .format("%Y-%m-%dT%H:%M:%SZ")
+                .to_string(),
+        ) {
+            Ok(t) => t,
+            Err(e) => {
+                entry["status"] = json!("failed");
+                entry["error"] = json!(e.to_string());
+                return entry;
+            }
+        };
+        let fs = cycle_persist::RepoArtifactFs::new(repo);
+        if let Err(e) = cycle_persist::seal_or_reseal_validacion_v2(
+            &fs,
+            &persist,
+            &v2_seal,
+            "delivery-close",
+            ts,
+        ) {
+            entry["status"] = json!("failed");
+            entry["error"] = json!(e.to_string());
+            return entry;
+        }
+    } else if let Err(e) = diff_seal::apply_diff_seal_to_validacion(repo, &persist_ref, &seal) {
         entry["status"] = json!("failed");
         entry["error"] = json!(e);
         return entry;
     }
-    let rel = format!(
-        "{}/validacion.md",
-        persist_ref.trim().trim_start_matches("./").trim_end_matches('/')
-    );
+    let rel = if v2 {
+        format!("{persist_trim}/validacion.json")
+    } else {
+        format!("{persist_trim}/validacion.md")
+    };
     match skill_git_invoke(
         repo,
         "commit",

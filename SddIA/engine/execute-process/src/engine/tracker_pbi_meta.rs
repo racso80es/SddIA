@@ -118,6 +118,10 @@ pub fn presented_anchors_in_validacion(repo: &Path, persist_ref: &str) -> bool {
 pub fn presented_event_id_from_validacion(repo: &Path, persist_ref: &str) -> Option<String> {
     let persist = PersistRef::parse_existing(persist_ref.trim()).ok()?;
     let fs = RepoArtifactFs::new(repo);
+    match cycle_persist::inspect_gate_epoch(&fs, &persist) {
+        Ok(cycle_persist::GateEpochSnapshot::V2Strict(_)) | Err(_) => return None,
+        Ok(cycle_persist::GateEpochSnapshot::V1ReadOnly) => {}
+    }
     const KEYS: [&str; 3] = [
         "pr_presented_event_id",
         "audit_event_reference",

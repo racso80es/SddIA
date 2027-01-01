@@ -1,0 +1,27 @@
+# oracle-green.log — AUT-372 implementación IDE (DA-2: rutas relativas, sin secretos)
+
+## Paso 0 (sddia-qa sellado release)
+- runtime-concurrency-status --json rc=0 safe_to_mutate=true mutating_active=[]
+- repo-baseline-status --json rc=0 branch=feat/aut-372-diff-seal-v2 head_short=2ada36a3
+- capabilities-manifest --json rc=0 slugs F5: sw-cycle-persist, execute-process, sddia-qa, sddia-artifacts
+
+## Compilación selectiva (CARGO_TARGET_DIR=SddIA/target, -p sin --workspace)
+- cargo build --release -p sw-cycle-persist-capsule -p execute-process -p sddia-qa -p sddia-artifacts rc=0
+- cargo build -p sw-cycle-persist-capsule -p execute-process -p sddia-qa -p sddia-artifacts rc=0
+
+## Tests (cargo directo; no --test vía sddia-qa run-cargo-test)
+- RUSTFLAGS="-Dwarnings" cargo test -p sw-cycle-persist -p sw-cycle-persist-capsule -p execute-process -p sddia-qa --lib → passed=1355 failed=0 ignored=1 rc=0
+- RUSTFLAGS="-Dwarnings" cargo test -p execute-process --test aut372_diff_seal_v2 → passed=13 failed=0 ignored=0 rc=0
+
+## Sellado multiperfil
+- execute-process --seal-capsules names=[sw-cycle-persist,execute-process,sddia-qa,sddia-artifacts] release rc=0
+- execute-process --seal-capsules profile=debug (mismos names) rc=0
+
+## KA-TOR-01 e invariantes
+- verify-compiled-capsules --json: success=true binary_count==crate_count stale_count=0 missing_count=0 profiles_checked=[release,debug]
+- verify-tools-index --json: success=true findings_count=0
+- verify-contracts-parity --json: ok=true errors=[]
+
+## Barrera P7 (post-edición)
+- execute-process/src LOC walkdir_rs: 106634 / 109000 (baseline 106262)
+- 0 diff en sddia-core/, sddia-io/, workflows sddia-index-qa.yml, sddia-qa verify_diff_digest/reseal_diff_validacion CLI

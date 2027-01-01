@@ -6,6 +6,7 @@ pub mod epoch_gates;
 mod epoch_io;
 mod read_validacion;
 mod reseal_validacion;
+mod seal_validacion_v2;
 mod resolve_persist_ref;
 mod verify_diff_seal;
 
@@ -29,5 +30,6 @@ pub use epoch_io::{
 };
 pub use read_validacion::read_validacion;
 pub use reseal_validacion::reseal_validacion;
+pub use seal_validacion_v2::{seal_or_reseal_validacion_v2, ValidacionSealV2};
 pub use resolve_persist_ref::resolve_persist_ref;
 pub use verify_diff_seal::{verify_diff_seal, DiffSealVerdict};
