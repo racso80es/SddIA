@@ -37,7 +37,9 @@ impl CheckResult {
             | "NOT APPLICABLE"
             | "NO_APLICABLE"
             | "NO-APLICABLE"
-            | "NO APLICABLE" => Self::NotApplicable,
+            | "NO APLICABLE"
+            | "SKIPPED"
+            | "SKIPPED_ABSENT" => Self::NotApplicable,
             other => Self::Other(other.to_string()),
         }
     }
@@ -176,6 +178,41 @@ non_blocking_findings:
         assert!(CheckResult::parse("NO_APLICABLE").is_closed());
         assert_eq!(CheckResult::parse("NO_APTO"), CheckResult::NoApto);
         assert!(!CheckResult::parse("NO_APTO").is_closed());
+    }
+
+    #[test]
+    fn skipped_parses_as_not_applicable_and_closed() {
+        assert_eq!(CheckResult::parse("SKIPPED"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("skipped"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("SKIPPED_ABSENT"), CheckResult::NotApplicable);
+        assert_eq!(CheckResult::parse("skipped_absent"), CheckResult::NotApplicable);
+        assert!(CheckResult::parse("SKIPPED").is_closed());
+        assert!(CheckResult::parse("SKIPPED_ABSENT").is_closed());
+    }
+
+    #[test]
+    fn skipped_check_not_listed_as_open() {
+        let m = ValidacionManifest {
+            checks: vec![CheckEntry {
+                id: "RUNTIME_BINARY_PARITY".into(),
+                name: "parity".into(),
+                result: "SKIPPED".into(),
+            }],
+            validated_base_sha: None,
+            validated_head_sha: None,
+            validated_tree_sha: None,
+            diff_digest: None,
+            global: Some("APTO".into()),
+            non_blocking_findings: Vec::new(),
+        };
+        assert!(m.open_check_ids().is_empty());
+    }
+
+    #[test]
+    fn fail_and_pending_ci_still_open() {
+        assert!(!CheckResult::parse("FAIL").is_closed());
+        assert!(!CheckResult::parse("PENDING_CI").is_closed());
+        assert!(!CheckResult::parse("WEIRD_UNKNOWN").is_closed());
     }
 
     #[test]
