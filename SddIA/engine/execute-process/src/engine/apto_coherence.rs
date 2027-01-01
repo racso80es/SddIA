@@ -2,7 +2,9 @@
 //! Contrasta `validacion.md` ↔ `execution.md` ↔ `plan.md` del mismo `persist_ref`.
 
 use crate::core::parser::load_frontmatter_yaml;
-use crate::engine::cycle_persist::{self, PersistRef, RepoArtifactFs};
+use crate::engine::cycle_persist::{
+    self, inspect_gate_epoch, AptoV2Fault, AptoV2FaultKind, GateEpochSnapshot, PersistRef, RepoArtifactFs,
+};
 use sw_cycle_persist::ArtifactFsPort;
 use serde_yaml::Value as YamlValue;
 use std::fs;
@@ -28,6 +30,23 @@ pub struct CoherenceFault {
     pub friction_id: String,
     pub message: String,
     pub reasons: Vec<String>,
+}
+
+impl From<AptoV2Fault> for CoherenceFault {
+    fn from(fault: AptoV2Fault) -> Self {
+        let friction_id = match fault.kind {
+            AptoV2FaultKind::Integrity(e) => e.friction_id("apto_coherence"),
+            AptoV2FaultKind::ExecutionBlocked => FRICTION_EXECUTION_BLOCKED.into(),
+            AptoV2FaultKind::OpenPhases => FRICTION_OPEN_PHASES.into(),
+            AptoV2FaultKind::AcPartial => FRICTION_AC_PARTIAL.into(),
+            AptoV2FaultKind::TrunkGate => FRICTION_TRUNK_GATE.into(),
+        };
+        Self {
+            friction_id,
+            message: fault.message,
+            reasons: fault.reasons,
+        }
+    }
 }
 
 impl CoherenceFault {
@@ -99,6 +118,11 @@ pub fn validate_apto_coherence(repo: &Path, persist_ref: &str) -> Result<(), Coh
         Ok(p) => p,
         Err(_) => return Ok(()),
     };
+    if let GateEpochSnapshot::V2Strict(snap) =
+        inspect_gate_epoch(&fs, &persist_ref).map_err(AptoV2Fault::from)?
+    {
+        return cycle_persist::evaluate_apto_coherence_v2(&snap).map_err(Into::into);
+    }
     let validacion_rel = format!("{}/validacion.md", persist_ref.as_relative_path());
     if !fs.exists(&validacion_rel) {
         return Ok(());
@@ -177,8 +201,13 @@ pub fn validate_doc_closure_coherence(repo: &Path, persist_ref: &str) -> Result<
         .trim()
         .trim_start_matches("./")
         .trim_end_matches('/');
-    if persist.is_empty() || PersistRef::parse_existing(persist).is_err() {
+    let Ok(pref) = PersistRef::parse_existing(persist) else {
         return Ok(());
+    };
+    if let GateEpochSnapshot::V2Strict(snap) =
+        inspect_gate_epoch(&RepoArtifactFs::new(repo), &pref).map_err(AptoV2Fault::from)?
+    {
+        return cycle_persist::evaluate_doc_closure_v2(&snap).map_err(Into::into);
     }
     let plan_path = persist_join(repo, persist, "plan.md");
     let exec_path = persist_join(repo, persist, "execution.md");

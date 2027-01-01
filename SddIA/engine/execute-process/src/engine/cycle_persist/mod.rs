@@ -14,8 +14,9 @@ pub use frontmatter::{
 pub use git_rev_resolver::RepoGitRevResolver;
 pub use repo_artifact_fs::RepoArtifactFs;
 pub use resolve::{
-    open_acs, persist_kind_roots, read_cycle_validacion, resolve_cycle_persist_ref,
+    inspect_repo_epoch, open_acs, persist_kind_roots, read_cycle_validacion, resolve_cycle_persist_ref,
     resolve_from_branch, reseal_cycle_validacion, verify_cycle_diff_seal,
+    verify_diff_seal_epoch_aware,
 };
 pub use store_adapter::SwCyclePersistStoreAdapter;
 pub use write::{
@@ -27,6 +28,7 @@ pub use sw_cycle_persist::ops::{
     check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
     DiffSealVerdict,
 };
+pub use sw_cycle_persist::ops::epoch_gates::*;
 pub use sw_cycle_persist::{
     ArtifactFsPort, CheckEntry, CheckResult, CriterionEntry, FakeArtifactFs, FakeGitRevResolver,
     GitRevResolverPort, GitSha40, GitSha40Error, ObjectivesManifest, PersistKind, PersistRef,

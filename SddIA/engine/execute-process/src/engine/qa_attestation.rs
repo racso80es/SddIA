@@ -1,6 +1,7 @@
 //! Atestaciones QA locales (`qa-attestation/1.0`) — HU merge-thermodynamics PBI-04.
 //! Aduana pre-fusión accept-pr: emisor PPR + tree_sha + perfil (MAN-45 / KZ-2).
 
+use super::cycle_persist::{self, GateEpochSnapshot, PprVerdictV2Status, V2SlotError};
 use super::git_porcelain;
 use super::persist_pec_correlation_proof::resolve_eda_proofs_dir;
 use super::qa_profile::{PROFILE_DOCS_ONLY, PROFILE_FULL};
@@ -278,7 +279,7 @@ fn str_field(v: &Value, key: &str) -> Option<String> {
 }
 
 /// `inputs.persist_ref`, luego `state.inputs.persist_ref` (AUT-250), luego `state.persist_ref`.
-fn resolve_persist_ref(inputs: &Value, state: &Value) -> Option<String> {
+pub(super) fn resolve_persist_ref(inputs: &Value, state: &Value) -> Option<String> {
     str_field(inputs, "persist_ref")
         .or_else(|| state.get("inputs").and_then(|i| str_field(i, "persist_ref")))
         .or_else(|| str_field(state, "persist_ref"))
@@ -308,8 +309,35 @@ fn yaml_frontmatter_field(text: &str, key: &str) -> Option<String> {
     None
 }
 
+/// `None` reserva la decisión al protocolo histórico, nunca a un error de lectura.
+pub(super) fn ppr_v2_approval(
+    repo: &Path,
+    state: &Value,
+    inputs: &Value,
+) -> Result<Option<bool>, V2SlotError> {
+    let Some(persist) = resolve_persist_ref(inputs, state) else {
+        return Ok(None);
+    };
+    let GateEpochSnapshot::V2Strict(snap) = cycle_persist::inspect_repo_epoch(repo, &persist)? else {
+        return Ok(None);
+    };
+    let verdict = cycle_persist::evaluate_ppr_verdict_v2(&snap)?;
+    Ok(Some(verdict == PprVerdictV2Status::Approved && state["argos_verdict"] != "block"))
+}
+
 /// PPR full-profile: Argos sella `validacion.md` pero no siempre propaga `state.verdict`.
-pub(crate) fn ppr_verdict_aprobado(repo: &Path, state: &Value, inputs: &Value) -> bool {
+pub fn ppr_verdict_aprobado(repo: &Path, state: &Value, inputs: &Value) -> bool {
+    if state["argos_verdict"] == "block" {
+        return false;
+    }
+    match ppr_v2_approval(repo, state, inputs) {
+        Err(_) => false,
+        Ok(Some(approved)) => approved,
+        Ok(None) => legacy_ppr_approval(repo, state, inputs),
+    }
+}
+
+pub(super) fn legacy_ppr_approval(repo: &Path, state: &Value, inputs: &Value) -> bool {
     if state.get("verdict").and_then(|v| v.as_str()) == Some("aprobado") {
         return true;
     }
@@ -367,13 +395,13 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
             return Err("prior_phase_failed".into());
         }
     }
-    if !ppr_verdict_aprobado(repo, state, inputs) {
-        return Err("verdict not aprobado".into());
-    }
     let persist_for_gate = resolve_persist_ref(inputs, state);
     if let Some(ref persist) = persist_for_gate {
         super::apto_coherence::validate_apto_coherence(repo, persist)
             .map_err(|f| f.to_error_string())?;
+    }
+    if !ppr_verdict_aprobado(repo, state, inputs) {
+        return Err("verdict not aprobado".into());
     }
     let branch = resolve_pr_branch(inputs, state)
         .ok_or_else(|| "pr_branch missing for attestation".to_string())?;
@@ -383,7 +411,7 @@ pub fn try_write_from_ppr(repo: &Path, state: &Value, inputs: &Value) -> Result<
         let target_branch = str_field(inputs, "target_branch")
             .or_else(|| str_field(state, "target_branch"))
             .unwrap_or_else(|| "main".to_string());
-        super::diff_seal::verify_diff_seal_ppr_gate(repo, persist, &head_sha, &target_branch)
+        cycle_persist::verify_diff_seal_epoch_aware(repo, persist, &head_sha, &target_branch)
             .map_err(|e| format!("verify_diff_digest: {e}"))?;
     }
     let tree_sha = tree_sha_for_commit(repo, &head_sha)?;

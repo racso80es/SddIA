@@ -15,7 +15,7 @@ use sddia_core::ports::cycle_artifact_store::{DualArtifactStore, DualReadRequest
 
 /// True si `finding` (posiblemente prosa PPR) cubre `check_id` como token/prefijo acotado.
 /// Fail-closed ante subcadena (p. ej. `AC-1` no cubre `AC-10`).
-fn finding_covers_check_id(finding: &str, check_id: &str) -> bool {
+pub(crate) fn finding_covers_check_id(finding: &str, check_id: &str) -> bool {
     let finding = finding.trim();
     let check_id = check_id.trim();
     if check_id.is_empty() {

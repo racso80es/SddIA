@@ -115,7 +115,9 @@ pub fn resolve_persist_ref(repo: &Path, parent_ref_or_persist: &str) -> Option<S
     }
     if looks_like_persist_path(raw)
         && (repo.join(raw).join("objectives.md").is_file()
-            || repo.join(raw).join("validacion.md").is_file())
+            || repo.join(raw).join("validacion.md").is_file()
+            || sw_cycle_persist::slots::PAIRED_SLOTS.iter()
+                .any(|slot| repo.join(raw).join(format!("{slot}.json")).is_file()))
     {
         return Some(raw.to_string());
     }
@@ -219,12 +221,21 @@ fn parse_instant_approx(raw: &str) -> Option<i64> {
     }
 }
 
-fn prior_scope_refine(
+fn prior_scope_refine_unpaired(
     repo: &Path,
     persist: &str,
     merge_or_stamp_at: Option<&str>,
 ) -> Result<bool, ParentalCloseFault> {
-    for fname in ["objectives.md", "clarify.md", "execution.md", "validacion.md"] {
+    prior_scope_refine(repo, persist, merge_or_stamp_at, &["clarify.md"])
+}
+
+fn prior_scope_refine(
+    repo: &Path,
+    persist: &str,
+    merge_or_stamp_at: Option<&str>,
+    sources: &[&str],
+) -> Result<bool, ParentalCloseFault> {
+    for fname in sources {
         let path = persist_join(repo, persist, fname);
         if !path.is_file() {
             continue;
@@ -376,8 +387,30 @@ pub fn assert_parental_close_allowed(
             child_ref.clone(),
         )
     })?;
-    let open_acs = open_acs_for_persist(repo, &persist)?;
-    let prior_refine = prior_scope_refine(repo, &persist, evidence.merge_or_stamp_at.as_deref())?;
+    let integrity = |e: cycle_persist::V2SlotError| {
+        fault(
+            &e.friction_id("parental_close"),
+            &e.to_string(),
+            vec![e.reason_token(), format!("intent={intent:?}")],
+            Some(persist.clone()),
+            child_ref.clone(),
+        )
+    };
+    let at = evidence.merge_or_stamp_at.as_deref();
+    let (open_acs, prior_refine, v2_success) =
+        match cycle_persist::inspect_repo_epoch(repo, &persist).map_err(integrity)? {
+            cycle_persist::GateEpochSnapshot::V2Strict(snap) => (
+                cycle_persist::open_acs_v2(&snap).map_err(integrity)?,
+                prior_scope_refine_unpaired(repo, &persist, at)?,
+                Some(snap.global_apto()),
+            ),
+            cycle_persist::GateEpochSnapshot::V1ReadOnly => (
+                open_acs_for_persist(repo, &persist)?,
+                prior_scope_refine(repo, &persist, at,
+                    &["objectives.md", "clarify.md", "execution.md", "validacion.md"])?,
+                None,
+            ),
+        };
     if evidence.same_pass_validacion_rewrite && !prior_refine {
         return Err(fault(
             FRICTION_SCOPE_CUT,
@@ -387,27 +420,10 @@ pub fn assert_parental_close_allowed(
             child_ref.clone(),
         ));
     }
-    let fs = RepoArtifactFs::new(repo);
-    let pref = PersistRef::parse_existing(&persist).ok();
-    let validacion_rel = pref
-        .as_ref()
-        .map(|p| format!("{}/validacion.md", p.as_relative_path()));
-    let (validacion_fm, validacion_body) = if let Some(rel) = validacion_rel.as_ref() {
-        if fs.exists(rel) {
-            let raw = fs.read_text(rel).unwrap_or_default();
-            (
-                cycle_persist::read_frontmatter_map(&fs, rel).unwrap_or_default(),
-                strip_frontmatter(&raw),
-            )
-        } else {
-            (HashMap::new(), String::new())
-        }
-    } else {
-        (HashMap::new(), String::new())
+    let (elevators, narrates_close, claims_success) = match v2_success {
+        Some(success) => (Vec::new(), false, success),
+        None => legacy_validation_signals(repo, &persist),
     };
-    let elevators = milestone_elevator_signals(&validacion_fm);
-    let narrates_close = narrative_ciclo_cerrado(&validacion_body);
-    let claims_success = delivery_state_success(&validacion_fm);
     let acs_open = !open_acs.is_empty();
     if !elevators.is_empty() && !prior_refine && (narrates_close || claims_success) {
         let mut reasons = elevators;
@@ -458,6 +474,22 @@ pub fn assert_parental_close_allowed(
         ));
     }
     Ok(())
+}
+
+fn legacy_validation_signals(repo: &Path, persist: &str) -> (Vec<String>, bool, bool) {
+    let fs = RepoArtifactFs::new(repo);
+    let Ok(pref) = PersistRef::parse_existing(persist) else { return Default::default() };
+    let rel = format!("{}/validacion.md", pref.as_relative_path());
+    if !fs.exists(&rel) {
+        return Default::default();
+    }
+    let raw = fs.read_text(&rel).unwrap_or_default();
+    let fm = cycle_persist::read_frontmatter_map(&fs, &rel).unwrap_or_default();
+    (
+        milestone_elevator_signals(&fm),
+        narrative_ciclo_cerrado(&strip_frontmatter(&raw)),
+        delivery_state_success(&fm),
+    )
 }
 
 pub fn assert_rollup_allowed(

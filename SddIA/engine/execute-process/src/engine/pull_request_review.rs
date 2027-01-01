@@ -1,7 +1,7 @@
 //! Handlers nativos de `pull-request-review` (G1 Prep git-manager · G2 Triaje técnico formal).
 
 use super::capsules::skill_git_invoke;
-use super::cycle_persist::PersistKind;
+use super::cycle_persist::{self, GateEpochSnapshot, PersistKind, PprVerdictV2Status};
 use super::invoke_orchestrator;
 use super::qa_profile::{is_docs_only_profile, PROFILE_DOCS_ONLY};
 use super::verify_process_integrity;
@@ -29,7 +29,7 @@ fn resolve_pr_branch(inputs: &Value) -> Option<String> {
 }
 
 /// AUT-190: fail-closed si `validacion.md` no sella el `HEAD` auditado.
-pub(crate) fn verify_diff_digest_ppr_from_inputs(repo: &Path, inputs: &Value) -> Result<(), String> {
+pub fn verify_diff_digest_ppr_from_inputs(repo: &Path, inputs: &Value) -> Result<(), String> {
     let persist = match str_field(inputs, "persist_ref").or_else(|| str_field(inputs, "document_context"))
     {
         Some(p) => p,
@@ -42,7 +42,7 @@ pub(crate) fn verify_diff_digest_ppr_from_inputs(repo: &Path, inputs: &Value) ->
         repo,
         resolve_pr_branch(inputs).as_deref(),
     )?;
-    super::diff_seal::verify_diff_seal_ppr_gate(repo, &persist, &head, &target_branch)
+    cycle_persist::verify_diff_seal_epoch_aware(repo, &persist, &head, &target_branch)
         .map_err(|e| format!("verify_diff_digest: {e}"))
 }
 
@@ -140,11 +140,16 @@ pub fn promote_ppr_verdict_after_veredicto(
     if !ppr_prior_phases_clear(phase_reports) {
         return false;
     }
-    if state.get("verdict").and_then(|v| v.as_str()) == Some("aprobado") {
-        return true;
-    }
-    let approved = super::qa_attestation::ppr_verdict_aprobado(repo, state, inputs)
-        || veredicto_phase_indicates_approval(veredicto_entry);
+    let approved = match super::qa_attestation::ppr_v2_approval(repo, state, inputs) {
+        Err(e) => {
+            state["ppr_verdict_block_friction"] = json!(e.friction_id("ppr_verdict"));
+            return false;
+        }
+        Ok(Some(ok)) => ok && veredicto_entry["argos_verdict"] != "block",
+        Ok(None) if state["verdict"] == "aprobado" => return true,
+        Ok(None) => super::qa_attestation::legacy_ppr_approval(repo, state, inputs)
+            || veredicto_phase_indicates_approval(veredicto_entry),
+    };
     if !approved {
         return false;
     }
@@ -402,13 +407,34 @@ fn documental_triage_deterministic(
     } else {
         repo.join(&persist)
     };
-    let required = ["objectives.md", "spec.md", "plan.md", "implementation.md"];
-    let mut missing = Vec::new();
-    for name in required {
-        if !base.join(name).is_file() {
-            missing.push(name);
+    let check_v2 = || -> Result<bool, (String, String)> {
+        let integrity = |e: cycle_persist::V2SlotError| (e.friction_id("ppr_triage"), e.to_string());
+        let epoch = cycle_persist::inspect_repo_epoch(repo, &persist).map_err(integrity)?;
+        let GateEpochSnapshot::V2Strict(snap) = epoch else {
+            return Ok(false);
+        };
+        let verdict = cycle_persist::evaluate_ppr_verdict_v2(&snap).map_err(integrity)?;
+        if snap.plan.is_none() || !base.join("spec.md").is_file() || !base.join("implementation.md").is_file() {
+            return Err(("ppr_triage_v2_not_found".into(), "faltan plan, spec o implementation".into()));
         }
-    }
+        if verdict != PprVerdictV2Status::Approved || state["argos_verdict"] == "block" {
+            return Err(("ppr_triage_v2_not_apto".into(), format!("veredicto: {verdict:?}")));
+        }
+        verify_diff_digest_ppr_from_inputs(repo, inputs).map_err(|e| {
+            let code = e.trim_start_matches("verify_diff_digest: ").split(':').next()
+                .filter(|code| code.starts_with("diff_seal_v2_")).unwrap_or("diff_seal_v2_git_error");
+            (code.to_owned(), e)
+        })?;
+        Ok(true)
+    };
+    let v2 = check_v2().map_err(|(code, reason)| {
+        state["qa_profile"] = json!(PROFILE_DOCS_ONLY);
+        state["documental_triage_blocked"] = json!(true);
+        state["friction_id"] = json!(code);
+        format!("{code}: Triaje documental docs-only: {reason}")
+    })?;
+    let required = ["objectives.md", "spec.md", "plan.md", "implementation.md"];
+    let missing: Vec<_> = required.into_iter().filter(|name| !v2 && !base.join(name).is_file()).collect();
     let ok = missing.is_empty();
     if let Some(obj) = state.as_object_mut() {
         obj.insert("qa_profile".into(), json!(PROFILE_DOCS_ONLY));
@@ -424,9 +450,10 @@ fn documental_triage_deterministic(
             missing.join(", ")
         ));
     }
-    verify_diff_digest_ppr_from_inputs(repo, inputs).map_err(|e| {
-        format!("Triaje documental docs-only: {e}")
-    })?;
+    if !v2 {
+        verify_diff_digest_ppr_from_inputs(repo, inputs)
+            .map_err(|e| format!("Triaje documental docs-only: {e}"))?;
+    }
     Ok(json!({
         "status": "executed",
         "handler": "ppr-documental-deterministic",
@@ -663,9 +690,18 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
         }));
     }
 
-    if let Some(persist) = str_field(inputs, "persist_ref").or_else(|| str_field(state, "persist_ref")) {
-        if let Err(fault) = super::apto_coherence::validate_apto_coherence(repo, &persist) {
+    if let Some(persist) = super::qa_attestation::resolve_persist_ref(inputs, state) {
+        let gate = super::apto_coherence::validate_apto_coherence(repo, &persist).and_then(|()| {
+            let (friction_id, message) = match super::qa_attestation::ppr_v2_approval(repo, state, inputs) {
+                Ok(Some(false)) => ("ppr_handoff_v2_not_apto".into(), "sin aprobación v2".into()),
+                Err(e) => (e.friction_id("ppr_handoff"), e.to_string()),
+                _ => return Ok(()),
+            };
+            Err(super::apto_coherence::CoherenceFault { friction_id, message, reasons: vec![] })
+        });
+        if let Err(fault) = gate {
             if let Some(obj) = state.as_object_mut() {
+                obj.insert("friction_id".into(), json!(fault.friction_id));
                 obj.insert("verdict".into(), json!("rechazado"));
                 obj.insert("accept_pr_handoff".into(), json!(false));
                 obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
@@ -799,6 +835,7 @@ fn handoff_accept_pr(repo: &Path, inputs: &Value, state: &mut Value) -> Result<V
                 "accept_pr_handoff": false,
                 "accept_pr_handoff_status": "blocked",
                 "block_reason": e,
+                "persist_ref": persist,
             }));
         }
     }

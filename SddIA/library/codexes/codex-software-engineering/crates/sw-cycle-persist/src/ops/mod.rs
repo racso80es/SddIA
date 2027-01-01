@@ -2,6 +2,7 @@
 
 mod check_open_acs;
 mod criteria;
+pub mod epoch_gates;
 mod epoch_io;
 mod read_validacion;
 mod reseal_validacion;
@@ -10,6 +11,7 @@ mod verify_diff_seal;
 
 pub use check_open_acs::check_open_acs;
 pub use criteria::{extract_criteria, render_objectives_v2_narrative};
+pub use epoch_gates::*;
 pub use epoch_io::{
     archive_pre_done_gate, archive_validacion_gate_v2, census, execution_oracles_state,
     ArchivePreDoneGate,
