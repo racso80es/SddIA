@@ -1,0 +1,60 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "dedalo",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "feature_name": "aut-377",
+    "phases": [
+      {
+        "delegates_to": [],
+        "id": "L1",
+        "intent": "done",
+        "name": "Parche `phases_for_terminal` + captura `mayeuta_runtime_response`",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [],
+        "id": "L2",
+        "intent": "done",
+        "name": "Tests `aut377_` en `run.rs`",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [],
+        "id": "L3",
+        "intent": "pending",
+        "name": "`cargo test -p execute-process -p sddia-qa --lib`; KA-TOR-01 resellado",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [],
+        "id": "L4",
+        "intent": "pending",
+        "name": "`implementation.md`, `oracle-green.log`, `validacion.md` APTO, DCC / PR",
+        "status": "pending"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [
+      "L1",
+      "L2",
+      "L3",
+      "L4"
+    ],
+    "phase_count": 4
+  },
+  "integrity": {
+    "state_sha256": "sha256:6c5ac1f3975f84762176f071b2775cea049f0628bf686979fce94dceb1937211",
+    "narrative_sha256": "sha256:8084cc7acb554034d0675279bbc480ccc098ae4826c58684f52ae5eac1acd0cb"
+  }
+}

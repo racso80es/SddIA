@@ -1,0 +1,50 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "feature_name": "aut-377",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Tarea",
+        "status": "applied",
+        "task_id": "Tarea"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L1",
+        "status": "applied",
+        "task_id": "L1"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L2",
+        "status": "applied",
+        "task_id": "L2"
+      }
+    ],
+    "phases_closed": [
+      "L1",
+      "L2",
+      "Tarea"
+    ]
+  },
+  "derived": {
+    "applied_count": 3,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:b07ae42488bfa160ff058c67be135a2ad3998b0564e4bac0a777cb8c970c59b0",
+    "narrative_sha256": "sha256:8d75fb48082497a0a88c99e3f73e76f7699a2d38c179153495e6e8a47d56a5d3"
+  }
+}

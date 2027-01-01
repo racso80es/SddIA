@@ -1,0 +1,38 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:ppr-review-verdict",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "execution_report.phases de refine-item incluyen runtime_response de Mayeuta; ledger y peaje registran llm_usage.source=provider_reported con tokens reales cuand",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "Tests --lib aut377_ cubren data.usage, result.usage, fallback unavailable sin usage y longitud de nombre de fichero de telemetria <= 128 bytes.",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-377",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 2,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:03ac336df2811264a2e545d10b770ba0bb1210c6a7e5463cc37c2c5548faaa79",
+    "narrative_sha256": "sha256:1d367cd9bcb71e42149d2b1ecd176148ee7ccfdd0fc4c81bdc30e8bbc95287e9"
+  }
+}

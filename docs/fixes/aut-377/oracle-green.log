@@ -1,0 +1,7 @@
+AUT-377 oracle-green
+date: 2027-01-01
+
+cargo test -p execute-process --lib aut377_refine_mayeuta: 3/3 ok
+cargo test -p execute-process --lib aut354_ac3_p7: ok (107353 <= 109000)
+seal-capsules: execute-process, sddia-qa (release+debug)
+verify-compiled-capsules --json: 43/43 stale_count: 0 missing_count: 0 success: true

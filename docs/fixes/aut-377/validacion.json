@@ -1,0 +1,52 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:ppr-review-verdict",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "branch": "fix/aut-377",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "AC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "AC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": null,
+    "feature_name": "aut-377",
+    "git_changes": [],
+    "global": "apto",
+    "non_blocking_findings": [],
+    "pbi_archived": false,
+    "validated_base_sha": null,
+    "validated_head_sha": null,
+    "validated_tree_sha": null
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:ff3fe21d4a0a1b962a439f5f155148185f13b5a4a24fff31aff252705f120ed6",
+    "narrative_sha256": "sha256:4b0e67db8c939a5f75e18c9233e65217ef8a21a70933c10cf37795360fb5123a"
+  }
+}
