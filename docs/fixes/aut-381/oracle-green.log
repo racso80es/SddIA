@@ -33,3 +33,15 @@ lines=107164 budget=109000 delta_src_vs_laudo=0
 === alcance confirmado ===
 0 LOC execute-process/src/; 0 agent_writers.rs / ppr_review_verdict.rs / epoch_intercept.rs
 validacion.{md,json} y objectives.* sin edición manual; plan.md no recreado
+
+=== Revalidación Tekton execution_id a9661b94-22d4-492c-96bb-f9b4b50b5640 @ 2027-01-01 ===
+verify-process-integrity: OK
+sddia-qa PATH bare: NO EJECUTADO (not on PATH); oracle via SddIA/target/release/sddia-qa
+execute-process --lib aut381: ok 3/3
+execute-process --lib aut237: ok 6/6
+execute-process --lib workspace_init: ok 44/44
+execute-process --lib aut354_ac3_p7_line_budget: ok 1/1
+sw-cycle-persist --lib aut381: ok 4/4
+sw-cycle-persist --lib: ok 98 passed 1 ignored
+verify-compiled-capsules --json: success=true binary_count=43 stale_count=0 missing_count=0
+product_loc_this_pass: 0 (revalidation_via2 D7)

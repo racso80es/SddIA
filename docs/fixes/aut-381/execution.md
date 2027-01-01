@@ -3,64 +3,84 @@ feature_name: aut-381
 process: bug-fix
 phase: execution
 agent: tekton
+cycle_kind: revalidation_via2
 persist_ref: docs/fixes/aut-381
 pbi_ref: AUT-381
-execution_id: "cd5623c5-0b37-465b-ba6f-76cb2309fd8e"
 branch_name: fix/aut-381
 status: executed
 verdict: ok
+execution_id: "a9661b94-22d4-492c-96bb-f9b4b50b5640"
 items_applied:
-  - t0_ola0_red
-  - t1_hydrate_ssot
-  - t2_init_rollback
-  - t3_verify_rebuild_close
-  - t4_via2_diff_seal_swcp
+  - t0_ola0_revalidation_green
+  - t1_hydrate_ssot_revalidated
+  - t2_init_rollback_revalidated
+  - t3_ac3_p7_capsules_revalidated
+  - t4_via2_diff_seal_swcp_revalidated
 phases_closed:
-  - t0_ola0_red
-  - t1_hydrate_ssot
-  - t2_init_rollback
-  - t3_verify_rebuild_close
-  - t4_via2_diff_seal_swcp
+  - t0_ola0_revalidation_green
+  - t1_hydrate_ssot_revalidated
+  - t2_init_rollback_revalidated
+  - t3_ac3_p7_capsules_revalidated
+  - t4_via2_diff_seal_swcp_revalidated
 phases_open: []
+product_loc_this_pass: 0
 ---
+# Ejecución — AUT-381 (revalidación Vía 2)
 
-# Ejecución — AUT-381
+## PBI / tracker
 
-## Baseline git (`git_status` vía MCP)
+Fichero canal `AUT-381` en repo: **ausente**. SSOT operativa: `docs/fixes/aut-381/spec.md`, semilla revalidación, tracker `.SddIA/state/tracker-outbound/AUT-381.jsonl`.
+
+## Baseline git (MCP `git_status` → git-manager)
+
+Rama esperada: `fix/aut-381`. HEAD de diseño: `135a03be` (`origin/fix/aut-381` en `2b8da24e` — Vía 2 local aún no empujada; Tekton sin push).
+
+Porcelain (esta sesión Tekton):
 
 ```
- M SddIA/engine/execute-process/src/engine/executor.rs
- M SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs
- M SddIA/engine/execute-process/src/engine/workspace_init.rs
-?? docs/fixes/aut-381/
-?? docs/audits/AUT-381.md
+ M docs/audits/AUT-381.md
+ M docs/fixes/aut-381/_agent_handoff.md
+ M docs/fixes/aut-381/execution.md
+ M docs/fixes/aut-381/implementation.md
+ M docs/fixes/aut-381/objectives.md
+ M docs/fixes/aut-381/spec.md
+ M docs/fixes/aut-381/validacion.md
 ```
 
-## Oráculos
+Sin `M` en `SddIA/engine/execute-process/src/**` ni en `sw-cycle-persist` en esta reentrada (revalidación sobre código ya commitido).
 
-| Oráculo | Comando / tool | Resultado |
-|---------|----------------|-----------|
-| Ola 0 rojo | `sddia-qa … --lib aut381` (pre-patch) | Ver `oracle-red.log` (0 tests) |
-| aut381 | `sddia-qa run-cargo-test --json -- -p execute-process --lib aut381` | **ok** — 3/3 |
-| aut237 | `… --lib aut237` | **ok** — 6/6 |
+## Ola 0 (revalidación)
+
+No se inventa rojo nuevo: baseline de diseño verde de partida. Histórico Ola 0 producto permanece en `oracle-red.log`. Evidencia verde ampliada en `oracle-green.log` (append sesión `a9661b94…`).
+
+## Oráculos (MCP `run_check`, `SddIA/target/release/sddia-qa`)
+
+| Oráculo | Invocación | Resultado |
+|---------|------------|-----------|
+| Integridad proceso | `verify-process-integrity` | **ok** |
+| AC-1 + AC-2 | `run-cargo-test --json -- -p execute-process --lib aut381` | **ok** — 3/3 |
+| AC-3 AUT-237 | `… --lib aut237` | **ok** — 6/6 |
+| Regresión init | `… --lib workspace_init` | **ok** — 44/44 |
+| AC-V2-1/2 | `… -p sw-cycle-persist --lib aut381` | **ok** — 4/4 |
+| SWCP regresión | `… -p sw-cycle-persist --lib` | **ok** — 98 passed, 1 ignored |
 | P7 | `… --lib aut354_ac3_p7_line_budget` | **ok** |
-| workspace_init regresión | `… --lib workspace_init` | **ok** — 44/44 |
-| KA-TOR-01 | `verify-compiled-capsules --json` | **ok** — 43/43, `stale_count: 0` |
-| Paridad | `verify-contracts-parity` / `verify-tools-index` | **ok** — 19/19, 21/21 |
-| Sellado | `--seal-capsules` release+debug | **ok** — 43 nombres F5 |
+| KA-TOR-01 | `verify-compiled-capsules --json` | **ok** — 43/43, `stale_count: 0`, `missing_count: 0` |
+| `sddia-qa` en PATH | `executable: sddia-qa` | **NO EJECUTADO** — `executable not found on PATH`; se usó release bajo `SddIA/target/release/sddia-qa` |
 
-## AC
+## Criterios
 
-| AC | Estado |
+| ID | Estado |
 |----|--------|
 | AC-1 | ok |
 | AC-2 | ok |
 | AC-3 | ok |
+| AC-V2-1 | ok |
+| AC-V2-2 | ok |
 
-## Laudo Opción C (Vía 2) — sello diff V2
+## Parche aplicado en esta pasada
 
-Enmienda en PR `#699`: `BUG #1` (`verify_diff_seal` / ancestro `validated_head_sha`) + `BUG #2` (`verify_diff_seal_v2_strict` / `anchor^{tree}`). Evolución `bae39883-4bab-4fa3-9102-64e30e426f12`. `DEUDA V2 #3` (cierre automático `objectives` post-Argos) **fuera** de este parche.
+**Ninguno** en árbol de producto (`product_loc_this_pass: 0`). Commits de referencia ya materializados: producto `87173ef8` / evolución Vía 2 `e0506c9c` + rehash `135a03be`.
 
-## Veredicto operativo
+## Veredicto
 
-**ok** — ver `oracle-green.log` (host IDE + enmienda Vía 2).
+**ok** — revalidación completa; Argos puede medir AC-V2 sobre sello diff sin regresión en oráculos locked.

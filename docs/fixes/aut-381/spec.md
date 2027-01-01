@@ -8,203 +8,177 @@ branch_name: fix/aut-381
 persist_ref: docs/fixes/aut-381
 pbi_ref: AUT-381
 tracker_ref: AUT-381
-execution_id: "cd5623c5-0b37-465b-ba6f-76cb2309fd8e"
 base: "624c57b7"
+head: "135a03be"
 status: ready_for_execution
 norm_ref: features-documentation-pattern
 dedalo_verdict: ok
+execution_id: "a9661b94-22d4-492c-96bb-f9b4b50b5640"
+cycle_kind: revalidation_via2
 ---
+# Spec — AUT-381: revalidación en `fix/aut-381` tras Laudo Opción C (Vía 2)
 
-# Spec — AUT-381: hidratar criterios Linear ante `bug_summary` breve y rollback de init fallido
+Entrada: `docs/fixes/aut-381/objectives.md` + `async_inputs.json` (semilla de revalidación). Canal tracker: `.SddIA/state/tracker-outbound/AUT-381.jsonl` (solo operaciones; sin cuerpo). Fichero local `AUT-381` ausente. `docs/audits/AUT-381.md` es peaje LLM, no PBI.
 
-Entrada: `docs/fixes/aut-381/objectives.md` + `async_inputs.json` (semilla con AC-1..AC-3). Canal tracker: `.SddIA/state/tracker-outbound/AUT-381.jsonl` (solo operaciones `refine-item` / `bug-fix` / `lifecycle-phase-action`). No existe `AUT-381` ni `docs/audits/AUT-381.md` en el árbol; el cuerpo SSOT del PBI no está materializado como fichero local. Este ciclo de diseño arrancó porque `async_inputs.bug_summary` ya incluía `## Criterio de cierre` y `AC-*` (inyección del orquestador). El defecto permanece para el arranque con `bug_summary` breve.
+Este ciclo (`execution_id` `a9661b94-22d4-492c-96bb-f9b4b50b5640`) reabre **Diseño del fix** sobre la misma rama. El defecto original (Catch-22 `CRITERIA_EXTRACTION_EMPTY` + rollback post-rama) y la enmienda Vía 2 (BUG #1 / BUG #2 del sello diff V2) **ya están en HEAD** `135a03be`. Dedalo no produce código. **No** se emite `plan.md`: sin blueprint genómico ni mutación de `bug-fix.md`. Persistencia: **V2** (`objectives` / `execution` / `validacion` pareados). `spec.md` permanece solo `.md`.
 
-Fix quirúrgico en `workspace_init` + limpieza post-peaje en `executor`. **No** se emite `plan.md`: sin blueprint genómico ni mutación de `bug-fix.md`; este `spec.md` es contrato suficiente para Tekton. Persistencia de este expediente: **V2** (`objectives.json` + `objectives.md`). `spec.md` permanece solo `.md` (slot no pareado).
-
-Raíz de motor: `EP = SddIA/engine/execute-process/src/engine`.
+Raíces: `EP = SddIA/engine/execute-process/src/engine`; `SWCP = SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops`.
 
 ## Fuentes consumidas
 
 | Fuente | Estado |
 |--------|--------|
-| `objectives.md` / `objectives.json` | OK — misión, `persist_ref`, `execution_id`, rama `fix/aut-381` |
-| Semilla orquestador (`async_inputs.json`) | OK — Catch-22 + AC-1..AC-3 + fuera de alcance |
-| Canal `AUT-381.jsonl` | OK — operaciones; sin cuerpo |
-| Fichero PBI `AUT-381` / `docs/audits/AUT-381.md` | **Ausente** en FS local (provider Linear) |
+| `objectives.md` | OK — misión Catch-22 + AC-1..AC-3 (`open` en tabla md) |
+| `objectives.json` | OK — mismos AC con `status: closed` (cierre post-Argos del ciclo `cd5623c5…`). Discrepancia md/json: **no** la corrige Dedalo; DEUDA V2 #3 diferida |
+| Semilla `async_inputs.bug_summary` | OK — hidratar Linear + rollback + revalidación Vía 2 + commits `e0506c9c` / `135a03be` + 0 LOC `execute-process/src` + DEUDA V2 #3 fuera de PR `#699` |
+| Canal `AUT-381.jsonl` | OK — último `bug-fix` @ `2027-01-01T18:27:19Z`; sin cuerpo SSOT |
+| Fichero PBI `AUT-381` | **Ausente** |
 | Código vivo | OK — anclas abajo |
-| Baseline diseño | `repo-baseline-status`: rama `fix/aut-381`, `HEAD 624c57b7`, `head_eq_main_eq_origin: true`, porcelain `docs/fixes/aut-381/` |
-| Oráculos de diseño (esta sesión) | `aut237` 6 passed; `workspace_init` 41 passed; `aut354_ac3_p7_line_budget` passed; `verify-compiled-capsules` `binary_count==crate_count==43`, `stale_count: 0`, `missing_count: 0`, `success: true`; `verify-process-integrity: OK` |
-| `oracle-red.log` | **No materializado** en Diseño — Ola 0 obligatoria en Ejecución (Tekton) |
+| Baseline git (MCP `git_status` + refs) | Rama `fix/aut-381`; HEAD `135a03be701ad74085d1627a2200f47d25ad8ee3`; `main` `624c57b71360f8261fcf287d16755ec4130a9ca7`; `origin/fix/aut-381` `2b8da24eeb1c012f873117fd0dbef26fb332c707` (local adelantado: Vía 2 aún no empujada) |
+| Porcelain MCP | `M` en `docs/fixes/aut-381/{execution,implementation,objectives,spec,validacion}.md` (reentrada `workspace_init` + artefactos del ciclo previo) |
+| Oráculos de diseño (esta sesión) | Ver tabla de baseline |
+| `oracle-red.log` / `oracle-green.log` | Presentes del ciclo previo; Tekton **anexa** revalidación, no borra Ola 0 histórica |
 | `plan.md` | **No emitido** |
 
-## Problema
+### Baseline de diseño (live, sin inventar)
 
-Catch-22 en génesis `bug-fix` v2:
+| Oráculo | Resultado |
+|---------|-----------|
+| `sddia-qa verify-process-integrity` | `verify-process-integrity: OK` |
+| `-p execute-process --lib aut381` | **3/3** (`brief_summary_hydrates_linear`, `summary_with_acs_skips_fetch`, `wire_objectives_failure_rolls_back_ephemeral_branch`) |
+| `-p execute-process --lib aut237` | **6/6** (`aut237_bug_summary_required_on_fresh_start` ok) |
+| `-p execute-process --lib workspace_init` | **44/44** |
+| `-p execute-process --lib aut286` / `aut283` | **4/4** / **6/6** |
+| `-p sw-cycle-persist --lib aut381` | **4/4** (`vh_ancestor…coherent`, `vh_not_ancestor…fail_closed`, `tree_sha_uses_validated_head_anchor`, `tree_sha_mismatch_on_anchor`) |
+| `-p sw-cycle-persist --lib` | **98 passed / 0 failed / 1 ignored** |
+| `aut354_ac3_p7_line_budget` | ok |
+| `verify-compiled-capsules --json` | `binary_count==crate_count==43`, `stale_count: 0`, `missing_count: 0`, `success: true` |
 
-1. `validate_process_inputs` exige `bug_summary` en arranque fresco (`aut237_bug_summary_required_on_fresh_start`). Eso se conserva.
-2. `explicit_refined_body` trata cualquier `bug_summary` no vacío como cuerpo SSOT y **retorna antes** de FS local y de `fetch_issue`.
-3. Un `bug_summary` breve (sin `AC-*` ni `## Criterio de cierre`) llega a `extract_criteria("bug-fix", …)` y falla `CRITERIA_EXTRACTION_EMPTY`.
-4. El `?` de `wire_objectives_relative` (L939) aborta **después** de crear `branch_name`. Solo el gate dirty llama `rollback_stranded_work_branch`. La rama efímera queda.
-5. Al cerrar el proceso fallido, `thermodynamic::run` invoca `maybe_record_process_peaje` → `ensure_audit_shell` crea `docs/audits/<PBI>.md` untracked. Ese residuo tampoco se retira.
+## Problema (contrato de objetivos + semilla)
 
-Reproducción locked:
+### A — Catch-22 de génesis (AC-1..AC-3 de `objectives.md`)
 
-1. Persistencia v2 por defecto (`resolve_genesis_schema_from(None, Absent) → V2`).
-2. `bug-fix` fresco con `tracker_ref` + `bug_summary` breve sin `AC-*` ni `Criterio de cierre`.
-3. Observar `CRITERIA_EXTRACTION_EMPTY`.
-4. Quedan HEAD en la rama de trabajo (o rama huérfana) y, tras el peaje de cierre, `docs/audits/<tracker_ref>.md` si no existía.
+1. `bug-fix` v2 fresco exige `bug_summary` (AUT-237).
+2. Un `bug_summary` breve (sin `AC-*` ni `## Criterio de cierre`) no puede cortocircuitar `hydrate_refined_body` antes de FS / `fetch_issue`.
+3. Si `extract_criteria("bug-fix", …)` queda vacío, `wire_objectives_relative` falla; el init debe rollback: rama previa, borrar solo efímera nueva sin commits, retirar `docs/audits/<PBI>.md` untracked creado en esa corrida.
+4. AUT-237, P7 y KA-TOR-01 intactos.
 
-Este ciclo AUT-381 no reprodujo el rojo porque la semilla inyectada ya traía ACs; `objectives.md` muestra Misión breve + tabla AC-1..AC-3.
+### B — Revalidación Vía 2 (semilla / Laudo Opción C, PR `#699`)
 
-## Causa raíz
+Tras el primer APTO, el sello diff V2 fallaba en reentrada porque:
+
+- **BUG #1** (`verify_diff_seal`): `validated_head_sha` distinto de `head` se trataba como incoherente aunque `vh` fuera ancestro real del tip (p. ej. sello en `2b8da24e` y tip posterior).
+- **BUG #2** (`verify_diff_seal_v2_strict` / `epoch_gates`): `validated_tree_sha` se resolvía contra el tip, no contra `anchor = validated_head_sha.unwrap_or(head)`, rompiendo paridad con `EP/diff_seal.rs` L404–416.
+
+Laudo autorizó Vía 2 **solo** en `sw-cycle-persist`, **0 LOC** en `execute-process/src`. Commits locales: `e0506c9c` (fix) + `135a03be` (rehash evolution `bae39883`). **DEUDA V2 #3** (`close_objectives_criteria_from_validacion` no cableado en `materialize_agent_slot_epoch_aware`) queda **fuera** de este PR.
+
+## Causa raíz (estado vivo en HEAD `135a03be`)
 
 | Pieza | Hecho verificado |
 |-------|------------------|
-| Cortocircuito | `explicit_refined_body` L561–573 recorre `pbi_body`, `refined_requirements`, `refactor_goal`, `bug_summary`, `description`. `hydrate_refined_body` L588–590 retorna ese cuerpo y no alcanza L608–628 (`fetch_issue`). |
-| Fetch remoto | AUT-286 ya hidrata Linear si **no** hay cuerpo explícito y `LifecycleTarget::Remote`. El `bug_summary` breve impide ese camino. |
-| Criterios v2 | `extract_criteria` (`sw-cycle-persist` `ops/criteria.rs`): `bug-fix` sin AC ni sección `criterio(s) de cierre` → `CRITERIA_EXTRACTION_EMPTY`. API pública `sw_cycle_persist::ops::extract_criteria`. |
-| Cableado | `workspace_init::run` L753 hidrata; L926–939 pasa `refined_body` a `wire_objectives_relative`. |
-| Rollback parcial | `rollback_stranded_work_branch` L411–437 solo se invoca en dirty-worktree L806–816. L939 usa `?` sin rollback. Otros `?` post-checkout (fetch/pull/recreate, génesis, `apply_forge_started`) igual. |
-| Peaje audit | `llm_interaction_audit::ensure_audit_shell` crea `docs/audits/{tracker}.md` si falta. El dirty-gate ya trata esa ruta como in-scope (`path_in_scope` L216–221). El peaje corre en `thermodynamic::run` **después** de `workspace_init`, también en fallo (`executor` L58–67 y L1719–1729). |
-| AUT-237 | `bug_summary` sigue required en fresco; **prohibido** relajarlo cuando no hay `tracker_ref`. |
+| AC-1 | `bug_summary_suppressed_for_hydrate` L461–470: `bug-fix` + ancla hidratable + `extract_criteria("bug-fix", summary).is_err()` → `explicit_refined_body` L740–743 hace `continue` y no usa el summary como SSOT. `hydrate_refined_body` L758–807 sigue FS → `fetch_issue`. Summary con ACs sigue ganando. `workspace_init_mission_summary` L472 / L1114 destila Misión desde el summary breve. |
+| AC-2 | `workspace_init_abort` L581–605 envuelve dirty L989, génesis V2 L1096 y `wire_objectives_relative` L1143. `rollback_stranded_work_branch` L411–437: checkout `prior` + `delete_branch` solo si `!resume && !branch_existed`. `executor` snapshot L796/L1000 y `maybe_cleanup_audit_after_peaje_if_init_failed` L69 / L1751 tras peaje. |
+| BUG #1 | `SWCP/verify_diff_seal.rs` L32–40: si `vh != head`, `git.is_ancestor(vh, head)`; si no es ancestro → `AncestorViolation` (fail-closed aunque el digest coincida). `vb != base` sigue fail-closed (`DigestMismatch`). |
+| BUG #2 | `SWCP/epoch_gates.rs` L352–360: `anchor = validated_head_sha.unwrap_or(head)`; `resolve_tree_sha(anchor)`. Paridad con `EP/diff_seal.rs` L404–416 **sin** mutar ese fichero en Vía 2. |
+| DEUDA V2 #3 | `close_objectives_criteria_from_validacion` existe en `agent_writers.rs` L347; `materialize_agent_slot_epoch_aware` L327–331 **no** la invoca. `objectives.md` de esta reentrada vuelve a `open`; `objectives.json` sigue `closed`. Fuera de alcance. |
 
-## Directrices (D1–D7)
+Residuales **no bloqueantes** heredados (no reabren AC si los oráculos locked siguen verdes): vacuna T-ROLL-2 de limpieza audit ausente; algunos `?` post-checkout (`dirty_paths_outside_scope` L976–983, `checkout_base` L1030–1035, `pull_base_step` L1040, recreate L1074) no pasan por `workspace_init_abort`. El camino locked de AC-2 (`wire_objectives_relative`) sí aborta.
+
+## Directrices (D1–D10)
 
 | ID | Decisión |
 |----|----------|
-| **D1** | En `bug-fix`, si hay `tracker_ref` (o ancla opaca hidratable) y `bug_summary` **no** aporta criterios (`extract_criteria("bug-fix", bug_summary, …)` es `Err`), **no** usar `bug_summary` como cuerpo SSOT. Seguir el pipeline actual: FS local por tracker → `fetch_issue`. `bug_summary` puede seguir alimentando la Misión (`distill_mission`). |
-| **D2** | Si `bug_summary` sí contiene `AC-*` o `## Criterio(s) de cierre`, el cortocircuito explícito se mantiene (cuerpo local gana). `pbi_body` / `refined_requirements` / `description` no cambian de precedencia salvo que el único explícito sea el `bug_summary` breve. |
-| **D3** | Feature / refactorization: **0** cambio de hidratación. `aut286_explicit_refined_wins_over_remote` y `aut283_explicit_refined_wins` siguen verdes. |
-| **D4** | Tras `checkout_work_branch` exitoso, **todo** `Err` posterior de `run` (dirty, sync, `wire_objectives_relative`, forge_started, parse V2) ejecuta rollback: volver a `prior_branch`, borrar solo la rama efímera recién creada sin commits (`!resume && !branch_existed` y tip sin commits propios — reutilizar `rollback_stranded_work_branch` + guarda `may_force_delete_ephemeral_work_branch`). |
-| **D5** | Snapshot al entrar en `run`: existencia de `docs/audits/<tracker>.md` (ruta `auditsPath`). En rollback, retirar ese fichero **solo** si no existía al inicio **y** está untracked (`??`). No tocar audits preexistentes, `main`, `stash@{*}`, ni otros untracked. |
-| **D6** | Como el peaje escribe el audit **después** de un init fallido, `executor` reinvoca la limpieza D5 tras `thermodynamic::run` cuando la fase `workspace_init` quedó `failed`. Sin esa segunda pasada AC-2 no cierra. |
-| **D7** | Vacunas `aut381_*`. Ola 0: capturar rojo **antes** del parche. Tests largos de git/rollback preferibles en `execute-process/tests/` (fuera de `walkdir_rs`); helpers/`--lib` compactos permitidos. **0** cambios en `SddIA/sddia-core/`, `0 B` en `SddIA/sddia-io/`, **0** handlers/deps nuevas en `execute-process/Cargo.toml`. No relajar AUT-237. No mutar genoma. |
+| **D1** | Conservar AC-1: summary breve + `tracker_ref` **no** es cuerpo SSOT; hidratar Linear. Summary con ACs sí cortocircuita. |
+| **D2** | Feature / refactorization: **0** cambio de hidratación (`aut286_*`, `aut283_*`). |
+| **D3** | Conservar AC-2 en el camino locked: fallo `wire_objectives_relative` → rollback + limpieza audit de la corrida. |
+| **D4** | Conservar BUG #1: `vh` ancestro de `head` es coherente si el digest `base..head` coincide; `vh` ajeno → fail-closed. |
+| **D5** | Conservar BUG #2: árbol sellado se resuelve en `anchor`, no en el tip. |
+| **D6** | Vía 2: **0 LOC** en `execute-process/src`. Prohibido “alinear” `diff_seal.rs` en este ciclo. |
+| **D7** | Si el baseline de diseño se mantiene verde, Tekton **no** reescribe producto. Ejecución = revalidación + persist (`implementation.md` / `execution.md` / `oracle-green.log`). Cualquier regresión → parche quirúrgico solo en la superficie rota, con Ola 0 roja **antes**. |
+| **D8** | **0** mutación de `agent_writers.rs`, `ppr_review_verdict.rs`, `epoch_intercept.rs`. DEUDA V2 #3 diferida (`depends_on: [AUT-381]`). Dedalo / Tekton / Argos **no** cierran a mano `objectives.*`. |
+| **D9** | No relajar AUT-237. **0** `SddIA/sddia-core/`, **0 B** `SddIA/sddia-io/`, **0** handlers/deps nuevas en `execute-process/Cargo.toml`. No mutar genoma. Git de producto solo `skill:git-manager`. |
+| **D10** | Residuales T-ROLL-2 y `?` post-checkout: **fuera** salvo que un oráculo AC-2 locked falle. No ampliar alcance en revalidación. |
 
-## Solución
+## Solución (Tekton)
 
-### L1 — No cortocircuitar `bug_summary` breve (AC-1)
+### L0 — Custodia de oráculos
 
-En `hydrate_refined_body` / `explicit_refined_body`:
+Ola 0 histórica ya está en `oracle-red.log` (ciclo producto). En **esta** revalidación:
 
-```text
-si process_name == "bug-fix"
-   y hay tracker_ref (o pbi_ref opaco no-ruta)
-   y bug_summary no vacío
-   y extract_criteria("bug-fix", bug_summary, seed).is_err():
-       ignorar bug_summary como explicit_refined_body
-       continuar FS → fetch_issue (camino AUT-286)
-si bug_summary sí extrae criterios:
-       comportamiento actual (explícito gana)
-```
+1. Reejecutar el baseline de diseño (tabla arriba) **antes** de cualquier write productivo.
+2. Si todo verde: no hay rojo nuevo que capturar; anotar en `execution.md` que Ola 0 de revalidación es el verde de partida (prohibido inventar un rojo).
+3. Si algún filtro `aut381` / `aut237` / Vía 2 falla: capturar rojo en `oracle-red.log` (append) y solo entonces parchear.
 
-- Reutilizar `sw_cycle_persist::ops::extract_criteria` (ya dependencia de `execute-process`). No duplicar el parser AC.
-- `pbi_body` no vacío sigue ganando (cuerpo SSOT explícito de laboratorio).
-- Tras hidratar Linear, `refined_body` (L926) alimenta `wire_objectives_relative`; `summary` (L908–912) puede seguir destilando `bug_summary` breve como Misión complementaria.
-- Fetch miss: fail-soft actual (cuerpo vacío) puede seguir derivando en `CRITERIA_EXTRACTION_EMPTY`; el rollback L2 limpia residuos. No inventar criterios.
+### L1 — AC-1 (hidratación) — ya materializado
 
-### L2 — Rollback determinista post-rama (AC-2)
+No reimplementar. Oráculo: `aut381_bugfix_brief_summary_hydrates_linear_criteria` + contraste `aut381_bugfix_summary_with_acs_skips_fetch`.
 
-Reestructurar `run` para que el tramo posterior al alta de rama no escape por `?` sin cleanup:
+### L2 — AC-2 (rollback locked) — ya materializado
 
-```text
-capturar prior_branch, branch_existed, audit_existed_before
-checkout_work_branch
-match { dirty | sync | hydrate ya hecho | wire_objectives | forge_started } {
-  Ok(v) => Ok(v),
-  Err(e) => {
-    rollback_stranded_work_branch(...);
-    retirar audit untracked creado en esta corrida;
-    Err(e)  // si rollback falla: "{e}; rollback: {restore_err}"
-  }
-}
-```
+No reimplementar. Oráculo: `aut381_wire_objectives_failure_rolls_back_ephemeral_branch`.
 
-- `SDDIA_LAB_SKIP_GIT` / perfil sin git: no hay rama que revertir; sí aplica limpieza de audit si el peaje posterior lo crea (D6).
-- Resume / rama preexistente: **no** borrar la rama; sí volver a `prior_branch` si se cambió HEAD.
-- Commits propios en la rama efímera: **no** `delete_branch` (misma guarda que recreate L855–880).
-- Git solo vía `skill_git_invoke_for` (`checkout`, `delete_branch`, `status`). Prohibido `git` raw en producto.
+### L3 — Vía 2 BUG #1 / #2 — ya materializado en `e0506c9c`
 
-### L3 — Limpieza post-peaje (AC-2)
+No reimplementar. Oráculos: los 4 tests `aut381_*` de `sw-cycle-persist --lib`. Superficie permitida si hay regresión: solo `SWCP/verify_diff_seal.rs` y `SWCP/epoch_gates.rs` (+ tests `--lib`). Evolution `bae39883` ya cubre el cambio; `135a03be` es rehash.
 
-En `executor` (ambos call sites de `run_workspace_init` L789 y L986, y el cierre con `thermodynamic::run`):
-
-1. Si `workspace_init` falló, tras peaje llamar `cleanup_untracked_audit_created_this_run(repo, tracker_ref, audit_existed_before)`.
-2. Borrar solo `docs/audits/<safe(tracker_ref)>.md` si `!audit_existed_before` y porcelain `??`.
-3. `maybe_record_friction_on_failure` puede reescribir el audit en fallos posteriores a init exitoso: **fuera de alcance** (init ya OK).
-
-Exponer helpers `pub(crate)` desde `workspace_init` para no duplicar reglas de path/`safe` tracker (`llm_interaction_audit` filtra alfanumérico + `-`).
-
-### L4 — Vacunas (AC-1, AC-2, AC-3 + Ola 0)
-
-| ID | Estímulo | Expectativa |
-|----|----------|-------------|
-| **T-HYDRATE-1** | `bug-fix` v2 + Linear mock (mismo harness `aut286_*`) + `tracker_ref` + `bug_summary` breve sin AC | `run` Ok; `objectives.json` criteria extraídos del `description` remoto; sin `CRITERIA_EXTRACTION_EMPTY` |
-| **T-HYDRATE-2** | Igual pero `bug_summary` con `AC-1:` | no exige fetch; criteria del summary; regresión explícito |
-| **T-HYDRATE-3** | `feature` + `refined_requirements` + remoto | `aut286_explicit_refined_wins_over_remote` intacto |
-| **T-ROLL-1** | Repo git fixture (estilo `aut174` / dirty abort) + init que fuerce fallo en `wire_objectives_relative` (p. ej. `bug-fix` v2 sin criterios hidratables, fetch miss) | HEAD = rama previa; `refs/heads/<branch_name>` ausente si era efímera; `stash` OID intacto |
-| **T-ROLL-2** | Tras T-ROLL-1, simular peaje (`append_interaction` / `ensure_audit_shell`) y limpieza D6 | `docs/audits/<PBI>.md` ausente si no existía; si existía tracked/untracked previo, bytes intactos |
-| **T-ROLL-3** | Fallo dirty actual | `run_dirty_outside_scope_aborts_without_system_fracture` sigue verde |
-| **T-237** | Suite `aut237` | 6 tests verdes; fresco sin `bug_summary` → `INPUT_VALIDATION` |
-
-Nombres sugeridos: `aut381_bugfix_brief_summary_hydrates_linear_criteria`, `aut381_bugfix_summary_with_acs_skips_fetch`, `aut381_wire_objectives_failure_rolls_back_ephemeral_branch`, `aut381_failed_init_removes_untracked_audit_created_this_run`.
-
-**Ola 0 (KZ-PRM-01):** antes del parche productivo, Tekton captura rojo de los filtros `aut381` (los tests nuevos deben fallar sobre HEAD actual):
-
-```text
-SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut381
-```
-
-Si los tests de rollback viven en `tests/`, filtrar por nombre (`run-cargo-test` deniega `--test`; AUT-373). Log → `docs/fixes/aut-381/oracle-red.log`.
-
-### L5 — Higiene de entrega (AC-3)
+### L4 — AC-3 / higiene
 
 | Gate | Criterio |
 |------|----------|
-| Tests | `aut381_*` verdes; `aut237` 6/6; `workspace_init` regresión; `--lib` execute-process filtrado |
-| P7 | `0` `SddIA/sddia-core/`; `0 B` `SddIA/sddia-io/`; `0` handlers/deps `execute-process/Cargo.toml`; `aut354_ac3_p7_line_budget` ≤ 109000 (base PBI `106704`) |
-| KA-TOR-01 | `verify-compiled-capsules --json`: `binary_count == crate_count`, `stale_count: 0`, `missing_count: 0`, `success: true`. Blast: recompilar `execute-process` (+ `sddia-qa` si se toca) release+debug |
+| Tests | `aut381` execute-process 3/3; `aut381` sw-cycle-persist 4/4; `aut237` 6/6; `workspace_init` 44/44; `sw-cycle-persist --lib` 98+ |
+| P7 | `0` `sddia-core/`; `0 B` `sddia-io/`; `aut354_ac3_p7_line_budget` ≤ 109000 |
+| KA-TOR-01 | `binary_count == crate_count`, `stale_count: 0`, `missing_count: 0`, `success: true`. Si Vía 2 ya sellada y sin diff de crate, no rebuild cosmético |
+| LOC Vía 2 | `0` en `execute-process/src` respecto al tip pre-Vía 2 (`2b8da24e`) para esa enmienda |
 | Genoma | `0` mutación `bug-fix.md` / agents / norms |
-| Git producto | solo `skill:git-manager` |
+| KM | `0` writes `docs/todos/**` |
+| Persist | `implementation.md` + `execution.md` (+ par json V2) de **este** `execution_id`; no recrear `plan.md` |
+
+### L5 — Entrega local vs remoto
+
+HEAD local `135a03be` ≠ `origin/fix/aut-381` `2b8da24e`. El push de Vía 2 es fase de cierre / operador, no de Dedalo. Tekton no force-push.
 
 ## Criterios de aceptación
 
 | ID | Criterio | Oráculo mecánico |
 |----|----------|------------------|
-| **AC-1** | `bug-fix` v2 con `tracker_ref` + `bug_summary` breve sin `AC-*` / `Criterio de cierre` hidrata SSOT desde Linear (`fetch_issue`) y `extract_criteria("bug-fix", …)` no devuelve `CRITERIA_EXTRACTION_EMPTY`. L561–590 no cortocircuita en ese caso. `bug_summary` puede quedar como Misión complementaria. | T-HYDRATE-1 (+ T-HYDRATE-2 contraste) |
-| **AC-2** | Fallo en `wire_objectives_relative` (L939) o cualquier init posterior al alta de rama/peaje: HEAD = rama previa; solo se borra la rama efímera nueva sin commits; se retira `docs/audits/<PBI>.md` untracked creado en esa corrida; `main`, `stash@{*}` y ficheros preexistentes intactos. | T-ROLL-1 + T-ROLL-2 |
-| **AC-3** | `aut237_bug_summary_required_on_fresh_start` y regresión `--lib` / `execute-process/tests/` verdes; Barrera P7 intacta; KA-TOR-01. | `sddia-qa run-cargo-test -- -p execute-process --lib aut237`; filtros `aut381` / `workspace_init`; `aut354_ac3_p7_line_budget`; `verify-compiled-capsules --json` |
+| **AC-1** | `bug-fix` v2 + `tracker_ref` + `bug_summary` breve sin `AC-*` / `Criterio de cierre` hidrata SSOT desde Linear (`fetch_issue`) y `extract_criteria` no devuelve `CRITERIA_EXTRACTION_EMPTY` | `sddia-qa run-cargo-test --json -- -p execute-process --lib aut381_bugfix_brief_summary_hydrates_linear_criteria` (+ contraste `…summary_with_acs_skips_fetch`) |
+| **AC-2** | Fallo en `wire_objectives_relative` o init posterior al alta de rama: HEAD = rama previa; solo se borra efímera nueva; audit untracked de la corrida no queda como residuo de init fallido | `sddia-qa run-cargo-test --json -- -p execute-process --lib aut381_wire_objectives_failure_rolls_back_ephemeral_branch` |
+| **AC-3** | `aut237_bug_summary_required_on_fresh_start` y regresión `--lib` verdes; Barrera P7; KA-TOR-01 | `--lib aut237`; `--lib workspace_init`; `aut354_ac3_p7_line_budget`; `verify-compiled-capsules --json` |
+| **AC-V2-1** | `vh` ancestro de `head` + digest coherente → `Coherent`; `vh` no ancestro → `AncestorViolation` aunque el digest coincida | `-p sw-cycle-persist --lib aut381_vh_` |
+| **AC-V2-2** | `validated_tree_sha` se contrasta con `resolve_tree_sha(validated_head_sha \|\| head)` | `-p sw-cycle-persist --lib aut381_tree_sha_` |
+
+AC-V2-1/2 no están en la tabla truncada de `objectives.md`; vienen de la semilla de revalidación y del Laudo. Argos debe medirlos en esta pasada. No se añaden a mano en `objectives.json` (D8).
 
 ## Superficies (Tekton)
 
-| Archivo | Cambio |
-|---------|--------|
-| `EP/workspace_init.rs` | D1–D5: no cortocircuitar summary breve; rollback unificado post-rama; snapshot/limpieza audit; tests `aut381_*` compactos |
-| `EP/executor.rs` | D6: limpieza post-peaje si init falló |
-| `EP/llm_interaction_audit.rs` | **Sin cambio** de peaje; solo reutilizar path/`ensure` en tests |
-| `SddIA/engine/execute-process/tests/aut381_*.rs` | Rollback git + peaje (fuera de P7) |
-| `sw-cycle-persist` `ops/criteria.rs` | **Sin cambio** de `extract_criteria`; solo consumo |
-| `SddIA/sddia-core/`, `SddIA/sddia-io/`, `execute-process/Cargo.toml` | **0** |
-| `docs/fixes/aut-381/` | `oracle-red.log` en Ola 0; `implementation.md` / `execution.md` / `validacion.md` en fases posteriores |
+| Archivo | Cambio en esta revalidación |
+|---------|------------------------------|
+| `EP/workspace_init.rs`, `EP/executor.rs`, `EP/llm_interaction_audit.rs` | **0** si baseline AC-1..AC-3 verde |
+| `EP/diff_seal.rs` | **0** (D6) |
+| `SWCP/verify_diff_seal.rs`, `SWCP/epoch_gates.rs` | **0** si 4/4 `aut381` swcp verde |
+| `SWCP/agent_writers.rs` | **0** (D8) |
+| `docs/fixes/aut-381/` | `implementation.md`, `execution.md` (+ json), append `oracle-green.log`; `spec.md` ya emitido |
+| `SddIA/sddia-core/`, `sddia-io/`, `execute-process/Cargo.toml`, `bug-fix.md` | **0** |
 
 ## Fuera de alcance
 
-- Relajar `aut237_bug_summary_required_on_fresh_start` en arranques sin `tracker_ref`.
-- Cambios en `SddIA/sddia-core/` o `SddIA/sddia-io/`.
-- Handlers o dependencias nuevas en `execute-process/Cargo.toml`.
+- Relajar AUT-237 en fresco sin `tracker_ref`.
+- DEUDA V2 #3: cablear `close_objectives_criteria_from_validacion` en writers / `epoch_intercept`.
+- Vacuna T-ROLL-2 y abort de `?` post-checkout (residuales no bloqueantes).
+- Mutar `execute-process/src` para la enmienda Vía 2.
 - Reescribir `extract_criteria` / umbral `NAME_MAX_CHARS`.
-- Convertir este persist ni mutar genoma `bug-fix.md`.
+- Convertir persist ni mutar genoma.
 - Semillas Kaizen bajo `docs/todos/`.
-- Borrar audits preexistentes o revertir appends de peaje sobre ficheros que ya existían.
-- Rollback de fases posteriores a un `workspace_init` exitoso.
+- Push / force-push / edición de `_agent_handoff.md`.
+- Cierre manual de criterios en `objectives.md` / `objectives.json`.
 
 ## Riesgos / no-regresión
 
-- Summary breve **con** `tracker_ref` ahora pega a Linear: tests lab deben mockear fetch (`LabOutboundEnvGuard` / store AUT-286); sin mock, fail-soft + EMPTY + rollback (aceptable).
-- `extract_criteria` sobre summary breve es `Err`; no usar ese `Err` como único detector si el summary trae prosa `AC-1` accidental — el parser ya ignora menciones en prosa (`criteria_bold_ac_prefix_and_prose_mention_ignored`).
-- Segunda pasada post-peaje: si se omite, AC-2 queda rojo aunque la rama se restaure.
-- `delete_branch --force` solo si la guarda de commits efímeros lo permite; un falso positivo destruiría trabajo.
-- P7: no inflar `workspace_init.rs` con fixtures git largos; moverlos a `tests/`.
-- Recuento P7 de esta sesión: oráculo verde; el total exacto no lo imprime `aut354` (Tekton lo mide en T0).
+- Reentrada `workspace_init` reescribió `objectives.md` (AC `open`) mientras `objectives.json` sigue `closed`: no “arreglar” a mano; es DEUDA V2 #3.
+- `validacion.json` aún sella `validated_head_sha` `1d3678da…` / tree `3703345a…` del ciclo previo; Vía 2 existe precisamente para que un `vh` ancestro del tip no tumbe el sello. Argos / DCC resealan; Dedalo no inventa digest.
+- Porcelain documental sucio en `docs/fixes/aut-381/`: in-scope de persist; no mezclar con producto.
+- Local adelantado respecto a origin: no declarar PR actualizado hasta push gobernado.
+- Fetch Linear fail-soft sigue pudiendo derivar en EMPTY + rollback; no inventar criterios.
 
 ## Dependencias
 
@@ -212,28 +186,33 @@ Si los tests de rollback viven en `tests/`, filtrar por nombre (`run-cargo-test`
 |------|----------|
 | AUT-237 | `bug_summary` required en fresco |
 | AUT-283 / AUT-286 | hidratación FS / Linear |
-| AUT-373 | génesis v2 por defecto |
-| AUT-174 | fixtures git / stash / rama efímera |
-| `depends_on: []` | origen: desvío P.X en frío sobre AUT-373 detectado en AUT-379 |
+| AUT-370 / AUT-371 / AUT-372 / AUT-373 | productores V2, epoch gates, sello diff V2, génesis v2 |
+| AUT-174 | fixtures git / rama efímera |
+| Laudo Opción C / PR `#699` | autoriza Vía 2 BUG #1+#2 |
+| Evolution `6b79bfe4` | fix producto original |
+| Evolution `bae39883` | Vía 2 sello diff |
 
 ## Remisiones
 
 | Ítem | Destino |
 |------|---------|
-| Cortocircuito | `workspace_init.rs` L561–590, L753 |
-| Fetch | L608–628 |
-| Wire / EMPTY | L929–939; `ops/criteria.rs` `ERR_EMPTY` |
-| Rollback dirty | L411–437, L806–816 |
-| Peaje audit | `llm_interaction_audit.rs` `ensure_audit_shell`; `thermodynamic::run` |
-| Oráculo | `sddia-qa run-cargo-test -- -p execute-process --lib aut381` / `aut237` |
+| Hidratación | `workspace_init.rs` L461–470, L728–807 |
+| Wire / abort | L581–605, L1131–1153 |
+| Rollback rama | L411–437 |
+| Peaje audit | `executor.rs` L59–69, L796–822, L1741–1751 |
+| BUG #1 | `verify_diff_seal.rs` L16–54 |
+| BUG #2 | `epoch_gates.rs` L328–362 |
+| Paridad árbol | `diff_seal.rs` L404–416 |
+| DEUDA V2 #3 | `agent_writers.rs` L290–345 vs L347 |
+| Commits | `87173ef8` producto; `e0506c9c` Vía 2; `135a03be` rehash |
 
 ## Nota blueprint
 
-No se emite `plan.md`: cambio acotado a hidratación condicionada + rollback de init/peaje + vacunas. Contrato completo (Ola 0/1, L1–L5, AC-1..3) en este `spec.md`.
+No se emite `plan.md`: revalidación quirúrgica; contrato Ola 0/L1–L5 y AC en este `spec.md`.
 
 ## Ley aplicada
 
 - `features-documentation-pattern`; proceso `bug-fix`; Dedalo no produce código de producto.
-- Git de producto exclusivamente vía `skill:git-manager`.
-- KM / `docs/todos/`: esta fase no escribe semillas.
-- Aduana MCP `sddia-workspace-server` para artefactos bajo `persist_ref`.
+- Git de producto exclusivamente vía `skill:git-manager`. Evidencia de esta fase: MCP `git_status` + refs `.git` materializadas (cápsula `git-manager` no está en whitelist `run_check`; no se invocó git raw).
+- KM / `docs/todos/`: esta fase no escribe semillas. `pending/` vacío.
+- Aduana MCP `sddia-workspace-server` para artefactos bajo `persist_ref` (`PersistKind::Fix` → `docs/fixes/aut-381`).

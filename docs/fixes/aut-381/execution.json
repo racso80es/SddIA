@@ -22,21 +22,39 @@
       },
       {
         "commit_sha": null,
-        "id": "item-Ola 0 rojo",
+        "id": "item-Integridad proceso",
         "status": "applied",
-        "task_id": "Ola 0 rojo"
+        "task_id": "Integridad proceso"
       },
       {
         "commit_sha": null,
-        "id": "item-aut381",
+        "id": "item-AC-1 + AC-2",
         "status": "applied",
-        "task_id": "aut381"
+        "task_id": "AC-1 + AC-2"
       },
       {
         "commit_sha": null,
-        "id": "item-aut237",
+        "id": "item-AC-3 AUT-237",
         "status": "applied",
-        "task_id": "aut237"
+        "task_id": "AC-3 AUT-237"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Regresión init",
+        "status": "applied",
+        "task_id": "Regresión init"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-AC-V2-1/2",
+        "status": "applied",
+        "task_id": "AC-V2-1/2"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-SWCP regresión",
+        "status": "applied",
+        "task_id": "SWCP regresión"
       },
       {
         "commit_sha": null,
@@ -46,47 +64,36 @@
       },
       {
         "commit_sha": null,
-        "id": "item-workspace_init regresión",
-        "status": "applied",
-        "task_id": "workspace_init regresión"
-      },
-      {
-        "commit_sha": null,
         "id": "item-KA-TOR-01",
         "status": "applied",
         "task_id": "KA-TOR-01"
       },
       {
         "commit_sha": null,
-        "id": "item-Paridad",
+        "id": "item-`sddia-qa` en PATH",
         "status": "applied",
-        "task_id": "Paridad"
-      },
-      {
-        "commit_sha": null,
-        "id": "item-Sellado",
-        "status": "applied",
-        "task_id": "Sellado"
+        "task_id": "`sddia-qa` en PATH"
       }
     ],
     "phases_closed": [
+      "AC-1 + AC-2",
+      "AC-3 AUT-237",
+      "AC-V2-1/2",
+      "Integridad proceso",
       "KA-TOR-01",
-      "Ola 0 rojo",
       "Oráculo",
       "P7",
-      "Paridad",
-      "Sellado",
-      "aut237",
-      "aut381",
-      "workspace_init regresión"
+      "Regresión init",
+      "SWCP regresión",
+      "`sddia-qa` en PATH"
     ]
   },
   "derived": {
-    "applied_count": 9,
+    "applied_count": 10,
     "blocked_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:ce7bee4e6d10380637bc1d91788b478badb70cb1bae2a96d52b4a0b730bf5066",
-    "narrative_sha256": "sha256:d19cc07fb12006a32b580bb6294faf2989009c1184e2efd02ed81cde6c1f5022"
+    "state_sha256": "sha256:d648cddec759609c7c5db2dbbfe953255d54bd123f290b6f1cb2eaecc1b686d6",
+    "narrative_sha256": "sha256:508c666faddbe7c824c7aa82162f6c3b948dd61bb1274f5f93860abada87fd33"
   }
 }

@@ -9,7 +9,7 @@
   },
   "producer": {
     "agent": "argos",
-    "execution_id": "cd5623c5-0b37-465b-ba6f-76cb2309fd8e"
+    "execution_id": "a9661b94-22d4-492c-96bb-f9b4b50b5640"
   },
   "payload": {
     "branch": "fix/aut-381",
@@ -58,6 +58,22 @@
         "evidence": [],
         "id": "AC-3",
         "name": "AC-3",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-V2-1",
+        "name": "AC-V2-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-V2-2",
+        "name": "AC-V2-2",
         "outcome": {
           "kind": "apto"
         }
@@ -165,9 +181,16 @@
         "outcome": {
           "kind": "apto"
         }
+      },
+      {
+        "evidence": [],
+        "id": "VIA2_ZERO_LOC_EXECUTE_PROCESS_SRC",
+        "name": "VIA2_ZERO_LOC_EXECUTE_PROCESS_SRC",
+        "outcome": {
+          "kind": "apto"
+        }
       }
     ],
-    "diff_digest": "sha256:cd8e322195bbee4ded4785bb8a551462ca75889e86fc7706a538abc98c674ac7",
     "feature_name": "aut-381",
     "git_changes": [
       "SddIA/engine/execute-process/src/engine/executor.rs",
@@ -175,6 +198,9 @@
       "SddIA/engine/execute-process/src/engine/workspace_init.rs",
       "SddIA/engine/execute-process/tests/aut370_epoch_producers.rs",
       "SddIA/evolution/6b79bfe4-5700-4999-93db-9e217491d6b7.md",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/verify_diff_seal.rs",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/epoch_gates.rs",
+      "SddIA/evolution/bae39883-4bab-4fa3-9102-64e30e426f12.md",
       "docs/audits/AUT-381.md",
       "docs/fixes/aut-381/"
     ],
@@ -186,26 +212,21 @@
       "T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT",
       "POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT",
       "PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY",
-      "AUT370_ARCHIVE_GATES_ALIGNED_WITH_V2_COHERENCE",
-      "VERIFY_DIFF_DIGEST_SKIPPED_PERSIST_UNTIL_VALIDACION_IN_HEAD",
-      "WORKTREE_DIRTY_HANDOFF_DURING_VERIFICATION"
+      "DEUDA_V2_3_OBJECTIVES_MD_JSON_DIVERGENCE",
+      "VERIFY_DIFF_DIGEST_OBJECTIVES_NARRATIVE_MISMATCH",
+      "ORIGIN_FIX_AUT_381_BEHIND_LOCAL_HEAD",
+      "WORKTREE_DIRTY_DOCUMENTAL_DURING_VERIFICATION"
     ],
     "pbi_archived": false,
     "validated_base_sha": "624c57b71360f8261fcf287d16755ec4130a9ca7",
-    "validated_head_sha": "1d3678da41c9dad3d05312ba00faad9495a56e59",
-    "validated_tree_sha": "3703345ab80a36e7730eff454a0112e5a5683379"
+    "validated_head_sha": "135a03be701ad74085d1627a2200f47d25ad8ee3"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:379d60b4f65f7d1d1f3492fd463a1e151b3717a4010d365e4bff8c50be49dbff",
-    "narrative_sha256": "sha256:48ea5a06ddcf36e86cbfb974fcf0cbd9cd4377c40ff6fb205c31586fa4854205"
-  },
-  "sealed": {
-    "payload_sha256": "sha256:379d60b4f65f7d1d1f3492fd463a1e151b3717a4010d365e4bff8c50be49dbff",
-    "sealed_at": "2027-01-01T17:58:51Z",
-    "sealer": "delivery-close"
+    "state_sha256": "sha256:a83e81dd422d15593e62413bf951474e063b6da89809f273444d34125d8e83f0",
+    "narrative_sha256": "sha256:dea941f26ef3f305b7881a323e457eba50581da67c4a91460a442f3559f270f3"
   }
 }
