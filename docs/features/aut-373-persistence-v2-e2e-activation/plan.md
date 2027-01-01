@@ -10,7 +10,7 @@ persist_ref: docs/features/aut-373-persistence-v2-e2e-activation
 pbi_ref: AUT-373
 tracker_ref: AUT-373
 spec_ref: docs/features/aut-373-persistence-v2-e2e-activation/spec.md
-status: ready_for_execution
+status: phases_done
 execution_id: "bb169870-1af0-4d82-ad3a-5bfc23e6ac2d"
 phases:
   - T0

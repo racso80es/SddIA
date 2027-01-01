@@ -8,6 +8,14 @@ persist_ref: docs/features/aut-373-persistence-v2-e2e-activation
 pbi_ref: AUT-373
 updated: "2027-01-01"
 veredicto: ok
+phases_closed:
+  - T0
+  - T1
+  - T2
+  - T3
+  - T4
+  - T5
+  - T6
 ---
 
 # Execution — AUT-373 (Tekton)
