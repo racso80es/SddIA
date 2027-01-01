@@ -1,0 +1,71 @@
+{
+  "derived": {
+    "applied_count": 6,
+    "blocked_ids": []
+  },
+  "identity": {
+    "artifact_id": "docs/fixes/aut-379/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "integrity": {
+    "narrative_sha256": "sha256:793304f53d743828cad7507836bd61d43cf19ff6f02e5a114a83c7eea2125e38",
+    "state_sha256": "sha256:1cc9b3e720b013799318a9f25ae7434be3031f193d645d93a85d44bc6262ac43"
+  },
+  "payload": {
+    "feature_name": "aut-379",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Fase",
+        "status": "applied",
+        "task_id": "Fase"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L0 Ola 0",
+        "status": "applied",
+        "task_id": "L0 Ola 0"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L1 Contrato",
+        "status": "applied",
+        "task_id": "L1 Contrato"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L2 Peaje",
+        "status": "applied",
+        "task_id": "L2 Peaje"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L3 Rollup",
+        "status": "applied",
+        "task_id": "L3 Rollup"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L4 Higiene",
+        "status": "applied",
+        "task_id": "L4 Higiene"
+      }
+    ],
+    "phases_closed": [
+      "Fase",
+      "L0 Ola 0",
+      "L1 Contrato",
+      "L2 Peaje",
+      "L3 Rollup",
+      "L4 Higiene"
+    ]
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "schema_version": "2.0.0"
+}

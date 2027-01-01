@@ -1,0 +1,72 @@
+{
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
+  "identity": {
+    "artifact_id": "docs/fixes/aut-379/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "integrity": {
+    "narrative_sha256": "sha256:e31bc6116e9f419e063a36544019a42a4dcfa4699f6825b4575fd19d07498239",
+    "state_sha256": "sha256:3509df4a6c9d4bdce9884866975dda2c3a6d2d0f9546e6f39cc09de173ddcfbe"
+  },
+  "payload": {
+    "feature_name": "aut-379",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Añadir tests `aut379_*` que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño",
+        "name": "Ola 0 oráculo rojo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "`LlmPhaseUsageDto` + `by_phase` en `LlmUsageDto`; schema `1.1.0`; literales; `verify-contracts-parity`",
+        "name": "Contrato DTO + schema",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Extractor de usage en data.usage, result.data.usage y result.usage; sello Filtro A; desglose determinista; eliminar last-wins del par plano",
+        "name": "Peaje Aduana",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "`aggregate_llm` desde desglose con fallback al par plano; filtros `aut379`; regresión AUT-346",
+        "name": "Rollup + tests `--lib`",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "`--lib` verde; P7; recompilar dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log`",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "schema_version": "2.0.0"
+}

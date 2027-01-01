@@ -95,6 +95,7 @@ fn seed_execution(
             model: None,
             provider: None,
             cost_usd: None,
+            by_phase: Vec::new(),
         },
     };
     let day = &finished[..10];

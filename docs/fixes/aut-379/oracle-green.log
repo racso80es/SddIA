@@ -1,0 +1,23 @@
+# AUT-379 oracle-green — execution_id 2a98a4f8-9cbf-493a-8b73-6522eefddb4e
+# Sesión Tekton 2027-01-01 (MCP run_check)
+
+## sddia-qa run-cargo-test --lib (esta sesión)
+sddia-aduana aut379: ok exit 0 (8 passed)
+sddia-telemetry-rollup aut379: ok exit 0 (3 passed)
+execute-process aut379: ok exit 0 (1 passed)
+execute-process aut346: ok exit 0 (4 passed)
+execute-process aut354_ac3_p7_line_budget: ok exit 0 (1 passed)
+sddia-io llm_usage: ok exit 0 (6 passed)
+
+## verify-contracts-parity --json
+ok: true checked_schemas: 19
+
+## verify-compiled-capsules --json
+success: true binary_count: 43 crate_count: 43 stale_count: 0 missing_count: 0 profiles_checked: [release, debug]
+
+## Histórico (no re-ejecutado en esta sesión)
+cargo test --test telemetry_reactive: ok (execute-process)
+sddia-qa aut360: ok
+verify-tools-index: findings_count: 0
+seal-capsules release+debug: exit 0 (43 names)
+P7 execute-process/src LOC: 107112 <= 109000

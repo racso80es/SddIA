@@ -55,7 +55,35 @@ pub fn aggregate_llm(runs: &[ProcessExecutionTelemetryDto]) -> LlmUsageRollupDto
                     cost_usd = Some(cost_usd.unwrap_or(0.0) + v);
                     any_literal = true;
                 }
-                if let (Some(provider), Some(model)) = (
+                if !r.llm_usage.by_phase.is_empty() {
+                    let mut seen_pairs: BTreeMap<(String, String), bool> = BTreeMap::new();
+                    for slice in &r.llm_usage.by_phase {
+                        if let (Some(provider), Some(model)) = (
+                            nonempty_trim(&slice.provider),
+                            nonempty_trim(&slice.model),
+                        ) {
+                            let entry = buckets
+                                .entry((provider.clone(), model.clone()))
+                                .or_insert(LlmProviderModelBucketDto {
+                                    provider: provider.clone(),
+                                    model: model.clone(),
+                                    provider_reported_count: 0,
+                                    tokens_prompt_total: None,
+                                    tokens_completion_total: None,
+                                    tokens_cached_total: None,
+                                    cost_usd_total: None,
+                                });
+                            if !seen_pairs.contains_key(&(provider.clone(), model.clone())) {
+                                entry.provider_reported_count += 1;
+                                seen_pairs.insert((provider.clone(), model.clone()), true);
+                            }
+                            add_opt_u64(&mut entry.tokens_prompt_total, slice.input_tokens);
+                            add_opt_u64(&mut entry.tokens_completion_total, slice.output_tokens);
+                            add_opt_u64(&mut entry.tokens_cached_total, slice.cached_tokens);
+                            add_opt_f64(&mut entry.cost_usd_total, slice.cost_usd);
+                        }
+                    }
+                } else if let (Some(provider), Some(model)) = (
                     nonempty_trim(&r.llm_usage.provider),
                     nonempty_trim(&r.llm_usage.model),
                 ) {
@@ -134,6 +162,7 @@ mod tests {
                 cost_usd: cost,
                 model: None,
                 provider: None,
+                by_phase: Vec::new(),
             },
         }
     }
@@ -226,5 +255,103 @@ mod tests {
             .map(|b| b.provider_reported_count)
             .sum();
         assert!(bucket_count < a.provider_reported_count);
+    }
+
+    fn run_with_by_phase(llm: LlmUsageDto) -> ProcessExecutionTelemetryDto {
+        let mut dto = run(LlmUsageSourceDto::ProviderReported, None, None, None);
+        dto.llm_usage = llm;
+        dto
+    }
+
+    #[test]
+    fn aut379_rollup_buckets_from_breakdown() {
+        use sddia_io::LlmPhaseUsageDto;
+        let llm = LlmUsageDto {
+            source: LlmUsageSourceDto::ProviderReported,
+            input_tokens: Some(14),
+            output_tokens: Some(3),
+            total_tokens: None,
+            cached_tokens: None,
+            cost_usd: None,
+            model: None,
+            provider: None,
+            by_phase: vec![
+                LlmPhaseUsageDto {
+                    phase: "a".into(),
+                    provider: Some("cursor".into()),
+                    model: Some("m1".into()),
+                    input_tokens: Some(10),
+                    output_tokens: Some(1),
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                },
+                LlmPhaseUsageDto {
+                    phase: "b".into(),
+                    provider: Some("openai".into()),
+                    model: Some("m2".into()),
+                    input_tokens: Some(4),
+                    output_tokens: Some(2),
+                    total_tokens: None,
+                    cached_tokens: None,
+                    cost_usd: None,
+                },
+            ],
+        };
+        let a = aggregate_llm(&[run_with_by_phase(llm)]);
+        assert_eq!(a.by_provider_model.len(), 2);
+        assert_eq!(a.by_provider_model[0].tokens_prompt_total, Some(10));
+        assert_eq!(a.by_provider_model[1].tokens_prompt_total, Some(4));
+        assert_eq!(a.tokens_prompt_total, Some(14));
+        assert_eq!(a.tokens_completion_total, Some(3));
+    }
+
+    #[test]
+    fn aut379_rollup_fallback_flat_pair() {
+        let llm = LlmUsageDto {
+            source: LlmUsageSourceDto::ProviderReported,
+            input_tokens: Some(9),
+            output_tokens: Some(1),
+            total_tokens: None,
+            cached_tokens: None,
+            cost_usd: None,
+            model: Some("m".into()),
+            provider: Some("p".into()),
+            by_phase: Vec::new(),
+        };
+        let a = aggregate_llm(&[run_with_by_phase(llm)]);
+        assert_eq!(a.by_provider_model.len(), 1);
+        assert_eq!(a.by_provider_model[0].tokens_prompt_total, Some(9));
+    }
+
+    #[test]
+    fn aut379_rollup_no_duplicate_global_totals() {
+        use sddia_io::LlmPhaseUsageDto;
+        let llm = LlmUsageDto {
+            source: LlmUsageSourceDto::ProviderReported,
+            input_tokens: Some(5),
+            output_tokens: Some(2),
+            total_tokens: None,
+            cached_tokens: Some(1),
+            cost_usd: Some(0.5),
+            model: None,
+            provider: None,
+            by_phase: vec![LlmPhaseUsageDto {
+                phase: "only".into(),
+                provider: Some("p".into()),
+                model: Some("m".into()),
+                input_tokens: Some(5),
+                output_tokens: Some(2),
+                total_tokens: None,
+                cached_tokens: Some(1),
+                cost_usd: Some(0.5),
+            }],
+        };
+        let a = aggregate_llm(&[run_with_by_phase(llm)]);
+        assert_eq!(a.tokens_prompt_total, Some(5));
+        assert_eq!(a.tokens_completion_total, Some(2));
+        assert_eq!(a.tokens_cached_total, Some(1));
+        assert!((a.cost_usd_total.unwrap() - 0.5).abs() < 1e-12);
+        assert_eq!(a.by_provider_model[0].tokens_prompt_total, Some(5));
     }
 }

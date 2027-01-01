@@ -15,6 +15,7 @@ fn unavailable_llm() -> LlmUsageDto {
         cost_usd: None,
         model: None,
         provider: None,
+        by_phase: Vec::new(),
     }
 }
 

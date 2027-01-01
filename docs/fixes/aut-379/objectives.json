@@ -1,0 +1,58 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-379/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "CC-1",
+        "name": "Ejecuciones multifase con proveedores/modelos distintos persisten el desglose determinista por `(phase, provider, model)` en el campo aditivo opcional de `LlmUs",
+        "status": "closed"
+      },
+      {
+        "id": "CC-2",
+        "name": "`llm_usage.provider` y `llm_usage.model` conservan el par exacto en ejecuciones homogéneas y se omiten (`None`) cuando concurren múltiples pares `(provider, mod",
+        "status": "closed"
+      },
+      {
+        "id": "CC-3",
+        "name": "`SddIA/engine/sddia-telemetry-rollup/src/engine/llm_coverage.rs` (`L100`) agrega `by_provider_model` desde el nuevo desglose, con fallback retrocompatible al pa",
+        "status": "closed"
+      },
+      {
+        "id": "CC-4",
+        "name": "El extractor normaliza `data.usage`, `result.data.usage` y `result.usage` (formato `antigravity-cli-executor`) con `provider` y métricas exactas, en `SddIA/engi",
+        "status": "closed"
+      },
+      {
+        "id": "CC-5",
+        "name": "Tests `--lib` deterministas en verde (`< 1 ms`) cubriendo agregación multifase heterogénea, omisión del par plano ante heterogeneidad, conservación ante homogen",
+        "status": "closed"
+      },
+      {
+        "id": "CC-6",
+        "name": "Fuera de alcance: `usage` en `refine-item` (`AUT-377`). Ancla `baseline_sha` `624c57b7`. Talla `M` con diseño en 2 tiempos (`stop_after: [\"design\"]`, Dédalo `Al",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-379",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 6,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:c3827725887498d1adbc0f6708c5c47af2407eec1879389e0fa035b9bebfbfab",
+    "narrative_sha256": "sha256:9d0239b3208768877d5ea84bddaefffc427fca8b5c507e9282a1ca6ab488a4ac"
+  }
+}

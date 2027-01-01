@@ -55,6 +55,7 @@ mod aut346_telemetry_rollup_projection_tests {
                 cost_usd: None,
                 model: Some("composer-2.5".into()),
                 provider: Some("cursor".into()),
+                by_phase: Vec::new(),
             },
         }
     }

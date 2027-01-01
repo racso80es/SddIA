@@ -211,6 +211,7 @@ mod tests {
                 model: None,
                 provider: None,
                 cost_usd: None,
+                by_phase: Vec::new(),
             },
         }
     }

@@ -1,0 +1,7 @@
+# AUT-379 Ola 0 — captura pre-implementación (HEAD b7a60e48)
+
+Estado histórico: tests `aut379_*` no existían; peaje con last-wins en `merge_usage_object`; extractor sin `/result/usage`; `LlmUsageDto` sin `by_phase`.
+
+Evidencia diseño: `provider_usage_sums_multi_phase_literals` afirmaba `model == m2` tras fases heterogéneas en identidad parcial.
+
+Post-L0: tests `aut379_*` añadidos; rojo superado en implementación Laudo 1A+2A (ver `oracle-green.log`).

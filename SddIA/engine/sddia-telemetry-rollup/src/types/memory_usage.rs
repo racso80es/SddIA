@@ -508,6 +508,7 @@ mod tests {
                 cost_usd: None,
                 model: None,
                 provider: None,
+                by_phase: Vec::new(),
             },
         };
         let exec_wire = serde_json::to_value(&exec).expect("exec serialize");
@@ -548,6 +549,7 @@ mod tests {
                 cost_usd: None,
                 model: None,
                 provider: None,
+                by_phase: Vec::new(),
             },
         };
         let exec_json = serde_json::to_string(&exec).expect("exec");

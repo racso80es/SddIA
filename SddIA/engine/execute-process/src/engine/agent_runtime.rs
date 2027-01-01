@@ -1520,6 +1520,7 @@ fn classify_error_code_from_text(raw: &str, explicit_code: Option<&str>) -> Opti
 fn extract_observed_usage_provider(body: &Value) -> Option<String> {
     body.pointer("/data/usage/provider")
         .or_else(|| body.pointer("/result/data/usage/provider"))
+        .or_else(|| body.pointer("/result/usage/provider"))
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -2634,6 +2635,15 @@ mod tests {
         perms.set_mode(0o755);
         fs::set_permissions(&script, perms).unwrap();
         script
+    }
+
+    #[test]
+    fn aut379_extracts_result_usage_provider() {
+        let body = json!({"result": {"usage": {"provider": "antigravity-cli-executor"}}});
+        assert_eq!(
+            extract_observed_usage_provider(&body).as_deref(),
+            Some("antigravity-cli-executor")
+        );
     }
 
     #[test]
