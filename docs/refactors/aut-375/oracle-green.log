@@ -1,0 +1,60 @@
+AUT-375 Vía A — evidencia oráculo (sin rutas de host ni credenciales)
+
+HEAD pre-commit: 4bfd284d (rama refactor/aut-375)
+
+P7 walkdir_rs (manifest execute-process, skip tests/, .rs + Cargo.toml):
+  referencia diseño: 108967 / 109000
+  tras extracción: 106025 / 109000
+  reducción: 2942 LOC (<= 106100, >= 1500)
+  P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0: 109_000 (aut354_oracles.rs L6 intacto)
+
+Integración (3 bins):
+  rc_int=0
+  forges_factory: 37 passed, 0 failed, r#" count 7
+  telemetry_reactive: 13 passed, 0 failed, r#" count 0
+  enrich_fracture_pbi_kaizen: 28 passed, 0 failed, r#" count 2
+  total: 78 passed, 0 failed
+
+Lib (--lib execute-process, RUSTFLAGS=-Dwarnings):
+  rc_lib=0, 1355 passed, 0 failed
+  engine::aut354_oracles::aut354_ac3_p7_line_budget: ok
+
+P7 diff guard (vs 4bfd284d):
+  sddia-core: 0 cambios
+  sddia-io: 0 cambios
+  src/lib.rs, src/forges/mod.rs, src/engine/mod.rs: 0 cambios
+  Cargo.toml: 0 cambios
+  src/engine/handlers/: 0 cambios
+  tests/aut375/: eliminado; 0 include! en src forges/factory, telemetry_reactive, enrich_fracture_pbi_kaizen
+  aperturas: resolve_meta_contract_path, update_meta_contract_artifact, resolve_friction_cluster_config #[doc(hidden)] pub fn
+
+Build release+debug (-p execute-process -p sddia-qa): rc_rel=0, rc_dbg=0
+Seal capsules: release + debug (write_witness, write_genome false)
+KA-TOR-01: binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
+
+--- O3 (--list inventario, HEAD código 85e03108) ---
+rc_o3=0
+0 tests inline antiguos en --lib (forges::factory::tests::, engine::telemetry_reactive::tests::, engine::enrich_fracture_pbi_kaizen::tests::)
+Integración: forges_factory=37, telemetry_reactive=13, enrich_fracture_pbi_kaizen=28 (suma 78)
+
+--- O4 + O8 (git diff 4bfd284d..85e03108) ---
+rc_o4_stat=0 rc_o4_diff=0
+--stat execute-process/src/ + zonas congeladas:
+ 3 files changed, 6 insertions(+), 2948 deletions(-)
+ solo src/: enrich_fracture_pbi_kaizen.rs, telemetry_reactive.rs, forges/factory.rs
+ 3x #[doc(hidden)] pub fn: resolve_meta_contract_path, update_meta_contract_artifact (factory.rs); resolve_friction_cluster_config (telemetry_reactive.rs); 0 en enrich_fracture_pbi_kaizen.rs
+ 0 cambios: sddia-core/, sddia-io/, Cargo.toml (raíz y crate), lib.rs, forges/mod.rs, engine/mod.rs, engine/handlers/
+ P7_EXECUTE_PROCESS_LINE_BUDGET_OLA0 = 109_000 intacto (aut354_oracles.rs L6)
+
+--- O5 (equivalencia normalizada 78/78 vs 4bfd284d) ---
+rc_o5=0
+78/78 emparejados (37+13+28); adaptaciones S-PATH hacia common::* / test_lab (23 tests con marcador SPATH en integración):
+  enrich_colaps_unclassified_emits_clarification, enrich_unclassified_emits_fracture_clarification_requested,
+  forges_factory: ac_juris_*, ac_smoke_domain_*, ev_aud_003_*, meta_contract_update_*, run_norm_forge_*, tool_forge_hash_*, update_without_recognized_*,
+  telemetry_reactive: ac_*, aut208_*, aut247_*, aut263_*, emit_session_closed_*
+
+--- O6 (prohibidos bins + tests/common/mod.rs L313-L341) ---
+rc_o6=0
+0 #[ignore]; 0 allow( nuevos (#![allow(dead_code)] L3 common/mod.rs preexistente); 0 rutas absolutas DA-2; 0 credenciales
+raw strings r#": forges_factory=7, telemetry_reactive=0, enrich_fracture_pbi_kaizen=2
+fixtures .SddIA/ (26 ocurrencias trazadas: tempdir/joins en bins + common L94; sin fuga fuera de fixture documentado spec §O6)
