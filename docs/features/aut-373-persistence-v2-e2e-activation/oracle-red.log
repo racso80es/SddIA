@@ -1,0 +1,9 @@
+# Ola 0 — AUT-373 (pre-T1)
+# HEAD baseline esperado: a54f8722 (rama feat/aut-373-persistence-v2-e2e-activation)
+# git_status (MCP): untracked docs/audits/AUT-373.md + persist_ref
+
+1. resolve_genesis_schema_from(None, env_truthy=false) → GenesisSchema::V1 (inverso AC-2)
+2. project_mcp_design_artifacts_from_root: fs::copy plan.md sin par .json
+3. WSS fs_write/fs_patch → filesystem-manager sin censo ni write_pair
+4. tests/aut373_persistence_v2_e2e.rs ausente
+5. ppr_v2_apply_after_verdict no invoca close_objectives_criteria_from_validacion

@@ -1,0 +1,9 @@
+# Ola verde — AUT-373 (post-T6)
+# lib: sw-cycle-persist-capsule + execute-process + sddia-qa → ok (1355 + 187 unitarios)
+# integración: execute-process --test aut373_persistence_v2_e2e → 12 passed
+# integración: execute-process --test aut372_diff_seal_v2 → 13 passed
+# cerbero: sddia-aduana --lib cerbero_di_rbac → 26 passed
+# P7: run-cargo-test aut354_ac3_p7_line_budget → ok
+# verify-contracts-parity --json → ok: true, errors: []
+# verify-compiled-capsules --json → success: true, binary_count: 43, crate_count: 43, stale_count: 0, missing_count: 0
+# seal-capsules release+debug (43 nombres F5) → count_ok: 43, count_err: 0 (cada perfil)

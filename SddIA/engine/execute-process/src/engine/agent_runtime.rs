@@ -1249,6 +1249,30 @@ pub(crate) fn project_mcp_design_artifacts_from_root(
         if !projection_should_copy(&src, &dst, allow_overwrite_if_newer)? {
             continue;
         }
+        if *name == "plan.md" {
+            use crate::engine::cycle_persist::{PersistRef, RepoArtifactFs};
+            use sw_cycle_persist::ops::{census, materialize_agent_slot_epoch_aware, ExpedienteCensus};
+            if let Ok(pref) = PersistRef::parse_existing(persist_ref.trim()) {
+                let art_fs = RepoArtifactFs::new(repo);
+                match census(&art_fs, &pref) {
+                    Ok(ExpedienteCensus::V2) => {
+                        let narrative = fs::read_to_string(&src).map_err(|err| err.to_string())?;
+                        materialize_agent_slot_epoch_aware(
+                            &art_fs,
+                            &pref,
+                            "plan",
+                            &narrative,
+                            "execute-process:mcp-design-projection",
+                            execution_id,
+                        )?;
+                        copied += 1;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                    _ => {}
+                }
+            }
+        }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }

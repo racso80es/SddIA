@@ -2,7 +2,10 @@
 
 use super::capsules::skill_git_invoke_for;
 use super::cycle_persist::{PersistKind, PersistRef, RepoArtifactFs};
-use sw_cycle_persist::ops::{GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative, workspace_apply_v2_keys};
+use sw_cycle_persist::ops::{
+    classify_cycle_persist_env, GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative,
+    workspace_apply_v2_keys,
+};
 use super::domain_profile::resolve_execution_profile;
 use super::execution_registry::resume_requested;
 use super::project_binding::{self, DeliveryMode};
@@ -886,6 +889,21 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
+    let abs_persist_dir: Option<PathBuf> = persist_abs_opt.or_else(|| {
+        Path::new(&persist_ref)
+            .is_absolute()
+            .then(|| PathBuf::from(&persist_ref))
+    });
+    let env_v2 = classify_cycle_persist_env(std::env::var("SDDIA_CYCLE_PERSIST_V2").ok().as_deref());
+    let genesis = resolve_genesis_schema_from(
+        inputs.get("cycle_schema").and_then(|v| v.as_str()),
+        env_v2,
+    )?;
+    let execution_id_v2_lab = (execution_id_meta.is_none() && genesis == GenesisSchema::V2)
+        .then(|| uuid::Uuid::new_v4().to_string());
+    let execution_id_for_wire = execution_id_meta
+        .or(execution_id_v2_lab.as_deref());
+
     let created = Utc::now().format("%Y-%m-%d").to_string();
     let summary = if refined.trim().is_empty() {
         format!("{process_label} {task_name}")
@@ -895,22 +913,12 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
     let pbi_line = pbi_ref_meta
         .map(|p| format!("pbi_ref: {p}\n"))
         .unwrap_or_default();
-    let execution_id_line = execution_id_meta
+    let execution_id_line = execution_id_for_wire
         .map(|eid| format!("execution_id: \"{eid}\"\n"))
         .unwrap_or_default();
     let objectives_body = format!(
         "---\nfeature_name: {task_name}\ncreated: \"{created}\"\nprocess: {process_label}\nbranch_name: {branch_name}\npersist_ref: {persist_ref}\n{pbi_line}{execution_id_line}---\n\n# Objetivos — {task_name}\n\n## Misión\n\n{summary}\n\n## Alcance (manifiesto)\n\nInicialización de contexto vía orquestador nativo `execute-process` (laboratorio).\n\n## Ley aplicada\n\n- Git exclusivamente vía `skill:git-manager`.\n- Jerarquía: Acción → Agente → Skill → Tools.\n"
     );
-
-    let abs_persist_dir: Option<PathBuf> = persist_abs_opt.or_else(|| {
-        Path::new(&persist_ref)
-            .is_absolute()
-            .then(|| PathBuf::from(&persist_ref))
-    });
-    let genesis = resolve_genesis_schema_from(
-        inputs.get("cycle_schema").and_then(|v| v.as_str()),
-        env_truthy("SDDIA_CYCLE_PERSIST_V2"),
-    )?;
     let fs_root = bound
         .as_ref()
         .map(|b| b.project_root.as_path())
@@ -927,7 +935,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             refined_body,
             &task_name,
             &summary,
-            execution_id_meta,
+            execution_id_for_wire,
         )?,
         Err(_) if genesis == GenesisSchema::V2 => {
             return Err("V2_GENESIS_REQUIRES_PERSIST_REF".into());
@@ -939,7 +947,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             let objectives_path = persist_dir.join("objectives.md");
             if !objectives_path.is_file() {
                 fs::write(&objectives_path, &objectives_body).map_err(|e| e.to_string())?;
-            } else if let Some(eid) = execution_id_meta {
+            } else if let Some(eid) = execution_id_for_wire {
                 upsert_execution_id_file(&objectives_path, eid)?;
             }
             let rel = objectives_path
@@ -1756,7 +1764,8 @@ mod tests {
             "branch_name": branch,
             "persist_ref": fix("ca1-clean"),
             "base_branch": "main",
-            "execution_profile": { "git_required": true }
+            "execution_profile": { "git_required": true },
+            "cycle_schema": "v1"
         });
         let out = run(&root, &inputs, "bug-fix").expect("clean init");
         let steps = out["git_steps"].as_array().unwrap();
@@ -1937,7 +1946,8 @@ mod tests {
             "fix_name": "aut235-bound",
             "branch_name": "fix/aut235-bound",
             "persist_ref": logical,
-            "bug_summary": "AUT-235 relative persist_ref"
+            "bug_summary": "AUT-235 relative persist_ref",
+            "cycle_schema": "v1"
         });
         let out = run(root, &inputs, "bug-fix").expect("run ok");
         let out_ref = out["persist_ref"].as_str().unwrap_or("");
@@ -1981,7 +1991,8 @@ mod tests {
             "fix_name": "aut235-unbound",
             "branch_name": "fix/aut235-unbound",
             "persist_ref": logical,
-            "bug_summary": "AUT-235 unbound relative"
+            "bug_summary": "AUT-235 unbound relative",
+            "cycle_schema": "v1"
         });
         let out = run(root, &inputs, "bug-fix").expect("run ok");
         let out_ref = out["persist_ref"].as_str().unwrap_or("");
@@ -2007,7 +2018,8 @@ mod tests {
             "fix_name": "aut235-abs-in",
             "branch_name": "fix/aut235-abs-in",
             "persist_ref": abs_in,
-            "bug_summary": "AUT-235 abs input under project_root"
+            "bug_summary": "AUT-235 abs input under project_root",
+            "cycle_schema": "v1"
         });
         let out = run(root, &inputs, "bug-fix").expect("run ok");
         let out_ref = out["persist_ref"].as_str().unwrap_or("");
@@ -2032,7 +2044,8 @@ mod tests {
             "fix_name": "aut269-wsinit",
             "branch_name": "fix/aut269-wsinit",
             "persist_ref": logical,
-            "bug_summary": "AUT-269 project_root relative"
+            "bug_summary": "AUT-269 project_root relative",
+            "cycle_schema": "v1"
         });
         let out = run(root, &inputs, "bug-fix").expect("run ok");
         let out_ref = out["persist_ref"].as_str().unwrap_or("");
@@ -2148,7 +2161,8 @@ mod tests {
             "branch_name": branch,
             "persist_ref": fix("aut174-stash"),
             "base_branch": "main",
-            "execution_profile": { "git_required": true }
+            "execution_profile": { "git_required": true },
+            "cycle_schema": "v1"
         });
         run(&root, &inputs, "bug-fix").expect("workspace init ok");
         let after = aut174_stash_tip_oid(&root);
@@ -2237,7 +2251,8 @@ mod tests {
             "persist_ref": fix("aut174-resume"),
             "base_branch": "main",
             "resume": true,
-            "execution_profile": { "git_required": true }
+            "execution_profile": { "git_required": true },
+            "cycle_schema": "v1"
         });
         let out = run(&root, &inputs, "bug-fix").expect("resume init");
         let steps = out["git_steps"].as_array().unwrap();

@@ -662,8 +662,8 @@ fn workspace_mixed_propagates_not_v2_genesis_err() {
 #[test]
 fn optin_precedence_input_over_env() {
     assert_eq!(
-        resolve_genesis_schema_from(Some("v1"), true).unwrap(),
+        resolve_genesis_schema_from(Some("v1"), sw_cycle_persist::ops::CyclePersistEnv::Truthy).unwrap(),
         GenesisSchema::V1
     );
-    assert!(resolve_genesis_schema_from(Some("bogus"), false).is_err());
+    assert!(resolve_genesis_schema_from(Some("bogus"), sw_cycle_persist::ops::CyclePersistEnv::Falsy).is_err());
 }

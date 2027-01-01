@@ -16,6 +16,7 @@ uuid = { version = "1", features = ["v4"] }
 sddia-core = { path = "../../sddia-core" }
 sddia-event-manager-host = { path = "../../sddia-event-manager-host" }
 sddia-eda-catalog = { path = "../../sddia-eda-catalog" }
+sw-cycle-persist = { path = "../../library/codexes/codex-software-engineering/crates/sw-cycle-persist" }
 
 [dev-dependencies]
 tempfile = "3"

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::engine::cycle_persist::{PersistRef, RepoArtifactFs};
-use sw_cycle_persist::ops::ppr_v2_apply_after_verdict;
+use sw_cycle_persist::ops::{close_objectives_criteria_from_validacion, ppr_v2_apply_after_verdict};
 
 pub const FRICTION_REVIEW_VERDICT_CONTRACT: &str = "review_verdict_contract_invalid";
 
@@ -97,7 +97,38 @@ pub fn materialize_validacion_after_veredicto(
     reject_source_code_target(&artifact.target_path, &artifact.template_id)?;
     let markdown = materialize_artifact_markdown(&artifact)?;
     if let Some(pref) = PersistRef::parse_existing(persist.trim()).ok() {
-        if let Some(phase) = ppr_v2_apply_after_verdict(&RepoArtifactFs::new(repo), &pref, &persist, &markdown, &dto.global, &dto.verdict, &dto.schema, &dto.version, &dto.checks, dto.git_changes.as_deref(), &dto.non_blocking_findings, dto.branch.clone(), inputs, state).map_err(|e| format!("{FRICTION_REVIEW_VERDICT_CONTRACT}: {e}"))? { return Ok(phase); }
+        let art_fs = RepoArtifactFs::new(repo);
+        if let Some(phase) = ppr_v2_apply_after_verdict(
+            &art_fs,
+            &pref,
+            &persist,
+            &markdown,
+            &dto.global,
+            &dto.verdict,
+            &dto.schema,
+            &dto.version,
+            &dto.checks,
+            dto.git_changes.as_deref(),
+            &dto.non_blocking_findings,
+            dto.branch.clone(),
+            inputs,
+            state,
+        )
+        .map_err(|e| format!("{FRICTION_REVIEW_VERDICT_CONTRACT}: {e}"))?
+        {
+            if dto.global.eq_ignore_ascii_case("APTO") {
+                let eid = str_field(inputs, "execution_id")
+                    .or_else(|| str_field(state, "execution_id"))
+                    .unwrap_or_else(|| "ppr-review-verdict".into());
+                let _ = close_objectives_criteria_from_validacion(
+                    &art_fs,
+                    &pref,
+                    "execute-process:ppr-review-verdict",
+                    &eid,
+                );
+            }
+            return Ok(phase);
+        }
     }
     let out_path = repo.join(
         persist
