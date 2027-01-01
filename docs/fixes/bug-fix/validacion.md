@@ -53,6 +53,10 @@ git_changes:
 - SddIA/engine/execute-process/src/engine/linear_done_gate_both_e2e.rs
 - docs/audits/AUT-376.md
 - docs/fixes/bug-fix/
+validated_base_sha: 6ecdd4d55495314b1e5cffb0ffc23310a1048d7b
+validated_head_sha: eda81e160c6a246715c08c27f52c20a86873f527
+validated_tree_sha: fe861b33ba5ab334e9fda4545e73691a08f4ca2d
+diff_digest: sha256:b210de647714c1e1a373850c2481015b0539f370cb2182d48a8acb5ecac28af6
 ---
 
 # Validación — AUT-376 (Argos / Verificación)
