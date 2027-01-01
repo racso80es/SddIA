@@ -10,10 +10,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use sw_cycle_persist::dto_v2::execution::{ExecutionItemV2, ExecutionPayloadV2, ItemStatusV2};
 use sw_cycle_persist::dto_v2::validacion::{GlobalVerdictV2, ValidacionPayloadV2};
+use sw_cycle_persist::dto_v2::objectives::{CriterionStatusV2, ObjectivesPayloadV2};
 use sw_cycle_persist::ops::{
     census, materialize_objectives_epoch_aware, maybe_v1_upsert_objectives_execution,
-    resolve_genesis_schema_from, validacion_payload_from_verdict, write_pair, wire_objectives_relative,
-    workspace_wire_objectives_relative, ExpedienteCensus, GenesisSchema, VerdictProjectionInput,
+    read_payload, resolve_genesis_schema_from, validacion_payload_from_verdict, write_pair,
+    wire_objectives_relative, workspace_wire_objectives_relative, ExpedienteCensus, GenesisSchema,
+    VerdictProjectionInput,
 };
 use sw_cycle_persist::{ArtifactFsPort, FakeArtifactFs};
 use uuid::Uuid;
@@ -414,9 +416,25 @@ fn archive_v2_reads_pbi_archived_from_json_after_done_gate() {
     let persist = feat("aut370-arch");
     let persist_dir = dir.join(persist.as_relative_path());
     fs::create_dir_all(&persist_dir).unwrap();
+    fs::write(persist_dir.join("implementation.md"), "# impl\n").unwrap();
     let repo = dir.as_path();
     seed_v2_on_disk(repo, &persist, "e-arch");
     let art = RepoArtifactFs::new(repo);
+    let (mut objectives, _derived): (ObjectivesPayloadV2, serde_json::Value) =
+        read_payload(&art, &persist, "objectives").unwrap();
+    for c in &mut objectives.criteria {
+        c.status = CriterionStatusV2::Closed;
+    }
+    write_pair(
+        &art,
+        persist.as_relative_path(),
+        "objectives",
+        serde_json::to_value(&objectives).unwrap(),
+        "# obj closed\n",
+        "test",
+        "e-arch",
+    )
+    .unwrap();
     let val = ValidacionPayloadV2 {
         feature_name: "aut370-arch".into(),
         branch: "b".into(),
@@ -440,6 +458,21 @@ fn archive_v2_reads_pbi_archived_from_json_after_done_gate() {
         "e-arch",
     )
     .unwrap();
+    let exec_payload = ExecutionPayloadV2 {
+        feature_name: "aut370-arch".into(),
+        items_applied: vec![],
+        phases_closed: vec![],
+    };
+    write_pair(
+        &art,
+        persist.as_relative_path(),
+        "execution",
+        serde_json::to_value(&exec_payload).unwrap(),
+        "# exec\n",
+        "test",
+        "e-arch",
+    )
+    .unwrap();
     let mut state = json!({});
     let out = capsule_feature_pbi_archive(
         repo,
@@ -450,14 +483,15 @@ fn archive_v2_reads_pbi_archived_from_json_after_done_gate() {
         &mut state,
     )
     .unwrap();
-    assert_eq!(out.get("skipped").and_then(|v| v.as_bool()), Some(true));
-    assert!(
-        out.get("reason")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .contains("related")
-            || out.get("reason").is_some()
+    let skipped = out.get("skipped").and_then(|v| v.as_bool());
+    let status = out.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    let reason = out.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+    assert_eq!(
+        skipped,
+        Some(true),
+        "status={status} reason={reason} out={out}"
     );
+    assert!(reason.contains("related") || !reason.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -470,13 +504,17 @@ fn archive_mixed_is_err() {
     fs::create_dir_all(&persist_dir).unwrap();
     mixed_expediente_disk(&dir, &persist);
     let mut state = json!({});
-    let err = capsule_feature_pbi_archive(
+    let out = capsule_feature_pbi_archive(
         dir.as_path(),
         &json!({"persist_ref": persist.as_relative_path()}),
         &mut state,
     )
-    .unwrap_err();
-    assert!(!err.is_empty());
+    .unwrap();
+    assert_eq!(out.get("status").and_then(|v| v.as_str()), Some("blocked"));
+    assert_eq!(
+        out.get("friction_id").and_then(|v| v.as_str()),
+        Some("apto_coherence_v2_mixed_schema")
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

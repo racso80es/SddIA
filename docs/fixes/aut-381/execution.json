@@ -1,0 +1,99 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-381/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-381",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Oráculo",
+        "status": "applied",
+        "task_id": "Oráculo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Integridad proceso",
+        "status": "applied",
+        "task_id": "Integridad proceso"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-AC-1 + AC-2",
+        "status": "applied",
+        "task_id": "AC-1 + AC-2"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-AC-3 AUT-237",
+        "status": "applied",
+        "task_id": "AC-3 AUT-237"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Regresión init",
+        "status": "applied",
+        "task_id": "Regresión init"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-AC-V2-1/2",
+        "status": "applied",
+        "task_id": "AC-V2-1/2"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-SWCP regresión",
+        "status": "applied",
+        "task_id": "SWCP regresión"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-P7",
+        "status": "applied",
+        "task_id": "P7"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-KA-TOR-01",
+        "status": "applied",
+        "task_id": "KA-TOR-01"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa` en PATH",
+        "status": "applied",
+        "task_id": "`sddia-qa` en PATH"
+      }
+    ],
+    "phases_closed": [
+      "AC-1 + AC-2",
+      "AC-3 AUT-237",
+      "AC-V2-1/2",
+      "Integridad proceso",
+      "KA-TOR-01",
+      "Oráculo",
+      "P7",
+      "Regresión init",
+      "SWCP regresión",
+      "`sddia-qa` en PATH"
+    ]
+  },
+  "derived": {
+    "applied_count": 10,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:d648cddec759609c7c5db2dbbfe953255d54bd123f290b6f1cb2eaecc1b686d6",
+    "narrative_sha256": "sha256:508c666faddbe7c824c7aa82162f6c3b948dd61bb1274f5f93860abada87fd33"
+  }
+}

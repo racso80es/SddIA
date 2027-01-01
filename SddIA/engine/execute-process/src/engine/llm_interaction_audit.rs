@@ -85,6 +85,11 @@ fn audit_path(repo: &Path, tracker_ref: &str) -> Result<PathBuf, String> {
     Ok(audits_dir(repo)?.join(format!("{safe}.md")))
 }
 
+/// Ruta de audit FS para limpieza post-init fallido (AUT-381).
+pub(crate) fn tracker_audit_path(repo: &Path, tracker_ref: &str) -> Result<PathBuf, String> {
+    audit_path(repo, tracker_ref)
+}
+
 fn fm_from_description(description: &str) -> Result<YamlValue, String> {
     let normalized = normalize_item_markdown(description)?;
     let trimmed = normalized.trim_start();

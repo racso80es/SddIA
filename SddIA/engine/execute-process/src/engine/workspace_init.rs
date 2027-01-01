@@ -3,7 +3,7 @@
 use super::capsules::skill_git_invoke_for;
 use super::cycle_persist::{PersistKind, PersistRef, RepoArtifactFs};
 use sw_cycle_persist::ops::{
-    classify_cycle_persist_env, GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative,
+    classify_cycle_persist_env, extract_criteria, GenesisSchema, resolve_genesis_schema_from, wire_objectives_relative,
     workspace_apply_v2_keys,
 };
 use super::domain_profile::resolve_execution_profile;
@@ -437,6 +437,173 @@ fn rollback_stranded_work_branch(
     Ok(())
 }
 
+struct InitGitRollback {
+    prior_branch: Option<String>,
+    branch_existed: bool,
+}
+
+fn has_hydratable_tracker_anchor(pbi_ref: Option<&str>, inputs: &Value) -> bool {
+    if let Some(anchor) = pbi_ref.map(str::trim).filter(|s| !s.is_empty()) {
+        if !anchor_is_file_path(anchor) {
+            return true;
+        }
+    }
+    for key in ["tracker_ref", "item_ref", "issue_ref"] {
+        if let Some(s) = nonempty_input(inputs, key) {
+            if !anchor_is_file_path(s) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn bug_summary_suppressed_for_hydrate(
+    inputs: &Value,
+    process_name: &str,
+    pbi_ref: Option<&str>,
+) -> bool {
+    process_name == "bug-fix"
+        && has_hydratable_tracker_anchor(pbi_ref, inputs)
+        && nonempty_input(inputs, "bug_summary")
+            .is_some_and(|s| extract_criteria("bug-fix", s, "").is_err())
+}
+
+fn workspace_init_mission_summary(
+    process_name: &str,
+    inputs: &Value,
+    refined: &str,
+    process_label: &str,
+    task_name: &str,
+) -> String {
+    if process_name == "bug-fix" {
+        if let Some(bs) = nonempty_input(inputs, "bug_summary") {
+            if extract_criteria("bug-fix", bs, "").is_err() {
+                return distill_mission(bs);
+            }
+        }
+    }
+    if refined.trim().is_empty() {
+        format!("{process_label} {task_name}")
+    } else {
+        distill_mission(refined)
+    }
+}
+
+fn path_is_untracked_porcelain(capsule_repo: &Path, git_repo: &Path, rel_path: &str) -> Result<bool, String> {
+    if env_truthy("SDDIA_LAB_SKIP_GIT") {
+        return Ok(true);
+    }
+    let status =
+        super::capsules::skill_git_invoke_for(capsule_repo, git_repo, "status", &json!({}))?;
+    let stdout = status
+        .get("gitStdout")
+        .or_else(|| status.get("stdout"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let norm = rel_path.replace('\\', "/");
+    for line in stdout.lines() {
+        if !line.starts_with("?? ") {
+            continue;
+        }
+        if let Some(path) = git_porcelain::porcelain_path_from_line(line) {
+            if path.replace('\\', "/") == norm {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn snapshot_audit_existed_for_inputs(repo: &Path, inputs: &Value) -> bool {
+    let tracker = super::llm_interaction_audit::resolve_tracker_ref(inputs).or_else(|| {
+        super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(repo, inputs)
+    });
+    let Some(tr) = tracker else {
+        return false;
+    };
+    super::llm_interaction_audit::tracker_audit_path(repo, &tr)
+        .map(|p| p.is_file())
+        .unwrap_or(false)
+}
+
+pub(crate) fn cleanup_untracked_audit_created_this_run(
+    repo: &Path,
+    git_repo: &Path,
+    inputs: &Value,
+    audit_existed_before: bool,
+) -> Result<(), String> {
+    if audit_existed_before {
+        return Ok(());
+    }
+    let Some(tr) = super::llm_interaction_audit::resolve_tracker_ref(inputs).or_else(|| {
+        super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(repo, inputs)
+    }) else {
+        return Ok(());
+    };
+    let path = super::llm_interaction_audit::tracker_audit_path(repo, &tr)?;
+    if !path.is_file() {
+        return Ok(());
+    }
+    let rel = crate::engine::diff_seal::path_for_json(repo, &path)
+        .ok_or_else(|| "audit path rel".to_string())?;
+    if path_is_untracked_porcelain(repo, git_repo, &rel)? {
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+pub(crate) fn maybe_cleanup_audit_after_peaje_if_init_failed(
+    repo: &Path,
+    inputs: &Value,
+    state: &Value,
+    phase_reports: &[Value],
+) {
+    let failed = phase_reports.iter().any(|p| {
+        p.get("handler").and_then(|v| v.as_str()) == Some("workspace-init")
+            && p.get("status").and_then(|v| v.as_str()) == Some("failed")
+    });
+    if !failed {
+        return;
+    }
+    let before = state
+        .get("workspace_init_audit_existed_before")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let git_root = project_binding::bind(repo, inputs)
+        .ok()
+        .flatten()
+        .map(|b| b.project_root)
+        .unwrap_or_else(|| repo.to_path_buf());
+    let _ = cleanup_untracked_audit_created_this_run(repo, &git_root, inputs, before);
+}
+
+fn workspace_init_abort(
+    repo: &Path,
+    git_repo: &Path,
+    inputs: &Value,
+    branch_name: &str,
+    rollback: &Option<InitGitRollback>,
+    audit_existed_before: bool,
+    err: impl Into<String>,
+) -> Result<Value, String> {
+    let err = err.into();
+    if let Some(ctx) = rollback {
+        if let Err(restore_err) = rollback_stranded_work_branch(
+            repo,
+            git_repo,
+            inputs,
+            ctx.prior_branch.as_deref(),
+            branch_name,
+            ctx.branch_existed,
+        ) {
+            return Err(format!("{err}; rollback: {restore_err}"));
+        }
+    }
+    let _ = cleanup_untracked_audit_created_this_run(repo, git_repo, inputs, audit_existed_before);
+    Err(err)
+}
+
 /// Primer paso git de la inicialización: aislar `branch_name` antes del gate dirty.
 fn checkout_work_branch(
     capsule_repo: &Path,
@@ -558,7 +725,11 @@ fn hydrate_pbi_ref(inputs: &Value) -> Option<String> {
     None
 }
 
-fn explicit_refined_body(inputs: &Value) -> Option<String> {
+fn explicit_refined_body(
+    inputs: &Value,
+    process_name: &str,
+    pbi_ref: Option<&str>,
+) -> Option<String> {
     for key in [
         "pbi_body",
         "refined_requirements",
@@ -566,6 +737,11 @@ fn explicit_refined_body(inputs: &Value) -> Option<String> {
         "bug_summary",
         "description",
     ] {
+        if key == "bug_summary"
+            && bug_summary_suppressed_for_hydrate(inputs, process_name, pbi_ref)
+        {
+            continue;
+        }
         if let Some(s) = nonempty_input(inputs, key) {
             return Some(s.to_string());
         }
@@ -585,7 +761,7 @@ fn hydrate_refined_body(
     pbi_ref: Option<&str>,
     process_name: &str,
 ) -> String {
-    if let Some(body) = explicit_refined_body(inputs) {
+    if let Some(body) = explicit_refined_body(inputs, process_name, pbi_ref) {
         return body;
     }
     let Some(anchor) = pbi_ref.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -756,6 +932,8 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
     let peaje_inputs = inputs_with_hydrated_anchors(inputs, pbi_ref_meta);
 
     let mut git_steps: Vec<Value> = Vec::new();
+    let mut init_git_rollback: Option<InitGitRollback> = None;
+    let mut audit_existed_before = false;
     let skip_lab = env_truthy("SDDIA_LAB_SKIP_GIT");
     let skip_profile = !profile.git_required;
 
@@ -782,6 +960,10 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
 
         let checkout_step = checkout_work_branch(repo, git_root, &branch_name)?;
         git_steps.push(checkout_step);
+        init_git_rollback = Some(InitGitRollback {
+            prior_branch: prior_branch.clone(),
+            branch_existed,
+        });
 
         let audits_path = cfg
             .get("paths")
@@ -790,6 +972,7 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
         let tracker_ref = super::llm_interaction_audit::resolve_tracker_ref(&peaje_inputs).or_else(|| {
             super::tracker_pbi_meta::resolve_tracker_ref_for_lifecycle(repo, &peaje_inputs)
         });
+        audit_existed_before = snapshot_audit_existed_for_inputs(repo, inputs);
         let dirty = dirty_paths_outside_scope(
             repo,
             git_root,
@@ -803,17 +986,15 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 "dirty-worktree: cambios fuera de persist_ref/pbi_ref/tracker peaje: {}",
                 dirty.join(", ")
             );
-            if let Err(restore_err) = rollback_stranded_work_branch(
+            return workspace_init_abort(
                 repo,
                 git_root,
                 inputs,
-                prior_branch.as_deref(),
                 &branch_name,
-                branch_existed,
-            ) {
-                return Err(format!("{msg}; rollback: {restore_err}"));
-            }
-            return Err(msg);
+                &init_git_rollback,
+                audit_existed_before,
+                msg,
+            );
         }
 
         if on_feature_branch {
@@ -831,7 +1012,19 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
                 git_root,
                 "fetch",
                 &json!({"remote": "origin", "prune": true}),
-            )?;
+            )
+            .map_err(|e| {
+                workspace_init_abort(
+                    repo,
+                    git_root,
+                    inputs,
+                    &branch_name,
+                    &init_git_rollback,
+                    audit_existed_before,
+                    e,
+                )
+                .unwrap_err()
+            })?;
             git_steps.push(json!({"op": "fetch", "result": fetch}));
 
             let checkout_base = skill_git_invoke_for(
@@ -898,18 +1091,27 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
     let genesis = resolve_genesis_schema_from(
         inputs.get("cycle_schema").and_then(|v| v.as_str()),
         env_v2,
-    )?;
+    )
+    .map_err(|e| {
+        workspace_init_abort(
+            repo,
+            git_root,
+            inputs,
+            &branch_name,
+            &init_git_rollback,
+            audit_existed_before,
+            e,
+        )
+        .unwrap_err()
+    })?;
     let execution_id_v2_lab = (execution_id_meta.is_none() && genesis == GenesisSchema::V2)
         .then(|| uuid::Uuid::new_v4().to_string());
     let execution_id_for_wire = execution_id_meta
         .or(execution_id_v2_lab.as_deref());
 
     let created = Utc::now().format("%Y-%m-%d").to_string();
-    let summary = if refined.trim().is_empty() {
-        format!("{process_label} {task_name}")
-    } else {
-        distill_mission(refined)
-    };
+    let summary =
+        workspace_init_mission_summary(process_name, inputs, refined, &process_label, &task_name);
     let pbi_line = pbi_ref_meta
         .map(|p| format!("pbi_ref: {p}\n"))
         .unwrap_or_default();
@@ -936,9 +1138,29 @@ pub fn run(repo: &Path, inputs: &Value, process_name: &str) -> Result<Value, Str
             &task_name,
             &summary,
             execution_id_for_wire,
-        )?,
+        )
+        .map_err(|e| {
+            workspace_init_abort(
+                repo,
+                git_root,
+                inputs,
+                &branch_name,
+                &init_git_rollback,
+                audit_existed_before,
+                e,
+            )
+            .unwrap_err()
+        })?,
         Err(_) if genesis == GenesisSchema::V2 => {
-            return Err("V2_GENESIS_REQUIRES_PERSIST_REF".into());
+            return workspace_init_abort(
+                repo,
+                git_root,
+                inputs,
+                &branch_name,
+                &init_git_rollback,
+                audit_existed_before,
+                "V2_GENESIS_REQUIRES_PERSIST_REF",
+            );
         }
         Err(_) => {
             let persist_dir = abs_persist_dir
@@ -2699,6 +2921,171 @@ mod tests {
         assert!(!mission.contains("Remoto no debe ganar"));
         let _ = fs::remove_file(&path);
         aut286_cleanup_linear(&core, &slug);
+    }
+
+    fn aut381_bugfix_inputs(slug: &str, extra: serde_json::Value) -> serde_json::Value {
+        let mut inputs = json!({
+            "fix_name": slug,
+            "branch_name": format!("fix/{slug}"),
+            "persist_ref": fix(slug),
+            "base_branch": "main",
+            "bug_summary": "Resumen breve sin criterios extraibles.",
+            "execution_profile": { "git_required": false },
+            "cycle_schema": "v2",
+        });
+        if let (Some(obj), Some(add)) = (inputs.as_object_mut(), extra.as_object()) {
+            for (k, v) in add {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        inputs
+    }
+
+    #[test]
+    fn aut381_bugfix_brief_summary_hydrates_linear_criteria() {
+        let _parallel = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let core = lab.root.clone();
+        let _hold = lab;
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(core.as_path()));
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let slug = aut286_prep_linear_core(&core);
+        let inputs_base = json!({"project_slug": slug});
+        let created = super::super::tracker_lifecycle_port::invoke(
+            &core,
+            &inputs_base,
+            json!({
+                "operation": "create_issue",
+                "title": "AUT-381-HYDRATE",
+                "description": "AC-1: Criterio remoto desde Linear para bug-fix v2.",
+                "team_key": "MAN",
+                "labels": ["pbi"],
+            }),
+            "tracker-stamp",
+        )
+        .expect("create_issue");
+        let issue_ref = created["issue_ref"].as_str().expect("issue_ref").to_string();
+        let inputs = aut381_bugfix_inputs(
+            "aut381-hydrate",
+            json!({"item_ref": issue_ref, "project_slug": slug}),
+        );
+        run(&core, &inputs, "bug-fix").expect("run ok");
+        let obj_json = fs::read_to_string(core.join(fix("aut381-hydrate")).join("objectives.json")).unwrap();
+        let parsed: Value = serde_json::from_str(&obj_json).unwrap();
+        let criteria = parsed["payload"]["criteria"]
+            .as_array()
+            .expect("payload.criteria");
+        assert!(criteria.iter().any(|c| c.get("id").and_then(|v| v.as_str()) == Some("AC-1")));
+        aut286_cleanup_linear(&core, &slug);
+    }
+
+    #[test]
+    fn aut381_bugfix_summary_with_acs_skips_fetch() {
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::set("1");
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path();
+        write_cumulo(root);
+        let inputs = aut381_bugfix_inputs(
+            "aut381-explicit-ac",
+            json!({
+                "tracker_ref": "AUT-381-LOCAL",
+                "bug_summary": "AC-1: Criterio local gana sobre fetch hipotetico.",
+            }),
+        );
+        run(root, &inputs, "bug-fix").expect("run ok");
+        let obj_json = fs::read_to_string(root.join(fix("aut381-explicit-ac")).join("objectives.json")).unwrap();
+        let parsed: Value = serde_json::from_str(&obj_json).unwrap();
+        let criteria = parsed["payload"]["criteria"].as_array().unwrap();
+        assert_eq!(criteria[0].get("id").and_then(|v| v.as_str()), Some("AC-1"));
+    }
+
+    fn aut381_init_git_main_with_origin(root: &Path, origin: &Path) {
+        use std::process::Command;
+        init_git_repo(root);
+        assert!(
+            Command::new("git")
+                .args(["branch", "-M", "main"])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        let _ = fs::remove_dir_all(origin);
+        assert!(
+            Command::new("git")
+                .args(["init", "--bare"])
+                .arg(&origin)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            Command::new("git")
+                .args(["remote", "add", "origin"])
+                .arg(&origin)
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+        assert!(
+            Command::new("git")
+                .args(["push", "-u", "origin", "main"])
+                .current_dir(root)
+                .status()
+                .is_ok_and(|s| s.success())
+        );
+    }
+
+    #[test]
+    fn aut381_wire_objectives_failure_rolls_back_ephemeral_branch() {
+        use std::process::Command;
+        let td = tempfile::tempdir().unwrap();
+        let root = td.path().join("repo");
+        fs::create_dir_all(&root).unwrap();
+        let origin = td.path().join("origin.git");
+        write_cumulo(&root);
+        link_capsule_target(&root);
+        aut381_init_git_main_with_origin(&root, &origin);
+        std::env::remove_var("SDDIA_LAB_ALLOW_DIRTY");
+        let _skip_git = crate::engine::eda_port::test_lab::LabSkipGitEnvGuard::clear();
+        let prior = String::from_utf8_lossy(
+            &Command::new("git")
+                .args(["rev-parse", "--abbrev-ref", "HEAD"])
+                .current_dir(&root)
+            .output()
+            .unwrap()
+            .stdout,
+        )
+        .trim()
+        .to_string();
+        let inputs = aut381_bugfix_inputs(
+            "aut381-rollback",
+            json!({
+                "tracker_ref": "AUT-381-MISS",
+                "execution_profile": { "git_required": true },
+            }),
+        );
+        let err = run(&root, &inputs, "bug-fix").expect_err("wire empty");
+        assert!(
+            err.contains("CRITERIA_EXTRACTION_EMPTY") || err.contains("CRITERIA"),
+            "err={err}"
+        );
+        let head_out = Command::new("git")
+            .args(["rev-parse", "--abbrev-ref", "HEAD"])
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        let head = String::from_utf8_lossy(&head_out.stdout);
+        assert_eq!(head.trim(), prior);
+        let show = Command::new("git")
+            .args([
+                "show-ref",
+                "--verify",
+                "--quiet",
+                "refs/heads/fix/aut381-rollback",
+            ])
+            .current_dir(&root)
+            .status()
+            .unwrap();
+        assert!(!show.success());
     }
 
     #[test]
