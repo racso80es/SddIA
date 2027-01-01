@@ -47,6 +47,14 @@ fn phase_entry(phase_name: &str, status: &str) -> Value {
     })
 }
 
+fn mayeuta_phase_entry(status: &str, runtime_response: Option<Value>) -> Value {
+    let mut entry = phase_entry(PHASE_MAYEUTA, status);
+    if let Some(rr) = runtime_response {
+        entry["runtime_response"] = rr;
+    }
+    entry
+}
+
 fn sellado_phase_entry() -> Value {
     json!({
         "phase_name": PHASE_SEAL,
@@ -60,6 +68,7 @@ fn sellado_phase_entry() -> Value {
 pub(crate) fn phases_for_terminal(
     envelope_status: &str,
     mayeuta: MayeutaPhaseReport,
+    mayeuta_runtime_response: Option<Value>,
     dor_status: Option<&str>,
     seal_executed: bool,
 ) -> Vec<Value> {
@@ -67,10 +76,10 @@ pub(crate) fn phases_for_terminal(
     match mayeuta {
         MayeutaPhaseReport::NotReached => {}
         MayeutaPhaseReport::Skipped => {
-            phases.push(phase_entry(PHASE_MAYEUTA, "skipped"));
+            phases.push(mayeuta_phase_entry("skipped", None));
         }
         MayeutaPhaseReport::WithStatus(st) => {
-            phases.push(phase_entry(PHASE_MAYEUTA, st));
+            phases.push(mayeuta_phase_entry(st, mayeuta_runtime_response));
         }
     }
     if let Some(dor) = dor_status {
@@ -144,7 +153,15 @@ fn mayeuta_failure(
     );
     emit_mayeuta_fracture(repo, &detail);
     let questions = load_open_questions(ws);
-    refine_error_envelope(repo, execution_id, Some(ws), &detail, &questions)
+    let mayeuta_runtime_response = entry.get("runtime_response").cloned();
+    refine_error_envelope(
+        repo,
+        execution_id,
+        Some(ws),
+        &detail,
+        &questions,
+        mayeuta_runtime_response,
+    )
 }
 
 fn strings_from_questions_value(v: &Value) -> Vec<String> {
@@ -350,6 +367,7 @@ fn refine_error_envelope(
     ws: Option<&Path>,
     detail: &str,
     open_questions: &[String],
+    mayeuta_runtime_response: Option<Value>,
 ) -> OrchestratorEnvelope {
     let ws_json = ws
         .map(|w| refine_ws_rel(repo, w, execution_id))
@@ -369,6 +387,7 @@ fn refine_error_envelope(
             "phases": phases_for_terminal(
                 "failed",
                 MayeutaPhaseReport::WithStatus("failed"),
+                mayeuta_runtime_response,
                 None,
                 false,
             ),
@@ -574,6 +593,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             None,
             "item_ref requerido",
             &[],
+            None,
         ));
     }
     match project_binding::bind(repo, inputs) {
@@ -585,10 +605,11 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
                 None,
                 "project_slug requerido para refine-item",
                 &[],
+                None,
             ));
         }
         Err(e) => {
-            return Ok(refine_error_envelope(repo, &execution_id, None, &e, &[]));
+            return Ok(refine_error_envelope(repo, &execution_id, None, &e, &[], None));
         }
     }
 
@@ -600,6 +621,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
             Some(&ws),
             &e.to_string(),
             &[],
+            None,
         ));
     }
     let mut inputs_mut = inputs.clone();
@@ -613,7 +635,7 @@ pub fn run(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, String> 
         Ok(env) => env,
         Err(detail) => {
             let qs = load_open_questions(&ws);
-            refine_error_envelope(repo, &execution_id, Some(&ws), &detail, &qs)
+            refine_error_envelope(repo, &execution_id, Some(&ws), &detail, &qs, None)
         }
     };
     persist_refine_reports(&ws, &envelope);
@@ -745,6 +767,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                         "conflict",
                         MayeutaPhaseReport::NotReached,
                         None,
+                        None,
                         false,
                     ),
                     None,
@@ -761,6 +784,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
 
     let verdict_path = ws.join("verdict.json");
     let skip_mayeuta = verdict_path.is_file();
+    let mut mayeuta_runtime_response: Option<Value> = None;
 
     // Evidencia locked del cuerpo origen: siempre, también con skip_mayeuta.
     // Body-locked para `missing`; FM allowlist solo para inyección (AUT-309).
@@ -816,6 +840,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             &state,
             None,
         );
+        mayeuta_runtime_response = agent_entry.get("runtime_response").cloned();
         let status = agent_entry
             .get("status")
             .and_then(|v| v.as_str())
@@ -840,6 +865,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 phases_for_terminal(
                     "awaiting_agents",
                     MayeutaPhaseReport::WithStatus(mayeuta_st),
+                    mayeuta_runtime_response.clone(),
                     None,
                     false,
                 ),
@@ -883,6 +909,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 phases_for_terminal(
                     "awaiting_agents",
                     MayeutaPhaseReport::WithStatus("awaiting_agents"),
+                    mayeuta_runtime_response.clone(),
                     None,
                     false,
                 ),
@@ -916,7 +943,13 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
                 &[],
                 None,
                 false,
-                phases_for_terminal("conflict", mayeuta_for_terminal, None, false),
+                phases_for_terminal(
+                    "conflict",
+                    mayeuta_for_terminal,
+                    mayeuta_runtime_response.clone(),
+                    None,
+                    false,
+                ),
                 None,
                 None,
             ));
@@ -1025,6 +1058,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             phases_for_terminal(
                 "blocked",
                 mayeuta_for_terminal,
+                mayeuta_runtime_response.clone(),
                 Some("blocked"),
                 false,
             ),
@@ -1065,6 +1099,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
             phases_for_terminal(
                 "needs_clarification",
                 mayeuta_for_terminal,
+                mayeuta_runtime_response.clone(),
                 Some("needs_clarification"),
                 false,
             ),
@@ -1199,6 +1234,7 @@ fn run_refine_body(repo: &Path, inputs: &Value) -> Result<OrchestratorEnvelope, 
         phases_for_terminal(
             "refined",
             mayeuta_for_terminal,
+            mayeuta_runtime_response.clone(),
             Some("executed"),
             remote,
         ),
@@ -1311,6 +1347,7 @@ mod envelope_phases_tests {
             "awaiting_agents",
             MayeutaPhaseReport::WithStatus("simulated"),
             None,
+            None,
             false,
         );
         assert_eq!(phase_names(&phases), vec![PHASE_PREP, PHASE_MAYEUTA]);
@@ -1324,6 +1361,7 @@ mod envelope_phases_tests {
             "conflict",
             MayeutaPhaseReport::NotReached,
             None,
+            None,
             false,
         );
         assert_eq!(phase_names(&phases), vec![PHASE_PREP]);
@@ -1334,6 +1372,7 @@ mod envelope_phases_tests {
         let phases = phases_for_terminal(
             "needs_clarification",
             MayeutaPhaseReport::WithStatus("executed"),
+            None,
             Some("needs_clarification"),
             false,
         );
@@ -1346,6 +1385,7 @@ mod envelope_phases_tests {
         let phases = phases_for_terminal(
             "refined",
             MayeutaPhaseReport::WithStatus("executed"),
+            None,
             Some("executed"),
             true,
         );
@@ -1361,6 +1401,7 @@ mod envelope_phases_tests {
         let phases = phases_for_terminal(
             "refined",
             MayeutaPhaseReport::Skipped,
+            None,
             Some("executed"),
             false,
         );
@@ -1428,8 +1469,10 @@ mod envelope_phases_tests {
             phases_for_terminal(
                 "needs_clarification",
                 MayeutaPhaseReport::Skipped,
+                None,
                 Some("needs_clarification"),
                 false,
+
             ),
             None,
             None,
@@ -1648,6 +1691,7 @@ mod aut366_refine_ledger {
         let phases = phases_for_terminal(
             "refined",
             MayeutaPhaseReport::WithStatus("executed"),
+            None,
             Some("executed"),
             false,
         );
@@ -1688,7 +1732,7 @@ mod aut366_refine_ledger {
         let eid = "aut366-fail-run";
         let ws = workspace_dir(repo, eid);
         fs::create_dir_all(&ws).unwrap();
-        let env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[]);
+        let env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[], None);
         assert_eq!(env.success, false);
         assert_eq!(env.exit_code, 1);
         let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
@@ -1729,7 +1773,9 @@ mod aut366_refine_ledger {
                 "awaiting_agents",
                 MayeutaPhaseReport::WithStatus("awaiting_agents"),
                 None,
+                None,
                 false,
+
             ),
             None,
             None,
@@ -1759,7 +1805,7 @@ mod aut366_refine_ledger {
         let eid = "aut366-ledger-err";
         let ws = workspace_dir(repo, eid);
         fs::create_dir_all(&ws).unwrap();
-        let mut env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[]);
+        let mut env = refine_error_envelope(repo, eid, Some(&ws), "mayeuta lab failed", &[], None);
         let before_code = env.exit_code;
         let before_success = env.success;
         let inputs = json!({"item_ref": "AUT-366", "execution_id": eid});
@@ -1778,5 +1824,179 @@ mod aut366_refine_ledger {
             .expect("ledger error key");
         assert!(!err.contains(repo.to_string_lossy().as_ref()));
         assert!(!err.starts_with('/'));
+    }
+}
+
+#[cfg(test)]
+mod aut377_refine_mayeuta_runtime_usage {
+    use super::*;
+    use sddia_io::LlmUsageSourceDto;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    fn boot_ports() {
+        crate::engine::ports_orchestrator::boot_aduana_ports();
+    }
+
+    fn seed_cumulo_telemetry(repo: &Path) {
+        fs::create_dir_all(repo.join("SddIA/core")).unwrap();
+        fs::write(
+            repo.join("SddIA/core/cumulo.paths.json"),
+            r#"{"paths":{"telemetryRoot":".SddIA/telemetry/"}}"#,
+        )
+        .unwrap();
+    }
+
+    fn find_ledger_file(repo: &Path, eid: &str) -> Option<PathBuf> {
+        let root = repo.join(".SddIA/telemetry/executions");
+        if !root.is_dir() {
+            return None;
+        }
+        for day in fs::read_dir(&root).ok()? {
+            let day = day.ok()?.path();
+            for name in [format!("{eid}.json"), format!("{eid}-refine-item.json")] {
+                let p = day.join(&name);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+        None
+    }
+
+    fn persist_ledger_from_mayeuta_rr(repo: &Path, eid: &str, rr: Value) -> Value {
+        let ws = workspace_dir(repo, eid);
+        fs::create_dir_all(&ws).unwrap();
+        let phases = phases_for_terminal(
+            "refined",
+            MayeutaPhaseReport::WithStatus("executed"),
+            Some(rr),
+            Some("executed"),
+            false,
+        );
+        let envelope = OrchestratorEnvelope {
+            success: true,
+            status_code: 0,
+            data: Some(json!({
+                "execution_id": eid,
+                "status": "refined",
+            })),
+            error: None,
+            execution_report: Some(json!({ "phases": phases })),
+            exit_code: 0,
+        };
+        let inputs = json!({"tracker_ref": "AUT-377", "execution_id": eid});
+        match emit_refine_ledger(repo, &inputs, eid, &ws, &envelope, "completed", 1) {
+            RefineLedgerOutcome::Written => {}
+            other => panic!("expected Written, got {other:?}"),
+        }
+        let path = find_ledger_file(repo, eid).expect("ledger file");
+        let fname = path.file_name().unwrap().to_string_lossy();
+        assert!(
+            fname.len() <= 128,
+            "ecryptfs filename limit: {} bytes in {fname}",
+            fname.len()
+        );
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap()
+    }
+
+    fn llm_source(disk: &Value) -> String {
+        disk["llm_usage"]["source"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    }
+
+    #[test]
+    fn aut377_data_usage_provider_reported() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let disk = persist_ledger_from_mayeuta_rr(
+            repo,
+            "aut377-data-usage",
+            json!({
+                "data": {
+                    "usage": {
+                        "input_tokens": 12,
+                        "output_tokens": 3,
+                        "provider": "cursor",
+                        "model": "grok-4.7"
+                    }
+                }
+            }),
+        );
+        assert_eq!(llm_source(&disk), "provider_reported");
+        assert_eq!(disk["llm_usage"]["input_tokens"], 12);
+        assert_eq!(disk["llm_usage"]["provider"], "cursor");
+    }
+
+    #[test]
+    fn aut377_result_usage_provider_reported() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let disk = persist_ledger_from_mayeuta_rr(
+            repo,
+            "aut377-result-usage",
+            json!({
+                "result": {
+                    "usage": {
+                        "input_tokens": 5,
+                        "output_tokens": 1,
+                        "provider": "openai",
+                        "model": "gpt-6"
+                    }
+                }
+            }),
+        );
+        assert_eq!(llm_source(&disk), "provider_reported");
+        assert_eq!(disk["llm_usage"]["input_tokens"], 5);
+    }
+
+    #[test]
+    fn aut377_no_usage_stays_unavailable() {
+        boot_ports();
+        let td = tempfile::tempdir().unwrap();
+        let repo = td.path();
+        seed_cumulo_telemetry(repo);
+        let disk = persist_ledger_from_mayeuta_rr(
+            repo,
+            "aut377-no-usage",
+            json!({"data": {"status": "executed"}}),
+        );
+        assert_eq!(llm_source(&disk), "unavailable");
+        let dto = execution_telemetry_peaje::build_peaje_execution_telemetry(
+            repo,
+            "ev-aut377",
+            PROCESS,
+            &json!({
+                "execution_id": "aut377-no-usage",
+                "phase_reports": phase_reports_from_envelope(&OrchestratorEnvelope {
+                    success: true,
+                    status_code: 0,
+                    data: None,
+                    error: None,
+                    execution_report: Some(json!({
+                        "phases": phases_for_terminal(
+                            "refined",
+                            MayeutaPhaseReport::WithStatus("executed"),
+                            Some(json!({"data": {"status": "executed"}})),
+                            Some("executed"),
+                            false,
+                        )
+                    })),
+                    exit_code: 0,
+                })
+            }),
+            &json!({}),
+            0,
+            1,
+            "2026-01-01T00:00:00Z",
+        )
+        .expect("dto");
+        assert_eq!(dto.llm_usage.source, LlmUsageSourceDto::Unavailable);
     }
 }

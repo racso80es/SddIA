@@ -1,0 +1,55 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "dedalo",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "feature_name": "aut-377",
+    "phases": [
+      {
+        "delegates_to": [],
+        "id": "L1",
+        "intent": "Propagar `mayeuta_runtime_response`",
+        "name": "Parche phases",
+        "status": "done"
+      },
+      {
+        "delegates_to": [],
+        "id": "L2",
+        "intent": "Tests `--lib` en `run.rs`",
+        "name": "Tests aut377",
+        "status": "done"
+      },
+      {
+        "delegates_to": [],
+        "id": "L3",
+        "intent": "KA-TOR-01 + tests filtrados",
+        "name": "Oráculos",
+        "status": "done"
+      },
+      {
+        "delegates_to": [],
+        "id": "L4",
+        "intent": "`validacion.md` APTO + DCC",
+        "name": "Cierre",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 4
+  },
+  "integrity": {
+    "state_sha256": "sha256:a0e57b36488a0a4ddbdf772fdba73e3eb9cf1dc69c3643442d012f5d3ccc596f",
+    "narrative_sha256": "sha256:4144e1b1a9d8c29272632f0d1687c6c8d6e2029db99835c0f1273cc7e1fdac0d"
+  }
+}

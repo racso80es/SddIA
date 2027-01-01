@@ -1,0 +1,57 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-377/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:ppr-review-verdict",
+    "execution_id": "7c350657-84ce-4c33-809f-31d17e0c85b9"
+  },
+  "payload": {
+    "branch": "fix/aut-377",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "AC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "AC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": "sha256:ba8f19d8c414d5e0896bad3568e7e2c8ef010e721b4b22f7d3c9da0475c36e91",
+    "feature_name": "aut-377",
+    "git_changes": [],
+    "global": "apto",
+    "non_blocking_findings": [],
+    "pbi_archived": false,
+    "validated_base_sha": "13ad2f7dff5454c938fa90977634e06b9fb2afb7",
+    "validated_head_sha": "3d1e42fa896f66c4d311712ec4440bf34cb0c6f2",
+    "validated_tree_sha": "8572ad5d2e5bc66d33932c6f811633cdc998e5ca"
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:2615600d910940ab0602670537f4951d87290a635ff82759383dd53d8f2073d9",
+    "narrative_sha256": "sha256:4b0e67db8c939a5f75e18c9233e65217ef8a21a70933c10cf37795360fb5123a"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:2615600d910940ab0602670537f4951d87290a635ff82759383dd53d8f2073d9",
+    "sealed_at": "2027-01-01T21:29:18Z",
+    "sealer": "delivery-close"
+  }
+}
