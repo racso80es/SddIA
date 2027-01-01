@@ -1,4 +1,5 @@
 ---
+
 feature_name: aut-371-epoch-gates-v1-v2
 created: "2027-01-01"
 updated: "2027-01-01"
@@ -11,7 +12,7 @@ pbi_ref: AUT-371
 tracker_ref: AUT-371
 spec_ref: docs/features/aut-371-epoch-gates-v1-v2/spec.md
 status: ready_for_execution
-execution_id: "66861a72-d644-4b0a-ba3f-cfb9be87e304"
+execution_id: "657be651-7892-4adb-8ad4-a0c6f1f08cf8"
 ---
 # Plan — AUT-371 (PBI-4c): gates deterministas binarios `V1ReadOnly` / `V2Strict` en `execute-process`
 

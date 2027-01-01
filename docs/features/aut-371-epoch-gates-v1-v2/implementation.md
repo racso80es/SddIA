@@ -1,10 +1,11 @@
 ---
+
 feature_name: aut-371-epoch-gates-v1-v2
 process: feature
 tracker_ref: AUT-371
 branch_name: feat/aut-371-epoch-gates-v1-v2
+execution_id: "657be651-7892-4adb-8ad4-a0c6f1f08cf8"
 ---
-
 # Implementación — AUT-371 (epoch gates V1/V2)
 
 ## T0 — Línea base
