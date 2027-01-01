@@ -1,5 +1,8 @@
 {
-  "schema_version": "2.0.0",
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
   "identity": {
     "artifact_id": "docs/fixes/aut-379/plan",
     "kind": {
@@ -7,9 +10,9 @@
       "paired": true
     }
   },
-  "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+  "integrity": {
+    "narrative_sha256": "sha256:e31bc6116e9f419e063a36544019a42a4dcfa4699f6825b4575fd19d07498239",
+    "state_sha256": "sha256:3509df4a6c9d4bdce9884866975dda2c3a6d2d0f9546e6f39cc09de173ddcfbe"
   },
   "payload": {
     "feature_name": "aut-379",
@@ -61,12 +64,9 @@
       }
     ]
   },
-  "derived": {
-    "open_phase_ids": [],
-    "phase_count": 5
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
   },
-  "integrity": {
-    "state_sha256": "sha256:a565c3a54aff370e1256ffef72967d616a9cd285fa9ff4c7dcc600a367acf584",
-    "narrative_sha256": "sha256:9f6e579bb4202550401c8a7f0c8d0e5c4bb0471819390e38a9b3272d61dc402f"
-  }
+  "schema_version": "2.0.0"
 }
