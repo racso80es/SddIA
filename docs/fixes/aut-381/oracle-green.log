@@ -1,19 +1,22 @@
-=== cargo test --test aut370_epoch_producers ===
-rc=0 (22 passed)
+=== Laudo Opción C — BUG #1 + BUG #2 (sw-cycle-persist) ===
 
-=== cargo test --lib execute-process + sddia-qa (RUSTFLAGS=-Dwarnings) ===
+=== cargo test -p sw-cycle-persist --lib (RUSTFLAGS=-Dwarnings) ===
+rc=0 (aut381_vh_* + aut381_tree_sha_* + regresión 96+)
+
+=== cargo test -p execute-process --lib ===
+rc=0 (1 flake resolves_kalma2_by_filename re-aislado ok)
+
+=== cargo test -p execute-process --test aut371_epoch_gates ===
 rc=0
-aut381: 3 passed (hydrate, explicit AC skip, rollback)
-execute-process lib: 1358 passed; 0 failed; 1 ignored
-sddia-qa lib: 187 passed; 0 failed
 
-=== cargo build -p execute-process -p sddia-qa ===
-release_rc=0
-debug_rc=0
+=== cargo test -p execute-process --test aut370_epoch_producers ===
+rc=0
 
-=== seal-capsules (43 names F5) ===
-seal_release_rc=0
-seal_debug_rc=0
+=== cargo build -p sw-cycle-persist (lib+capsule) + execute-process + sddia-qa ===
+release_rc=0 debug_rc=0
+
+=== seal-capsules F5 (43 names) release + profile:debug ===
+seal_release_rc=0 seal_debug_rc=0
 
 === sddia-qa verify-compiled-capsules --json ===
 binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
@@ -25,9 +28,8 @@ checked_schemas=19 ok=true
 findings_count=0 success=true
 
 === P7 execute-process (excl. tests/) ===
-lines=107164 budget=109000 delta_vs_baseline_106704=+460
+lines=107164 budget=109000 delta_src_vs_laudo=0
 
-=== blast radius ===
-sddia-core: 0 files
-sddia-io: 0 files
-execute-process/Cargo.toml: 0 deps
+=== alcance confirmado ===
+0 LOC execute-process/src/; 0 agent_writers.rs / ppr_review_verdict.rs / epoch_intercept.rs
+validacion.{md,json} y objectives.* sin edición manual; plan.md no recreado

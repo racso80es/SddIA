@@ -14,11 +14,13 @@ items_applied:
   - t1_hydrate_ssot
   - t2_init_rollback
   - t3_verify_rebuild_close
+  - t4_via2_diff_seal_swcp
 phases_closed:
   - t0_ola0_red
   - t1_hydrate_ssot
   - t2_init_rollback
   - t3_verify_rebuild_close
+  - t4_via2_diff_seal_swcp
 phases_open: []
 ---
 
@@ -55,6 +57,10 @@ phases_open: []
 | AC-2 | ok |
 | AC-3 | ok |
 
+## Laudo Opción C (Vía 2) — sello diff V2
+
+Enmienda en PR `#699`: `BUG #1` (`verify_diff_seal` / ancestro `validated_head_sha`) + `BUG #2` (`verify_diff_seal_v2_strict` / `anchor^{tree}`). Evolución `bae39883-4bab-4fa3-9102-64e30e426f12`. `DEUDA V2 #3` (cierre automático `objectives` post-Argos) **fuera** de este parche.
+
 ## Veredicto operativo
 
-**ok** — ver `oracle-green.log` (host IDE post-Argos).
+**ok** — ver `oracle-green.log` (host IDE + enmienda Vía 2).

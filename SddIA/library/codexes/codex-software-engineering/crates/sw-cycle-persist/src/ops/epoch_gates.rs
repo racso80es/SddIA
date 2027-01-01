@@ -384,8 +384,9 @@ pub fn verify_diff_seal_v2_strict(
         DiffSealVerdict::Coherent => {}
     }
     if let Some(expected) = &val.validated_tree_sha {
+        let anchor = val.validated_head_sha.as_ref().unwrap_or(head);
         let actual = git
-            .resolve_tree_sha(head)
+            .resolve_tree_sha(anchor)
             .map_err(|e| V2SealFault::GitError(e.to_string()))?;
         if expected != &actual {
             return Err(V2SealFault::TreeMismatch {
@@ -613,5 +614,48 @@ mod tests {
         assert!(matches!(verify(), Err(V2SealFault::TreeMismatch { .. })));
         git.set_tree(&head, &tree);
         verify().unwrap();
+    }
+
+    #[test]
+    fn aut381_tree_sha_uses_validated_head_anchor_not_tip() {
+        let fs = fixture();
+        let git = FakeGitRevResolver::new();
+        let sha = |c: &str| GitSha40::parse(&c.repeat(40)).unwrap();
+        let (base, anchor, tip, tree_anchor, tree_tip) =
+            (sha("a"), sha("b"), sha("c"), sha("2"), sha("3"));
+        git.link_parent(&anchor, &base);
+        git.link_parent(&tip, &anchor);
+        git.set_diff_digest(&base, &tip, "digest-anchor");
+        git.set_tree(&anchor, &tree_anchor);
+        git.set_tree(&tip, &tree_tip);
+        let mut v = validation();
+        v["diff_digest"] = json!("digest-anchor");
+        v["validated_base_sha"] = json!(base.as_str());
+        v["validated_head_sha"] = json!(anchor.as_str());
+        v["validated_tree_sha"] = json!(tree_anchor.as_str());
+        put(&fs, "validacion", v);
+        verify_diff_seal_v2_strict(&fs, &git, &persist(), &snap(&fs), &base, &tip).unwrap();
+    }
+
+    #[test]
+    fn aut381_tree_sha_mismatch_on_anchor_is_tree_mismatch() {
+        let fs = fixture();
+        let git = FakeGitRevResolver::new();
+        let sha = |c: &str| GitSha40::parse(&c.repeat(40)).unwrap();
+        let (base, anchor, tip, tree_anchor) = (sha("a"), sha("b"), sha("c"), sha("2"));
+        git.link_parent(&anchor, &base);
+        git.link_parent(&tip, &anchor);
+        git.set_diff_digest(&base, &tip, "digest-anchor");
+        git.set_tree(&anchor, &tree_anchor);
+        let mut v = validation();
+        v["diff_digest"] = json!("digest-anchor");
+        v["validated_base_sha"] = json!(base.as_str());
+        v["validated_head_sha"] = json!(anchor.as_str());
+        v["validated_tree_sha"] = json!(sha("f").as_str());
+        put(&fs, "validacion", v);
+        assert!(matches!(
+            verify_diff_seal_v2_strict(&fs, &git, &persist(), &snap(&fs), &base, &tip),
+            Err(V2SealFault::TreeMismatch { .. })
+        ));
     }
 }
