@@ -59,8 +59,7 @@
         "id": "AC-3",
         "name": "AC-3",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "integracion aut370 2 failed; archive_mixed_is_err y archive_v2_reads_pbi_archived"
+          "kind": "apto"
         }
       },
       {
@@ -174,33 +173,34 @@
       "SddIA/engine/execute-process/src/engine/executor.rs",
       "SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs",
       "SddIA/engine/execute-process/src/engine/workspace_init.rs",
+      "SddIA/engine/execute-process/tests/aut370_epoch_producers.rs",
+      "SddIA/evolution/6b79bfe4-5700-4999-93db-9e217491d6b7.md",
       "docs/audits/AUT-381.md",
       "docs/fixes/aut-381/"
     ],
-    "global": "no_apto",
+    "global": "apto",
     "non_blocking_findings": [
       "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE",
       "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
       "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
       "T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT",
       "POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT",
-      "GATE_EVOLUTION_MATERIAL_UNREGISTERED",
       "PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY",
-      "ORPHAN_PLAN_MD_REMOVED_TO_RESTORE_V2_CENSUS"
+      "AUT370_ARCHIVE_GATES_ALIGNED_WITH_V2_COHERENCE",
+      "VERIFY_DIFF_DIGEST_SKIPPED_PERSIST_UNTIL_VALIDACION_IN_HEAD",
+      "WORKTREE_DIRTY_HANDOFF_DURING_VERIFICATION"
     ],
     "pbi_archived": false,
     "validated_base_sha": "624c57b71360f8261fcf287d16755ec4130a9ca7",
-    "validated_head_sha": "87173ef8cdc0d49653244372403353fce88fc20b",
+    "validated_head_sha": "0a240748db4ed340713f31d613e5026dd6bd3b18",
     "validated_tree_sha": null
   },
   "derived": {
-    "all_closed": false,
-    "open_check_ids": [
-      "AC-3"
-    ]
+    "all_closed": true,
+    "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:8cea796d5a56d1dc1188ae4635aebe3a312846ee6c0508d67d93cad7b7ed87a3",
-    "narrative_sha256": "sha256:b484779f69edbb6c4f875e078b80aff555b448192e05a62faa082eb8601027e0"
+    "state_sha256": "sha256:be8449d0b1c210a7ba5a2d816267d4716846a9151c9ae98b3279c0080a22875d",
+    "narrative_sha256": "sha256:48ea5a06ddcf36e86cbfb974fcf0cbd9cd4377c40ff6fb205c31586fa4854205"
   }
 }
