@@ -1,9 +1,10 @@
 execution_id=698fbe99-6043-4ead-b7c6-b9c57688bce0
-sddia-qa run-cargo-test -p sw-cycle-persist --lib aut382
-result: ok (6 passed)
 
-sddia-qa run-cargo-test -p sw-cycle-persist --lib
-result: ok (104 passed, 1 ignored)
+CARGO_TARGET_DIR=SddIA/target RUSTFLAGS=-Dwarnings cargo test -p sw-cycle-persist -p execute-process --lib
+result: ok
+
+sddia-qa run-cargo-test filter aut382 (sw-cycle-persist --lib)
+result: ok (6 passed)
 
 sddia-qa run-cargo-test -p execute-process --lib aut354_ac3_p7_line_budget
 result: ok
@@ -11,5 +12,5 @@ result: ok
 sddia-qa verify-contracts-parity --json
 result: ok
 
-sddia-qa verify-compiled-capsules --json
-result: FAIL stale_count=5 (elf_drift)
+sddia-qa verify-compiled-capsules --json (release+debug)
+result: ok success=true stale_count=0 missing_count=0 binary_count=43
