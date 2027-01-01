@@ -69,9 +69,9 @@ git_changes:
 - docs/audits/AUT-371.md
 - docs/features/aut-371-epoch-gates-v1-v2/
 validated_base_sha: 1d1a39f8798f4a03a9ee385494a9b6be44ac87cb
-validated_head_sha: c29ab7701bc05987c205bd751c5e513f85889c1c
-validated_tree_sha: 0d3aeb25687c68352ae8a16b8272d5cefb63397d
-diff_digest: sha256:733f92c62ec6071986ea34552ad32f85ee1479d16867c921a4ef0cc4a8b8758b
+validated_head_sha: df5bf27acfe398b7dc7207ffc96e611d7a431aab
+validated_tree_sha: 35cc1109b8c1da1d9a86b265572deb064a233744
+diff_digest: sha256:c01738f6f650f83b6ddc2cc0756ed0ceb7ebd73765be76cb10eb1caac00c42ae
 ---
 
 # Validación Argos — AUT-371 (`feat/aut-371-epoch-gates-v1-v2`)
