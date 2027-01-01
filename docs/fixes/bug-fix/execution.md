@@ -22,20 +22,23 @@ phases_closed:
 
 | Oráculo | Resultado |
 |---------|-----------|
-| MCP `git_status` baseline/post | OK — ver `oracle-red.log` |
-| `sddia-qa` PATH | NO EJECUTADO — usar `SddIA/target/release/sddia-qa` |
-| Focos 4 filtros | OK post-fix |
-| `--lib` execute-process | OK — 1355 passed |
-| `aut354_ac3_p7_line_budget` | OK |
-| git-manager commit/push | NO EJECUTADO — fuera de alcance Tekton sin forja explícita |
+| F2 repo-baseline pre/post | OK — porcelain limpio salvo artefactos de ciclo |
+| Focos 4 filtros (post-fix) | OK — ver `oracle-green.log` |
+| `--lib` execute-process | OK — ver `oracle-green.log` |
+| P7 line budget | OK — ≤ 109000 en `execute-process` |
+| HEAD/rama post-suite | OK — permanece `fix/bug-fix` |
 
 ## Archivos tocados (piloto)
+
 - `SddIA/engine/execute-process/src/engine/handlers/kalma2.rs`
 - `SddIA/engine/execute-process/src/engine/handlers/tracker_stamp.rs`
 - `SddIA/engine/execute-process/src/engine/linear_done_gate_both_e2e.rs`
 - `docs/fixes/bug-fix/oracle-red.log`
+- `docs/fixes/bug-fix/oracle-green.log`
 - `docs/fixes/bug-fix/implementation.md`
 - `docs/fixes/bug-fix/execution.md`
+- `docs/fixes/bug-fix/plan.md`
 
 ## Veredicto
-**ok** — AC-1..AC-8 cubiertos por diff + oráculos MCP; commit en rama `fix/bug-fix` pendiente de `skill:git-manager` (handler PPR).
+
+**ok** — AC-1..AC-8 cubiertos por diff y oráculos; cierre documental alineado con `plan.md:phases`.

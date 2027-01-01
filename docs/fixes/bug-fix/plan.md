@@ -6,19 +6,19 @@ purpose: Blueprint — aislar tres tests --lib destructivos (AUT-376)
 phases:
   - id: t0-baseline-red
     name: "T0 — baseline + oracle-red + porcelain/HEAD"
-    status: pending
+    status: done
   - id: t1-kalma2-tempdir
     name: "T1 — kalma2 execute CID sobre TempDir + mock EDA"
-    status: pending
+    status: done
   - id: t2-tracker-stamp-tempdir
     name: "T2 — tracker_stamp with_lab TempDir + enter(Some)"
-    status: pending
+    status: done
   - id: t3-done-gate-both-tempdir
     name: "T3 — linear_done_gate_both_e2e TempDir aislado"
-    status: pending
+    status: done
   - id: t4-verify-close
     name: "T4 — --lib paralelo + porcelain + P7 + docs cierre"
-    status: pending
+    status: done
 branch_name: fix/bug-fix
 persist_ref: docs/fixes/bug-fix
 pbi_ref: AUT-376
