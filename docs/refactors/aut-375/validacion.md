@@ -35,17 +35,23 @@ oracle_evidence:
   O7: "PASS — verify-compiled-capsules KA-TOR-01 (binary_count == crate_count 43/43, stale_count 0, missing_count 0, release+debug)"
   O8: "PASS — zonas congeladas intactas (0 cambios en sddia-core, sddia-io, lib.rs, mod.rs, Cargo.toml, engine/handlers y techo 109_000)"
 checks:
-  - name: "P7_LINE_BUDGET_ORACLE"
+  - id: "P7_LINE_BUDGET_ORACLE"
+    name: "P7_LINE_BUDGET_ORACLE"
     result: PASS
-  - name: "REGRESSION_SUITE_INTEGRATION_AND_LIB"
+  - id: "REGRESSION_SUITE_INTEGRATION_AND_LIB"
+    name: "REGRESSION_SUITE_INTEGRATION_AND_LIB"
     result: PASS
-  - name: "COVERAGE_INVENTORY_78_TESTS"
+  - id: "COVERAGE_INVENTORY_78_TESTS"
+    name: "COVERAGE_INVENTORY_78_TESTS"
     result: PASS
-  - name: "FROZEN_ZONES_AND_ZERO_BLOAT_P7"
+  - id: "FROZEN_ZONES_AND_ZERO_BLOAT_P7"
+    name: "FROZEN_ZONES_AND_ZERO_BLOAT_P7"
     result: PASS
-  - name: "KA_TOR_01_COMPILED_CAPSULES_PARITY"
+  - id: "KA_TOR_01_COMPILED_CAPSULES_PARITY"
+    name: "KA_TOR_01_COMPILED_CAPSULES_PARITY"
     result: PASS
-  - name: "HYGIENE_DA2_AND_DOC_CLOSURE"
+  - id: "HYGIENE_DA2_AND_DOC_CLOSURE"
+    name: "HYGIENE_DA2_AND_DOC_CLOSURE"
     result: PASS
 non_blocking_findings:
   - "S-LAB: extensión acotada en tests/common/mod.rs (L313-L341) aceptada en spec.md §2 con #![allow(dead_code)] preexistente en L3"
