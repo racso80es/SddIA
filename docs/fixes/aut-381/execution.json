@@ -55,6 +55,18 @@
         "id": "item-KA-TOR-01",
         "status": "applied",
         "task_id": "KA-TOR-01"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Paridad",
+        "status": "applied",
+        "task_id": "Paridad"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Sellado",
+        "status": "applied",
+        "task_id": "Sellado"
       }
     ],
     "phases_closed": [
@@ -62,17 +74,19 @@
       "Ola 0 rojo",
       "Oráculo",
       "P7",
+      "Paridad",
+      "Sellado",
       "aut237",
       "aut381",
       "workspace_init regresión"
     ]
   },
   "derived": {
-    "applied_count": 7,
+    "applied_count": 9,
     "blocked_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:db2f45cd9dc91111b3e4aa20f8d3403f44e92afde7a741f6562f7a9c22c7b95a",
-    "narrative_sha256": "sha256:d3fcf174a1ca7b32210dd737f724bf169154cdc10371f5501c3dad748322aabf"
+    "state_sha256": "sha256:ce7bee4e6d10380637bc1d91788b478badb70cb1bae2a96d52b4a0b730bf5066",
+    "narrative_sha256": "sha256:d19cc07fb12006a32b580bb6294faf2989009c1184e2efd02ed81cde6c1f5022"
   }
 }

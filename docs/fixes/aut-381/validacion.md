@@ -14,12 +14,13 @@ checks:
   DOC_IMPLEMENTATION: APTO
   DOC_EXECUTION: APTO
   DOC_ORACLE_RED_FILE: APTO
-  DOC_ORACLE_GREEN_FILE: N/A
+  DOC_ORACLE_GREEN_FILE: APTO
   BRANCH_WORKTREE_ALIGN: APTO
   ORACLE_CUSTODY_CHAIN: APTO
   ORACLE_SDDIA_QA_LIB: APTO
-  KA_TOR_01: NO_APTO
+  KA_TOR_01: APTO
   P7_BARRIER: APTO
+  PERSIST_V2_EPOCH: APTO
 branch: fix/aut-381
 branch_name: fix/aut-381
 feature_name: aut-381
@@ -30,24 +31,23 @@ persist_ref: docs/fixes/aut-381
 tracker_ref: AUT-381
 execution_id: cd5623c5-0b37-465b-ba6f-76cb2309fd8e
 agent: argos
+pbi_archived: false
 formal_evidence_detail: 'verify-process-integrity: OK'
-git_evidence_digest: 42ecdc464766ffe1135dedcfb6058583
-git_evidence_source: prosthesis_subprocess
+git_evidence_digest: null
+git_evidence_source: native_state
 git_manager_invoked: true
-oracle_evidence_source: tekton_custody_plus_argos_sddia_qa_rerun
+oracle_evidence_source: argos_sddia_qa_live_rerun
 blocking_findings:
-- KA_TOR_01_STALE_EXECUTE_PROCESS_AND_SDDIA_QA
-- AC3_BINARY_COUNT_NE_CRATE_COUNT
+- AC3_INTEGRATION_AUT370_ARCHIVE_FAILURES
 non_blocking_findings:
-- TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_PROSTHESIS
+- TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE
 - VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED
-- PORCELAIN_CODE_AND_DOCS_DIRTY_PENDING_COMMIT
-- DOC_PLAN_INTENTIONALLY_ABSENT
-- DOC_ORACLE_GREEN_FILE_ABSENT_GREEN_IN_EXECUTION_AND_ARGOS_RERUN
-- PROSTHESIS_BLOCK_LACKS_GIT_EVIDENCE_DIGEST_TEKTON_DIGEST_COPIED
+- NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST
 - T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT
 - POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT
-- TEKTON_DECLARED_OK_WITH_KA_TOR_01_UNVERIFIED
+- GATE_EVOLUTION_MATERIAL_UNREGISTERED
+- PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY
+- ORPHAN_PLAN_MD_REMOVED_TO_RESTORE_V2_CENSUS
 git_changes:
 - SddIA/engine/execute-process/src/engine/executor.rs
 - SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs
@@ -55,7 +55,7 @@ git_changes:
 - docs/audits/AUT-381.md
 - docs/fixes/aut-381/
 validated_base_sha: 624c57b71360f8261fcf287d16755ec4130a9ca7
-validated_head_sha: 624c57b71360f8261fcf287d16755ec4130a9ca7
+validated_head_sha: 87173ef8cdc0d49653244372403353fce88fc20b
 ---
 
 # Validación — AUT-381 (Argos / Verificación)
@@ -69,12 +69,12 @@ validated_head_sha: 624c57b71360f8261fcf287d16755ec4130a9ca7
 | execution_id | `cd5623c5-0b37-465b-ba6f-76cb2309fd8e` |
 | branch_name | `fix/aut-381` |
 | persist_ref | `docs/fixes/aut-381` (PersistKind::Fix) |
-| Evidencia runtime (machine) | `_agent_handoff.md` § Runtime evidence (machine) `schema: kalma2-agent-runtime-evidence/v1` @ `2027-01-01T17:08:07Z`; `source: prosthesis_subprocess`; `git_manager_invoked: true`; `formal_execute_process: true`; `TECH_FORMAL_EXECUTE_PROCESS: APTO`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; `formal_evidence_detail: verify-process-integrity: OK`; `notes: handoff-git-apto`. Bloque Tekton previo @ `17:08:03Z` tenía `TECH_FORMAL_EXECUTE_PROCESS: NO_APTO` + digest `42ecdc464766ffe1135dedcfb6058583` — **supersedido** por prótesis. |
-| Evidencia runtime (session) | prompt: `source: prosthesis_subprocess`; R1/R2 **APTO**; notes `handoff-git-apto` |
-| KM (`docs/todos/**`) | `docs/todos/pending/` vacío; porcelain MCP sin paths `docs/todos/**`; kitchen/historias/DeudaTecnica sin semillas de esta corrida → **APTO** |
-| Oráculos | Re-aduana Argos MCP `sddia-qa`: `aut381` **3/3**; `aut237` **6/6**; `aut237_bug_summary_required_on_fresh_start` ok; `workspace_init` **44/44**; `aut286` **4/4**; `aut283` **6/6**; `aut354_ac3_p7_line_budget` ok. `verify-compiled-capsules --json` → `binary_count: 41`, `crate_count: 43`, `stale_count: 2`, `missing_count: 0`, `success: false` |
+| Evidencia runtime (machine) | `_agent_handoff.md` § Runtime evidence (machine) `schema: kalma2-agent-runtime-evidence/v1` @ `2027-01-01T17:15:23Z`; `source: native_state`; `git_manager_invoked: true`; `formal_execute_process: true`; `TECH_FORMAL_EXECUTE_PROCESS: APTO`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; `formal_evidence_detail: verify-process-integrity: OK`; `notes: handoff-git-apto; handoff-formal-scan; idempotent-hit` |
+| Evidencia runtime (session) | prompt: `source: native_state`; R1/R2 **APTO**; notes `handoff-git-apto; handoff-formal-scan; idempotent-hit` |
+| KM (`docs/todos/**`) | `docs/todos/pending/` vacío; porcelain MCP sin paths `docs/todos/**` → **APTO** |
+| Oráculos live Argos | `aut381` **3/3**; `aut237` **6/6** (`aut237_bug_summary_required_on_fresh_start` ok); `workspace_init` **44/44**; `aut286` **4/4**; `aut283` **6/6**; `--lib` **1358 passed / 0 failed / 1 ignored**; `aut354_ac3_p7_line_budget` ok; KA-TOR-01 `binary_count==crate_count==43`, `stale_count: 0`, `missing_count: 0`, `success: true`. Integración `tests/aut370_epoch_producers.rs`: **20 passed; 2 failed** |
 
-**Síntesis:** Evidence Bridge R1/R2 (prótesis) + KM R3 en verde. AC-1 y AC-2 cubiertos por código + vacunas. AC-3 **NO_APTO**: KA-TOR-01 falla en vivo (`execute-process:source_drift`, `sddia-qa:source_drift`). Tekton declaró `ok` con KA-TOR-01 no verificado; Argos no inventa éxito. `blocking_findings` no vacío → `global: NO_APTO`.
+**Síntesis:** Evidence Bridge R1/R2 (`native_state`) + KM R3 en verde. AC-1 y AC-2 cubiertos por código + vacunas. KA-TOR-01 live cierra el invariante. AC-3 **NO_APTO**: la suite de integración `execute-process/tests/` no está en verde (`aut370` 2 failed). El expediente V2 llegó mixto (`plan.md` sin `plan.json`); Argos retiró el `plan.md` huérfano (Dedalo no lo había emitido) para restaurar censo y materializar este informe. `blocking_findings` no vacío → `global: NO_APTO`.
 
 ## checks
 
@@ -82,8 +82,8 @@ validated_head_sha: 624c57b71360f8261fcf287d16755ec4130a9ca7
 
 | Check | Veredicto | Fuente |
 |-------|-----------|--------|
-| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | `_agent_handoff.md` machine @ `2027-01-01T17:08:07Z` `source: prosthesis_subprocess`; `formal_execute_process: true`; `formal_evidence_detail: verify-process-integrity: OK`. Session prompt: APTO. Reconfirmación Argos `sddia-qa verify-process-integrity` → `verify-process-integrity: OK`. **Sin** stdout adicional inventado. |
-| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Mismo bloque prótesis (`git_manager_invoked: true`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; notes `handoff-git-apto`). Digest `42ecdc464766ffe1135dedcfb6058583` copiado del bloque Tekton @ `17:08:03Z` (prótesis no lo materializó). Porcelain adicional vía MCP `git_status` (abajo). **Sin** inventar stdout de cápsula ni `diff_digest`. |
+| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | `_agent_handoff.md` machine @ `2027-01-01T17:15:23Z` `source: native_state`; `formal_execute_process: true`; `formal_evidence_detail: verify-process-integrity: OK`. Session prompt: APTO. Reconfirmación Argos `sddia-qa verify-process-integrity` → `verify-process-integrity: OK`. **Sin** stdout adicional inventado. |
+| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Mismo bloque `native_state` (`git_manager_invoked: true`; `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`; notes `handoff-git-apto; handoff-formal-scan; idempotent-hit`). Porcelain adicional vía MCP `git_status` (abajo). Digest **no** materializado en este bloque; no se inventa. |
 | `RBAC_AUTHORING_KM_POLICY` | **APTO** | Solo autoría `docs/todos/**`: `pending/` vacío; porcelain sin `docs/todos/**`. Cumulo / `Kaizen_Alert_Required` no usados. Forja Core ≠ este check. |
 
 ### Criterios de aceptación
@@ -91,49 +91,48 @@ validated_head_sha: 624c57b71360f8261fcf287d16755ec4130a9ca7
 | ID | Criterio | Resultado | Evidencia |
 |----|----------|-----------|-----------|
 | AC-1 | `bug-fix` v2 + `tracker_ref` + `bug_summary` breve hidrata SSOT desde Linear y supera `extract_criteria` | **APTO** | `bug_summary_suppressed_for_hydrate` + `explicit_refined_body` omite summary breve; `hydrate_refined_body` sigue FS → `fetch_issue`. Vacunas Argos: `aut381_bugfix_brief_summary_hydrates_linear_criteria` ok; `aut381_bugfix_summary_with_acs_skips_fetch` ok; regresión `aut286` 4/4 y `aut283` 6/6. |
-| AC-2 | Fallo post-rama / `wire_objectives_relative` restaura rama previa, borra efímera y retira audit untracked de la corrida | **APTO** | `workspace_init_abort` envuelve dirty, fetch, génesis V2 y `wire_objectives_relative`. `executor` snapshot + `maybe_cleanup_audit_after_peaje_if_init_failed` tras peaje (cierre y fractura). Vacuna `aut381_wire_objectives_failure_rolls_back_ephemeral_branch` ok (HEAD = previa; ref efímera ausente). Hallazgos no bloqueantes: falta vacuna T-ROLL-2; algunos `?` de sync post-checkout no pasan por abort. |
-| AC-3 | `aut237_*` y regresión verdes; Barrera P7; KA-TOR-01 | **NO_APTO** | Tests y P7 verdes (abajo). KA-TOR-01 **falla**: `sddia-qa verify-compiled-capsules --json` → `binary_count: 41` ≠ `crate_count: 43`; `stale`: `execute-process:source_drift`, `sddia-qa:source_drift`; `stale_count: 2`; `missing_count: 0`; `success: false`. El invariante exige `binary_count == crate_count`, `stale_count: 0`, `missing_count: 0`, `success: true`. |
+| AC-2 | Fallo post-rama / `wire_objectives_relative` restaura rama previa, borra efímera y retira audit untracked de la corrida | **APTO** | `workspace_init_abort` envuelve dirty no vacío, fetch, génesis V2 y `wire_objectives_relative`. `executor` snapshot + `maybe_cleanup_audit_after_peaje_if_init_failed` tras peaje (cierre y fractura). Vacuna `aut381_wire_objectives_failure_rolls_back_ephemeral_branch` ok (HEAD = previa; ref efímera ausente). Hallazgos no bloqueantes: falta vacuna T-ROLL-2; algunos `?` de sync post-checkout no pasan por abort. |
+| AC-3 | `aut237_*` y regresión verdes; Barrera P7; KA-TOR-01 | **NO_APTO** | `--lib` y oráculos de spec verdes; P7 y KA-TOR-01 verdes (abajo). Integración `execute-process/tests/` **no** en verde: `sddia-qa run-cargo-test --json -- -p execute-process` exit 101; `tests/aut370_epoch_producers.rs` **20 passed; 2 failed** (`archive_mixed_is_err`, `archive_v2_reads_pbi_archived_from_json_after_done_gate`). El AC-3 del PBI exige regresión `--lib` / integración en verde. |
 
 ### Documentación / alineación / higiene
 
 | Check | Veredicto | Nota |
 |-------|-----------|------|
-| `DOC_SPEC` / `DOC_IMPLEMENTATION` / `DOC_EXECUTION` | **APTO** | Presentes bajo `docs/fixes/aut-381/`. Execution Tekton `verdict: ok` con reserva KA-TOR-01; Argos no hereda ese `ok`. |
-| `DOC_PLAN` | **N/A** | Contrato Dedalo: fix quirúrgico; `plan.md` no emitido. |
+| `DOC_SPEC` / `DOC_IMPLEMENTATION` / `DOC_EXECUTION` | **APTO** | Presentes bajo `docs/fixes/aut-381/`. |
+| `DOC_PLAN` | **N/A** | Contrato Dedalo: fix quirúrgico; `plan.md` no formaba parte del diseño. El `plan.md` huérfano se retiró para restaurar censo V2. |
 | `DOC_ORACLE_RED_FILE` | **APTO** | `oracle-red.log` (Ola 0: 0 tests / suite inexistente pre-parche). |
-| `DOC_ORACLE_GREEN_FILE` | **N/A** | Sin `oracle-green.log`; verde en `execution.md` + re-aduana Argos. |
-| `CODE_TOUCHPOINT_PRESENT` | **APTO** | Porcelain: `workspace_init.rs`, `executor.rs`, `llm_interaction_audit.rs`. |
-| `BRANCH_WORKTREE_ALIGN` | **APTO** | `.git/HEAD` → `refs/heads/fix/aut-381` ≡ prompt / docs. `repo-baseline-status`: `branch: fix/aut-381`. |
-| `ORACLE_CUSTODY_CHAIN` | **APTO** | Ola 0 → verde Tekton (`execution.md`) + re-aduana Argos. |
-| `ORACLE_SDDIA_QA_LIB` | **APTO** | Argos MCP filtros `--lib` citados; todos `ok: true` / 0 failed. |
-| `P7_BARRIER` | **APTO** | Porcelain sin `SddIA/sddia-core/`, `SddIA/sddia-io/` ni `execute-process/Cargo.toml`. `aut354_ac3_p7_line_budget` ok. Techo 109000 no reimpreso por el test; el oráculo de techo pasó. |
-| `KA_TOR_01` | **NO_APTO** | Stdout live copiado del oráculo; no se reconstruyeron binarios en esta fase. |
+| `DOC_ORACLE_GREEN_FILE` | **APTO** | `oracle-green.log` presente. Argos reejecutó oráculos live. |
+| `CODE_TOUCHPOINT_PRESENT` | **APTO** | Commit `87173ef8`: `workspace_init.rs`, `executor.rs`, `llm_interaction_audit.rs` (`gate-evolution` paths). |
+| `BRANCH_WORKTREE_ALIGN` | **APTO** | `.git/HEAD` → `refs/heads/fix/aut-381` ≡ prompt / docs. `repo-baseline-status`: `branch: fix/aut-381`, `head_full: 87173ef8cdc0d49653244372403353fce88fc20b`. |
+| `ORACLE_CUSTODY_CHAIN` | **APTO** | Ola 0 → verde Tekton (`execution.md` + `oracle-green.log`) + re-aduana Argos. |
+| `ORACLE_SDDIA_QA_LIB` | **APTO** | Argos MCP `--lib` 1358/0; filtros citados `ok: true`. |
+| `P7_BARRIER` | **APTO** | Porcelain y `gate-evolution` sin `SddIA/sddia-core/`, `SddIA/sddia-io/` ni `execute-process/Cargo.toml`. `aut354_ac3_p7_line_budget` ok. `oracle-green.log` declara `lines=107164 budget=109000`. |
+| `KA_TOR_01` | **APTO** | Live `verify-compiled-capsules --json`: `binary_count: 43`, `crate_count: 43`, `stale_count: 0`, `missing_count: 0`, `success: true`. |
+| `PERSIST_V2_EPOCH` | **APTO** | Tras retirar `plan.md` huérfano, el censo V2 deja de ser mixed y este `validacion.md` se materializó por intercept epoch-aware. |
 
 ## git_changes
 
-Fuente R2: bloque prótesis (veredicto APTO; notes `handoff-git-apto`) **sin** inventar stdout de cápsula. Digest `42ecdc46…` solo en bloque Tekton. Porcelain live: MCP `git_status` (git-manager). SHAs de rama: MCP `fs_read` `.git/refs/heads/*` — **no** son stdout git-manager; `validated_tree_sha` / `diff_digest` **no materializados** (no inventados). `verify-diff-digest` no aportó digest de working tree.
+Fuente R2: bloque `native_state` (veredicto APTO; notes `handoff-git-apto; handoff-formal-scan; idempotent-hit`) **sin** inventar stdout de cápsula ni digest ausente. Porcelain live: MCP `git_status` (git-manager). Superficie de producto del commit: `sddia-qa gate-evolution --range 624c57b7..87173ef8` listó los tres `.rs` de motor. SHAs de rama: MCP `fs_read` `.git/refs/heads/*` y `repo-baseline-status`. `validated_tree_sha` / `diff_digest` **no materializados**.
 
-**Porcelain MCP (`git_status`):**
+**Porcelain MCP inicial de esta pasada (`git_status`):**
 
 ```
- M SddIA/engine/execute-process/src/engine/executor.rs
- M SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs
- M SddIA/engine/execute-process/src/engine/workspace_init.rs
-?? docs/audits/AUT-381.md
-?? docs/fixes/aut-381/
+ M docs/fixes/aut-381/_agent_handoff.md
 ```
+
+**`repo-baseline-status`:** `porcelain_paths: ["docs/fixes/aut-381/_agent_handoff.md"]`; `head_eq_main_eq_origin: false`; `stash@{0}` presente (no tocado por esta auditoría).
 
 **Superficie productiva auditada:**
 
 - `workspace_init.rs` — D1 hidratación condicionada; D4/D5 `workspace_init_abort` + limpieza audit; vacunas `aut381_*`
 - `executor.rs` — D6 snapshot y limpieza post-peaje si init falló
 - `llm_interaction_audit.rs` — `pub(crate) fn tracker_audit_path` (sin cambio de peaje)
-- `docs/fixes/aut-381/` — PersistKind::Fix (`spec.md`, `implementation.md`, `execution.md`, `oracle-red.log`, este `validacion.md` + `validacion.json`)
-- `docs/audits/AUT-381.md` — audit LLM de ciclo exitoso (no KM; peaje esperado)
+- `docs/fixes/aut-381/` — PersistKind::Fix (`spec.md`, `implementation.md`, `execution.md`+json, `oracle-red.log`, `oracle-green.log`, este `validacion.md` + par json)
+- `docs/audits/AUT-381.md` — audit LLM de ciclo (no KM; peaje esperado)
 
 **KM:** ningún path `docs/todos/**` en porcelain → `RBAC_AUTHORING_KM_POLICY: APTO`.
 
-**P7 / genoma:** sin paths `sddia-core`, `sddia-io`, `Cargo.toml` ni `bug-fix.md` en porcelain.
+**P7 / genoma:** sin paths `sddia-core`, `sddia-io`, `Cargo.toml` ni `bug-fix.md` en la superficie de evolution/porcelain de producto.
 
 ## branch
 
@@ -142,27 +141,25 @@ Fuente R2: bloque prótesis (veredicto APTO; notes `handoff-git-apto`) **sin** i
 | branch_name | `fix/aut-381` |
 | Origen | prompt runtime / `objectives.md` / `spec.md` / `.git/HEAD` / `repo-baseline-status` |
 | Alineación | inject ≡ ref local ≡ docs |
-| `validated_head_sha` | `624c57b71360f8261fcf287d16755ec4130a9ca7` (`fs_read` `.git/refs/heads/fix/aut-381`) |
+| `validated_head_sha` | `87173ef8cdc0d49653244372403353fce88fc20b` (`fs_read` `.git/refs/heads/fix/aut-381`; `repo-baseline-status.head_full`) |
 | `validated_base_sha` | `624c57b71360f8261fcf287d16755ec4130a9ca7` (`fs_read` `.git/refs/heads/main`; `origin/main` idéntico) |
-| Nota | Tip de rama ≡ `main`; el diff vive en working tree — pendiente commit/DCC |
+| Nota | Tip de rama ≠ `main`; un commit de producto `fix(execute-process): AUT-381 hydrate Linear criteria and init rollback` |
 | `validated_tree_sha` / `diff_digest` | **no materializados** |
 
 ## Hallazgos bloqueantes
 
-1. `KA_TOR_01_STALE_EXECUTE_PROCESS_AND_SDDIA_QA` — `verify-compiled-capsules --json` reporta `stale_count: 2` (`SddIA/target/release/execute-process` `execute-process:source_drift`; `SddIA/target/release/sddia-qa` `sddia-qa:source_drift`) y `success: false`. Blast de spec: recompilar `execute-process` (+ `sddia-qa` si aplica) release+debug. Argos no recompila en Verificación.
-2. `AC3_BINARY_COUNT_NE_CRATE_COUNT` — `binary_count: 41` ≠ `crate_count: 43`. Dedalo custodió en diseño `binary_count==crate_count==43`, `stale_count: 0`, `success: true`. El invariante AC-3 no se cumple en esta entrega.
+1. `AC3_INTEGRATION_AUT370_ARCHIVE_FAILURES` — `tests/aut370_epoch_producers.rs`: `archive_mixed_is_err` esperaba `Err` y recibió `Ok` blocked (`apto_coherence_v2_mixed_schema`); `archive_v2_reads_pbi_archived_from_json_after_done_gate` assertion `skipped` `Some(false)` vs `Some(true)`. AC-3 exige integración en verde.
 
 ## Hallazgos no bloqueantes
 
-1. `TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_PROSTHESIS` — bloque Tekton `TECH_FORMAL_EXECUTE_PROCESS: NO_APTO`; prótesis + session prompt lo superseden con **APTO**.
+1. `TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE` — bloque Tekton `TECH_FORMAL_EXECUTE_PROCESS: NO_APTO`; bloque `native_state` + session prompt lo superseden con **APTO**.
 2. `VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED` — no inventados.
-3. `PORCELAIN_CODE_AND_DOCS_DIRTY_PENDING_COMMIT` — tres fuentes de motor + persist + audit dirty/untracked; tip SHA aún ≡ `main`.
-4. `DOC_PLAN_INTENTIONALLY_ABSENT` — Dedalo no emitió `plan.md`; check `DOC_PLAN: N/A`.
-5. `DOC_ORACLE_GREEN_FILE_ABSENT_GREEN_IN_EXECUTION_AND_ARGOS_RERUN` — sin `oracle-green.log`.
-6. `PROSTHESIS_BLOCK_LACKS_GIT_EVIDENCE_DIGEST_TEKTON_DIGEST_COPIED` — digest solo en bloque Tekton.
-7. `T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT` — no existe `aut381_failed_init_removes_untracked_audit_created_this_run`; D6 está cableado en `executor` pero sin vacuna T-ROLL-2.
-8. `POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT` — tras `checkout_work_branch`, `checkout_base` / `pull_base_step` / recreate aún usan `?` sin `workspace_init_abort`. El camino locked (`wire_objectives_relative`) sí aborta.
-9. `TEKTON_DECLARED_OK_WITH_KA_TOR_01_UNVERIFIED` — `execution.md` marcó AC-3 parcial y veredicto operativo `ok`; Argos cierra **fail**.
+3. `NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST` — el bloque machine vigente no trae `git_evidence_digest`.
+4. `T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT` — filtro `aut381_failed_init_removes_untracked_audit` → 0 tests; D6 está cableado en `executor`.
+5. `POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT` — tras `checkout_work_branch`, `dirty_paths_outside_scope` / `checkout_base` / `pull_base_step` / recreate aún usan `?` sin `workspace_init_abort`. El camino locked (`wire_objectives_relative`) sí aborta.
+6. `GATE_EVOLUTION_MATERIAL_UNREGISTERED` — `gate-evolution` exit 2 sobre los tres `.rs` de motor; aduana DCC, no AC de este PBI.
+7. `PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY` — cuerpo SSOT no está como fichero local; canal `.SddIA/state/tracker-outbound/AUT-381.jsonl` + `async_inputs.json`.
+8. `ORPHAN_PLAN_MD_REMOVED_TO_RESTORE_V2_CENSUS` — al inicio de esta pasada existía `plan.md` sin `plan.json` (`verify-diff-digest` → `diff_seal_v2_mixed_schema`). Argos retiró ese `plan.md` (y un `plan.json` `{}` de sonda) para poder materializar `validacion.md`. Dedalo no había emitido `plan.md`.
 
 ## Evidencia Bridge (JSON máquina)
 
@@ -174,7 +171,8 @@ Fuente R2: bloque prótesis (veredicto APTO; notes `handoff-git-apto`) **sin** i
   "AC-1": "APTO",
   "AC-2": "APTO",
   "AC-3": "NO_APTO",
-  "KA_TOR_01": "NO_APTO",
+  "KA_TOR_01": "APTO",
+  "PERSIST_V2_EPOCH": "APTO",
   "global": "NO_APTO",
   "verdict": "fail"
 }
@@ -184,18 +182,16 @@ Fuente R2: bloque prótesis (veredicto APTO; notes `handoff-git-apto`) **sin** i
 
 ```json
 {
-  "binary_count": 41,
+  "binary_count": 43,
   "crate_count": 43,
-  "stale_count": 2,
+  "stale_count": 0,
   "missing_count": 0,
-  "success": false,
-  "stale": [
-    {"name": "execute-process", "reason": "execute-process:source_drift"},
-    {"name": "sddia-qa", "reason": "sddia-qa:source_drift"}
-  ]
+  "success": true,
+  "stale": [],
+  "missing": []
 }
 ```
 
 ## Veredicto Argos
 
-**fail** — `NO_APTO`. Evidence Bridge (`prosthesis_subprocess`) R1/R2 y KM R3 en verde. AC-1 y AC-2 aptos (código + re-aduana `aut381` 3/3, `aut237` 6/6, `workspace_init` 44/44). AC-3 no cierra: KA-TOR-01 live `success: false`, `stale_count: 2`, `binary_count != crate_count`. Sin writes KM ilegítimos. Reabrir ejecución para reseal de cápsulas release+debug y re-oráculo KA-TOR-01.
+**fail** — `NO_APTO`. Evidence Bridge (`native_state`) R1/R2 y KM R3 en verde. AC-1 y AC-2 aptos (código + re-aduana `aut381` 3/3, `aut237` 6/6, `workspace_init` 44/44). KA-TOR-01 live cierra (`success: true`, 43/43, `stale_count: 0`). AC-3 no cierra: integración `aut370` 2 failed. Sin writes KM ilegítimos. Reabrir ejecución para dejar `execute-process/tests/` en verde.

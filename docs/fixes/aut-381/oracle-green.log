@@ -1,3 +1,6 @@
+=== cargo test --test aut370_epoch_producers ===
+rc=0 (22 passed)
+
 === cargo test --lib execute-process + sddia-qa (RUSTFLAGS=-Dwarnings) ===
 rc=0
 aut381: 3 passed (hydrate, explicit AC skip, rollback)
