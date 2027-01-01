@@ -26,8 +26,9 @@ pub use write::{
 
 pub use sw_cycle_persist::ops::{
     check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
-    DiffSealVerdict,
+    seal_or_reseal_validacion_v2, ValidacionSealV2, DiffSealVerdict,
 };
+pub use sw_cycle_persist::clear_sealed_block;
 pub use sw_cycle_persist::ops::epoch_gates::*;
 pub use sw_cycle_persist::{
     ArtifactFsPort, CheckEntry, CheckResult, CriterionEntry, FakeArtifactFs, FakeGitRevResolver,

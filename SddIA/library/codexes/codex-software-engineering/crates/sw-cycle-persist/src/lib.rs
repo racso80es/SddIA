@@ -22,7 +22,7 @@ pub use persist_ref::{PersistKind, PersistRef, PersistRefError};
 pub use ports::{ArtifactFsError, ArtifactFsPort, GitRevError, GitRevResolverPort};
 pub use testing::{FakeArtifactFs, FakeGitRevResolver};
 pub use validacion_manifest::{CheckEntry, CheckResult, ValidacionManifest};
-pub use fs_dual_store::FsDualArtifactStore;
+pub use fs_dual_store::{clear_sealed_block, FsDualArtifactStore};
 pub use schema_emit::{
     emit_execution_schema, emit_objectives_schema, emit_plan_schema, emit_validacion_schema,
 };

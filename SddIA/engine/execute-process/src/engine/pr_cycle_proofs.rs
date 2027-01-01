@@ -241,22 +241,68 @@ pub fn merged_already_sealed(repo: &Path, source_branch: &str, merge_hash: &str)
 }
 
 pub fn presented_anchors_in_validacion(repo: &Path, persist_ref: &str) -> bool {
-    use super::cycle_persist::{self, PersistRef, RepoArtifactFs};
+    use super::cycle_persist::{self, GateEpochSnapshot, PersistRef, RepoArtifactFs};
+    use sddia_core::ports::cycle_artifact_store::{DualArtifactStore, DualReadRequest, ReadMode};
+    use sw_cycle_persist::domain_computer::SeDomainComputer;
+    use sw_cycle_persist::slots::locator_for;
+    use sw_cycle_persist::FsDualArtifactStore;
     let Ok(persist) = PersistRef::parse_existing(persist_ref.trim()) else {
         return false;
     };
     let fs_art = RepoArtifactFs::new(repo);
-    const KEYS: [&str; 5] = [
-        "pr_presented_event_id",
-        "pr_url",
-        "diff_digest",
-        "audit_event_reference",
-        "correlation_id",
-    ];
-    KEYS.iter().any(|key| {
-        cycle_persist::read_persist_frontmatter_field(&fs_art, &persist, "validacion.md", key)
-            .is_some()
-    })
+    match cycle_persist::inspect_gate_epoch(&fs_art, &persist) {
+        Err(_) => false,
+        Ok(GateEpochSnapshot::V2Strict(snap)) => {
+            let Some(val) = snap.validacion.as_ref() else {
+                return false;
+            };
+            let digest_ok = val
+                .payload
+                .diff_digest
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_some();
+            let Ok(loc) = locator_for(persist.as_relative_path(), "validacion") else {
+                return false;
+            };
+            let Ok(computer) = SeDomainComputer::for_kind("validacion") else {
+                return false;
+            };
+            let store = FsDualArtifactStore::new(&fs_art);
+            let Ok(read) = store.read(
+                DualReadRequest {
+                    locator: loc,
+                    mode: ReadMode::Full,
+                },
+                &computer,
+            ) else {
+                return false;
+            };
+            let Some(env) = read.envelope else {
+                return false;
+            };
+            digest_ok || !env.producer.execution_id.trim().is_empty()
+        }
+        Ok(GateEpochSnapshot::V1ReadOnly) => {
+            const KEYS: [&str; 5] = [
+                "pr_presented_event_id",
+                "pr_url",
+                "diff_digest",
+                "audit_event_reference",
+                "correlation_id",
+            ];
+            KEYS.iter().any(|key| {
+                cycle_persist::read_persist_frontmatter_field(
+                    &fs_art,
+                    &persist,
+                    "validacion.md",
+                    key,
+                )
+                .is_some()
+            })
+        }
+    }
 }
 
 /// Upsert no destructivo en ledger del daemon GitHub bridge.
