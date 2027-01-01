@@ -33,7 +33,31 @@ pub enum GenesisSchema {
     V2,
 }
 
-pub fn resolve_genesis_schema_from(input: Option<&str>, env_truthy: bool) -> Result<GenesisSchema, String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CyclePersistEnv {
+    Absent,
+    Truthy,
+    Falsy,
+}
+
+pub fn classify_cycle_persist_env(raw: Option<&str>) -> CyclePersistEnv {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => CyclePersistEnv::Absent,
+        Some(v) => {
+            let k = v.to_ascii_lowercase();
+            match k.as_str() {
+                "1" | "true" | "yes" | "on" => CyclePersistEnv::Truthy,
+                "0" | "false" | "no" | "off" => CyclePersistEnv::Falsy,
+                _ => CyclePersistEnv::Absent,
+            }
+        }
+    }
+}
+
+pub fn resolve_genesis_schema_from(
+    input: Option<&str>,
+    env: CyclePersistEnv,
+) -> Result<GenesisSchema, String> {
     if let Some(raw) = input.map(str::trim).filter(|s| !s.is_empty()) {
         let k = raw.to_ascii_lowercase();
         return match k.as_str() {
@@ -42,11 +66,10 @@ pub fn resolve_genesis_schema_from(input: Option<&str>, env_truthy: bool) -> Res
             _ => Err("CYCLE_SCHEMA_INVALID".into()),
         };
     }
-    if env_truthy {
-        Ok(GenesisSchema::V2)
-    } else {
-        Ok(GenesisSchema::V1)
+    if env == CyclePersistEnv::Falsy {
+        return Ok(GenesisSchema::V1);
     }
+    Ok(GenesisSchema::V2)
 }
 
 pub fn census(fs: &dyn ArtifactFsPort, persist: &PersistRef) -> Result<ExpedienteCensus, String> {
@@ -887,16 +910,46 @@ mod tests {
     #[test]
     fn optin_precedence_input_over_env() {
         assert_eq!(
-            resolve_genesis_schema_from(Some("v1"), true).unwrap(),
+            resolve_genesis_schema_from(Some("v1"), CyclePersistEnv::Truthy).unwrap(),
             GenesisSchema::V1
         );
         assert_eq!(
-            resolve_genesis_schema_from(Some("v2"), false).unwrap(),
+            resolve_genesis_schema_from(Some("v2"), CyclePersistEnv::Falsy).unwrap(),
             GenesisSchema::V2
         );
-        assert_eq!(resolve_genesis_schema_from(None, true).unwrap(), GenesisSchema::V2);
-        assert_eq!(resolve_genesis_schema_from(None, false).unwrap(), GenesisSchema::V1);
-        assert!(resolve_genesis_schema_from(Some("x"), false).is_err());
+        assert_eq!(
+            resolve_genesis_schema_from(None, CyclePersistEnv::Truthy).unwrap(),
+            GenesisSchema::V2
+        );
+        assert_eq!(
+            resolve_genesis_schema_from(None, CyclePersistEnv::Falsy).unwrap(),
+            GenesisSchema::V1
+        );
+        assert!(resolve_genesis_schema_from(Some("x"), CyclePersistEnv::Falsy).is_err());
+    }
+
+    #[test]
+    fn default_absent_env_is_v2() {
+        assert_eq!(
+            resolve_genesis_schema_from(None, CyclePersistEnv::Absent).unwrap(),
+            GenesisSchema::V2
+        );
+    }
+
+    #[test]
+    fn explicit_env_falsy_is_v1() {
+        assert_eq!(
+            resolve_genesis_schema_from(None, CyclePersistEnv::Falsy).unwrap(),
+            GenesisSchema::V1
+        );
+    }
+
+    #[test]
+    fn input_v1_wins_over_default_v2() {
+        assert_eq!(
+            resolve_genesis_schema_from(Some("v1"), CyclePersistEnv::Absent).unwrap(),
+            GenesisSchema::V1
+        );
     }
 
     #[test]

@@ -230,6 +230,29 @@ impl WorkspaceServer {
                 if let Some(d) = fs_inputs.destination_path {
                     req["destination_path"] = json!(d);
                 }
+                if matches!(name, "fs_write" | "fs_patch") {
+                    match crate::epoch_intercept::try_materialize_paired_slot(
+                        root,
+                        name,
+                        &fs_inputs.target_path,
+                        fs_inputs.content.as_deref(),
+                        None,
+                    ) {
+                        Ok(Some(_)) => {
+                            let ok_body = json!({"exitCode": 0, "success": true, "data": "written"});
+                            let _ = self.finish_tool(name, &args, &ok_body, 0, 0u128);
+                            return Ok(json!({
+                                "content": [{"type": "text", "text": serde_json::to_string(&ok_body).unwrap_or_default()}],
+                            }));
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            let err_body = json!({"error": e});
+                            let _ = self.finish_tool(name, &args, &err_body, 1, 0);
+                            return Ok(tool_error(&e));
+                        }
+                    }
+                }
                 invoke_skill(&self.cfg.sddia_repo, "filesystem-manager", &req, &self.child_env)?
             }
             "git_status" => git_invoke(&self.cfg.sddia_repo, root, "status", &json!({}), &self.child_env)?,
