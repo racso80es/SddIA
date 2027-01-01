@@ -1,0 +1,32 @@
+# AUT-376 — Ola 0 / verificación (Tekton)
+execution_id: 0c3aeaae-c1c8-46d2-a1db-94ce9c8ff819
+agent: tekton
+
+## git_status (pre-edit, MCP git_status)
+?? docs/audits/AUT-376.md
+?? docs/fixes/bug-fix/
+
+## Filtros spec (sddia-qa run-cargo-test)
+Nota: `sddia-qa` no en PATH; binario `SddIA/target/release/sddia-qa`.
+
+### Pre-fix — kalma2_execute_plumbs_top_level_correlation_id
+exit=0 — 1 passed (test verde pero operaba sobre worktree real; deuda AC-1/AC-2)
+
+### Post-fix — focos
+- kalma2_execute_plumbs_top_level_correlation_id: exit=0, 1 passed
+- stamp_ignores_missing_pbi_label: exit=0, 1 passed (tras seed Core manifest en TempDir)
+- work_initiated_stamps_with_opaque_pbi_ref_only: exit=0, 1 passed
+- linear_done_gate_both_e2e: exit=0, 3 passed
+
+### Post-fix — regresión
+- `-p execute-process --lib`: exit=0, 1355 passed, 1 ignored
+- aut354_ac3_p7_line_budget: exit=0, ok
+
+## porcelain post-fix (MCP git_status)
+ M SddIA/engine/execute-process/src/engine/handlers/kalma2.rs
+ M SddIA/engine/execute-process/src/engine/handlers/tracker_stamp.rs
+ M SddIA/engine/execute-process/src/engine/linear_done_gate_both_e2e.rs
+?? docs/audits/AUT-376.md
+?? docs/fixes/bug-fix/
+
+Sin `.SddIA/lab-linear-store.json`, `PBI-TEST-AC21*` ni checkout `feat/plumb-cid` atribuibles a esta ejecución en el porcelain mostrado.

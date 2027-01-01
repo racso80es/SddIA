@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `00b021ab-c236-4eec-9265-a18a3abc3eea` | 2027-01-01 | fix/bug-fix — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/00b021ab-c236-4eec-9265-a18a3abc3eea.md` |
 | `b0d92cdd-0930-4603-81db-67cc699a3c41` | 2027-01-01 | feat/aut-371-epoch-gates-v1-v2 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/b0d92cdd-0930-4603-81db-67cc699a3c41.md` |
 | `045be9c9-c408-4208-988a-6ab1158b58e7` | 2027-01-01 | refactor/aut-375 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/045be9c9-c408-4208-988a-6ab1158b58e7.md` |
 | `8b348aeb-1bcb-458b-95ec-87486d2cf42d` | 2026-12-31 | feat/aut-370-productores-v2-epoch-aware — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/8b348aeb-1bcb-458b-95ec-87486d2cf42d.md` |

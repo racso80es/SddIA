@@ -1331,15 +1331,34 @@ mod tests {
             .to_string()
     }
 
-    fn with_lab<F: FnOnce()>(f: F) {
+    fn seed_core_lab_manifest(lab_root: &Path) {
+        let core = find_repo_root().expect("repo");
+        std::fs::create_dir_all(lab_root.join(".SddIA/projects")).ok();
+        for rel in [
+            ".SddIA/project.md",
+            ".SddIA/projects/core.md",
+        ] {
+            let src = core.join(rel);
+            let dst = lab_root.join(rel);
+            if src.is_file() {
+                let _ = std::fs::copy(&src, &dst);
+            }
+        }
+    }
+
+    fn with_lab<F: FnOnce(&Path)>(f: F) {
         let _iota = crate::engine::dlt_telemetry_anchor::IOTA_ENV_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _eda = crate::engine::eda_port::test_lab::filesystem_eda();
-        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(None);
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let repo_path = lab.root.clone();
+        let _hold = lab;
+        seed_core_lab_manifest(&repo_path);
+        let _env = crate::engine::eda_port::test_lab::LabOutboundEnvGuard::enter(Some(&repo_path));
         std::env::set_var("SDDIA_LAB_SIMULATE_IOTA", "1");
         std::env::remove_var("LINEAR_API_TOKEN");
-        f();
+        f(&repo_path);
     }
 
     fn sample_tc(with_review: bool) -> TrackerConfig {
@@ -1414,8 +1433,7 @@ mod tests {
 
     #[test]
     fn stamp_validation_started_in_lab() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Validation_Started",
                 "payload": {
@@ -1435,8 +1453,7 @@ mod tests {
 
     #[test]
     fn stamp_ignores_missing_pbi_label() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Delivery_Committed",
                 "payload": {
@@ -1452,8 +1469,7 @@ mod tests {
 
     #[test]
     fn work_initiated_stamps_with_opaque_pbi_ref_only() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Work_Initiated",
                 "payload": {
@@ -1475,8 +1491,7 @@ mod tests {
 
     #[test]
     fn stamp_ignores_hu_parent_mismatch() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Delivery_Committed",
                 "payload": {
@@ -1493,8 +1508,7 @@ mod tests {
 
     #[test]
     fn ac2_pbi_refined_delegated_to_origin() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "PBI_Refined",
                 "payload": {
@@ -1515,8 +1529,7 @@ mod tests {
 
     #[test]
     fn ac2_origin_seal_moves_pbi_refined_to_todo() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let inputs = json!({});
             let payload = json!({
                 "tracker_ref": "LAB-PBI-OK",
@@ -1536,8 +1549,7 @@ mod tests {
 
     #[test]
     fn ac2b_hu_refined_delegated_to_origin() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "HU_Refined",
                 "payload": {
@@ -1557,8 +1569,7 @@ mod tests {
 
     #[test]
     fn ac3_delivery_committed_done() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Delivery_Committed",
                 "payload": {
@@ -1574,8 +1585,7 @@ mod tests {
 
     #[test]
     fn delivery_committed_without_trunk_direct_no_ops() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Delivery_Committed",
                 "payload": {
@@ -1592,8 +1602,7 @@ mod tests {
 
     #[test]
     fn ac4_pbi_cancelled() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "PBI_Cancelled",
                 "payload": {
@@ -1608,8 +1617,7 @@ mod tests {
 
     #[test]
     fn stamp_ignores_fix_label_without_pbi() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let event = json!({
                 "event_type": "Delivery_Committed",
                 "payload": {
@@ -1625,8 +1633,7 @@ mod tests {
 
     #[test]
     fn lab_cycle_work_to_merged_stamps() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             for (etype, extra) in [
                 (
                     "Work_Initiated",
@@ -1679,9 +1686,8 @@ mod tests {
 
     #[test]
     fn ac2_state_stamp_uses_live_op_and_schema() {
-        with_lab(|| {
+        with_lab(|repo| {
             std::env::remove_var("SDDIA_LAB_SKIP_CAPABILITY_DI");
-            let repo = find_repo_root().expect("repo");
             let inputs = json!({});
             let payload = json!({
                 "tracker_ref": "LAB-PBI-OK",
@@ -1779,8 +1785,7 @@ mod tests {
 
     #[test]
     fn work_initiated_records_persist_ref_without_done() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let log = repo.join(".SddIA/state/tracker-outbound/LAB-PBI-OK.jsonl");
             let before = std::fs::read_to_string(&log).unwrap_or_default();
             let event = json!({
@@ -1850,8 +1855,7 @@ mod tests {
 
     #[test]
     fn aut63_hu_forged_backlog_stamp() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let inputs = json!({});
             let payload = json!({
                 "tracker_ref": "LAB-HU-FORGED",
@@ -1983,8 +1987,7 @@ refinement: pending\n\
 
     #[test]
     fn aut204_origin_seal_skips_remote_description_sync() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
+        with_lab(|repo| {
             let log = repo.join(".SddIA/state/tracker-outbound/LAB-PBI-OK.jsonl");
             let before = std::fs::read_to_string(&log).unwrap_or_default();
             let inputs = json!({});
