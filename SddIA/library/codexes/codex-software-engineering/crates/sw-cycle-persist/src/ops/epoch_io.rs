@@ -291,6 +291,12 @@ pub fn write_validacion_v2(
         "execute-process:ppr-review-verdict",
         execution_id,
     )?;
+    super::objectives_close::close_objectives_criteria_from_validacion(
+        fs,
+        persist,
+        "execute-process:ppr-review-verdict",
+        execution_id,
+    )?;
     Ok(payload)
 }
 
