@@ -48,11 +48,11 @@ non_blocking_findings:
 - 'TELEMETRY_ROLLUP_DATE_ABSENT: telemetry-rollup --date 2027-01-01 --json no encontró rollup diario; memory-store-status aggregate table_count=4, memory_atoms.lance=637 filas, sin purga.'
 - 'DOCS_AUDITS_AUT371_PRESENT: docs/audits/AUT-371.md corresponde al artefacto automático llm-interaction-audit; no existe fichero PBI AUT-371 en el árbol.'
 oracle_evidence:
-  AC-1: 'validate_apto_coherence y validate_doc_closure_coherence invocan inspect_gate_epoch (detect_epoch + ReadMode::Full); ac1_apto_coherence_v2_valid_without_yaml_frontmatter, ac1_apto_coherence_v2_blocks_c2_c3_c5_and_trunk_gates y ac1_apto_coherence_v2_validacion_apto_without_execution_blocks verdes en vivo'
-  AC-2: 'ac2_fail_closed_four_integrity_errors_all_five_gates verde en vivo (MixedSchemaVersion, PairIncomplete, DerivedMismatch, StateIntegrityMismatch, NarrativeIntegrityMismatch, NotFound, InvalidRequest, Storage) en los cinco gates'
+  AC-1: validate_apto_coherence y validate_doc_closure_coherence invocan inspect_gate_epoch (detect_epoch + ReadMode::Full); ac1_apto_coherence_v2_valid_without_yaml_frontmatter, ac1_apto_coherence_v2_blocks_c2_c3_c5_and_trunk_gates y ac1_apto_coherence_v2_validacion_apto_without_execution_blocks verdes en vivo
+  AC-2: ac2_fail_closed_four_integrity_errors_all_five_gates verde en vivo (MixedSchemaVersion, PairIncomplete, DerivedMismatch, StateIntegrityMismatch, NarrativeIntegrityMismatch, NotFound, InvalidRequest, Storage) en los cinco gates
   AC-3: 'ac3_parental_close_*, ac3_done_gate_v2_*, ac3_ppr_*, ac3_seal_v2_* y ac3_v1_readonly_regression_all_five_gates verdes; regresión --lib serial: apto_coherence 26/26, parental_close_gate 9/9, done_gate 15/15, pull_request_review 37/37, qa_attestation 29/29, cycle_persist 14/14'
   ORACLES: 'sddia-qa run-cargo-test: sw-cycle-persist --lib 79 passed, 0 failed, 1 ignored; aut354_ac3_p7_line_budget ok; verify-contracts-parity ok=true checked_schemas=19 errors=[]; verify-compiled-capsules success=true binary_count=43 crate_count=43 stale_count=0 missing_count=0 profiles_checked=[release, debug]'
-  P7_SCOPE: 'gate-evolution --range lista 12 ficheros productivos; 0 en SddIA/sddia-core/, 0 en SddIA/sddia-io/, 0 en execute-process/Cargo.toml, 0 en sw-cycle-persist/Cargo.toml, 0 en diff_seal.rs, 0 en handlers/; aut354_ac3_p7_line_budget ok en vivo'
+  P7_SCOPE: gate-evolution --range lista 12 ficheros productivos; 0 en SddIA/sddia-core/, 0 en SddIA/sddia-io/, 0 en execute-process/Cargo.toml, 0 en sw-cycle-persist/Cargo.toml, 0 en diff_seal.rs, 0 en handlers/; aut354_ac3_p7_line_budget ok en vivo
 git_changes:
 - SddIA/engine/execute-process/src/engine/apto_coherence.rs
 - SddIA/engine/execute-process/src/engine/cycle_persist/git_rev_resolver.rs
@@ -69,7 +69,9 @@ git_changes:
 - docs/audits/AUT-371.md
 - docs/features/aut-371-epoch-gates-v1-v2/
 validated_base_sha: 1d1a39f8798f4a03a9ee385494a9b6be44ac87cb
-validated_head_sha: a3af0144262406fa75795d595814ebe6689f4f7c
+validated_head_sha: c29ab7701bc05987c205bd751c5e513f85889c1c
+validated_tree_sha: 0d3aeb25687c68352ae8a16b8272d5cefb63397d
+diff_digest: sha256:733f92c62ec6071986ea34552ad32f85ee1479d16867c921a4ef0cc4a8b8758b
 ---
 
 # Validación Argos — AUT-371 (`feat/aut-371-epoch-gates-v1-v2`)
