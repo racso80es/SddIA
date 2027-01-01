@@ -12,21 +12,80 @@ use std::sync::Arc;
 const PROJECT_SLUG: &str = "lab-done-gate-both";
 const ISSUE_REF: &str = "LAB-AC21-BOTH";
 
-fn with_lab<F: FnOnce()>(f: F) {
+fn wipe_lab_store(repo: &Path) {
+    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
+}
+
+/// Restaura env lab + store bajo el TempDir aunque el cuerpo paniquee.
+struct LabEnvGuard {
+    repo: PathBuf,
+    prev_repo_root: Option<String>,
+    prev_skip_git: Option<String>,
+}
+
+impl LabEnvGuard {
+    fn enter(repo: &Path) -> Self {
+        let prev_repo_root = std::env::var("SDDIA_REPO_ROOT").ok();
+        let prev_skip_git = std::env::var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT").ok();
+        std::env::set_var("SDDIA_REPO_ROOT", repo.to_string_lossy().as_ref());
+        std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
+        std::env::set_var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT", "1");
+        std::env::remove_var("LINEAR_API_TOKEN");
+        wipe_lab_store(repo);
+        let mock = Arc::new(sddia_core::ports::event_manager::InMemoryEventManagerMock::new());
+        crate::engine::eda_port::install_port(mock);
+        Self {
+            repo: repo.to_path_buf(),
+            prev_repo_root,
+            prev_skip_git,
+        }
+    }
+}
+
+impl Drop for LabEnvGuard {
+    fn drop(&mut self) {
+        crate::engine::eda_port::clear_port();
+        std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
+        match &self.prev_skip_git {
+            Some(v) => std::env::set_var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT", v),
+            None => std::env::remove_var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT"),
+        }
+        match &self.prev_repo_root {
+            Some(v) => std::env::set_var("SDDIA_REPO_ROOT", v),
+            None => std::env::remove_var("SDDIA_REPO_ROOT"),
+        }
+        wipe_lab_store(&self.repo);
+    }
+}
+
+fn seed_lab_layout(lab_root: &Path) {
+    let core = find_repo_root().expect("repo");
+    fs::create_dir_all(lab_root.join(".SddIA/state/tracker-outbound")).ok();
+    fs::create_dir_all(lab_root.join(".SddIA/projects")).ok();
+    fs::create_dir_all(lab_root.join("docs/todos/pending")).ok();
+    fs::create_dir_all(lab_root.join("docs/todos/done")).ok();
+    let fixture_dir = lab_root.join("docs/_fixtures/lab-done-gate-project-both/.SddIA");
+    fs::create_dir_all(&fixture_dir).ok();
+    fs::copy(
+        core.join(".SddIA/projects/lab-done-gate-both.md"),
+        lab_root.join(".SddIA/projects/lab-done-gate-both.md"),
+    )
+    .expect("copy index");
+    fs::copy(
+        core.join("docs/_fixtures/lab-done-gate-project-both/.SddIA/project.md"),
+        fixture_dir.join("project.md"),
+    )
+    .expect("copy fixture manifest");
+}
+
+fn with_lab<F: FnOnce(&Path)>(f: F) {
     let _g = crate::engine::eda_port::test_lab::ParallelLabGuard::acquire();
-    let repo = find_repo_root().expect("repo");
-    std::env::set_var("SDDIA_REPO_ROOT", repo.to_string_lossy().as_ref());
-    std::env::set_var("SDDIA_LAB_MOCK_OUTBOUND", "1");
-    std::env::set_var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT", "1");
-    std::env::remove_var("LINEAR_API_TOKEN");
-    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
-    let mock = Arc::new(sddia_core::ports::event_manager::InMemoryEventManagerMock::new());
-    crate::engine::eda_port::install_port(mock);
-    f();
-    crate::engine::eda_port::clear_port();
-    std::env::remove_var("SDDIA_TRACKER_MARKDOWN_APPLY_SKIP_GIT");
-    std::env::remove_var("SDDIA_LAB_MOCK_OUTBOUND");
-    let _ = fs::remove_file(repo.join(".SddIA/lab-linear-store.json"));
+    let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+    let repo_path = lab.root.clone();
+    seed_lab_layout(&repo_path);
+    let _hold = lab;
+    let _env = LabEnvGuard::enter(&repo_path);
+    f(&repo_path);
 }
 
 fn outbound_path(repo: &Path, issue_ref: &str) -> PathBuf {
@@ -176,17 +235,16 @@ mod tests {
 
     #[test]
     fn ac21_merge_stamp_then_apply_archives_without_manual_pbi_move() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let pending = fixture_pbi(&repo);
+        with_lab(|repo| {
+            let pending = fixture_pbi(repo);
             let fname = pending.file_name().unwrap().to_owned();
             assert!(pending.starts_with(repo.join("docs/todos/pending")));
 
-            merge_done_lab_setup(&repo, ISSUE_REF);
+            merge_done_lab_setup(repo, ISSUE_REF);
 
             let lu = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
             let event = tracker_done_event(&lu);
-            let out = apply_tracker_issue_changed(&repo, &event).expect("apply");
+            let out = apply_tracker_issue_changed(repo, &event).expect("apply");
             assert!(out.applied, "warn={:?}", out.warn);
             assert!(
                 out.warn.as_deref() != Some("warn: TRACKER_STATE_DIVERGED"),
@@ -204,26 +262,25 @@ mod tests {
             assert_eq!(git.get("branch"), Some(&json!(sync_branch_name(PROJECT_SLUG))));
             assert_ne!(git.get("branch"), Some(&json!("main")));
 
-            let diverged = collect_sync_failed_diverged(&repo);
+            let diverged = collect_sync_failed_diverged(repo);
             assert!(diverged.is_empty(), "AC-21c: {diverged:?}");
 
             let _ = fs::remove_file(done_path);
-            cleanup_test_pbi(&repo);
+            cleanup_test_pbi(repo);
         });
     }
 
     #[test]
     fn ac21b_stamp_outbound_suppresses_poll_echo() {
-        with_lab(|| {
-            let repo = find_repo_root().expect("repo");
-            let _pending = fixture_pbi(&repo);
-            merge_done_lab_setup(&repo, ISSUE_REF);
-            let ob = outbound_path(&repo, ISSUE_REF);
+        with_lab(|repo| {
+            let _pending = fixture_pbi(repo);
+            merge_done_lab_setup(repo, ISSUE_REF);
+            let ob = outbound_path(repo, ISSUE_REF);
             assert!(ob.is_file(), "sello debe registrar outbound anti-eco");
             let raw = fs::read_to_string(&ob).unwrap();
             assert!(raw.contains("update_issue_state"));
-            assert!(outbound_suppresses(&repo, ISSUE_REF, Utc::now()));
-            cleanup_test_pbi(&repo);
+            assert!(outbound_suppresses(repo, ISSUE_REF, Utc::now()));
+            cleanup_test_pbi(repo);
         });
     }
 

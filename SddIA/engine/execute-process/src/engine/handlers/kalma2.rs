@@ -503,7 +503,10 @@ mod tests {
     #[test]
     fn kalma2_execute_plumbs_top_level_correlation_id() {
         std::env::remove_var("SDDIA_LLM_CLI_COMMAND");
-        let repo = find_repo_root().expect("repo");
+        let _eda = crate::engine::eda_port::test_lab::filesystem_eda();
+        let lab = crate::engine::eda_port::test_lab::isolated_repo_with_sddia_symlink();
+        let repo = lab.root.clone();
+        let _hold = lab;
         let cid = "a1b2c3d4-e5f6-4789-a012-3456789abcde";
         let env = run(
             &repo,
