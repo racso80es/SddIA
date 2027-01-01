@@ -191,7 +191,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:1be151ca65ba40e5fb2a4509718dcc8b006a7a858d5b6d2a08d17022e9687814",
     "feature_name": "aut-382",
     "git_changes": [
       "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/objectives_close.rs",
@@ -217,15 +217,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "8d2a69b366d0f9f227afa3cd142da39382045783",
-    "validated_head_sha": "827b73c797576935516de2aaa66b28d51d03bb02",
-    "validated_tree_sha": null
+    "validated_head_sha": "b6c6563b3c5c2e2701c74d77f26428cc29f9a835",
+    "validated_tree_sha": "c6f5db4dbd19aab4b88e3b4a6b4a7d357d2f8541"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:3475804f4df8fcec8526098f71a62f225ecab1fd3643b8b0de0a2ddaace92503",
+    "state_sha256": "sha256:5348b95c6cb2b726cb1cf24ddd7c259f8777744d5eb1ee5bee8e880f2527c382",
     "narrative_sha256": "sha256:f93b854bc16254a94bc1b698166629da152c47a5e4b5515f3beddfba8c4f9e17"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:5348b95c6cb2b726cb1cf24ddd7c259f8777744d5eb1ee5bee8e880f2527c382",
+    "sealed_at": "2027-01-01T19:25:46Z",
+    "sealer": "delivery-close"
   }
 }
