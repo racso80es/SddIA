@@ -1,5 +1,11 @@
 //! Helpers de resolución PersistRef / manifiestos tipados (sin literales de prefijo docs).
 
+use super::{
+    inspect_gate_epoch, verify_diff_seal_v2_strict, GateEpochSnapshot, RepoArtifactFs,
+    RepoGitRevResolver, V2SlotError,
+};
+use crate::engine::diff_seal;
+use std::path::Path;
 use sw_cycle_persist::ops::{
     check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
     DiffSealVerdict,
@@ -59,6 +65,39 @@ pub fn verify_cycle_diff_seal(
     head: &GitSha40,
 ) -> Result<DiffSealVerdict, String> {
     verify_diff_seal(fs, git, persist, base, head)
+}
+
+pub fn inspect_repo_epoch(repo: &Path, raw: &str) -> Result<GateEpochSnapshot, V2SlotError> {
+    let rel = diff_seal::normalize_persist_ref_relative(repo, raw);
+    match PersistRef::parse_existing(rel.trim_end_matches('/')) {
+        Ok(pref) => inspect_gate_epoch(&RepoArtifactFs::new(repo), &pref),
+        Err(_) => Ok(GateEpochSnapshot::V1ReadOnly),
+    }
+}
+
+pub fn verify_diff_seal_epoch_aware(
+    repo: &Path,
+    persist_ref: &str,
+    head_sha: &str,
+    target_branch: &str,
+) -> Result<(), String> {
+    let legacy = || diff_seal::verify_diff_seal_ppr_gate(repo, persist_ref, head_sha, target_branch);
+    let rel = diff_seal::normalize_persist_ref_relative(repo, persist_ref);
+    let Ok(pref) = PersistRef::parse_existing(rel.trim_end_matches('/')) else {
+        return legacy();
+    };
+    let fs = RepoArtifactFs::new(repo);
+    let epoch = inspect_gate_epoch(&fs, &pref)
+        .map_err(|e| format!("{}: {e}", e.friction_id("diff_seal")))?;
+    let GateEpochSnapshot::V2Strict(snap) = epoch else {
+        return legacy();
+    };
+    let git = RepoGitRevResolver::for_persist(repo, pref.as_relative_path());
+    let head = GitSha40::parse(head_sha).map_err(|e| format!("diff_seal_v2_git_error: {e}"))?;
+    let base = git.resolve_merge_base(target_branch, &head)
+        .map_err(|e| format!("diff_seal_v2_git_error: {e}"))?;
+    verify_diff_seal_v2_strict(&fs, &git, &pref, &snap, &base, &head)
+        .map_err(|e| format!("{}: {e:?}", e.friction_id()))
 }
 
 pub fn reseal_cycle_validacion(

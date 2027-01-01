@@ -1,0 +1,30 @@
+AUT-371 T0-T5 — evidencia host (sin rutas absolutas de host ni credenciales)
+
+Baseline código: 1d1a39f8 (feat/aut-371-epoch-gates-v1-v2)
+Línea P7 inicial: 106025 / 109000
+
+Tests (cargo directo, RUSTFLAGS=-Dwarnings, CARGO_TARGET_DIR=SddIA/target) — [BYPASS_PROVISIONAL_IDE] vs plan run-cargo-test:
+rc_swcp_lib=0 — sw-cycle-persist --lib: 79 passed, 0 failed
+rc_aut371_int=0 — execute-process --test aut371_epoch_gates: 11 passed, 0 failed
+rc_lib_filters=0:
+  apto_coherence: 26 passed
+  parental_close_gate: 9 passed
+  done_gate: 15 passed
+  pull_request_review: 37 passed (fix menor persist_ref en handoff blocked)
+  qa_attestation: 29 passed
+  cycle_persist: 14 passed
+  aut354_ac3_p7_line_budget: 1 passed
+
+P7 post: 106240 / 109000 (delta +215 vs 106025; colchón 2760 >= 2611)
+aut354_ac3_p7_line_budget: ok
+
+Build release+debug (-p sw-cycle-persist-capsule -p execute-process -p sddia-qa -p sddia-artifacts): rc_rel=0 rc_dbg=0
+Seal --seal-capsules: release + debug, 4/4 sealed
+KA-TOR-01: binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
+verify-contracts-parity: success/true
+
+Barrera P7 (git diff 1d1a39f8): 0 sddia-core, 0 sddia-io, 0 diff_seal.rs, 0 handlers/, 0 Cargo.toml (execute-process + sw-cycle-persist)
+
+memory-store-status (P.X, sin purga): aggregate table_count=4 total_logical_bytes=4979948 useful_hit_rate no expuesto en JSON top-level
+
+F2 post-tests: head_short permanece en rama feat/aut-371-epoch-gates-v1-v2 (sin secuestro HEAD)

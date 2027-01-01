@@ -1,6 +1,7 @@
 //! Gate de Done (`tracker.done_gate`): git | linear.
 
 use super::capsules::invoke_tool_for_process;
+use super::cycle_persist::{self, GateEpochSnapshot, PersistRef, RepoArtifactFs};
 use super::project_binding::{self, DoneGate, TrackerConfig};
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -92,19 +93,49 @@ pub fn project_slug_from_persist(repo: &Path, persist_ref: &str) -> String {
 }
 
 pub fn resolve_done_gate(repo: &Path, persist_ref: &str) -> Result<DoneGate, String> {
-    let slug = project_slug_from_persist(repo, persist_ref);
+    resolve_done_binding(repo, persist_ref).map(|(gate, _, _)| gate)
+}
+
+fn resolve_done_binding(
+    repo: &Path,
+    persist_ref: &str,
+) -> Result<(DoneGate, String, Option<String>), String> {
+    let error = |e: cycle_persist::V2SlotError| {
+        format!("{}: {e}", e.friction_id("DONE_GATE").to_ascii_uppercase())
+    };
+    let fs = RepoArtifactFs::new(repo);
+    let epoch = PersistRef::parse_existing(persist_ref.trim()).ok()
+        .map(|pref| cycle_persist::inspect_gate_epoch(&fs, &pref).map(|epoch| (pref, epoch)))
+        .transpose().map_err(error)?;
+    let (slug, tracker) = match epoch {
+        Some((pref, GateEpochSnapshot::V2Strict(snap))) => {
+            let obj = snap.require_objectives().map_err(error)?;
+            let fm = cycle_persist::frontmatter_map_from_raw(&obj.narrative_md)
+                .map_err(|e| format!("DONE_GATE_V2_INVALID_REQUEST: {e}"))?;
+            let field = |key: &str| {
+                fm.get(key).and_then(|v| v.as_str()).map(str::trim)
+                    .filter(|s| !s.is_empty()).map(str::to_owned)
+            };
+            let slug = field("project_slug").unwrap_or_else(|| {
+                if project_binding::repo_is_core(repo) { "core" } else { "default" }.into()
+            });
+            let tracker = field("tracker_ref").or_else(|| {
+                cycle_persist::read_persist_frontmatter_field(&fs, &pref, "spec.md", "tracker_ref")
+            });
+            (slug, tracker)
+        }
+        _ => (project_slug_from_persist(repo, persist_ref), tracker_ref_from_persist(repo, persist_ref)),
+    };
     let inputs = json!({ "project_slug": slug });
     let gate = project_binding::done_gate_for_inputs(repo, &inputs)?;
     // L-DEGRADE / AC-21: Linear|Both sin tracker_ref → Git (no-op features locales).
-    if matches!(gate, DoneGate::Linear | DoneGate::Both)
-        && tracker_ref_from_persist(repo, persist_ref).is_none()
-    {
+    if matches!(gate, DoneGate::Linear | DoneGate::Both) && tracker.is_none() {
         eprintln!(
             "warn: done_gate degraded to git: tracker_ref ausente (persist_ref={persist_ref}, slug={slug})"
         );
-        return Ok(DoneGate::Git);
+        return Ok((DoneGate::Git, slug, tracker));
     }
-    Ok(gate)
+    Ok((gate, slug, tracker))
 }
 
 /// Pre-push: con `linear`, exige proof local (sin red). Con `git`/`both`+proof, no bloquea por proof.
@@ -113,16 +144,19 @@ pub fn pre_push_check(repo: &Path, persist_ref: Option<&str>) -> Result<(), Stri
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "DONE_GATE: persist_ref ausente".to_string())?;
-    let gate = resolve_done_gate(repo, persist_ref).unwrap_or(DoneGate::Git);
+    let (gate, slug, tracker) = match resolve_done_binding(repo, persist_ref) {
+        Ok(binding) => binding,
+        Err(e) if e.starts_with("PROJECT_NOT_REGISTERED:") => return Ok(()),
+        Err(e) => return Err(e),
+    };
     if gate == DoneGate::Git {
         return Ok(());
     }
-    let tracker_ref = tracker_ref_from_persist(repo, persist_ref)
+    let tracker_ref = tracker
         .ok_or_else(|| "DONE_GATE: tracker_ref no resuelto en persist_ref".to_string())?;
     if read_tracker_done_proof(repo, &tracker_ref).is_some() {
         return Ok(());
     }
-    let slug = project_slug_from_persist(repo, persist_ref);
     let inputs = json!({ "project_slug": slug });
     let tc = project_binding::tracker_config_for_inputs(repo, &inputs)?;
     match fetch_issue(

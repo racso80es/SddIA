@@ -31,6 +31,20 @@ impl RepoGitRevResolver {
         &self.root
     }
 
+    /// Misma preferencia remota/local que `diff_seal::merge_base_for_ci`.
+    pub fn resolve_merge_base(
+        &self,
+        target_branch: &str,
+        head: &GitSha40,
+    ) -> Result<GitSha40, GitRevError> {
+        let branch = target_branch.trim();
+        let branch = branch.strip_prefix("refs/heads/").unwrap_or(branch);
+        let raw = self
+            .git_output(&["merge-base", &format!("origin/{branch}"), head.as_str()])
+            .or_else(|_| self.git_output(&["merge-base", branch, head.as_str()]))?;
+        GitSha40::parse(&raw).map_err(|e| GitRevError::Graph(e.to_string()))
+    }
+
     fn git_output(&self, args: &[&str]) -> Result<String, GitRevError> {
         let out = Command::new("git")
             .args(args)
