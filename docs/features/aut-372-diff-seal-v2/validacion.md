@@ -49,12 +49,12 @@ non_blocking_findings:
 - 'DOCS_AUDITS_AUT372_PRESENT: docs/audits/AUT-372.md corresponde al artefacto automático llm-interaction-audit; el PBI se leyó del refine 2bb45f3d-f6a0-4187-ae85-6e4ffe8f84dc (item.md / item.refined.md).'
 - 'ACCEPT_PR_RS_UNCHANGED: gate-evolution no lista accept_pr.rs; L-ACCEPT queda encapsulado en diff_seal::validate_for_accept_pr_merge, que ya es epoch-aware.'
 oracle_evidence:
-  AC-1: 'recompute_digest_excluding_validacion en V2Strict excluye validacion.json e incluye {persist}/validacion.md; ac1_v2_digest_excludes_json_includes_md_and_tamper_fails, ac1_v2_mixed_schema_fails_closed_digest_and_ci, ac1_v1_digest_pathspec_unchanged y ac1_v2_sibling_v1_seal_does_not_recouple_digest verdes en vivo'
-  AC-2: 'DCC capsule_diff_seal_validacion y reseal_validacion_for_branch sellan validacion.json vía seal_or_reseal_validacion_v2 (patch_state + clear_sealed_block + seal) sin mutar validacion.md; ac2_dcc_and_reseal_seal_validacion_json_preserve_narrative, ac2_reseal_v2_after_already_sealed y ac2_worktree_allows_dirty_validacion_json_in_v2 verdes; unit tests seal_validacion_v2::* verdes en sw-cycle-persist --lib'
-  AC-3: 'presented_anchors_in_validacion v2 usa Full + producer.execution_id / payload.diff_digest; presented_event_id_from_validacion v2 devuelve None; proof .SddIA/proofs/ sigue primario; ac3_orphan_merge_v2_without_yaml_uses_envelope_anchor y ac3_orphan_merge_proof_remains_primary verdes'
-  AC-4: 'verify_diff_seal_ci lista validacion.md o validacion.json; ac4_ci_verify_v1_v2_and_fails_on_md_tamper_or_mixed, ac4_ci_pair_incomplete_json_without_md_is_error_not_skip, ac4_lab_fixture_still_skipped y accept_pr_v2_uses_epoch_aware_seal_not_yaml verdes; verify-diff-digest local ok:true; workflow sddia-index-qa.yml conserva la invocación verify-diff-digest'
+  AC-1: recompute_digest_excluding_validacion en V2Strict excluye validacion.json e incluye {persist}/validacion.md; ac1_v2_digest_excludes_json_includes_md_and_tamper_fails, ac1_v2_mixed_schema_fails_closed_digest_and_ci, ac1_v1_digest_pathspec_unchanged y ac1_v2_sibling_v1_seal_does_not_recouple_digest verdes en vivo
+  AC-2: DCC capsule_diff_seal_validacion y reseal_validacion_for_branch sellan validacion.json vía seal_or_reseal_validacion_v2 (patch_state + clear_sealed_block + seal) sin mutar validacion.md; ac2_dcc_and_reseal_seal_validacion_json_preserve_narrative, ac2_reseal_v2_after_already_sealed y ac2_worktree_allows_dirty_validacion_json_in_v2 verdes; unit tests seal_validacion_v2::* verdes en sw-cycle-persist --lib
+  AC-3: presented_anchors_in_validacion v2 usa Full + producer.execution_id / payload.diff_digest; presented_event_id_from_validacion v2 devuelve None; proof .SddIA/proofs/ sigue primario; ac3_orphan_merge_v2_without_yaml_uses_envelope_anchor y ac3_orphan_merge_proof_remains_primary verdes
+  AC-4: verify_diff_seal_ci lista validacion.md o validacion.json; ac4_ci_verify_v1_v2_and_fails_on_md_tamper_or_mixed, ac4_ci_pair_incomplete_json_without_md_is_error_not_skip, ac4_lab_fixture_still_skipped y accept_pr_v2_uses_epoch_aware_seal_not_yaml verdes; verify-diff-digest local ok:true; workflow sddia-index-qa.yml conserva la invocación verify-diff-digest
   ORACLES: 'sddia-qa run-cargo-test: sw-cycle-persist --lib 84 passed, 0 failed, 1 ignored; execute-process --lib diff_seal 21 passed; delivery_close 79 passed; accept_pr 48 passed; tracker_pbi_meta 10 passed; pr_cycle_proofs 2 passed; qa_attestation 29 passed; cycle_persist 14 passed; aut354_ac3_p7_line_budget ok; sddia-qa --lib 187 passed; verify-contracts-parity ok=true checked_schemas=19 errors=[]; verify-compiled-capsules success=true binary_count=43 crate_count=43 stale_count=0 missing_count=0 profiles_checked=[release, debug]'
-  P7_SCOPE: 'gate-evolution --range lista 11 ficheros productivos; 0 en SddIA/sddia-core/, 0 en SddIA/sddia-io/, 0 en execute-process/Cargo.toml, 0 en sw-cycle-persist/Cargo.toml, 0 en handlers/, 0 en .github/workflows/sddia-index-qa.yml; aut354_ac3_p7_line_budget ok en vivo'
+  P7_SCOPE: gate-evolution --range lista 11 ficheros productivos; 0 en SddIA/sddia-core/, 0 en SddIA/sddia-io/, 0 en execute-process/Cargo.toml, 0 en sw-cycle-persist/Cargo.toml, 0 en handlers/, 0 en .github/workflows/sddia-index-qa.yml; aut354_ac3_p7_line_budget ok en vivo
 git_changes:
 - SddIA/engine/execute-process/src/engine/cycle_persist/mod.rs
 - SddIA/engine/execute-process/src/engine/delivery_close.rs
@@ -70,7 +70,9 @@ git_changes:
 - docs/audits/AUT-372.md
 - docs/features/aut-372-diff-seal-v2/
 validated_base_sha: 2ada36a3340444f7fa7a725a5677cd3d512e71e7
-validated_head_sha: 365cea5ebf1bf8721d81fa9ea3d91a086a6a024d
+validated_head_sha: 8aa4460997b6335b63727f409fc3062e2d675758
+validated_tree_sha: 3a2ca7d00c8d7ac3b10955b09280955b50f967bc
+diff_digest: sha256:a314810d72723b0baf2f9aa60f5c690133d0a25cb6c2cdb1792bda30d2630bc2
 ---
 
 # Validación Argos — AUT-372 (`feat/aut-372-diff-seal-v2`)
