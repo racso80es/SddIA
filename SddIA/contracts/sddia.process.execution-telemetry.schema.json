@@ -1,5 +1,5 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
     "FrictionCodeDto": {
@@ -49,9 +49,17 @@
       ],
       "type": "object"
     },
-    "LlmUsageDto": {
+    "LlmPhaseUsageDto": {
       "additionalProperties": false,
       "properties": {
+        "cached_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "cost_usd": {
           "format": "double",
           "type": [
@@ -67,7 +75,68 @@
             "null"
           ]
         },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "phase": {
+          "type": "string"
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "phase"
+      ],
+      "type": "object"
+    },
+    "LlmUsageDto": {
+      "additionalProperties": false,
+      "properties": {
+        "by_phase": {
+          "items": {
+            "$ref": "#/definitions/LlmPhaseUsageDto"
+          },
+          "type": "array"
+        },
         "cached_tokens": {
+          "format": "uint64",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "input_tokens": {
           "format": "uint64",
           "minimum": 0.0,
           "type": [
@@ -81,17 +150,17 @@
             "null"
           ]
         },
-        "provider": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "output_tokens": {
           "format": "uint64",
           "minimum": 0.0,
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
             "null"
           ]
         },

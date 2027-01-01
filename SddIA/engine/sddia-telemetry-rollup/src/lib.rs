@@ -104,6 +104,7 @@ mod acceptance_tests {
             model: None,
             provider: None,
             cost_usd: None,
+            by_phase: Vec::new(),
         }
     }
 
@@ -182,6 +183,7 @@ mod acceptance_tests {
                     model: None,
                     provider: None,
                     cost_usd: Some(0.01),
+                    by_phase: Vec::new(),
                 },
                 vec![PhaseTelemetryDto {
                     phase_name: "Ejecución".into(),

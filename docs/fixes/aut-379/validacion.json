@@ -1,0 +1,246 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-379/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "branch": "fix/aut-379",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-1",
+        "name": "CC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-2",
+        "name": "CC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-3",
+        "name": "CC-3",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-4",
+        "name": "CC-4",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-5",
+        "name": "CC-5",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CC-6",
+        "name": "CC-6",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CODE_TOUCHPOINT_PRESENT",
+        "name": "CODE_TOUCHPOINT_PRESENT",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_CUSTODY_CHAIN",
+        "name": "ORACLE_CUSTODY_CHAIN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_SDDIA_QA_LIB",
+        "name": "ORACLE_SDDIA_QA_LIB",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "PERSIST_V2_EPOCH",
+        "name": "PERSIST_V2_EPOCH",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": null,
+    "feature_name": "aut-379",
+    "git_changes": [
+      "SddIA/contracts/sddia.process.execution-telemetry.schema.json",
+      "SddIA/engine/execute-process/src/engine/agent_runtime.rs",
+      "SddIA/engine/execute-process/tests/telemetry_reactive.rs",
+      "SddIA/engine/sddia-aduana/src/engine/execution_telemetry_peaje.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/adapters/ledger_fs.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/friction_cluster.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/item.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/llm_coverage.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/pareto.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/rework.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/engine/window.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/lib.rs",
+      "SddIA/engine/sddia-telemetry-rollup/src/types/memory_usage.rs",
+      "SddIA/sddia-io/src/execution_telemetry_contracts.rs",
+      "SddIA/sddia-io/src/lib.rs",
+      "SddIA/sddia-io/src/mem2_05_guard_tests.rs",
+      "SddIA/tools/sddia-qa/src/lib.rs",
+      "SddIA/tools/sddia-qa/src/telemetry_execution.rs",
+      "SddIA/tools/sddia-qa/src/telemetry_rollup.rs",
+      "docs/audits/AUT-379.md",
+      "docs/fixes/aut-379/"
+    ],
+    "global": "apto",
+    "non_blocking_findings": [
+      "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
+      "ORACLE_GREEN_THIN_SUPERSEDED_BY_ARGOS_LIVE_RERUN",
+      "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY",
+      "TELEMETRY_REACTIVE_INTEGRATION_NOT_RERUN_FLAG_DENIED",
+      "HEAD_EQUALS_MAIN_PRODUCT_UNCOMMITTED",
+      "ORIGIN_FIX_BRANCH_ABSENT",
+      "WORKTREE_DIRTY_PRODUCT_AND_PERSIST_DURING_VERIFICATION",
+      "AUT379_DOES_NOT_COPY_RESOLVED_MODEL_COVERED_BY_AUT346_S3",
+      "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "b7a60e484d5b2a8bf9ac63f30a8346f356bbf20c",
+    "validated_head_sha": "b7a60e484d5b2a8bf9ac63f30a8346f356bbf20c",
+    "validated_tree_sha": null
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:f4783c26c3e6ae343f13afaa37d38cd0a29a7929bf45c480773527cd67d3bfdd",
+    "narrative_sha256": "sha256:7451bdd5a075691eb23a8ce6525cc150056c8d5701383e227abfd29b52e87d50"
+  }
+}

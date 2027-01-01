@@ -306,6 +306,7 @@ mod tests {
                     cost_usd: None,
                     model: None,
                     provider: None,
+                    by_phase: Vec::new(),
                 },
             }
         }
@@ -367,6 +368,7 @@ mod tests {
                     cost_usd: None,
                     model: None,
                     provider: None,
+                    by_phase: Vec::new(),
                 },
             }
         }
@@ -442,6 +444,7 @@ mod tests {
                     cost_usd: None,
                     model: None,
                     provider: None,
+                    by_phase: Vec::new(),
                 },
             }
         }
@@ -538,6 +541,7 @@ mod tests {
                     cost_usd: None,
                     model: None,
                     provider: None,
+                    by_phase: Vec::new(),
                 },
             }
         }

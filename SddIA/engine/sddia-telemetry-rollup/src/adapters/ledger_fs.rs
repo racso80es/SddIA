@@ -140,6 +140,7 @@ mod mem2_05_tests {
                 cost_usd: None,
                 model: None,
                 provider: None,
+                by_phase: Vec::new(),
             },
         }
     }

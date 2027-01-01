@@ -61,6 +61,26 @@ pub enum LlmUsageSourceDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct LlmPhaseUsageDto {
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct LlmUsageDto {
     pub source: LlmUsageSourceDto,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +97,8 @@ pub struct LlmUsageDto {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_phase: Vec<LlmPhaseUsageDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -470,6 +492,7 @@ fn unavailable_llm() -> LlmUsageDto {
         cost_usd: None,
         model: None,
         provider: None,
+        by_phase: Vec::new(),
     }
 }
 
@@ -568,6 +591,7 @@ pub fn build_llm_usage_from_provider(
         cost_usd: cost,
         model,
         provider,
+        by_phase: Vec::new(),
     }
 }
 

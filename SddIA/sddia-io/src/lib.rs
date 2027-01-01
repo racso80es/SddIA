@@ -30,7 +30,8 @@ pub use execution_telemetry_build::{
 pub use execution_telemetry_contracts::{
     anomaly_fingerprint, build_llm_usage_from_provider, execution_telemetry_schema_catalog,
     map_friction_code, AnomalyRecord, AnomalyStatus, FrictionCodeDto, FrictionCodeEntryDto,
-    FrictionOrigin, FrictionSeverity, LlmUsageDto, LlmUsageSourceDto, PhaseTelemetryDto,
+    FrictionOrigin, FrictionSeverity, LlmPhaseUsageDto, LlmUsageDto, LlmUsageSourceDto,
+    PhaseTelemetryDto,
     ProcessExecutionStatusDto, ProcessExecutionTelemetryDto,
 };
 pub use execution_telemetry_emit::emit_process_execution_telemetry_schema;
