@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `969c9169-951b-41c0-90d7-a5e2b0ca93f3` | 2027-01-01 | fix/aut-382-close-objectives-on-validacion-apto — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/969c9169-951b-41c0-90d7-a5e2b0ca93f3.md` |
 | `a4c5285c-ef83-4fa7-8ea3-6bc36ef3cfd4` | 2027-01-01 | fix/aut-382-close-objectives-on-validacion-apto — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/a4c5285c-ef83-4fa7-8ea3-6bc36ef3cfd4.md` |
 | `bae39883-4bab-4fa3-9102-64e30e426f12` | 2027-01-01 | fix/aut-381 — Laudo Opción C: BUG #1+#2 diff-seal V2 en sw-cycle-persist | CANONICO | `SddIA/evolution/bae39883-4bab-4fa3-9102-64e30e426f12.md` |
 | `6b79bfe4-5700-4999-93db-9e217491d6b7` | 2027-01-01 | fix/aut-381 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/6b79bfe4-5700-4999-93db-9e217491d6b7.md` |
