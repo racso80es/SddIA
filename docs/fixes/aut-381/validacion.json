@@ -1,0 +1,201 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-381/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "argos",
+    "execution_id": "cd5623c5-0b37-465b-ba6f-76cb2309fd8e"
+  },
+  "payload": {
+    "branch": "fix/aut-381",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "AC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "AC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-3",
+        "name": "AC-3",
+        "outcome": {
+          "kind": "no_apto",
+          "reason": "KA-TOR-01 live: binary_count 41 != crate_count 43; stale_count 2; success false"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CODE_TOUCHPOINT_PRESENT",
+        "name": "CODE_TOUCHPOINT_PRESENT",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "not_applicable"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "not_applicable"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_CUSTODY_CHAIN",
+        "name": "ORACLE_CUSTODY_CHAIN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_SDDIA_QA_LIB",
+        "name": "ORACLE_SDDIA_QA_LIB",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "no_apto",
+          "reason": "verify-compiled-capsules success false; execute-process and sddia-qa source_drift"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": null,
+    "feature_name": "aut-381",
+    "git_changes": [
+      "SddIA/engine/execute-process/src/engine/executor.rs",
+      "SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs",
+      "SddIA/engine/execute-process/src/engine/workspace_init.rs",
+      "docs/audits/AUT-381.md",
+      "docs/fixes/aut-381/"
+    ],
+    "global": "no_apto",
+    "non_blocking_findings": [
+      "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_PROSTHESIS",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "PORCELAIN_CODE_AND_DOCS_DIRTY_PENDING_COMMIT",
+      "DOC_PLAN_INTENTIONALLY_ABSENT",
+      "DOC_ORACLE_GREEN_FILE_ABSENT_GREEN_IN_EXECUTION_AND_ARGOS_RERUN",
+      "PROSTHESIS_BLOCK_LACKS_GIT_EVIDENCE_DIGEST_TEKTON_DIGEST_COPIED",
+      "T_ROLL_2_AUDIT_CLEANUP_TEST_ABSENT",
+      "POST_CHECKOUT_SYNC_QUESTIONMARK_WITHOUT_ABORT",
+      "TEKTON_DECLARED_OK_WITH_KA_TOR_01_UNVERIFIED"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "624c57b71360f8261fcf287d16755ec4130a9ca7",
+    "validated_head_sha": "624c57b71360f8261fcf287d16755ec4130a9ca7",
+    "validated_tree_sha": null
+  },
+  "derived": {
+    "all_closed": false,
+    "open_check_ids": [
+      "AC-3",
+      "KA_TOR_01"
+    ]
+  },
+  "integrity": {
+    "state_sha256": "sha256:203bb6da4da8115d258510d8d15a903a56362988431b6d46ea68069d6d8a9044",
+    "narrative_sha256": "sha256:d1c4a65f244cbf94237b95cb0e8b5f78b6d763a3ba9966ab50cf161a0623b0f7"
+  }
+}

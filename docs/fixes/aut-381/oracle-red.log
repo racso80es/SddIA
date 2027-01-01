@@ -1,0 +1,9 @@
+# Ola 0 — AUT-381 (pre-parche, HEAD 624c57b7)
+
+```text
+$ SddIA/target/release/sddia-qa run-cargo-test --json -- -p execute-process --lib aut381
+```
+
+- Filtro `aut381`: **0 tests** ejecutados (suite inexistente sobre baseline).
+- Expectativa diseño: vacunas `aut381_*` debían fallar o no compilar hasta L1–L6.
+- Timestamp ejecución Tekton: 2027-01-01

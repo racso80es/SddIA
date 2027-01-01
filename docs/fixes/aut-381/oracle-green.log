@@ -1,0 +1,30 @@
+=== cargo test --lib execute-process + sddia-qa (RUSTFLAGS=-Dwarnings) ===
+rc=0
+aut381: 3 passed (hydrate, explicit AC skip, rollback)
+execute-process lib: 1358 passed; 0 failed; 1 ignored
+sddia-qa lib: 187 passed; 0 failed
+
+=== cargo build -p execute-process -p sddia-qa ===
+release_rc=0
+debug_rc=0
+
+=== seal-capsules (43 names F5) ===
+seal_release_rc=0
+seal_debug_rc=0
+
+=== sddia-qa verify-compiled-capsules --json ===
+binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
+
+=== sddia-qa verify-contracts-parity --json ===
+checked_schemas=19 ok=true
+
+=== sddia-qa verify-tools-index --json ===
+findings_count=0 success=true
+
+=== P7 execute-process (excl. tests/) ===
+lines=107164 budget=109000 delta_vs_baseline_106704=+460
+
+=== blast radius ===
+sddia-core: 0 files
+sddia-io: 0 files
+execute-process/Cargo.toml: 0 deps

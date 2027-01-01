@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-381/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-381",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Oráculo",
+        "status": "applied",
+        "task_id": "Oráculo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Ola 0 rojo",
+        "status": "applied",
+        "task_id": "Ola 0 rojo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-aut381",
+        "status": "applied",
+        "task_id": "aut381"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-aut237",
+        "status": "applied",
+        "task_id": "aut237"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-P7",
+        "status": "applied",
+        "task_id": "P7"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-workspace_init regresión",
+        "status": "applied",
+        "task_id": "workspace_init regresión"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-KA-TOR-01",
+        "status": "applied",
+        "task_id": "KA-TOR-01"
+      }
+    ],
+    "phases_closed": [
+      "KA-TOR-01",
+      "Ola 0 rojo",
+      "Oráculo",
+      "P7",
+      "aut237",
+      "aut381",
+      "workspace_init regresión"
+    ]
+  },
+  "derived": {
+    "applied_count": 7,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:db2f45cd9dc91111b3e4aa20f8d3403f44e92afde7a741f6562f7a9c22c7b95a",
+    "narrative_sha256": "sha256:d3fcf174a1ca7b32210dd737f724bf169154cdc10371f5501c3dad748322aabf"
+  }
+}

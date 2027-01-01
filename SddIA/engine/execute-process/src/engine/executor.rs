@@ -10,9 +10,10 @@ use super::execution_registry::{
     stop_after_from_inputs,
 };
 use super::workspace_init::{
-    is_workspace_init_phase, maybe_emit_validation_started_after_tekton_agent,
+    is_workspace_init_phase, maybe_cleanup_audit_after_peaje_if_init_failed,
+    maybe_emit_validation_started_after_tekton_agent,
     maybe_emit_work_initiated_on_tekton_entry, merge_work_initiated_workspace_success,
-    run as run_workspace_init,
+    run as run_workspace_init, snapshot_audit_existed_for_inputs,
 };
 use crate::core::defaults::apply_deterministic_process_defaults;
 use crate::core::resolver::{validate_process_inputs_ex, ProcessDef};
@@ -65,6 +66,12 @@ fn finalize_process_fracture_envelope(
             false,
         );
         data["thermodynamic_toll"] = toll;
+        maybe_cleanup_audit_after_peaje_if_init_failed(
+            repo,
+            inputs_mut,
+            state,
+            phase_reports,
+        );
     }
     let workspace_path = state
         .get("workspace_path")
@@ -786,6 +793,7 @@ fn execute_phase(
             "phase_name": phase_name,
             "delegates_to": phase.get("delegates_to").cloned().unwrap_or(json!([])),
         });
+        let audit_existed_before = snapshot_audit_existed_for_inputs(repo, inputs);
         match run_workspace_init(repo, inputs, process_name) {
             Ok(result) => {
                 entry["status"] = json!("executed");
@@ -809,6 +817,12 @@ fn execute_phase(
                 entry["status"] = json!("failed");
                 entry["handler"] = json!("workspace-init");
                 entry["error"] = json!(e);
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert(
+                        "workspace_init_audit_existed_before".into(),
+                        json!(audit_existed_before),
+                    );
+                }
                 return entry;
             }
         }
@@ -983,6 +997,7 @@ fn execute_phase_body(
         .unwrap_or_default();
 
     if is_workspace_init_phase(phase, inputs, process_name) {
+        let audit_existed_before = snapshot_audit_existed_for_inputs(repo, inputs);
         match run_workspace_init(repo, inputs, process_name) {
             Ok(result) => {
                 entry["status"] = json!("executed");
@@ -1006,6 +1021,12 @@ fn execute_phase_body(
                 entry["status"] = json!("failed");
                 entry["handler"] = json!("workspace-init");
                 entry["error"] = json!(e);
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert(
+                        "workspace_init_audit_existed_before".into(),
+                        json!(audit_existed_before),
+                    );
+                }
                 return entry;
             }
         }
@@ -1727,6 +1748,12 @@ pub fn run_generic(
             verdict.success,
         );
         data["thermodynamic_toll"] = toll;
+        maybe_cleanup_audit_after_peaje_if_init_failed(
+            repo,
+            &inputs_mut,
+            &state,
+            &phase_reports,
+        );
     }
     relativize_cycle_paths_in_data(repo, &mut data);
 

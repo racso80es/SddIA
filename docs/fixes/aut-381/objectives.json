@@ -1,0 +1,47 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-381/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:workspace-init",
+    "execution_id": "cd5623c5-0b37-465b-ba6f-76cb2309fd8e"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "`bug-fix` bajo Persistencia v2 con `tracker_ref` + `bug_summary` breve sin `AC-*`/`Criterio de cierre` hidrata el cuerpo SSOT desde Linear (`fetch_issue`) y sup",
+        "status": "open"
+      },
+      {
+        "id": "AC-2",
+        "name": "Un fallo en `wire_objectives_relative` (`L939`) o en cualquier inicialización posterior al alta de rama/peaje ejecuta rollback seguro: vuelve a la rama previa, ",
+        "status": "open"
+      },
+      {
+        "id": "AC-3",
+        "name": "`aut237_bug_summary_required_on_fresh_start` y tests de regresión (`--lib` / integración en `execute-process/tests/`) en verde; Barrera P7 intacta (`0` cambios ",
+        "status": "open"
+      }
+    ],
+    "feature_name": "aut-381",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 3,
+    "open_ids": [
+      "AC-1",
+      "AC-2",
+      "AC-3"
+    ]
+  },
+  "integrity": {
+    "state_sha256": "sha256:b3fc6a5c0d5092b52252e3f648d01a43590a46de7d4f4750f53323839f22cbc7",
+    "narrative_sha256": "sha256:f07a9295ba1e002e07ad287fe425b97e9c0bd31978af6af84d9fa42c833641bf"
+  }
+}
