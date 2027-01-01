@@ -17,44 +17,39 @@
       {
         "delegates_to": [],
         "id": "L1",
-        "intent": "done",
-        "name": "Parche `phases_for_terminal` + captura `mayeuta_runtime_response`",
-        "status": "pending"
+        "intent": "Propagar `mayeuta_runtime_response`",
+        "name": "Parche phases",
+        "status": "done"
       },
       {
         "delegates_to": [],
         "id": "L2",
-        "intent": "done",
-        "name": "Tests `aut377_` en `run.rs`",
-        "status": "pending"
+        "intent": "Tests `--lib` en `run.rs`",
+        "name": "Tests aut377",
+        "status": "done"
       },
       {
         "delegates_to": [],
         "id": "L3",
-        "intent": "done",
-        "name": "`cargo test -p execute-process -p sddia-qa --lib`; KA-TOR-01 resellado",
-        "status": "pending"
+        "intent": "KA-TOR-01 + tests filtrados",
+        "name": "Oráculos",
+        "status": "done"
       },
       {
         "delegates_to": [],
         "id": "L4",
-        "intent": "done",
-        "name": "`implementation.md`, `oracle-green.log`, `validacion.md` APTO, DCC / PR",
-        "status": "pending"
+        "intent": "`validacion.md` APTO + DCC",
+        "name": "Cierre",
+        "status": "done"
       }
     ]
   },
   "derived": {
-    "open_phase_ids": [
-      "L1",
-      "L2",
-      "L3",
-      "L4"
-    ],
+    "open_phase_ids": [],
     "phase_count": 4
   },
   "integrity": {
-    "state_sha256": "sha256:62804aab4afb7d632edd385d246d7480eb6585d1b35b26299ddb3e0ce68ee6c7",
-    "narrative_sha256": "sha256:ae7579424b0dc3d5ab5bad8a85097642a7d27595225be3c3d2c653f87b5ef809"
+    "state_sha256": "sha256:a0e57b36488a0a4ddbdf772fdba73e3eb9cf1dc69c3643442d012f5d3ccc596f",
+    "narrative_sha256": "sha256:4144e1b1a9d8c29272632f0d1687c6c8d6e2029db99835c0f1273cc7e1fdac0d"
   }
 }

@@ -10,9 +10,9 @@ phases: [L1, L2, L3, L4]
 
 # Plan — AUT-377
 
-| Paso | Intent | Estado |
-|------|--------|--------|
-| L1 | Parche `phases_for_terminal` + captura `mayeuta_runtime_response` | done |
-| L2 | Tests `aut377_` en `run.rs` | done |
-| L3 | `cargo test -p execute-process -p sddia-qa --lib`; KA-TOR-01 resellado | done |
-| L4 | `implementation.md`, `oracle-green.log`, `validacion.md` APTO, DCC / PR | done |
+| Fase | Nombre | Intent | Delegates | Estado |
+|------|--------|--------|-----------|--------|
+| L1 | Parche phases | Propagar `mayeuta_runtime_response` | | done |
+| L2 | Tests aut377 | Tests `--lib` en `run.rs` | | done |
+| L3 | Oráculos | KA-TOR-01 + tests filtrados | | done |
+| L4 | Cierre | `validacion.md` APTO + DCC | | done |
