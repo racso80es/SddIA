@@ -1,25 +1,21 @@
 //! Escritores epoch-aware para slots pareados (AUT-373).
 
-use crate::domain_computer::SeDomainComputer;
 use crate::dto_v2::execution::{
     ExecutionItemV2, ExecutionPayloadV2, ItemStatusV2,
 };
-use crate::dto_v2::objectives::{CriterionStatusV2, ObjectivesPayloadV2};
+use crate::dto_v2::objectives::ObjectivesPayloadV2;
 use crate::dto_v2::plan::{validate_plan_payload, PhaseStatusV2, PlanPayloadV2, PlanPhaseV2};
 use crate::dto_v2::validacion::ValidacionPayloadV2;
-use crate::fs_dual_store::FsDualArtifactStore;
 use crate::git_sha40::GitSha40;
 use crate::persist_ref::PersistRef;
 use crate::ports::ArtifactFsPort;
-use crate::slots::{locator_for, PAIRED_SLOTS};
-use sddia_core::ports::cycle_artifact_store::{
-    ArtifactProducer, DualArtifactStore, DualPatchStateRequest,
-};
+use crate::slots::PAIRED_SLOTS;
 use serde_json::Value;
 
 use super::epoch_io::{
     census, read_payload, write_pair, ExpedienteCensus,
 };
+use super::objectives_close::close_objectives_criteria_from_validacion;
 
 fn split_frontmatter(md: &str) -> Option<(String, String)> {
     let trimmed = md.trim_start();
@@ -338,61 +334,11 @@ pub fn materialize_agent_slot_epoch_aware(
                 read_payload(fs, persist, "validacion")?;
             let json = serde_json::to_value(&payload).map_err(|e| e.to_string())?;
             write_pair(fs, dir, slot, json, narrative_md, agent, execution_id)?;
+            close_objectives_criteria_from_validacion(fs, persist, agent, execution_id)?;
         }
         _ => return Err(format!("slot no soportado: {slot}")),
     }
     Ok(())
-}
-
-pub fn close_objectives_criteria_from_validacion(
-    fs: &dyn ArtifactFsPort,
-    persist: &PersistRef,
-    agent: &str,
-    execution_id: &str,
-) -> Result<usize, String> {
-    let (mut objectives, _): (ObjectivesPayloadV2, Value) =
-        read_payload(fs, persist, "objectives")?;
-    let (validacion, _): (ValidacionPayloadV2, Value) =
-        read_payload(fs, persist, "validacion")?;
-
-    let mut closed_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for ch in &validacion.checks {
-        if ch.outcome.is_closed() {
-            closed_ids.insert(ch.id.clone());
-        }
-    }
-
-    let mut closed_count = 0usize;
-    for c in &mut objectives.criteria {
-        if c.status == CriterionStatusV2::Open && closed_ids.contains(&c.id) {
-            c.status = CriterionStatusV2::Closed;
-            closed_count += 1;
-        }
-    }
-
-    if closed_count == 0 {
-        return Ok(0);
-    }
-
-    let dir = persist.as_relative_path();
-    let loc = locator_for(dir, "objectives").map_err(|e| e.to_string())?;
-    let computer = SeDomainComputer::for_kind("objectives").map_err(|e| e.to_string())?;
-    let store = FsDualArtifactStore::new(fs);
-    let payload_json = serde_json::to_value(&objectives).map_err(|e| e.to_string())?;
-    store
-        .patch_state(
-            DualPatchStateRequest {
-                locator: loc,
-                payload: payload_json,
-                producer: ArtifactProducer {
-                    agent: agent.to_string(),
-                    execution_id: execution_id.to_string(),
-                },
-            },
-            &computer,
-        )
-        .map_err(|e| e.to_string())?;
-    Ok(closed_count)
 }
 
 pub fn try_parse_paired_slot_md(target_path: &str) -> Option<(PersistRef, String)> {
@@ -422,6 +368,8 @@ pub fn try_parse_paired_slot_md(target_path: &str) -> Option<(PersistRef, String
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::objectives_close::close_objectives_criteria_from_validacion;
+    use crate::dto_v2::objectives::CriterionStatusV2;
     use crate::persist_ref::PersistKind;
     use crate::testing::FakeArtifactFs;
 

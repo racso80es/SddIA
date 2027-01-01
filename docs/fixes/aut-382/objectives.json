@@ -1,0 +1,58 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "Al materializar el slot `validacion` en modo `ExpedienteCensus::V2` con veredicto `APTO` (`ValidationApto`), `sw-cycle-persist` invoca automáticamente `close_ob",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "Si el veredicto materializado es `NO_APTO`, `close_objectives_criteria_from_validacion` no cierra ningún criterio en `objectives.json` (los `AC-*` permanecen `O",
+        "status": "closed"
+      },
+      {
+        "id": "AC-3",
+        "name": "La invocación es estrictamente idempotente: ante criterios `AC-*` ya cerrados, retorna `Ok(0)` sin mutar el expediente ni producir errores.",
+        "status": "closed"
+      },
+      {
+        "id": "AC-4",
+        "name": "La ejecución en rutas `bug-fix` / `feature` bajo Persistencia V2 es fail-closed (propaga error explícito ante fallo de persistencia/esquema o ausencia de `objec",
+        "status": "closed"
+      },
+      {
+        "id": "AC-5",
+        "name": "Los tests unitarios `--lib` en `sw-cycle-persist` (`cargo test -p sw-cycle-persist --lib`) cubren los tres escenarios (cierre `APTO`, idempotencia en `AC-*` ya ",
+        "status": "closed"
+      },
+      {
+        "id": "AC-6",
+        "name": "Se respetan íntegramente la Barrera P7 (`0` cambios en `SddIA/sddia-core/`, `0 B` en `SddIA/sddia-io/`, `0` handlers ni dependencias nuevas en `SddIA/engine/exe",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-382",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 6,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:6f18349da2c1c20d1d7dd16fa46a763fd40f0d129d4164e570ab166392a87459",
+    "narrative_sha256": "sha256:0d67b16b481f499f75c416f53d21dd97a19fc6de23004531a3be9f988ecf2f93"
+  }
+}

@@ -1,0 +1,236 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "branch": "fix/aut-382-close-objectives-on-validacion-apto",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "AC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "AC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-3",
+        "name": "AC-3",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-4",
+        "name": "AC-4",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-5",
+        "name": "AC-5",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-6",
+        "name": "AC-6",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_CUSTODY_CHAIN",
+        "name": "ORACLE_CUSTODY_CHAIN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_SDDIA_QA_LIB",
+        "name": "ORACLE_SDDIA_QA_LIB",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "PERSIST_V2_EPOCH",
+        "name": "PERSIST_V2_EPOCH",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CODE_TOUCHPOINT_PRESENT",
+        "name": "CODE_TOUCHPOINT_PRESENT",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": "sha256:7098aa793bbb6c323998ef394b5a9cd7c390835a3134a0d6d3b63ae1ee2b5a50",
+    "feature_name": "aut-382",
+    "git_changes": [
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/objectives_close.rs",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/mod.rs",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/agent_writers.rs",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/epoch_io.rs",
+      "docs/fixes/aut-382/",
+      "docs/audits/AUT-382.md"
+    ],
+    "global": "apto",
+    "non_blocking_findings": [
+      "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
+      "ORACLE_GREEN_THIN_SUPERSEDED_BY_ARGOS_LIVE_RERUN",
+      "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_ONLY",
+      "EVOLUTION_MATERIAL_UNREGISTERED_DCC_GATE",
+      "PPR_RESIDUAL_CLOSE_FAIL_OPEN",
+      "OBJECTIVES_MD_JSON_DIVERGENCE_AFTER_CLOSE",
+      "ORIGIN_FIX_BRANCH_ABSENT",
+      "WORKTREE_DIRTY_HANDOFF_DURING_VERIFICATION",
+      "MCP_MATERIALIZE_READS_JSON_SSOT_NOT_MD_FRONTMATTER"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "8d2a69b366d0f9f227afa3cd142da39382045783",
+    "validated_head_sha": "24898b6fa531a8555fa6540a85c6fc168b028f5c",
+    "validated_tree_sha": "05b7471f18d618e3ea4d7d547c944651d4aadb07"
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:e96f4fde7fb6ba69510cda9022f6f88148d5828cf11893f7764340e9ed7ffeee",
+    "narrative_sha256": "sha256:f93b854bc16254a94bc1b698166629da152c47a5e4b5515f3beddfba8c4f9e17"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:e96f4fde7fb6ba69510cda9022f6f88148d5828cf11893f7764340e9ed7ffeee",
+    "sealed_at": "2027-01-01T19:40:43Z",
+    "sealer": "delivery-close"
+  }
+}

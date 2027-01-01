@@ -658,4 +658,89 @@ mod tests {
             Err(V2SealFault::TreeMismatch { .. })
         ));
     }
+
+    #[test]
+    fn aut382_apto_coherence_skipped_runtime_binary_parity_ok() {
+        use crate::dto_v2::objectives::{CriterionStatusV2, CriterionV2};
+        use crate::ops::epoch_io::{write_validacion_v2, VerdictProjectionInput};
+        use std::collections::BTreeMap;
+
+        let p = PersistRef::canonical(PersistKind::Fix, "aut-382-skip").unwrap();
+        let fs = FakeArtifactFs::new();
+        let criteria: Vec<CriterionV2> = (1..=6)
+            .map(|n| CriterionV2 {
+                id: format!("AC-{n}"),
+                name: format!("criterio {n}"),
+                status: CriterionStatusV2::Closed,
+            })
+            .collect();
+        write_pair(
+            &fs,
+            p.as_relative_path(),
+            "objectives",
+            json!({
+                "feature_name": "aut-382",
+                "process": "bug-fix",
+                "criteria": criteria,
+            }),
+            "# objectives\n",
+            "test",
+            "382",
+        )
+        .unwrap();
+        write_pair(
+            &fs,
+            p.as_relative_path(),
+            "plan",
+            json!({
+                "feature_name": "aut-382",
+                "phases": [{
+                    "id": "L0",
+                    "name": "ola",
+                    "intent": "test",
+                    "delegates_to": [],
+                    "status": "done",
+                }],
+            }),
+            "# plan\n",
+            "test",
+            "382",
+        )
+        .unwrap();
+        write_pair(
+            &fs,
+            p.as_relative_path(),
+            "execution",
+            json!({
+                "feature_name": "aut-382",
+                "items_applied": [],
+                "phases_closed": ["L0"],
+            }),
+            "# execution\n",
+            "test",
+            "382",
+        )
+        .unwrap();
+        let mut checks = BTreeMap::new();
+        for n in 1..=6 {
+            checks.insert(format!("AC-{n}"), "APTO".into());
+        }
+        checks.insert("RUNTIME_BINARY_PARITY".into(), "SKIPPED".into());
+        let input = VerdictProjectionInput {
+            feature_name: "aut-382",
+            branch: "fix/aut-382",
+            global: "APTO",
+            checks: &checks,
+            git_changes: None,
+            non_blocking_findings: &[],
+        };
+        write_validacion_v2(&fs, &p, &input, "# validacion\n", "382").unwrap();
+        let GateEpochSnapshot::V2Strict(s) = inspect_gate_epoch(&fs, &p).unwrap() else {
+            panic!("V2Strict");
+        };
+        evaluate_apto_coherence_v2(&s).unwrap();
+        let open = open_acs_v2(&s).unwrap();
+        assert!(!open.iter().any(|id| id == "RUNTIME_BINARY_PARITY"));
+        assert!(open.is_empty());
+    }
 }

@@ -291,6 +291,12 @@ pub fn write_validacion_v2(
         "execute-process:ppr-review-verdict",
         execution_id,
     )?;
+    super::objectives_close::close_objectives_criteria_from_validacion(
+        fs,
+        persist,
+        "execute-process:ppr-review-verdict",
+        execution_id,
+    )?;
     Ok(payload)
 }
 
@@ -904,6 +910,7 @@ fn sanitize_git_changes(paths: &[String]) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dto_v2::check::CheckOutcome;
     use crate::persist_ref::PersistKind;
     use crate::testing::FakeArtifactFs;
 
@@ -984,6 +991,63 @@ mod tests {
             lifecycle_if_v2(&fs, &persist, LifecycleV2Op::ForgeReady(true)),
             Some(false)
         ));
+    }
+
+    #[test]
+    fn aut382_skipped_maps_to_not_applicable_closed() {
+        let mut checks = BTreeMap::new();
+        checks.insert("RUNTIME_BINARY_PARITY".into(), "SKIPPED".into());
+        checks.insert("DIA_SENSOR".into(), "SKIPPED_ABSENT".into());
+        let input = VerdictProjectionInput {
+            feature_name: "aut-382",
+            branch: "fix/aut-382",
+            global: "APTO",
+            checks: &checks,
+            git_changes: None,
+            non_blocking_findings: &[],
+        };
+        let p = validacion_payload_from_verdict(&input, None).unwrap();
+        for c in &p.checks {
+            assert!(
+                matches!(c.outcome, CheckOutcome::NotApplicable),
+                "check {} outcome {:?}",
+                c.id,
+                c.outcome
+            );
+            assert!(c.outcome.is_closed());
+        }
+    }
+
+    #[test]
+    fn aut382_fail_no_apto_and_pending_ci_remain_open_outcomes() {
+        let mut checks = BTreeMap::new();
+        checks.insert("A".into(), "FAIL".into());
+        checks.insert("B".into(), "NO_APTO".into());
+        checks.insert("C".into(), "PENDING_CI".into());
+        checks.insert("D".into(), "WEIRD".into());
+        let input = VerdictProjectionInput {
+            feature_name: "f",
+            branch: "b",
+            global: "APTO",
+            checks: &checks,
+            git_changes: None,
+            non_blocking_findings: &[],
+        };
+        let p = validacion_payload_from_verdict(&input, None).unwrap();
+        let outcome = |id: &str| {
+            p.checks
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.outcome.clone())
+                .unwrap()
+        };
+        assert!(matches!(outcome("A"), CheckOutcome::NoApto { .. }));
+        assert!(!outcome("A").is_closed());
+        assert!(matches!(outcome("B"), CheckOutcome::NoApto { .. }));
+        assert!(matches!(outcome("C"), CheckOutcome::PendingCi { .. }));
+        assert!(!outcome("C").is_closed());
+        assert!(matches!(outcome("D"), CheckOutcome::Open));
+        assert!(!outcome("D").is_closed());
     }
 
     #[test]

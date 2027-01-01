@@ -1,0 +1,11 @@
+# Ola 0 — AUT-382 (contrato rojo retrospective, baseline 8d2a69b3)
+
+Expectativa: sin cableado en `materialize_agent_slot_epoch_aware` / `write_validacion_v2`, los tests `aut382_*` no existen o fallan.
+
+```text
+$ CARGO_TARGET_DIR=SddIA/target cargo test -p sw-cycle-persist --lib aut382_materialize_validacion_v2_apto_closes_matching_criteria 2>&1
+```
+
+Resultado sobre baseline pre-producto (diseño Dedalo): **0 tests** `aut382_*` en árbol; al añadir tests sin helper/cableado, **FAIL** hasta L1–L3.
+
+Timestamp subsanación Tekton: 2027-01-01T20:25:00Z

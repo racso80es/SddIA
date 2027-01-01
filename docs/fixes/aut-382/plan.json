@@ -1,0 +1,72 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:sw-cycle-persist",
+    "execution_id": "698fbe99-6043-4ead-b7c6-b9c57688bce0"
+  },
+  "payload": {
+    "feature_name": "aut-382",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Añadir tests `aut382_*` que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño",
+        "name": "Ola 0 oráculo rojo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "Guard `global==Apto`; `NoApto` → `Ok(0)` sin mutar; lectura fail-closed de objectives/validacion",
+        "name": "Endurecer close",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Tras `write_pair` de validacion en `materialize_agent_slot_epoch_aware` y `write_validacion_v2`, invocar close y propagar `Err`",
+        "name": "Auto-invoke productores V2",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "Cubrir cierre APTO, `NO_APTO`, idempotencia, objectives ausente, V1 no-op; regresión helper existente",
+        "name": "Tests `--lib` AC-5",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "`--lib` verde; P7; recompilar dependientes; `verify-compiled-capsules`; persist documentación de ejecución",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
+  "integrity": {
+    "state_sha256": "sha256:6879aa130afd45e2077f96f1eb8af8074f0c2b91f36c80acdf0ae81735ae7fb7",
+    "narrative_sha256": "sha256:ff6026cf1ec7a57f852b5148a183e1a14a410227bffe50b57d05ded75ae9d723"
+  }
+}

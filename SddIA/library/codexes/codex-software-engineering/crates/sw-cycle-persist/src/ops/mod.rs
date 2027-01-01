@@ -5,6 +5,7 @@ mod check_open_acs;
 mod criteria;
 pub mod epoch_gates;
 mod epoch_io;
+mod objectives_close;
 mod read_validacion;
 mod reseal_validacion;
 mod seal_validacion_v2;
@@ -12,9 +13,10 @@ mod resolve_persist_ref;
 mod verify_diff_seal;
 
 pub use agent_writers::{
-    close_objectives_criteria_from_validacion, extract_execution_payload_from_md,
+    extract_execution_payload_from_md,
     extract_plan_payload_from_md, materialize_agent_slot_epoch_aware, try_parse_paired_slot_md,
 };
+pub use objectives_close::close_objectives_criteria_from_validacion;
 pub use check_open_acs::check_open_acs;
 pub use criteria::{extract_criteria, render_objectives_v2_narrative};
 pub use epoch_gates::*;

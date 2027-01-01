@@ -1,0 +1,76 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:sw-cycle-persist",
+    "execution_id": "698fbe99-6043-4ead-b7c6-b9c57688bce0"
+  },
+  "payload": {
+    "feature_name": "aut-382",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-oracle-red",
+        "status": "applied",
+        "task_id": "oracle-red.log L0"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-aut382-lib",
+        "status": "applied",
+        "task_id": "aut382 --lib"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-swcp-lib",
+        "status": "applied",
+        "task_id": "sw-cycle-persist --lib"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-p7",
+        "status": "applied",
+        "task_id": "aut354_ac3_p7_line_budget"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-parity",
+        "status": "applied",
+        "task_id": "verify-contracts-parity"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-capsules",
+        "status": "applied",
+        "task_id": "verify-compiled-capsules"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-git",
+        "status": "applied",
+        "task_id": "git-manager commits"
+      }
+    ],
+    "phases_closed": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4"
+    ]
+  },
+  "derived": {
+    "applied_count": 7,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:e14adcf90251b22fa872fbd607795cb79244ddae4231437398e8f44c7026ed9f",
+    "narrative_sha256": "sha256:433d4a0bf2677485abbd70c544ddbc498a786f207d46c41f953b48d9a5a7ef54"
+  }
+}
