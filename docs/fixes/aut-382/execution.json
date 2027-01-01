@@ -1,0 +1,92 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-382",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Oráculo",
+        "status": "applied",
+        "task_id": "Oráculo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-MCP `git_status`",
+        "status": "applied",
+        "task_id": "MCP `git_status`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib aut382`",
+        "status": "applied",
+        "task_id": "`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib aut382`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib`",
+        "status": "applied",
+        "task_id": "`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa run-cargo-test -- -p execute-process --lib aut354_ac3_p7_line_budget`",
+        "status": "applied",
+        "task_id": "`sddia-qa run-cargo-test -- -p execute-process --lib aut354_ac3_p7_line_budget`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa verify-contracts-parity --json`",
+        "status": "applied",
+        "task_id": "`sddia-qa verify-contracts-parity --json`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa verify-compiled-capsules --json`",
+        "status": "applied",
+        "task_id": "`sddia-qa verify-compiled-capsules --json`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`oracle-red.log` (L0 previo a producto)",
+        "status": "applied",
+        "task_id": "`oracle-red.log` (L0 previo a producto)"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-Rebuild KA-TOR-01 vía `run_check`",
+        "status": "applied",
+        "task_id": "Rebuild KA-TOR-01 vía `run_check`"
+      }
+    ],
+    "phases_closed": [
+      "MCP `git_status`",
+      "Oráculo",
+      "Rebuild KA-TOR-01 vía `run_check`",
+      "`oracle-red.log` (L0 previo a producto)",
+      "`sddia-qa run-cargo-test -- -p execute-process --lib aut354_ac3_p7_line_budget`",
+      "`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib aut382`",
+      "`sddia-qa run-cargo-test -- -p sw-cycle-persist --lib`",
+      "`sddia-qa verify-compiled-capsules --json`",
+      "`sddia-qa verify-contracts-parity --json`"
+    ]
+  },
+  "derived": {
+    "applied_count": 9,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:51b9569c761c8451e685df5bfdfe4580786a91826ef12db76b31d28c6faeec12",
+    "narrative_sha256": "sha256:03d555f556e7d82f3560c5b8bcf0d146b5b53281b057087046d189ce87bb650b"
+  }
+}

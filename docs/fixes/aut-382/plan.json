@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-382/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-382",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Añadir tests `aut382_*` que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño",
+        "name": "Ola 0 oráculo rojo",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "Guard `global==Apto`; `NoApto` → `Ok(0)` sin mutar; lectura fail-closed de objectives/validacion",
+        "name": "Endurecer close",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Tras `write_pair` de validacion en `materialize_agent_slot_epoch_aware` y `write_validacion_v2`, invocar close y propagar `Err`",
+        "name": "Auto-invoke productores V2",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "Cubrir cierre APTO, `NO_APTO`, idempotencia, objectives ausente, V1 no-op; regresión helper existente",
+        "name": "Tests `--lib` AC-5",
+        "status": "pending"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "`--lib` verde; P7; recompilar dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log`",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "pending"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4"
+    ],
+    "phase_count": 5
+  },
+  "integrity": {
+    "state_sha256": "sha256:7298d782fbced18e599935ad09b92ebdf49f87db6f6424088618e3472bb6987b",
+    "narrative_sha256": "sha256:7a77033047109fec6c9680d0dc187affc7a5001c14250e2481b76843e4737059"
+  }
+}
