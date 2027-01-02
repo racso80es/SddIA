@@ -1,0 +1,207 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-385/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "branch": "fix/aut-385",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "AC-1",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "AC-2",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-3",
+        "name": "AC-3",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "CODE_TOUCHPOINT_PRESENT",
+        "name": "CODE_TOUCHPOINT_PRESENT",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "not_applicable"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_CUSTODY_CHAIN",
+        "name": "ORACLE_CUSTODY_CHAIN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "ORACLE_SDDIA_QA_LIB",
+        "name": "ORACLE_SDDIA_QA_LIB",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "PERSIST_V2_EPOCH",
+        "name": "PERSIST_V2_EPOCH",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": null,
+    "feature_name": "aut-385",
+    "git_changes": [
+      "SddIA/tools/sw-cycle-persist/src/capsule_ops.rs",
+      "SddIA/tools/sw-cycle-persist/src/main.rs",
+      "SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/agent_writers.rs",
+      "docs/fixes/aut-385/",
+      "docs/audits/AUT-385.md"
+    ],
+    "global": "apto",
+    "non_blocking_findings": [
+      "ORACLE_RED_LOG_ABSENT",
+      "EXECUTION_MD_VERDICT_OK_VS_HANDOFF_BLOCKED",
+      "EXECUTION_MD_KA_TOR_TABLE_STALE_VS_LIVE_GREEN",
+      "ORACLE_GREEN_CLAIMS_STALE_0_WHILE_TEKTON_REPORTED_STALE_5",
+      "EXECUTION_JSON_HEADER_TAREA_STALE_PROJECTION",
+      "PLAN_JSON_PHASES_STILL_PENDING",
+      "EVOLUTION_MATERIAL_UNREGISTERED_DCC_GATE",
+      "PBI_LOCAL_FILE_ABSENT_TRACKER_CHANNEL_AND_REFINE",
+      "ORIGIN_FIX_BRANCH_ABSENT",
+      "WORKTREE_DIRTY_HANDOFF_DURING_VERIFICATION",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "MCP_MATERIALIZE_READS_JSON_SSOT_NOT_MD_FRONTMATTER"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "aacd9cdb015cd5aa5b79269705eb321a156edb97",
+    "validated_head_sha": "2cd8b8110f9543fa56eccf835bd7d3e8de71cb41",
+    "validated_tree_sha": null
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:dbe7c751194186f75cfcce3a71bcbc78cbe71cea70f9cdd0639ccaa8905458c3",
+    "narrative_sha256": "sha256:7cdef93a464a0fd8d2f17be21815e20f9b38d1215293cb52d24001d8a18221a6"
+  }
+}

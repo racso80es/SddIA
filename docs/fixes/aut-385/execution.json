@@ -1,0 +1,71 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-385/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-385",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Tarea",
+        "status": "applied",
+        "task_id": "Tarea"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L0",
+        "status": "applied",
+        "task_id": "L0"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L1",
+        "status": "applied",
+        "task_id": "L1"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L2",
+        "status": "applied",
+        "task_id": "L2"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L3",
+        "status": "applied",
+        "task_id": "L3"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L4",
+        "status": "applied",
+        "task_id": "L4"
+      }
+    ],
+    "phases_closed": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
+      "Tarea"
+    ]
+  },
+  "derived": {
+    "applied_count": 6,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:79f2716071af4c1e766398f5a5cc01d2793aa2de99af6d7dd0ae6563e2b0fe6f",
+    "narrative_sha256": "sha256:c0c2b71a33ceaa63aaec0a4f2581bf1bb50af302214d03837bcd20e6ee119893"
+  }
+}
