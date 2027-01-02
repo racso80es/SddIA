@@ -167,7 +167,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:2f9bd45e49215903146fad244db99719259fb0dffcb59cc4ff65be7b3144a83c",
     "feature_name": "aut-384",
     "git_changes": [
       "SddIA/sddia-io/src/execution_telemetry_contracts.rs",
@@ -191,15 +191,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "9eb1d701d34136d81cbd8031849ff1967dba61f9",
-    "validated_head_sha": "f0c419d36b7ded551e80d86a2e1e6c2aefa31c62",
-    "validated_tree_sha": null
+    "validated_head_sha": "2b8ae0143aed4a0a7aad4b11311b2e460482556c",
+    "validated_tree_sha": "50f09f42d3eea7a64cd2b22f10c25ae295d828b6"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:7b5b3a76f53e29f4abe7d539124535097ab3bb6b8b7976ac1b64191bd0736440",
+    "state_sha256": "sha256:7da6d4add95773a692d2130f9410d5c0d0fe3c6e398e7f99abb666706d6ba91d",
     "narrative_sha256": "sha256:55fb9e056a2634f7aaeff8247165cef78fa3229adbe9a00279d4bed6e45a59ae"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:7da6d4add95773a692d2130f9410d5c0d0fe3c6e398e7f99abb666706d6ba91d",
+    "sealed_at": "2027-01-02T14:56:56Z",
+    "sealer": "delivery-close"
   }
 }
