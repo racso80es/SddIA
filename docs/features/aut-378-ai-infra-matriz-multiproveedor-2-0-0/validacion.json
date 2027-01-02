@@ -1,0 +1,210 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/aut-378-ai-infra-matriz-multiproveedor-2-0-0/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "argos",
+    "execution_id": "fbc1a690-1f20-4d88-a0e9-3f7168cc7e74"
+  },
+  "payload": {
+    "branch": "feat/aut-378-ai-infra-matriz-multiproveedor-2-0-0",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "Resolver 5 niveles schema 2.0.0 v1 deep_audit effort cuota",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "Antigravity headless solo con command model effort aut362",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-3",
+        "name": "Purga fallbacks cursor L93 L22 script intacto",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-4",
+        "name": "example 2.0.0 P7 0 crates deps slugs",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_OBJECTIVES",
+        "name": "DOC_OBJECTIVES",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_CLARIFY",
+        "name": "DOC_CLARIFY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "PERSIST_V2_EPOCH",
+        "name": "PERSIST_V2_EPOCH",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": null,
+    "feature_name": "aut-378-ai-infra-matriz-multiproveedor-2-0-0",
+    "git_changes": [
+      ".SddIA/llm-runtime.example.json",
+      "SddIA/engine/execute-process/src/engine/agent_runtime.rs",
+      "SddIA/engine/execute-process/src/engine/bounded_agent_memory.rs",
+      "SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs",
+      "SddIA/engine/sddia-aduana/src/engine/llm_runtime_resolver.rs",
+      "SddIA/engine/sddia-aduana/src/engine/mod.rs",
+      "SddIA/engine/sddia-aduana/src/lib.rs",
+      "SddIA/process/kalma2-interact.md",
+      "docs/audits/AUT-378.md",
+      "docs/features/aut-378-ai-infra-matriz-multiproveedor-2-0-0/"
+    ],
+    "global": "apto",
+    "non_blocking_findings": [
+      "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
+      "CLIPPY_HOST_RC_101_SDDIA_IO_OUT_OF_P7",
+      "CLIPPY_NOT_REEXECUTED_CARGO_DENIED_BY_CERBERO",
+      "FACTORY_ENV_CMD_DEFAULTS_CURSOR_WITHOUT_LOCAL",
+      "EVOL_AUTO_SEAL_PENDING_DCC",
+      "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "WORKTREE_DIRTY_HANDOFF_AND_AUDIT_DURING_VERIFICATION",
+      "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE",
+      "OBJECTIVES_JSON_CRITERIA_STILL_OPEN_PENDING_PPR_CLOSE"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "33425099d03bbf200f832908cb5462fca5b77271",
+    "validated_head_sha": "47be60a2296c377f1bd6c7ce6fceffd6ecf8938f",
+    "validated_tree_sha": null
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:420f9d34b497e44fb40bc68a52e57b0bc531f2b9e4f34569d937f040f43198cf",
+    "narrative_sha256": "sha256:6551c317159f3d0d7b7c8d9bd0f69c9fa371e203c5c83e43ee94798a29abbf6e"
+  }
+}
