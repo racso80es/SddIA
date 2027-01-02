@@ -175,7 +175,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:9adf43d50123646d21d50468cb325b85c275e9d1afde76262d124854d8d1b71e",
     "feature_name": "aut-386",
     "git_changes": [
       "SddIA/sddia-io/src/execution_telemetry_build.rs",
@@ -201,15 +201,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "e4820dccaa77dbeaa81d7a0a04c4a989ee0ea814",
-    "validated_head_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
-    "validated_tree_sha": null
+    "validated_head_sha": "d113dd1bd0a47ce431ac0790a73cdcba9998a92a",
+    "validated_tree_sha": "cf038cc300a3e239f4521d5af3c271384ff8a4c1"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:fe4915b16798a8dca3793564e12a86982f98682e5e3312a242f25bcdb6d4557e",
+    "state_sha256": "sha256:d92b2205916fad2f38a30c6b3412f504355b10cd09e41b51cf0fcf42925083f8",
     "narrative_sha256": "sha256:33c0993b84d2bdb457bf5aab4edab5f8917d4355458804f1795932ee02afc33c"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:d92b2205916fad2f38a30c6b3412f504355b10cd09e41b51cf0fcf42925083f8",
+    "sealed_at": "2027-01-02T17:35:40Z",
+    "sealer": "delivery-close"
   }
 }
