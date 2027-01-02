@@ -301,27 +301,33 @@ fn aut383_restore_dirty_validacion_json_before_try_write() {
     let sealed_bytes = artifact_fs
         .read_text(&format!("{persist_ref}/validacion.json"))
         .unwrap();
-    let dirty = json!({
-        "schema_version": "2.0.0",
-        "payload": {
+    write_pair(
+        &artifact_fs,
+        &persist_ref,
+        "validacion",
+        json!({
             "feature_name": slug,
+            "branch": branch,
             "global": "apto",
+            "checks": [],
+            "git_changes": [],
+            "pbi_archived": false,
+            "non_blocking_findings": [],
             "diff_digest": Value::Null
-        },
-        "integrity": {
-            "state_sha256": "sha256:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
-        }
-    });
-    fs::write(
-        persist.join("validacion.json"),
-        serde_json::to_string_pretty(&dirty).unwrap(),
+        }),
+        "# validacion\n",
+        "argos",
+        "f6",
     )
-    .unwrap();
+    .expect("argos worktree clobber");
+    assert!(
+        !artifact_fs
+            .read_text(&format!("{persist_ref}/validacion.json"))
+            .unwrap()
+            .contains("\"sealed\"")
+    );
     let reports = veredicto_clear_reports();
-    let mut state = json!({
-        "verdict": "aprobado",
-        "phase_reports": reports.clone()
-    });
+    let mut state = json!({});
     let inputs = json!({
         "pr_branch": branch.clone(),
         "persist_ref": persist_ref
@@ -337,6 +343,86 @@ fn aut383_restore_dirty_validacion_json_before_try_write() {
     assert!(std::path::Path::new(path).is_file());
     let doc: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(doc["verdict"], "aprobado");
+}
+
+#[test]
+fn aut383_fail_closed_argos_no_apto_worktree_not_restored_from_head() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let slug = "aut383-fc-no-apto";
+    let persist_ref = fix(slug);
+    let persist = repo.join(&persist_ref);
+    fs::create_dir_all(&persist).unwrap();
+    run_git(repo, &["init", "-q", "-b", "main"]);
+    run_git(repo, &["config", "user.email", "test@example.com"]);
+    run_git(repo, &["config", "user.name", "Test"]);
+    fs::write(repo.join("base.txt"), "base\n").unwrap();
+    run_git(repo, &["add", "base.txt"]);
+    run_git(repo, &["commit", "-q", "-m", "main base"]);
+    let branch = format!("fix/{slug}");
+    run_git(repo, &["checkout", "-qb", &branch]);
+    seed_v2_fix_persist(repo, slug);
+    run_git(repo, &["add", "."]);
+    run_git(repo, &["commit", "-q", "-m", "v2 persist sealed"]);
+    let artifact_fs = RepoArtifactFs::new(repo);
+    let persist_obj = PersistRef::parse_existing(&persist_ref).expect("persist ref");
+    let head_sha = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo)
+        .output()
+        .expect("git");
+    let head_sha = String::from_utf8(head_sha.stdout).unwrap().trim().to_string();
+    let seal_report =
+        compute_diff_seal_at_head(repo, &head_sha, "main", &persist_ref).expect("diff seal");
+    let ts = Rfc3339Timestamp::parse("2027-01-01T00:00:00Z").expect("ts");
+    let v2_seal = ValidacionSealV2 {
+        validated_base_sha: GitSha40::parse(&seal_report.validated_base_sha).expect("base"),
+        validated_head_sha: GitSha40::parse(&seal_report.validated_head_sha).expect("head"),
+        validated_tree_sha: GitSha40::parse(&seal_report.validated_tree_sha).expect("tree"),
+        diff_digest: seal_report.diff_digest,
+    };
+    seal_or_reseal_validacion_v2(&artifact_fs, &persist_obj, &v2_seal, "aut383-fc", ts)
+        .expect("seal validacion");
+    run_git(repo, &["add", &format!("{persist_ref}/validacion.json")]);
+    run_git(repo, &["commit", "-q", "-m", "seal validacion v2"]);
+    let sealed_bytes = artifact_fs
+        .read_text(&format!("{persist_ref}/validacion.json"))
+        .unwrap();
+    write_pair(
+        &artifact_fs,
+        &persist_ref,
+        "validacion",
+        json!({
+            "feature_name": slug,
+            "branch": branch,
+            "global": "no_apto",
+            "checks": [],
+            "git_changes": [],
+            "pbi_archived": false,
+            "non_blocking_findings": [],
+            "diff_digest": Value::Null
+        }),
+        "# validacion\n",
+        "argos",
+        "f6",
+    )
+    .expect("argos no_apto clobber");
+    let argos_on_disk = artifact_fs
+        .read_text(&format!("{persist_ref}/validacion.json"))
+        .unwrap();
+    let reports = veredicto_clear_reports();
+    let mut state = json!({});
+    let inputs = json!({
+        "pr_branch": branch.clone(),
+        "persist_ref": persist_ref
+    });
+    ensure_ppr_attestation_before_handoff(repo, &mut state, &inputs, &reports)
+        .expect("ensure ok without promote");
+    assert_ne!(state.get("verdict"), Some(&json!("aprobado")));
+    assert_ne!(state.get("qa_attestation_written"), Some(&json!(true)));
+    let still = fs::read_to_string(persist.join("validacion.json")).unwrap();
+    assert!(still.contains("no_apto"));
+    assert_ne!(still, sealed_bytes);
 }
 
 #[test]
