@@ -1,0 +1,35 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/sddia-qa-llm-runtime-status/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "execute-process:workspace-init",
+    "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "OBJ-1",
+        "name": "```yaml type: pbi process: feature effort_est: S priority: 3 depends_on: - AUT-378 baseline_sha: 6ecdd4d5 tracker_column: todo refinement: refined refined: 2027",
+        "status": "open"
+      }
+    ],
+    "feature_name": "sddia-qa-llm-runtime-status",
+    "process": "feature"
+  },
+  "derived": {
+    "criterion_count": 1,
+    "open_ids": [
+      "OBJ-1"
+    ]
+  },
+  "integrity": {
+    "state_sha256": "sha256:c979a085276559ded5ca795c8c06976dcd10c39fac84edfc469fced0632f640b",
+    "narrative_sha256": "sha256:85d53134ad9485582dcb4b4119ba803227e5f8c833a9d34bb02c5510d506568f"
+  }
+}

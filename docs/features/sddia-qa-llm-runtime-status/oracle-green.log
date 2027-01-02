@@ -1,0 +1,39 @@
+AUT-380 oracle-green — llm-runtime-status
+EXEC feature workspace: c1f86c42-7bec-40fa-b0d1-190e4a593a55
+HEAD: 01f29ee9
+baseline: 7d73e9ab
+
+F1/F2 (pre, main clean)
+  runtime-concurrency-status: safe_to_mutate=true porcelain implied via repo-baseline
+  repo-baseline-status: head_short=7d73e9ab porcelain_count=0 worktree_clean=true
+
+Implementation blast (sddia-qa only)
+  + SddIA/tools/sddia-qa/src/llm_runtime_status.rs
+  ~ Cargo.toml (dep sddia-aduana), lib.rs, main.rs, capabilities_manifest.rs
+  execute-process/src diff vs 7d73e9ab: 0 LOC
+
+cargo test -p sddia-qa --lib (RUSTFLAGS=-Dwarnings, full perms)
+  RC=0 — aut380_* 5/5 ok
+
+Build -p sddia-qa release+debug: ok
+
+seal-capsules F5 (43 names, write_genome=false write_witness=true)
+  release: count_ok=43 count_err=0 RC=0
+  debug: count_ok=43 count_err=0 RC=0
+
+KA-TOR-01
+  success=true binary_count=43 crate_count=43 stale_count=0 missing_count=0
+
+verify-tools-index --json: success=true definitions_count=21 index_count=21 findings_count=0
+verify-contracts-parity --json: ok=true checked_schemas=19
+capabilities-manifest: slug llm-runtime-status io_contracts=[sddia.qa.llm-runtime-status.output/1.0.0]
+
+live llm-runtime-status --json (release)
+  success=true runtime_schema_version=1.0.0 on_quota_exceeded=fail_closed
+  providers>=1 projections>=1 da2_hits=0
+
+feature process ./sddia-run.sh --process feature (SDDIA_AGENT_RELAY_IDE=1)
+  execution_id=c1f86c42-7bec-40fa-b0d1-190e4a593a55
+  execution_status=awaiting_agents (stabilization simulated; downstream skipped)
+  persist_ref=docs/features/sddia-qa-llm-runtime-status
+  pr_url: N/A (DCC no ejecutado)
