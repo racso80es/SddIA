@@ -40,6 +40,7 @@ pub fn qa_command_slugs() -> &'static [&'static str] {
         "gate-evolution",
         "gate-no-env-bypass",
         "list-anomalies",
+        "llm-runtime-status",
         "merge-thermo-timings-report",
         "merge-window-status",
         "memory-maintain",
@@ -608,6 +609,7 @@ fn qa_io_contracts_ssot(slug: &str) -> Vec<String> {
         "memory-maintain" => vec!["sddia.qa.memory-maintain.output/1.0.0".into()],
         "memory-query" => vec!["sddia.qa.memory-query.output/1.0.0".into()],
         "memory-store-status" => vec!["sddia.qa.memory-store-status.output/1.0.0".into()],
+        "llm-runtime-status" => vec!["sddia.qa.llm-runtime-status.output/1.0.0".into()],
         "sanitized-config" => vec!["sddia.qa.sanitized-config.output/1.0.0".into()],
         _ => Vec::new(),
     }
@@ -630,6 +632,7 @@ const QA_CLI_FLAG_TABLE: &[(&str, &[CliFlag])] = &[
     ("gate-evolution", F_GATE_EVOL),
     ("gate-no-env-bypass", F_JSON),
     ("list-anomalies", F_LIST_ANOMALIES),
+    ("llm-runtime-status", F_JSON),
     ("merge-thermo-timings-report", F_JSON),
     ("merge-window-status", F_MERGE_WINDOW),
     ("memory-maintain", F_MEMORY_IO),

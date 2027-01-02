@@ -91,6 +91,7 @@ Comandos:\n\
   execution-status --json --execution-id <ID>\n\
   telemetry-execution --json --execution-id <ID> [--date YYYY-MM-DD]\n\
   sanitized-config --json [--get <KEY> | --set <KEY> --value <VAL>]\n\
+  llm-runtime-status --json\n\
   memory-store-status --json\n\
   memory-query --json [--request-file <REL>]\n\
   memory-maintain --json [--request-file <REL>]\n\
@@ -276,6 +277,7 @@ fn main() {
         "execution-status" => sddia_qa::execution_status::run(&repo, rest),
         "telemetry-execution" => sddia_qa::telemetry_execution::run(&repo, rest),
         "sanitized-config" => sddia_qa::sanitized_config::run(&repo, rest),
+        "llm-runtime-status" => sddia_qa::llm_runtime_status::run(&repo, rest),
         "memory-store-status" => sddia_qa::memory_store_status::run(&repo, rest),
         "memory-query" => sddia_qa::memory_query::run(&repo, rest),
         "memory-maintain" => sddia_qa::memory_maintain::run(&repo, rest),

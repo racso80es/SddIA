@@ -5,6 +5,7 @@ pub mod git_diff_paths;
 pub mod execution_status;
 pub mod linear_anomaly_tracker;
 pub mod list_anomalies;
+pub mod llm_runtime_status;
 pub mod memory_maintain;
 pub mod memory_query;
 pub mod memory_store_status;
