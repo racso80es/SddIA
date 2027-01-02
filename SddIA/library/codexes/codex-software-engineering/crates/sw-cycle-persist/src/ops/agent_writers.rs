@@ -85,6 +85,98 @@ fn parse_table_rows(body: &str) -> Vec<Vec<String>> {
     rows
 }
 
+fn is_git_section_title(title: &str) -> bool {
+    let t = title.trim().to_ascii_lowercase();
+    t == "git" || t.starts_with("git ")
+}
+
+fn is_execution_table_header_cell(cell: &str) -> bool {
+    matches!(
+        cell.trim().to_ascii_lowercase().as_str(),
+        "tarea" | "fase" | "task" | "phase"
+    )
+}
+
+fn looks_like_task_id(id: &str) -> bool {
+    let id = id.trim();
+    if id.is_empty() || is_execution_table_header_cell(id) {
+        return false;
+    }
+    match id.chars().next() {
+        Some(c) if c.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    id.chars().skip(1).any(|c| c.is_ascii_digit())
+}
+
+fn tables_in_body_slice(slice: &str) -> Vec<Vec<Vec<String>>> {
+    let lines: Vec<&str> = slice.lines().collect();
+    let mut tables = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if !lines[i].trim().starts_with('|') {
+            i += 1;
+            continue;
+        }
+        let mut chunk = String::new();
+        while i < lines.len() && lines[i].trim().starts_with('|') {
+            chunk.push_str(lines[i]);
+            chunk.push('\n');
+            i += 1;
+        }
+        let rows = parse_table_rows(&chunk);
+        if !rows.is_empty() {
+            tables.push(rows);
+        }
+    }
+    tables
+}
+
+fn table_is_operative(rows: &[Vec<String>]) -> bool {
+    if rows.is_empty() {
+        return false;
+    }
+    if let Some(first) = rows.first().and_then(|r| r.first()) {
+        if is_execution_table_header_cell(first) {
+            return true;
+        }
+    }
+    rows.iter().any(|row| {
+        row.first()
+            .and_then(|c| phase_id_from_cell(c))
+            .map(|id| looks_like_task_id(&id))
+            .unwrap_or(false)
+    })
+}
+
+fn operative_table_rows_from_body(body: &str) -> Vec<Vec<String>> {
+    let mut in_git = false;
+    let mut section = String::new();
+
+    let flush = |section: &str| -> Option<Vec<Vec<String>>> {
+        for table in tables_in_body_slice(section) {
+            if table_is_operative(&table) {
+                return Some(table);
+            }
+        }
+        None
+    };
+
+    for line in body.lines() {
+        if let Some(title) = line.trim().strip_prefix("## ").map(str::trim) {
+            if let Some(found) = flush(&section) {
+                return found;
+            }
+            section.clear();
+            in_git = is_git_section_title(title);
+        } else if !in_git {
+            section.push_str(line);
+            section.push('\n');
+        }
+    }
+    flush(&section).unwrap_or_default()
+}
+
 fn phase_id_from_cell(cell: &str) -> Option<String> {
     let id = cell.trim().trim_matches('*').trim();
     if id.is_empty() {
@@ -245,8 +337,11 @@ pub fn extract_execution_payload_from_md(
     let body = split_frontmatter(narrative_md)
         .map(|(_, b)| b)
         .unwrap_or_else(|| narrative_md.to_string());
-    for row in parse_table_rows(&body) {
+    for row in operative_table_rows_from_body(&body) {
         if let Some(task_id) = row.first().and_then(|c| phase_id_from_cell(c)) {
+            if is_execution_table_header_cell(&task_id) || !looks_like_task_id(&task_id) {
+                continue;
+            }
             let status_cell = row.get(1).map(|s| s.as_str()).unwrap_or("applied");
             let commit = row.get(2).and_then(|s| {
                 let t = s.trim();
@@ -391,6 +486,41 @@ mod tests {
         let md = "---\nfeature_name: ex\n---\n\n| Tarea | Estado |\n|-------|--------|\n| T0 | applied |\n";
         let p = extract_execution_payload_from_md(md, "ex").unwrap();
         assert!(p.phases_closed.contains(&"T0".to_string()));
+    }
+
+    #[test]
+    fn aut385_git_table_first_does_not_pollute_execution_payload() {
+        let md = "---\nfeature_name: ex\n---\n\n## Git\n\n| Path | Estado |\n|------|--------|\n| docs/foo.rs | modified |\n\n## Tareas\n\n| Tarea | Estado |\n|-------|--------|\n| L0 | applied |\n";
+        let p = extract_execution_payload_from_md(md, "ex").unwrap();
+        assert_eq!(p.items_applied.len(), 1);
+        assert_eq!(p.items_applied[0].task_id, "L0");
+        assert!(!p.phases_closed.iter().any(|id| id.contains("foo")));
+    }
+
+    #[test]
+    fn aut385_git_table_after_tasks_does_not_pollute() {
+        let md = "---\nfeature_name: ex\n---\n\n| Tarea | Estado |\n|-------|--------|\n| T0 | applied |\n\n## Git\n\n| Path | Estado |\n|------|--------|\n| cap.rs | modified |\n";
+        let p = extract_execution_payload_from_md(md, "ex").unwrap();
+        assert_eq!(p.items_applied.len(), 1);
+        assert_eq!(p.items_applied[0].task_id, "T0");
+    }
+
+    #[test]
+    fn aut385_oracle_table_is_not_execution_items() {
+        let md = "---\nfeature_name: ex\n---\n\n## Oráculos\n\n| Oráculo | Resultado |\n|---------|-----------|\n| sddia-qa | OK |\n\n| Tarea | Estado |\n|-------|--------|\n| L1 | applied |\n";
+        let p = extract_execution_payload_from_md(md, "ex").unwrap();
+        assert_eq!(p.items_applied.len(), 1);
+        assert_eq!(p.items_applied[0].task_id, "L1");
+        assert!(!p.phases_closed.contains(&"sddia-qa".to_string()));
+    }
+
+    #[test]
+    fn aut385_frontmatter_phases_closed_inline_preserved() {
+        let md = "---\nfeature_name: ex\nphases_closed: [L0, L1]\n---\n\n## Git\n\n| Path | Estado |\n|------|--------|\n| x.rs | ok |\n";
+        let p = extract_execution_payload_from_md(md, "ex").unwrap();
+        assert!(p.phases_closed.contains(&"L0".to_string()));
+        assert!(p.phases_closed.contains(&"L1".to_string()));
+        assert!(p.items_applied.is_empty());
     }
 
     #[test]

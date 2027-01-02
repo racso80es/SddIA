@@ -13,7 +13,8 @@ use sw_cycle_persist::fs_dual_store::{
     expediente_locators, guard_v2_op, reseal_forbidden_in_v2, FsDualArtifactStore,
 };
 use sw_cycle_persist::ops::{
-    check_open_acs, read_validacion, reseal_validacion, resolve_persist_ref, verify_diff_seal,
+    check_open_acs, close_objectives_criteria_from_validacion, read_validacion,
+    reseal_validacion, resolve_persist_ref, verify_diff_seal,
 };
 use sw_cycle_persist::slots::locator_for;
 use sw_cycle_persist::{ArtifactFsPort, GitRevResolverPort, GitSha40, PersistRef};
@@ -303,6 +304,9 @@ pub fn dispatch(
                 artifact_id: format!("{dir}/{slot}"),
                 kind: loc.kind.clone(),
             };
+            let agent = producer.agent.clone();
+            let execution_id = producer.execution_id.clone();
+            let is_validacion = matches!(artifact, ArtifactSlot::Validacion);
             let store = FsDualArtifactStore::new(fs);
             let computer = SeDomainComputer::for_kind(slot).map_err(|e| e.to_string())?;
             let out = store
@@ -317,6 +321,10 @@ pub fn dispatch(
                     &computer,
                 )
                 .map_err(|e| e.to_string())?;
+            if is_validacion {
+                close_objectives_criteria_from_validacion(fs, &persist, &agent, &execution_id)
+                    .map_err(|e| e.to_string())?;
+            }
             Ok(json!({ "envelope": out.envelope }))
         }
         CapsuleOp::PatchState {
@@ -340,6 +348,9 @@ pub fn dispatch(
                 .as_str()
                 .to_string();
             let loc = locator_for(&dir, slot).map_err(|e| e.to_string())?;
+            let agent = producer.agent.clone();
+            let execution_id = producer.execution_id.clone();
+            let is_validacion = matches!(artifact, ArtifactSlot::Validacion);
             let store = FsDualArtifactStore::new(fs);
             let computer = SeDomainComputer::for_kind(slot).map_err(|e| e.to_string())?;
             let out = store
@@ -352,6 +363,10 @@ pub fn dispatch(
                     &computer,
                 )
                 .map_err(|e| e.to_string())?;
+            if is_validacion {
+                close_objectives_criteria_from_validacion(fs, &persist, &agent, &execution_id)
+                    .map_err(|e| e.to_string())?;
+            }
             Ok(json!({ "envelope": out.envelope }))
         }
         CapsuleOp::Seal {
