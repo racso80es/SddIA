@@ -1,5 +1,8 @@
 {
-  "schema_version": "2.0.0",
+  "derived": {
+    "applied_count": 8,
+    "blocked_ids": []
+  },
   "identity": {
     "artifact_id": "docs/fixes/aut-383/execution",
     "kind": {
@@ -7,9 +10,9 @@
       "paired": true
     }
   },
-  "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+  "integrity": {
+    "narrative_sha256": "sha256:df501c165b9cae1df73e46106c6471005493fe998da06d0fb3fb8d4eaf4b13cb",
+    "state_sha256": "sha256:a8f9eaab72571f582e7ec17f5d029dbeea7178ce1b4ac5c5b8d194538ebf8862"
   },
   "payload": {
     "feature_name": "aut-383",
@@ -64,6 +67,11 @@
       }
     ],
     "phases_closed": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
       "Oráculo",
       "`--lib aut354_ac3_p7_line_budget`",
       "`--lib handoff_skips_without_verdict`",
@@ -74,12 +82,9 @@
       "`verify-contracts-parity --json`"
     ]
   },
-  "derived": {
-    "applied_count": 8,
-    "blocked_ids": []
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
   },
-  "integrity": {
-    "state_sha256": "sha256:f4b9137015ab931e0592cf6e285b859a6fc3ca3486a7ac5a86b927073205838d",
-    "narrative_sha256": "sha256:df501c165b9cae1df73e46106c6471005493fe998da06d0fb3fb8d4eaf4b13cb"
-  }
+  "schema_version": "2.0.0"
 }

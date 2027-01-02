@@ -1,5 +1,8 @@
 {
-  "schema_version": "2.0.0",
+  "derived": {
+    "criterion_count": 5,
+    "open_ids": []
+  },
   "identity": {
     "artifact_id": "docs/fixes/aut-383/objectives",
     "kind": {
@@ -7,53 +10,44 @@
       "paired": true
     }
   },
-  "producer": {
-    "agent": "execute-process:workspace-init",
-    "execution_id": "31979b96-f645-4443-bf33-7645b52b119f"
+  "integrity": {
+    "narrative_sha256": "sha256:e891d74f3e9494ca0ca8ac5a76968c9200784c2d1bd7cb6291034f71da1c08a1",
+    "state_sha256": "sha256:ee6c6e04e8bda8f56ca947e8ab4cac153d937bf709a9fd14563b92ab92eab514"
   },
   "payload": {
     "criteria": [
       {
         "id": "AC-1",
         "name": "Normalizar verdict y emitir qa-attestation/1.0 (try_write_from_ppr) antes del despacho ppr-handoff-accept-pr en PPR --foreground.",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-2",
         "name": "Mantener fail-closed ante veredicto bloqueado/rechazado/no aprobado o fallo validate_apto_coherence / ppr_v2_approval (verdict rechazado, accept_pr_handoff_stat",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-3",
         "name": "Cero eventos extra en events.redb (Telemetria v1.1.0).",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-4",
         "name": "Tests de regresión en execute-process/tests (camino feliz orden + handoff; camino fail-closed).",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-5",
         "name": "P7 Cero Engorde: 0 cambios sddia-core/, sddia-io/, handlers nuevos, match process_name, Cargo.toml deps; LOC execute-process/src+Cargo.toml <= 109000.",
-        "status": "open"
+        "status": "closed"
       }
     ],
     "feature_name": "aut-383",
     "process": "bug-fix"
   },
-  "derived": {
-    "criterion_count": 5,
-    "open_ids": [
-      "AC-1",
-      "AC-2",
-      "AC-3",
-      "AC-4",
-      "AC-5"
-    ]
+  "producer": {
+    "agent": "execute-process:workspace-init",
+    "execution_id": "31979b96-f645-4443-bf33-7645b52b119f"
   },
-  "integrity": {
-    "state_sha256": "sha256:b176cdcf3e3b3dc13b82d2da27f0f9e1dc0247d60c293aa8478c23d267ad12c3",
-    "narrative_sha256": "sha256:e891d74f3e9494ca0ca8ac5a76968c9200784c2d1bd7cb6291034f71da1c08a1"
-  }
+  "schema_version": "2.0.0"
 }
