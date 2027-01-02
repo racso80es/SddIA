@@ -8,8 +8,8 @@
     }
   },
   "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+    "agent": "execute-process:tekton",
+    "execution_id": "095eec21-868f-4aaa-a382-e07e33fb571d"
   },
   "payload": {
     "feature_name": "aut-384",
@@ -64,14 +64,10 @@
       }
     ],
     "phases_closed": [
-      "AC-1/2: `run-cargo-test --json -- -p sddia-io --lib aut384`",
-      "AC-3: `verify-contracts-parity --json`",
-      "L3 KA-TOR-01: `verify-compiled-capsules --json`",
-      "Ola 0: `run-cargo-test … -p sddia-io --lib aut384` (pre-L1)",
-      "Oráculo",
-      "P7: `run-cargo-test --json -- -p execute-process --lib aut354_ac3_p7_line_budget`",
-      "Regresión: `run-cargo-test --json -- -p sddia-io --lib`",
-      "`verify-process-integrity`"
+      "L0",
+      "L1",
+      "L2",
+      "L3"
     ]
   },
   "derived": {
@@ -79,7 +75,7 @@
     "blocked_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:623ba65b953d47442de666b6e66de8af0019c2d454e6c25c973ec6173d209a80",
+    "state_sha256": "sha256:2b28ba54d06f10b652c26a93e301913600af2ffc8ad09f3f2f66dee83a18f152",
     "narrative_sha256": "sha256:e190c7251213d93a7e8b40ec747d127d70735dd2eae55885526d07904b0535ef"
   }
 }

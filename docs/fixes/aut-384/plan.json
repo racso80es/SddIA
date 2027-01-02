@@ -8,8 +8,8 @@
     }
   },
   "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+    "agent": "execute-process:tekton",
+    "execution_id": "095eec21-868f-4aaa-a382-e07e33fb571d"
   },
   "payload": {
     "feature_name": "aut-384",
@@ -21,7 +21,7 @@
         "id": "L0",
         "intent": "Añadir tests `aut384_*` en `sddia-io` `--lib` que fallen en HEAD (seis literales → `Unclassified`); volcar `oracle-red.log`; reejecutar baseline de diseño",
         "name": "Ola 0 oráculo rojo",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -30,7 +30,7 @@
         "id": "L1",
         "intent": "Clasificar los seis raw del rollup y la forma SSOT `global no apto; se exige apto` hacia `AptoCoherenceOpenPhases` / `DocCoherence`; cero variantes nuevas",
         "name": "Ramas exactas en `map_friction_code`",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -39,7 +39,7 @@
         "id": "L2",
         "intent": "Seis literales clasificados; padding; affixes → `Unclassified`; `SCHEMA_VERSION` 1.1.0 y DTOs intactos",
         "name": "Tests `--lib` AC-1..AC-3",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -48,21 +48,16 @@
         "id": "L3",
         "intent": "Suite `sddia-io --lib` verde; `verify-contracts-parity`; P7; recompilar consumidores stale de `sddia-io`; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log`",
         "name": "Higiene P7 / KA-TOR-01",
-        "status": "pending"
+        "status": "done"
       }
     ]
   },
   "derived": {
-    "open_phase_ids": [
-      "L0",
-      "L1",
-      "L2",
-      "L3"
-    ],
+    "open_phase_ids": [],
     "phase_count": 4
   },
   "integrity": {
-    "state_sha256": "sha256:2f2fd075ee925bbe75151566efaa9848af2ab99c5a77f05984350e0418417cfa",
+    "state_sha256": "sha256:18f06138bb7b3d859829b3cf7e4a7d9fca5bc16d747113a0a1c3a2270cede368",
     "narrative_sha256": "sha256:e6aa168b1a64cafefe396076fef2ab638984acce6a8023be8649d2f7228bee28"
   }
 }
