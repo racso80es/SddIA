@@ -1,0 +1,85 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-383/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-383",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Oráculo",
+        "status": "applied",
+        "task_id": "Oráculo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa run-cargo-test … -p execute-process aut383_`",
+        "status": "applied",
+        "task_id": "`sddia-qa run-cargo-test … -p execute-process aut383_`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`",
+        "status": "applied",
+        "task_id": "`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib handoff_skips_without_verdict`",
+        "status": "applied",
+        "task_id": "`--lib handoff_skips_without_verdict`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib maybe_emit_skips_when_promote_false`",
+        "status": "applied",
+        "task_id": "`--lib maybe_emit_skips_when_promote_false`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib aut354_ac3_p7_line_budget`",
+        "status": "applied",
+        "task_id": "`--lib aut354_ac3_p7_line_budget`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`verify-contracts-parity --json`",
+        "status": "applied",
+        "task_id": "`verify-contracts-parity --json`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`verify-compiled-capsules --json`",
+        "status": "applied",
+        "task_id": "`verify-compiled-capsules --json`"
+      }
+    ],
+    "phases_closed": [
+      "Oráculo",
+      "`--lib aut354_ac3_p7_line_budget`",
+      "`--lib handoff_skips_without_verdict`",
+      "`--lib maybe_emit_skips_when_promote_false`",
+      "`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`",
+      "`sddia-qa run-cargo-test … -p execute-process aut383_`",
+      "`verify-compiled-capsules --json`",
+      "`verify-contracts-parity --json`"
+    ]
+  },
+  "derived": {
+    "applied_count": 8,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:f4b9137015ab931e0592cf6e285b859a6fc3ca3486a7ac5a86b927073205838d",
+    "narrative_sha256": "sha256:df501c165b9cae1df73e46106c6471005493fe998da06d0fb3fb8d4eaf4b13cb"
+  }
+}

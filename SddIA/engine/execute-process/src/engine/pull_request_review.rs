@@ -191,6 +191,61 @@ pub fn maybe_emit_qa_attestation_before_handoff(
     }
 }
 
+
+fn veredicto_phase_report<'a>(phase_reports: &'a [Value]) -> Option<&'a Value> {
+    phase_reports
+        .iter()
+        .find(|r| phase_report_name(r) == "Veredicto y bloqueo")
+}
+
+/// AUT-383 AC-1: promote + `try_write_from_ppr` fail-closed inmediatamente antes de Handoff.
+pub fn ensure_ppr_attestation_before_handoff(
+    repo: &Path,
+    state: &mut Value,
+    inputs: &Value,
+    phase_reports: &[Value],
+) -> Result<(), String> {
+    let veredicto_entry = match veredicto_phase_report(phase_reports) {
+        Some(e) => e,
+        None => return Ok(()),
+    };
+    state["phase_reports"] = json!(phase_reports);
+    let promoted = promote_ppr_verdict_after_veredicto(
+        repo,
+        state,
+        inputs,
+        phase_reports,
+        veredicto_entry,
+    );
+    if !promoted {
+        return Ok(());
+    }
+    if state
+        .get("qa_attestation_written")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        if let Some(path) = state
+            .get("attestation_path")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+        {
+            if Path::new(path).is_file() {
+                return Ok(());
+            }
+        }
+    }
+    let path = super::qa_attestation::try_write_from_ppr(repo, state, inputs)?;
+    if let Some(obj) = state.as_object_mut() {
+        obj.insert("qa_attestation_written".into(), json!(true));
+        obj.insert(
+            "attestation_path".into(),
+            json!(path.to_string_lossy().to_string()),
+        );
+    }
+    Ok(())
+}
+
 /// AUT-215 AC-2: sanea **solo** `<persist_ref>/_agent_handoff.md`.
 /// Tracked dirty → `git restore --source=HEAD --worktree`; untracked/`!!` → `remove_file`.
 /// No toca el resto de `persist_ref` (p. ej. `validacion.md`).
