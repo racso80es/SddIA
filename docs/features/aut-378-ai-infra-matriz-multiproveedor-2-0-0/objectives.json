@@ -1,0 +1,48 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/aut-378-ai-infra-matriz-multiproveedor-2-0-0/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "fbc1a690-1f20-4d88-a0e9-3f7168cc7e74"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "Resolver 5 niveles en sddia-aduana, schema 2.0.0, v1, deep_audit, effort y cuota fail_closed/fallback",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "Antigravity headless solo con command; model+effort; test aut362 intacto; usage preservado",
+        "status": "closed"
+      },
+      {
+        "id": "AC-3",
+        "name": "Purga fallbacks silenciosos cursor en capa generica; L93 y L22 saneados; script cursor intacto",
+        "status": "closed"
+      },
+      {
+        "id": "AC-4",
+        "name": "example.json 2.0.0 generico; P7 intacta; 0 crates/deps nuevas; 0 slugs comerciales en Rust",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-378-ai-infra-matriz-multiproveedor-2-0-0",
+    "process": "feature"
+  },
+  "derived": {
+    "criterion_count": 4,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:6ffbcb9a0cce7760b14ed441d262083ca66fc95a395d557fef430e386417bbdb",
+    "narrative_sha256": "sha256:6bcf016f5a1889ec3319df478f3187445af61f03f9b64fb55f26045b0c4fb7bf"
+  }
+}

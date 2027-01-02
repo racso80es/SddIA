@@ -1,14 +1,18 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "active_provider": "cursor",
   "unattended_policy": "pause_awaiting_agents",
+  "on_quota_exceeded": "fail_closed",
+  "fallback_provider": "",
+  "fallback_model": "",
   "providers": {
     "cursor": {
       "transport_mode": "headless_cli",
       "models": {
         "reasoning": "reasoning-tier-default",
         "audit": "audit-tier-default",
-        "execution": "execution-tier-default"
+        "execution": "execution-tier-default",
+        "deep_audit": "deep-audit-tier-default"
       }
     },
     "antigravity": {
@@ -16,7 +20,8 @@
       "models": {
         "reasoning": "reasoning-tier-default",
         "audit": "audit-tier-default",
-        "execution": "execution-tier-default"
+        "execution": "execution-tier-default",
+        "deep_audit": "deep-audit-tier-default"
       }
     },
     "local-llm": {
@@ -25,8 +30,23 @@
       "models": {
         "reasoning": "local-reasoning-default",
         "audit": "local-audit-default",
-        "execution": "local-execution-default"
+        "execution": "local-execution-default",
+        "deep_audit": "local-deep-audit-default"
       }
     }
+  },
+  "by_profile": {
+    "execution": { "provider": "cursor", "effort": "low" },
+    "audit": { "provider": "cursor", "effort": "medium" },
+    "reasoning": { "provider": "cursor", "effort": "high" }
+  },
+  "by_agent": {},
+  "by_process": {
+    "wave-zero-probe": { "provider": "cursor", "model_slot": "deep_audit" },
+    "system-deep-audit": { "provider": "cursor", "model_slot": "deep_audit" }
+  },
+  "by_process_agent": {},
+  "by_role": {
+    "deep_audit": { "model_slot": "deep_audit" }
   }
 }

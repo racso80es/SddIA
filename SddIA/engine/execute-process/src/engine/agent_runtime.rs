@@ -7,6 +7,7 @@
 use crate::core::parser::{parse_frontmatter, parse_frontmatter_from_str};
 use super::project_binding;
 use super::workspace::load_paths_config;
+use sddia_aduana::{resolve_llm_runtime, LlmResolveError, LlmResolveQuery, QuotaPolicy};
 use serde_json::{json, Value};
 use serde_yaml::Value as YamlValue;
 use std::cell::RefCell;
@@ -152,6 +153,7 @@ pub struct AgentInvocationRequest {
     pub agents: Vec<String>,
     pub thinking_profile: ThinkingProfile,
     pub resolved_model: Option<String>,
+    pub effort: Option<String>,
     pub unattended_policy: UnattendedPolicy,
     pub payload: Value,
     pub cwd: PathBuf,
@@ -382,21 +384,31 @@ fn load_local_runtime_config(repo: &Path, inputs: &Value) -> Result<Option<Value
     Ok(Some(val))
 }
 
-fn env_model_override(provider: &str, profile: ThinkingProfile) -> Option<String> {
+fn env_model_override_for_slot(
+    provider: &str,
+    model_slot: &str,
+    thinking_profile: ThinkingProfile,
+) -> Option<String> {
     let prov_upper = provider.trim().to_ascii_uppercase().replace('-', "_");
-    let prof_upper = profile.as_str().to_ascii_uppercase();
-    let specific_key = format!("SDDIA_LLM_MODEL_{prov_upper}_{prof_upper}");
+    let slot_upper = if model_slot == "deep_audit" {
+        "DEEP_AUDIT".to_string()
+    } else {
+        model_slot.to_ascii_uppercase()
+    };
+    let specific_key = format!("SDDIA_LLM_MODEL_{prov_upper}_{slot_upper}");
     if let Ok(v) = std::env::var(&specific_key) {
         let t = v.trim();
         if !t.is_empty() {
             return Some(t.to_string());
         }
     }
-    if let Some(legacy_key) = profile.legacy_env_key() {
-        if let Ok(v) = std::env::var(legacy_key) {
-            let t = v.trim();
-            if !t.is_empty() {
-                return Some(t.to_string());
+    if model_slot != "deep_audit" {
+        if let Some(legacy_key) = thinking_profile.legacy_env_key() {
+            if let Ok(v) = std::env::var(legacy_key) {
+                let t = v.trim();
+                if !t.is_empty() {
+                    return Some(t.to_string());
+                }
             }
         }
     }
@@ -407,6 +419,17 @@ fn env_model_override(provider: &str, profile: ThinkingProfile) -> Option<String
         }
     }
     None
+}
+
+fn map_llm_resolve_err(err: LlmResolveError) -> (String, String) {
+    (err.code, err.message)
+}
+
+fn llm_active_provider_env() -> Option<String> {
+    std::env::var("SDDIA_LLM_ACTIVE_PROVIDER")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 /// Acción determinista `switch-llm-provider`: valida contra `capability-bindings.md` y persiste `.SddIA/llm-runtime.local.json`.
@@ -443,7 +466,14 @@ pub fn switch_llm_provider(repo: &Path, inputs: &Value) -> Result<Value, String>
     if !cfg.is_object() {
         cfg = json!({});
     }
-    cfg["schema_version"] = json!("1.0.0");
+    let preserve_v2 = cfg
+        .get("schema_version")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        == Some("2.0.0");
+    if !preserve_v2 {
+        cfg["schema_version"] = json!("1.0.0");
+    }
     cfg["active_provider"] = json!(provider);
     let policy = UnattendedPolicy::parse(
         inputs
@@ -875,7 +905,21 @@ pub fn enrich_simulated_agent_entry(repo: &Path, delegates: &[Value], entry: &mu
         entry["provider_mode"] = json!(ProviderMode::Deterministic.as_str());
     } else {
         if entry.get("llm_provider").is_none() {
-            entry["llm_provider"] = json!("cursor");
+            let process = entry
+                .get("process_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let inputs = json!({});
+            match AgentRuntimeDiFactory::resolve(
+                repo,
+                &inputs,
+                thinking_profile,
+                process,
+                &agents,
+            ) {
+                Ok(ctx) => entry["llm_provider"] = json!(ctx.provider_id),
+                Err(_) => entry["llm_provider"] = json!("unconfigured"),
+            }
         }
         if entry.get("resolved_model").is_none() {
             entry["resolved_model"] = Value::Null;
@@ -1625,9 +1669,12 @@ fn execute_cli_subcommand(
     let _active_pgid = register_active_child_pgid(child_pid);
     if let Some(stdin) = child.stdin.take() {
         let mut payload = req.payload.clone();
-        if let Some(ref m) = effective_model {
-            if let Some(obj) = payload.as_object_mut() {
+        if let Some(obj) = payload.as_object_mut() {
+            if let Some(ref m) = effective_model {
                 obj.insert("resolved_model".to_string(), json!(m));
+            }
+            if let Some(ref effort) = req.effort {
+                obj.insert("effort".to_string(), json!(effort));
             }
         }
         let body = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
@@ -2049,6 +2096,9 @@ pub struct ResolvedRuntimeContext {
     pub port: Arc<dyn AgentRuntimePort>,
     pub provider_id: String,
     pub resolved_model: Option<String>,
+    pub effort: Option<String>,
+    pub quota: QuotaPolicy,
+    pub model_slot: String,
     pub unattended_policy: UnattendedPolicy,
     pub has_command: bool,
 }
@@ -2075,6 +2125,120 @@ fn resolve_provider_command(
     None
 }
 
+fn build_resolved_runtime_context(
+    repo: &Path,
+    explicit_local: bool,
+    local_cfg: Option<&Value>,
+    active_provider: &str,
+    thinking_profile: ThinkingProfile,
+    model_slot: &str,
+    resolution_model: Option<String>,
+    effort: Option<String>,
+    quota: QuotaPolicy,
+    env_cmd: Option<String>,
+) -> Result<ResolvedRuntimeContext, (String, String)> {
+    let allowed_roles = allowed_agent_runtime_roles(repo);
+    if !allowed_roles.contains(active_provider) {
+        return Err((
+            ERR_CAPABILITY_BINDING_MISSING.to_string(),
+            format!(
+                "{ERR_CAPABILITY_BINDING_MISSING}: proveedor '{active_provider}' no figura en roles de agent:runtime"
+            ),
+        ));
+    }
+
+    let unattended_policy = UnattendedPolicy::parse(
+        local_cfg
+            .and_then(|c| c.get("unattended_policy").and_then(|v| v.as_str())),
+    );
+
+    let provider_cfg = local_cfg
+        .and_then(|c| c.get("providers"))
+        .and_then(|p| p.get(active_provider));
+
+    let cfg_model = provider_cfg
+        .and_then(|p| p.get("models"))
+        .and_then(|m| m.get(model_slot))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let resolved_model = env_model_override_for_slot(active_provider, model_slot, thinking_profile)
+        .or(resolution_model)
+        .or(cfg_model);
+
+    if explicit_local
+        && thinking_profile != ThinkingProfile::Deterministic
+        && active_provider != "test"
+    {
+        let provider_block_present = provider_cfg.is_some()
+            || local_cfg
+                .and_then(|c| c.get("strict_models"))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+        if provider_block_present && resolved_model.is_none() {
+            return Err((
+                ERR_LLM_MODEL_UNRESOLVED.to_string(),
+                format!(
+                    "{ERR_LLM_MODEL_UNRESOLVED}: sin modelo para slot '{model_slot}' en proveedor '{active_provider}'"
+                ),
+            ));
+        }
+    }
+
+    let cfg_command = resolve_provider_command(active_provider, provider_cfg, env_cmd);
+
+    let cfg_endpoint = provider_cfg
+        .and_then(|p| p.get("endpoint"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("SDDIA_LOCAL_LLM_ENDPOINT")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+
+    let has_command = cfg_command.is_some();
+    let port: Arc<dyn AgentRuntimePort> = match active_provider {
+        "cursor" => Arc::new(CursorAgentRuntimeAdapter {
+            command: cfg_command,
+        }),
+        "antigravity" => Arc::new(AntigravityAgentRuntimeAdapter {
+            command: cfg_command,
+            explicit_local_config: explicit_local,
+        }),
+        "local-llm" => Arc::new(LocalLlmAgentRuntimeAdapter {
+            command: cfg_command,
+            endpoint: cfg_endpoint,
+        }),
+        "test" => Arc::new(InMemoryAgentRuntimeMock {
+            resolved_model_override: resolved_model.clone(),
+            ..Default::default()
+        }),
+        other => {
+            return Err((
+                ERR_CAPABILITY_BINDING_MISSING.to_string(),
+                format!("{ERR_CAPABILITY_BINDING_MISSING}: proveedor no soportado '{other}'"),
+            ));
+        }
+    };
+
+    Ok(ResolvedRuntimeContext {
+        port,
+        provider_id: active_provider.to_string(),
+        resolved_model,
+        effort,
+        quota,
+        model_slot: model_slot.to_string(),
+        unattended_policy,
+        has_command,
+    })
+}
+
 /// Factoría DI perezosa (`AgentRuntimeDiFactory`, AUT-122).
 /// Solo se invoca cuando `thinking_profile != ThinkingProfile::Deterministic`.
 pub struct AgentRuntimeDiFactory;
@@ -2084,6 +2248,8 @@ impl AgentRuntimeDiFactory {
         repo: &Path,
         inputs: &Value,
         thinking_profile: ThinkingProfile,
+        process_name: &str,
+        agent_ids: &[String],
     ) -> Result<ResolvedRuntimeContext, (String, String)> {
         let env_cmd = std::env::var(ENV_CMD)
             .ok()
@@ -2091,11 +2257,15 @@ impl AgentRuntimeDiFactory {
             .filter(|s| !s.is_empty());
         if let Some(mock) = current_mock_agent_runtime() {
             let pid = mock.provider_id().to_string();
-            let model = env_model_override(&pid, thinking_profile);
+            let slot = thinking_profile.as_str();
+            let model = env_model_override_for_slot(&pid, slot, thinking_profile);
             return Ok(ResolvedRuntimeContext {
                 port: mock,
                 provider_id: pid,
                 resolved_model: model,
+                effort: None,
+                quota: QuotaPolicy::FailClosed,
+                model_slot: slot.to_string(),
                 unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
                 has_command: false,
             });
@@ -2104,121 +2274,68 @@ impl AgentRuntimeDiFactory {
         let local_cfg = load_local_runtime_config(repo, inputs)
             .map_err(|e| (ERR_CAPABILITY_BINDING_MISSING.to_string(), e))?;
         let explicit_local = local_cfg.is_some();
-
-        let active_provider = local_cfg
-            .as_ref()
-            .and_then(|c| c.get("active_provider").and_then(|v| v.as_str()))
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .or_else(|| {
-                std::env::var("SDDIA_LLM_ACTIVE_PROVIDER")
-                    .ok()
-                    .map(|v| v.trim().to_string())
-                    .filter(|s| !s.is_empty())
-            })
-            .unwrap_or_else(|| "cursor".to_string());
-
-        let allowed_roles = allowed_agent_runtime_roles(repo);
-        if !allowed_roles.contains(&active_provider) {
-            return Err((
-                ERR_CAPABILITY_BINDING_MISSING.to_string(),
-                format!(
-                    "{ERR_CAPABILITY_BINDING_MISSING}: proveedor '{active_provider}' no figura en roles de agent:runtime"
-                ),
-            ));
-        }
-
-        let unattended_policy = UnattendedPolicy::parse(
-            local_cfg
-                .as_ref()
-                .and_then(|c| c.get("unattended_policy").and_then(|v| v.as_str())),
-        );
-
-        let provider_cfg = local_cfg
-            .as_ref()
-            .and_then(|c| c.get("providers"))
-            .and_then(|p| p.get(&active_provider));
-
-        let cfg_model = provider_cfg
-            .and_then(|p| p.get("models"))
-            .and_then(|m| m.get(thinking_profile.as_str()))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-
-        let resolved_model = env_model_override(&active_provider, thinking_profile).or(cfg_model);
-
-        if explicit_local
-            && thinking_profile != ThinkingProfile::Deterministic
-            && active_provider != "test"
+        let mut cfg_value = local_cfg.clone().unwrap_or_else(|| json!({}));
+        if !explicit_local
+            && cfg_value
+                .as_object()
+                .map(|o| o.is_empty())
+                .unwrap_or(false)
+            && env_cmd.is_some()
         {
-            let provider_block_present = provider_cfg.is_some()
-                || local_cfg
-                    .as_ref()
-                    .and_then(|c| c.get("strict_models"))
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-            if provider_block_present && resolved_model.is_none() {
-                return Err((
-                    ERR_LLM_MODEL_UNRESOLVED.to_string(),
-                    format!(
-                        "{ERR_LLM_MODEL_UNRESOLVED}: sin modelo para perfil '{}' en proveedor '{}'",
-                        thinking_profile.as_str(),
-                        active_provider
-                    ),
-                ));
-            }
+            cfg_value = json!({ "active_provider": "cursor" });
         }
-
-        let cfg_command = resolve_provider_command(&active_provider, provider_cfg, env_cmd);
-
-        let cfg_endpoint = provider_cfg
-            .and_then(|p| p.get("endpoint"))
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .or_else(|| {
-                std::env::var("SDDIA_LOCAL_LLM_ENDPOINT")
-                    .ok()
-                    .map(|v| v.trim().to_string())
-                    .filter(|s| !s.is_empty())
-            });
-
-        let has_command = cfg_command.is_some();
-        let port: Arc<dyn AgentRuntimePort> = match active_provider.as_str() {
-            "cursor" => Arc::new(CursorAgentRuntimeAdapter {
-                command: cfg_command,
-            }),
-            "antigravity" => Arc::new(AntigravityAgentRuntimeAdapter {
-                command: cfg_command,
-                explicit_local_config: explicit_local,
-            }),
-            "local-llm" => Arc::new(LocalLlmAgentRuntimeAdapter {
-                command: cfg_command,
-                endpoint: cfg_endpoint,
-            }),
-            "test" => Arc::new(InMemoryAgentRuntimeMock {
-                resolved_model_override: resolved_model.clone(),
-                ..Default::default()
-            }),
-            other => {
-                return Err((
-                    ERR_CAPABILITY_BINDING_MISSING.to_string(),
-                    format!("{ERR_CAPABILITY_BINDING_MISSING}: proveedor no soportado '{other}'"),
-                ));
-            }
+        let env_prov = llm_active_provider_env();
+        let query = LlmResolveQuery {
+            process_name,
+            agent_ids,
+            thinking_profile: thinking_profile.as_str(),
+            active_provider_env: env_prov.as_deref(),
         };
+        let resolution =
+            resolve_llm_runtime(&cfg_value, &query).map_err(map_llm_resolve_err)?;
+        let effort = resolution.effort.as_ref().map(|e| e.as_str().to_string());
+        build_resolved_runtime_context(
+            repo,
+            explicit_local,
+            local_cfg.as_ref(),
+            &resolution.provider_id,
+            thinking_profile,
+            &resolution.model_slot,
+            resolution.model,
+            effort,
+            resolution.quota,
+            env_cmd,
+        )
+    }
 
-        Ok(ResolvedRuntimeContext {
-            port,
-            provider_id: active_provider,
-            resolved_model,
-            unattended_policy,
-            has_command,
-        })
+    fn resolve_with_forced_provider(
+        repo: &Path,
+        inputs: &Value,
+        thinking_profile: ThinkingProfile,
+        forced_provider: &str,
+        forced_model: Option<&str>,
+        model_slot: &str,
+        effort: Option<String>,
+    ) -> Result<ResolvedRuntimeContext, (String, String)> {
+        let env_cmd = std::env::var(ENV_CMD)
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let local_cfg = load_local_runtime_config(repo, inputs)
+            .map_err(|e| (ERR_CAPABILITY_BINDING_MISSING.to_string(), e))?;
+        let explicit_local = local_cfg.is_some();
+        build_resolved_runtime_context(
+            repo,
+            explicit_local,
+            local_cfg.as_ref(),
+            forced_provider,
+            thinking_profile,
+            model_slot,
+            forced_model.map(str::to_string),
+            effort,
+            QuotaPolicy::FailClosed,
+            env_cmd,
+        )
     }
 }
 
@@ -2260,9 +2377,13 @@ pub fn invoke_agent_phase(
             entry["llm_provider"] = json!("deterministic-none");
             entry["resolved_model"] = Value::Null;
             entry["provider_mode"] = json!(ProviderMode::Deterministic.as_str());
-        } else if let Ok(ctx) =
-            AgentRuntimeDiFactory::resolve(repo, inputs, thinking_profile)
-        {
+        } else if let Ok(ctx) = AgentRuntimeDiFactory::resolve(
+            repo,
+            inputs,
+            thinking_profile,
+            process_name,
+            &agents,
+        ) {
             entry["llm_provider"] = json!(ctx.provider_id);
             entry["resolved_model"] = match &ctx.resolved_model {
                 Some(m) => json!(m),
@@ -2270,7 +2391,7 @@ pub fn invoke_agent_phase(
             };
             entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
         } else {
-            entry["llm_provider"] = json!("cursor");
+            entry["llm_provider"] = json!("unconfigured");
             entry["resolved_model"] = Value::Null;
             entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
         }
@@ -2280,7 +2401,7 @@ pub fn invoke_agent_phase(
     if agent_runtime_depth() >= 1 {
         entry["status"] = json!("simulated");
         entry["note"] = json!("reentry-guard: SDDIA_AGENT_RUNTIME_DEPTH>=1");
-        entry["llm_provider"] = json!("cursor");
+        entry["llm_provider"] = json!("unconfigured");
         entry["resolved_model"] = Value::Null;
         entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
         return finish_agent_entry(entry, process_name, phase_name);
@@ -2298,6 +2419,14 @@ pub fn invoke_agent_phase(
         return finish_agent_entry(entry, process_name, phase_name);
     }
 
+    if !is_configured_for(repo, inputs) {
+        entry["status"] = json!("simulated");
+        entry["note"] = json!("sin SDDIA_AGENT_RUNTIME_COMMAND ni llm-runtime.local.json");
+        entry["llm_profiles"] = llm_profiles;
+        enrich_simulated_agent_entry(repo, delegates, &mut entry);
+        return finish_agent_entry(entry, process_name, phase_name);
+    }
+
     let execution_id = resolve_execution_id(inputs, state);
     let persist_ref_val = resolve_persist_ref_value(inputs, state);
   // AUT-134: PPR audita PR sellado; prohibido mutar cascada en disco (reconcile execution_id).
@@ -2311,7 +2440,7 @@ pub fn invoke_agent_phase(
                 entry["status"] = json!("failed");
                 entry["error"] = json!("persist-execution-id-conflict");
                 entry["conflict_paths"] = json!(conflicts);
-                entry["llm_provider"] = json!("cursor");
+                entry["llm_provider"] = json!("unconfigured");
                 entry["resolved_model"] = Value::Null;
                 entry["provider_mode"] = json!(ProviderMode::InteractiveRelay.as_str());
                 return finish_agent_entry(entry, process_name, phase_name);
@@ -2319,7 +2448,13 @@ pub fn invoke_agent_phase(
         }
     }
 
-    let resolved_ctx = match AgentRuntimeDiFactory::resolve(repo, inputs, thinking_profile) {
+    let resolved_ctx = match AgentRuntimeDiFactory::resolve(
+        repo,
+        inputs,
+        thinking_profile,
+        process_name,
+        &agents,
+    ) {
         Ok(ctx) => ctx,
         Err((code, msg)) => {
             entry["status"] = json!("failed");
@@ -2465,6 +2600,7 @@ pub fn invoke_agent_phase(
         "thinking_profile": thinking_profile.as_str(),
         "llm_provider": resolved_ctx.provider_id,
         "resolved_model": resolved_ctx.resolved_model,
+        "effort": resolved_ctx.effort,
         "llm_profiles": llm_profiles,
         "persist_ref": persist_ref_val,
         "branch_name": branch_name,
@@ -2538,9 +2674,10 @@ pub fn invoke_agent_phase(
         repo_root: repo.to_path_buf(),
         process_name: process_name.to_string(),
         phase_name: phase_name.to_string(),
-        agents,
+        agents: agents.clone(),
         thinking_profile,
-        resolved_model: resolved_ctx.resolved_model,
+        resolved_model: resolved_ctx.resolved_model.clone(),
+        effort: resolved_ctx.effort.clone(),
         unattended_policy: resolved_ctx.unattended_policy,
         payload,
         cwd: agent_runtime_cwd(repo, project_root.as_deref(), execution_id.as_deref()),
@@ -2549,7 +2686,38 @@ pub fn invoke_agent_phase(
         depth: agent_runtime_depth(),
     };
 
-    let result = resolved_ctx.port.invoke(&req);
+    let mut result = resolved_ctx.port.invoke(&req);
+    if result.error_code.as_deref() == Some(ERR_PROVIDER_QUOTA_EXCEEDED) {
+        if let QuotaPolicy::Fallback {
+            ref provider,
+            ref model,
+        } = resolved_ctx.quota
+        {
+            if let Ok(hop_ctx) = AgentRuntimeDiFactory::resolve_with_forced_provider(
+                repo,
+                inputs,
+                thinking_profile,
+                provider,
+                model.as_deref(),
+                &resolved_ctx.model_slot,
+                resolved_ctx.effort.clone(),
+            ) {
+                let mut hop_req = req;
+                hop_req.resolved_model = hop_ctx.resolved_model.clone();
+                hop_req.payload["llm_provider"] = json!(hop_ctx.provider_id);
+                hop_req.payload["resolved_model"] = hop_req
+                    .resolved_model
+                    .as_ref()
+                    .map(|m| json!(m))
+                    .unwrap_or(Value::Null);
+                if let Some(ref e) = hop_ctx.effort {
+                    hop_req.payload["effort"] = json!(e);
+                }
+                hop_req.effort = hop_ctx.effort;
+                result = hop_ctx.port.invoke(&hop_req);
+            }
+        }
+    }
     entry["status"] = json!(result.status);
     entry["llm_provider"] = json!(result.provider_id);
     entry["provider_mode"] = json!(result.provider_mode.as_str());
@@ -2635,6 +2803,264 @@ mod tests {
         perms.set_mode(0o755);
         fs::set_permissions(&script, perms).unwrap();
         script
+    }
+
+    fn seed_runtime_config(dir: &Path, cfg: &Value) {
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            serde_json::to_string_pretty(cfg).unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn mock_script_unique(dir: &Path, body: &str) -> PathBuf {
+        let script = dir.join(format!("mock-{}.sh", uuid::Uuid::new_v4()));
+        fs::write(&script, body).unwrap();
+        let mut perms = fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script, perms).unwrap();
+        script
+    }
+
+    #[test]
+    fn aut378_factory_uses_matrix_not_only_active_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "providers": {
+                "cursor": { "models": { "reasoning": "rc" } },
+                "antigravity": { "models": { "reasoning": "ra" } }
+            },
+            "by_agent": { "dedalo": { "provider": "antigravity" } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        let agents = vec!["dedalo".to_string()];
+        let ctx = AgentRuntimeDiFactory::resolve(
+            dir.path(),
+            &json!({}),
+            ThinkingProfile::Reasoning,
+            "feature",
+            &agents,
+        )
+        .expect("resolve");
+        assert_eq!(ctx.provider_id, "antigravity");
+    }
+
+    #[test]
+    fn aut378_legacy_local_without_schema_keeps_active_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "active_provider": "test",
+            "providers": { "test": { "models": { "execution": "legacy-exec" } } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        let ctx = AgentRuntimeDiFactory::resolve(
+            dir.path(),
+            &json!({}),
+            ThinkingProfile::Execution,
+            "feature",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(ctx.provider_id, "test");
+        assert_eq!(ctx.resolved_model.as_deref(), Some("legacy-exec"));
+    }
+
+    #[test]
+    fn aut378_effort_propagates_to_cli_payload() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cap_name = "stdin-cap.json";
+        let script = mock_script(
+            dir.path(),
+            "#!/bin/sh\ncat > stdin-cap.json\necho '{\"success\":true,\"data\":{\"status\":\"executed\"}}'\n",
+        );
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "providers": {
+                "cursor": {
+                    "command": script.display().to_string(),
+                    "models": { "execution": "exec-model" }
+                }
+            },
+            "by_profile": { "execution": { "provider": "cursor", "effort": "high" } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "30");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "feature",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert_eq!(res["status"], "executed", "{res}");
+        let stdin_body: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(cap_name)).expect("stdin capture"),
+        )
+        .unwrap();
+        assert_eq!(stdin_body["effort"], json!("high"));
+    }
+
+    #[test]
+    fn aut378_quota_fallback_one_hop() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let quota_script = mock_script_unique(
+            dir.path(),
+            "#!/bin/sh\ncat >/dev/null\necho '{\"success\":false,\"data\":{\"status\":\"failed\",\"error_code\":\"rate_limited\"}}'\n",
+        );
+        let ok_script = mock_script_unique(
+            dir.path(),
+            "#!/bin/sh\ncat >/dev/null\necho '{\"success\":true,\"data\":{\"status\":\"executed\"}}'\n",
+        );
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "on_quota_exceeded": "fallback",
+            "fallback_provider": "antigravity",
+            "providers": {
+                "cursor": {
+                    "command": quota_script.display().to_string(),
+                    "models": { "execution": "c1" }
+                },
+                "antigravity": {
+                    "command": ok_script.display().to_string(),
+                    "models": { "execution": "a1" }
+                }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "30");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert_eq!(res["status"], "executed", "{res}");
+        assert_eq!(res["llm_provider"], "antigravity", "{res}");
+    }
+
+    #[test]
+    fn aut378_quota_timeout_does_not_fallback() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let slow_script = mock_script(dir.path(), "#!/bin/sh\ncat >/dev/null\nsleep 3\n");
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "on_quota_exceeded": "fallback",
+            "fallback_provider": "antigravity",
+            "providers": {
+                "cursor": {
+                    "command": slow_script.display().to_string(),
+                    "models": { "execution": "c1" }
+                },
+                "antigravity": { "models": { "execution": "a1" } }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "1");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "bug-fix",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert!(
+            res["status"] == "interrupted" || res["status"] == "failed",
+            "{res}"
+        );
+        assert_eq!(res["error_code"], ERR_PROVIDER_TIMEOUT, "{res}");
+        assert_eq!(res["llm_provider"], "cursor", "{res}");
+    }
+
+    #[test]
+    fn aut378_no_silent_cursor_fallback() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".SddIA")).unwrap();
+        fs::write(dir.path().join(".SddIA/llm-runtime.local.json"), "{}").unwrap();
+        let res = invoke_agent_phase(
+            dir.path(),
+            "feature",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(res["status"], "failed", "{res}");
+        assert_ne!(res["llm_provider"], "cursor", "{res}");
+        assert!(
+            res["llm_provider"] == "unresolved" || res["llm_provider"] == "unconfigured",
+            "{res}"
+        );
+    }
+
+    #[test]
+    fn aut378_switch_preserves_schema_2_0_0() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "by_agent": { "dedalo": { "provider": "antigravity" } },
+            "providers": {
+                "cursor": { "models": { "reasoning": "r" } },
+                "antigravity": { "models": { "reasoning": "r2", "deep_audit": "d2" } }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        switch_llm_provider(&dir.path(), &json!({ "provider": "cursor" })).unwrap();
+        let saved: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(".SddIA/llm-runtime.local.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["schema_version"], "2.0.0");
+        assert_eq!(saved["by_agent"]["dedalo"]["provider"], "antigravity");
+        assert_eq!(
+            saved["providers"]["antigravity"]["models"]["deep_audit"],
+            "d2"
+        );
+    }
+
+    #[test]
+    fn aut378_switch_v1_still_stamps_1_0_0() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".SddIA")).unwrap();
+        switch_llm_provider(&dir.path(), &json!({ "provider": "cursor" })).unwrap();
+        let saved: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(".SddIA/llm-runtime.local.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["schema_version"], "1.0.0");
     }
 
     #[test]
@@ -4339,6 +4765,7 @@ print(json.dumps({
             agents: vec!["tekton".into()],
             thinking_profile: ThinkingProfile::Execution,
             resolved_model: Some("claude-opus-5-5".into()),
+            effort: None,
             unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
             payload: json!({"operation": "AGENT_PHASE"}),
             cwd: dir.clone(),
@@ -4424,6 +4851,7 @@ echo '{"success":true,"data":{"status":"executed"},"result":{"data":{"usage":{"p
             agents: vec!["tekton".into()],
             thinking_profile: ThinkingProfile::Execution,
             resolved_model: Some("gemini-4-hydrogen".into()),
+            effort: None,
             unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
             payload: json!({"operation": "AGENT_PHASE"}),
             cwd: dir.clone(),
@@ -4495,6 +4923,7 @@ echo '{"success":true,"data":{"status":"executed","usage":{"provider":"   "}}}'
             agents: vec!["tekton".into()],
             thinking_profile: ThinkingProfile::Execution,
             resolved_model: Some("gemini-4-hydrogen".into()),
+            effort: None,
             unattended_policy: UnattendedPolicy::PauseAwaitingAgents,
             payload: json!({"operation": "AGENT_PHASE"}),
             cwd: dir.clone(),

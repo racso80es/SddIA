@@ -10,6 +10,7 @@ pub mod cerbero_di_rbac;
 pub mod execution_guard;
 pub mod execution_telemetry_peaje;
 pub mod fractal_dirs;
+pub mod llm_runtime_resolver;
 pub mod invoke_capability;
 pub mod ports;
 pub mod radamanto_cfg;

@@ -90,7 +90,7 @@ pub fn is_memory_query_phase(process_name: &str, phase_name: &str, agents: &[Str
     })
 }
 
-/// Espejo de `is_tekton_execution_phase` en kalma2-agent-runtime-cursor.py.
+/// Espejo de la fase de ejecución Tekton del runtime de agentes.
 pub fn is_tekton_execution_phase(process_name: &str, phase_name: &str, agents: &[String]) -> bool {
     let _ = process_name;
     if agents

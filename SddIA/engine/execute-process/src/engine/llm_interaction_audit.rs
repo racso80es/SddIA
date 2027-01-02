@@ -411,7 +411,7 @@ pub fn maybe_record_agent_phase_execution(
     let llm_provider = phase_entry
         .get("llm_provider")
         .and_then(|v| v.as_str())
-        .unwrap_or("cursor")
+        .unwrap_or("unconfigured")
         .to_string();
     let resolved_model = phase_entry
         .get("resolved_model")
