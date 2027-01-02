@@ -83,8 +83,7 @@
         "id": "DOC_SPEC",
         "name": "DOC_SPEC",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "DOC_SPEC_MISSING"
+          "kind": "apto"
         }
       },
       {
@@ -92,8 +91,7 @@
         "id": "DOC_PLAN",
         "name": "DOC_PLAN",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "DOC_PLAN_MISSING"
+          "kind": "apto"
         }
       },
       {
@@ -109,7 +107,8 @@
         "id": "DOC_EXECUTION",
         "name": "DOC_EXECUTION",
         "outcome": {
-          "kind": "apto"
+          "kind": "no_apto",
+          "reason": "EXECUTION_MD_FORBIDDEN_LITERALS"
         }
       },
       {
@@ -117,8 +116,7 @@
         "id": "DOC_ORACLE_RED_FILE",
         "name": "DOC_ORACLE_RED_FILE",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "DOC_ORACLE_RED_MISSING"
+          "kind": "apto"
         }
       },
       {
@@ -150,8 +148,7 @@
         "id": "PERSIST_V2_EPOCH",
         "name": "PERSIST_V2_EPOCH",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "PERSIST_V2_PLAN_PAIR_MISSING"
+          "kind": "apto"
         }
       },
       {
@@ -177,37 +174,37 @@
     ],
     "global": "no_apto",
     "non_blocking_findings": [
-      "DESIGN_AND_EXECUTION_SKIPPED_FORGE_ALREADY_PRESENT",
+      "DESIGN_PHASE_SKIPPED_SPEC_PLAN_AUTHORED_BY_TEKTON",
       "IMPLEMENTATION_READS_LLM_RUNTIME_LOCAL_WITHOUT_SANITIZED_CONFIG_MODULE",
       "F5_SCHEMA_ID_REGISTERED_WITHOUT_JSONSCHEMA_FILE",
       "AC1_INVOCATION_WITHOUT_SDDIA_ALLOW_STALE_RUNTIME_ENV",
-      "TIMING_CARGO_GRANULARITY_0_01S",
+      "TIMING_CARGO_GRANULARITY_0_00S",
       "EVOL_MATERIAL_UNREGISTERED_PENDING_DCC",
       "GATE_EVOLUTION_STALE_BASE_ORIGIN_MAIN",
-      "WORKTREE_DIRTY_HANDOFF_AUDIT_AND_OBJECTIVES_DURING_VERIFICATION",
+      "WORKTREE_DIRTY_HANDOFF_AUDIT_EXECUTION_IMPLEMENTATION",
       "OBJECTIVES_JSON_CRITERIA_STILL_OPEN",
       "IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT",
-      "EXECUTION_FRONTMATTER_ITEMS_APPLIED_ABSENT",
-      "EXECUTION_JSON_PHASES_CLOSED_EMPTY",
-      "ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_B58558FD",
-      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED"
+      "EXECUTION_JSON_PHASES_CLOSED_NOT_PLAN_IDS",
+      "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
+      "ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_4A533F8B",
+      "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE",
+      "EXECUTION_JSON_PRODUCER_MCP_FS_WRITE"
     ],
     "pbi_archived": false,
     "validated_base_sha": "7d73e9ab3c07cd1b08a94d696ed755195be9c081",
-    "validated_head_sha": "b58558fdb7c854cd5b02d77e1f35b0672cce6f84",
+    "validated_head_sha": "4a533f8bc4f80e172bb048e24d8d3227aa267b61",
     "validated_tree_sha": null
   },
   "derived": {
     "all_closed": false,
     "open_check_ids": [
-      "DOC_ORACLE_RED_FILE",
-      "DOC_PLAN",
-      "DOC_SPEC",
-      "PERSIST_V2_EPOCH"
+      "DOC_EXECUTION"
     ]
   },
   "integrity": {
-    "state_sha256": "sha256:d606d95c47784b353bd873b7ac716c3852fc89692eaf1b1446b9fa7e2720dd02",
-    "narrative_sha256": "sha256:2dbfb5a50473d7face6263575c11929bf968f627a4a1dec2700ec0c564e8475c"
+    "state_sha256": "sha256:1e7a057eba0250dca4d06eeabbd81fa95e23685c276a15dd8cb9eca569b3e974",
+    "narrative_sha256": "sha256:a58fcffab8ab5be6913ba672621e92411edd6c70b6bd23dfb386581f435f74b5"
   }
 }
