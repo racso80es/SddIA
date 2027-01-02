@@ -2,7 +2,7 @@
 context:
 - ecosystem-evolution
 contract: process-contract v1.4.0
-hash_signature: "sha256:0267edbbdc4ce322115cbf1b4935cd92635202cb22a37e398e78f8d4af03de72"
+hash_signature: "sha256:840cbb9c29aec1d4fb138b18f70bfbbbcdb7deedbce8fbbd3ff1199ec6ff1695"
 inputs:
 - prompt: Texto del operador desde el cliente Kalma2
 - project_slug: (Opcional) Slug del proyecto registrado en `instance.projects`; ausente → Core-self
@@ -19,7 +19,7 @@ phases:
   id: triaje_c
 - delegates_to:
   - skill:mayeuta-llm
-  intent: CLASSIFY_INTENT vía skill mayeuta-llm (CLI Cursor o heurística).
+  intent: CLASSIFY_INTENT vía skill mayeuta-llm (CLI del runtime LLM activo o heurística).
   name: Clasificación
   requires_capability:
   - contract: llm.interact
