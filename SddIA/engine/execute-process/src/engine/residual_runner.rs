@@ -1376,6 +1376,43 @@ fn run_generic(
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let phase_t0 = Instant::now();
+        if process_name == "pull-request-review" && phase_name == "Handoff materialización" {
+            state["phase_reports"] = json!(phase_reports);
+            if let Err(block_reason) =
+                super::pull_request_review::ensure_ppr_attestation_before_handoff(
+                    repo,
+                    &mut state,
+                    &inputs_mut,
+                    &phase_reports,
+                )
+            {
+                if let Some(obj) = state.as_object_mut() {
+                    obj.insert("accept_pr_handoff".into(), json!(false));
+                    obj.insert("accept_pr_handoff_status".into(), json!("blocked"));
+                    obj.insert("accept_pr_block_reason".into(), json!(block_reason.clone()));
+                }
+                let blocked_entry = execution_workspace_report::inject_elapsed_ms(
+                    json!({
+                        "phase_name": phase_name,
+                        "name": phase_name,
+                        "status": "blocked",
+                        "handler": "ppr-handoff-accept-pr",
+                        "accept_pr_handoff": false,
+                        "accept_pr_handoff_status": "blocked",
+                        "block_reason": block_reason,
+                    }),
+                    phase_t0.elapsed().as_millis() as i64,
+                );
+                phase_reports.push(blocked_entry);
+                flush_phase_reports_residual(
+                    repo,
+                    workspace_path_str.as_deref(),
+                    &phase_reports,
+                );
+                state["phase_reports"] = json!(phase_reports);
+                continue;
+            }
+        }
         let entry = execution_workspace_report::inject_elapsed_ms(
             execute_phase(
                 repo,

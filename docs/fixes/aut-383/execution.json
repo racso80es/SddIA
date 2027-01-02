@@ -1,0 +1,90 @@
+{
+  "derived": {
+    "applied_count": 8,
+    "blocked_ids": []
+  },
+  "identity": {
+    "artifact_id": "docs/fixes/aut-383/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "integrity": {
+    "narrative_sha256": "sha256:df501c165b9cae1df73e46106c6471005493fe998da06d0fb3fb8d4eaf4b13cb",
+    "state_sha256": "sha256:a8f9eaab72571f582e7ec17f5d029dbeea7178ce1b4ac5c5b8d194538ebf8862"
+  },
+  "payload": {
+    "feature_name": "aut-383",
+    "items_applied": [
+      {
+        "commit_sha": null,
+        "id": "item-Oráculo",
+        "status": "applied",
+        "task_id": "Oráculo"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`sddia-qa run-cargo-test … -p execute-process aut383_`",
+        "status": "applied",
+        "task_id": "`sddia-qa run-cargo-test … -p execute-process aut383_`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`",
+        "status": "applied",
+        "task_id": "`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib handoff_skips_without_verdict`",
+        "status": "applied",
+        "task_id": "`--lib handoff_skips_without_verdict`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib maybe_emit_skips_when_promote_false`",
+        "status": "applied",
+        "task_id": "`--lib maybe_emit_skips_when_promote_false`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`--lib aut354_ac3_p7_line_budget`",
+        "status": "applied",
+        "task_id": "`--lib aut354_ac3_p7_line_budget`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`verify-contracts-parity --json`",
+        "status": "applied",
+        "task_id": "`verify-contracts-parity --json`"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-`verify-compiled-capsules --json`",
+        "status": "applied",
+        "task_id": "`verify-compiled-capsules --json`"
+      }
+    ],
+    "phases_closed": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
+      "Oráculo",
+      "`--lib aut354_ac3_p7_line_budget`",
+      "`--lib handoff_skips_without_verdict`",
+      "`--lib maybe_emit_skips_when_promote_false`",
+      "`--lib promote_verdict_after_veredicto_enables_pre_handoff_attestation`",
+      "`sddia-qa run-cargo-test … -p execute-process aut383_`",
+      "`verify-compiled-capsules --json`",
+      "`verify-contracts-parity --json`"
+    ]
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "schema_version": "2.0.0"
+}

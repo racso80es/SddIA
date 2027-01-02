@@ -1,0 +1,72 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-383/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "feature_name": "aut-383",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Añadir `execute-process/tests/aut383_ppr_attestation_order.rs` con tests `aut383_*` que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño",
+        "name": "Ola 0 oráculo rojo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "`ensure_ppr_attestation_before_handoff`: promote + `try_write_from_ppr` fail-closed; idempotente si la atestación ya existe",
+        "name": "Helper pre-handoff",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Invocar el helper inmediatamente antes de `execute_phase` de Handoff materialización; si `Err`, report blocked sin despachar `accept-pr`; conservar hook post-Veredicto y fallback L1637",
+        "name": "Cablear residual",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "Camino feliz: verdict + `qa-attestation/1.0` antes del predicado de handoff, incluido resume que saltó Veredicto; camino fail-closed: blocked / coherencia / V2 / `try_write` Err",
+        "name": "Tests `execute-process/tests` AC-4",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "Suite `aut383` verde; regresión `--lib` promote/handoff; P7; recompilar `execute-process`; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log`",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
+  "integrity": {
+    "state_sha256": "sha256:2c16355ab6c11909b9f3888e0d515704fb55be6ab670225aa533e9266439e9c3",
+    "narrative_sha256": "sha256:2a4061bfe7d61a01a8351f0e8d2d152abf0ddbdbf5212a4f0c69eff59521c066"
+  }
+}

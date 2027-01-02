@@ -1,0 +1,12 @@
+# oracle-green — AUT-383 restore post-promote fail-closed
+# 2027-01-02 Tekton
+
+cargo build -p execute-process -p sddia-qa: release+debug ok
+cargo test -p execute-process -p sddia-qa --lib (RUSTFLAGS=-Dwarnings): 1362+187 passed; 0 failed
+cargo test -p execute-process --test aut383_ppr_attestation_order: 8/8 ok
+  - aut383_restore_dirty_validacion_json_before_try_write (promote on worktree apto sucio, restore HEAD, attest)
+  - aut383_fail_closed_argos_no_apto_worktree_not_restored_from_head
+
+seal-capsules: 43 names release+debug
+verify-compiled-capsules --json: binary_count=crate_count=43 stale_count=0 missing_count=0 success=true
+verify-contracts-parity --json: ok=true errors=[]
