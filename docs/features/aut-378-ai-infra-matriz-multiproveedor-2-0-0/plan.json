@@ -8,8 +8,8 @@
     }
   },
   "producer": {
-    "agent": "mcp:fs_write",
-    "execution_id": "mcp-workspace-server"
+    "agent": "tekton",
+    "execution_id": "fbc1a690-1f20-4d88-a0e9-3f7168cc7e74"
   },
   "payload": {
     "feature_name": "aut-378-ai-infra-matriz-multiproveedor-2-0-0",
@@ -21,9 +21,9 @@
           "skill:shell-executor"
         ],
         "id": "T0",
-        "intent": "oracle-red.log con resolver ausente, factory v1, fallbacks cursor, example 1.0.0, CLI sin effort",
+        "intent": "oracle-red.log retrospectivo 33425099; resolver ausente; factory v1; fallbacks cursor; example 1.0.0",
         "name": "Ola 0 oraculos en rojo",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -33,7 +33,7 @@
         "id": "T1",
         "intent": "llm_runtime_resolver + vacunas aut378_* de AC-1",
         "name": "Resolver puro en sddia-aduana",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -43,7 +43,7 @@
         "id": "T2",
         "intent": "factory, effort CLI, hop de cuota, L-SWITCH, vacunas de cableado",
         "name": "Cableado execute-process y effort",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -53,7 +53,7 @@
         "id": "T3",
         "intent": "unconfigured, L93, L22, example 2.0.0, script intacto",
         "name": "Purga cursor, example 2.0.0 y saneado",
-        "status": "pending"
+        "status": "done"
       },
       {
         "delegates_to": [
@@ -63,24 +63,18 @@
           "action:execute-process"
         ],
         "id": "T4",
-        "intent": "clippy, build, seal, verify-compiled-capsules, regresion, P7, implementation.md/execution.md",
+        "intent": "clippy host, build, seal, verify-compiled-capsules, regresion, P7, bitacora V2",
         "name": "Rebuild, sellado KA-TOR-01 y bitacora",
-        "status": "pending"
+        "status": "done"
       }
     ]
   },
   "derived": {
-    "open_phase_ids": [
-      "T0",
-      "T1",
-      "T2",
-      "T3",
-      "T4"
-    ],
+    "open_phase_ids": [],
     "phase_count": 5
   },
   "integrity": {
-    "state_sha256": "sha256:bad61579ed063e6d33c637fbbb126165a20717bafe216723e72ebb1f3cc3f81b",
-    "narrative_sha256": "sha256:1e9e6df35f25a53b64138b895117e8fdd8fb5868350aa4fa1f7d8b94f49f7743"
+    "state_sha256": "sha256:c39493ac86d507db7ed59c8b66e210c741fce44dee049c7525b00d00dadbc1fe",
+    "narrative_sha256": "sha256:b39518e340851cebfe8d55c6772e05345991757d8753e08f64ff38a42b50b1aa"
   }
 }

@@ -1,0 +1,24 @@
+KIND: RETROSPECTIVE_BASELINE_SNAPSHOT_33425099
+LIMITATION: no live failing cargo test was archived prior to implementation on 33425099
+BASE_REF: 33425099d03bbf200f832908cb5462fca5b77271
+
+git cat-file -e 33425099:SddIA/engine/sddia-aduana/src/engine/llm_runtime_resolver.rs
+exit_code: 128
+
+git ls-tree -r --name-only 33425099 .SddIA (llm-runtime filter):
+  .SddIA/llm-runtime.example.json
+git show 33425099:.SddIA/llm-runtime.example.json (schema_version excerpt):
+  "schema_version": "1.0.0",
+  "active_provider": "cursor",
+
+Literal fallback "cursor" at 33425099 (line refs from blueprint):
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs:L878: entry["llm_provider"] = json!("cursor");
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs:L2120: .unwrap_or_else(|| "cursor".to_string());
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs:L2273: entry["llm_provider"] = json!("cursor");
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs:L2283: entry["llm_provider"] = json!("cursor");
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs:L2314: entry["llm_provider"] = json!("cursor");
+  SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs:L414: .unwrap_or("cursor")
+
+HEAD @ dcd97881 contrast (grep count "cursor" as silent fallback surfaces - manual verify):
+  SddIA/engine/execute-process/src/engine/agent_runtime.rs: occurrences of literal "cursor": 37
+  SddIA/engine/execute-process/src/engine/llm_interaction_audit.rs: occurrences of literal "cursor": 0

@@ -1,0 +1,64 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/aut-378-ai-infra-matriz-multiproveedor-2-0-0/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "fbc1a690-1f20-4d88-a0e9-3f7168cc7e74"
+  },
+  "payload": {
+    "feature_name": "aut-378-ai-infra-matriz-multiproveedor-2-0-0",
+    "items_applied": [
+      {
+        "commit_sha": "33425099d03bbf200f832908cb5462fca5b77271",
+        "id": "item-T0",
+        "status": "applied",
+        "task_id": "T0"
+      },
+      {
+        "commit_sha": "e2e22ea5a0cd4e6a4c8ae32d67c1b53c3f8d6293",
+        "id": "item-T1",
+        "status": "applied",
+        "task_id": "T1"
+      },
+      {
+        "commit_sha": "e2e22ea5a0cd4e6a4c8ae32d67c1b53c3f8d6293",
+        "id": "item-T2",
+        "status": "applied",
+        "task_id": "T2"
+      },
+      {
+        "commit_sha": "e2e22ea5a0cd4e6a4c8ae32d67c1b53c3f8d6293",
+        "id": "item-T3",
+        "status": "applied",
+        "task_id": "T3"
+      },
+      {
+        "commit_sha": "dcd97881dce4318c758c8813420de653ac933e49",
+        "id": "item-T4",
+        "status": "applied",
+        "task_id": "T4"
+      }
+    ],
+    "phases_closed": [
+      "T0",
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ]
+  },
+  "derived": {
+    "applied_count": 5,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:9da3599da2f9d4e8971e3cc565d50dd0f33872b5091c447f7f73c70942768a8c",
+    "narrative_sha256": "sha256:bc69346a3c600ff73af60851da7601862ddc1d9c5cc54f8210f9edeebe7ef6c8"
+  }
+}
