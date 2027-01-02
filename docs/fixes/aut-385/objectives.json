@@ -1,0 +1,43 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-385/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "argos",
+    "execution_id": "9443fb5c-ce4e-4d88-9d1f-7f72e8e373da"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "En `SddIA/tools/sw-cycle-persist/src/capsule_ops.rs`, al escribir (`CapsuleOp::Write`) o parchear (`CapsuleOp::PatchState`) `ArtifactSlot::Validacion` con `glob",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "En `SddIA/library/codexes/codex-software-engineering/crates/sw-cycle-persist/src/ops/agent_writers.rs` (`extract_execution_payload_from_md`, `L248`–`L270`), aco",
+        "status": "closed"
+      },
+      {
+        "id": "AC-3",
+        "name": "`0` LOC añadidas en `SddIA/engine/execute-process/src/`, `0` cambios en `SddIA/sddia-core/` ni `SddIA/engine/execute-process/Cargo.toml`; preservar techo P7 (`1",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-385",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 3,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:8a168ae7a934ddd347a8a5f584788a33c938d6fdb293b4c1256ab8bafbcfbfc4",
+    "narrative_sha256": "sha256:11b11b93656f89c14ec3e92ab8ad5201896fca09c33d0b7c06bbc343b05ba651"
+  }
+}

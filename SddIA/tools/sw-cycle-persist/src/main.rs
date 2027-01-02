@@ -333,6 +333,214 @@ mod tests {
         assert_eq!(v["ok"], true);
     }
 
+    mod aut385_capsule {
+        use super::*;
+        use capsule_ops::{ArtifactSlot, CapsuleOp, ProducerDto};
+        use sw_cycle_persist::dto_v2::objectives::{CriterionStatusV2, ObjectivesPayloadV2};
+        use sw_cycle_persist::ops::{read_payload, write_pair};
+        use sw_cycle_persist::persist_ref::{PersistKind, PersistRef};
+
+        fn producer() -> ProducerDto {
+            ProducerDto {
+                agent: "tekton".into(),
+                execution_id: "e-aut385".into(),
+            }
+        }
+
+        fn validacion_json(slug: &str, global: &str) -> Value {
+            json!({
+                "feature_name": slug,
+                "branch": "fix/aut-385",
+                "global": global,
+                "checks": [{
+                    "id": "AC-1",
+                    "name": "c",
+                    "outcome": {"kind": "apto"},
+                    "evidence": []
+                }],
+                "git_changes": [],
+                "pbi_archived": false,
+                "non_blocking_findings": []
+            })
+        }
+
+        fn seed_v2_objectives_ac1_open(fs: &FakeArtifactFs, persist: &PersistRef, slug: &str) {
+            let dir = persist.as_relative_path();
+            write_pair(
+                fs,
+                dir,
+                "objectives",
+                json!({
+                    "feature_name": slug,
+                    "process": "feature",
+                    "criteria": [{"id": "AC-1", "name": "c", "status": "open"}]
+                }),
+                "# Narrativa objetivos\n",
+                "seed",
+                "e-seed",
+            )
+            .unwrap();
+        }
+
+        fn read_ac1_status(fs: &FakeArtifactFs, persist: &PersistRef) -> CriterionStatusV2 {
+            let (obj, _): (ObjectivesPayloadV2, Value) =
+                read_payload(fs, persist, "objectives").unwrap();
+            obj.criteria[0].status.clone()
+        }
+
+        #[test]
+        fn aut385_capsule_write_validacion_apto_closes_matching_criteria() {
+            let fs = FakeArtifactFs::new();
+            let persist = PersistRef::canonical(PersistKind::Feature, "aut385-cw").unwrap();
+            let persist_ref = persist.as_relative_path().to_string();
+            seed_v2_objectives_ac1_open(&fs, &persist, "aut385-cw");
+            let git = FakeGitRevResolver::new();
+            let slug = "aut385-cw";
+            dispatch(
+                CapsuleOp::Write {
+                    persist_ref: persist_ref.clone(),
+                    artifact: ArtifactSlot::Validacion,
+                    payload: validacion_json(slug, "apto"),
+                    narrative_md: "# Val\n".into(),
+                    producer: producer(),
+                    use_fake_fs: None,
+                },
+                &fs,
+                &fs,
+                &git,
+                &git,
+            )
+            .expect("write validacion");
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Closed);
+        }
+
+        #[test]
+        fn aut385_capsule_patch_validacion_apto_closes_matching_criteria() {
+            let fs = FakeArtifactFs::new();
+            let persist = PersistRef::canonical(PersistKind::Feature, "aut385-cp").unwrap();
+            let persist_ref = persist.as_relative_path().to_string();
+            seed_v2_objectives_ac1_open(&fs, &persist, "aut385-cp");
+            let git = FakeGitRevResolver::new();
+            let slug = "aut385-cp";
+            dispatch(
+                CapsuleOp::Write {
+                    persist_ref: persist_ref.clone(),
+                    artifact: ArtifactSlot::Validacion,
+                    payload: validacion_json(slug, "no_apto"),
+                    narrative_md: "# Val\n".into(),
+                    producer: producer(),
+                    use_fake_fs: None,
+                },
+                &fs,
+                &fs,
+                &git,
+                &git,
+            )
+            .expect("write no_apto");
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Open);
+            dispatch(
+                CapsuleOp::PatchState {
+                    persist_ref,
+                    artifact: ArtifactSlot::Validacion,
+                    payload: validacion_json(slug, "apto"),
+                    producer: producer(),
+                    use_fake_fs: None,
+                },
+                &fs,
+                &fs,
+                &git,
+                &git,
+            )
+            .expect("patch apto");
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Closed);
+        }
+
+        #[test]
+        fn aut385_capsule_write_validacion_no_apto_leaves_open() {
+            let fs = FakeArtifactFs::new();
+            let persist = PersistRef::canonical(PersistKind::Feature, "aut385-na").unwrap();
+            seed_v2_objectives_ac1_open(&fs, &persist, "aut385-na");
+            let git = FakeGitRevResolver::new();
+            dispatch(
+                CapsuleOp::Write {
+                    persist_ref: persist.as_relative_path().to_string(),
+                    artifact: ArtifactSlot::Validacion,
+                    payload: validacion_json("aut385-na", "no_apto"),
+                    narrative_md: "# Val\n".into(),
+                    producer: producer(),
+                    use_fake_fs: None,
+                },
+                &fs,
+                &fs,
+                &git,
+                &git,
+            )
+            .unwrap();
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Open);
+        }
+
+        #[test]
+        fn aut385_capsule_write_validacion_apto_idempotent() {
+            let fs = FakeArtifactFs::new();
+            let persist = PersistRef::canonical(PersistKind::Feature, "aut385-id").unwrap();
+            let persist_ref = persist.as_relative_path().to_string();
+            seed_v2_objectives_ac1_open(&fs, &persist, "aut385-id");
+            let git = FakeGitRevResolver::new();
+            let slug = "aut385-id";
+            let op = || CapsuleOp::Write {
+                persist_ref: persist_ref.clone(),
+                artifact: ArtifactSlot::Validacion,
+                payload: validacion_json(slug, "apto"),
+                narrative_md: "# Val\n".into(),
+                producer: producer(),
+                use_fake_fs: None,
+            };
+            dispatch(op(), &fs, &fs, &git, &git).unwrap();
+            dispatch(op(), &fs, &fs, &git, &git).unwrap();
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Closed);
+        }
+
+        #[test]
+        fn aut385_capsule_write_objectives_does_not_close() {
+            let fs = FakeArtifactFs::new();
+            let persist = PersistRef::canonical(PersistKind::Feature, "aut385-wo").unwrap();
+            let persist_ref = persist.as_relative_path().to_string();
+            seed_v2_objectives_ac1_open(&fs, &persist, "aut385-wo");
+            let dir = persist.as_relative_path();
+            write_pair(
+                &fs,
+                dir,
+                "validacion",
+                validacion_json("aut385-wo", "apto"),
+                "# Val\n",
+                "seed",
+                "e-v",
+            )
+            .unwrap();
+            let git = FakeGitRevResolver::new();
+            dispatch(
+                CapsuleOp::Write {
+                    persist_ref,
+                    artifact: ArtifactSlot::Objectives,
+                    payload: json!({
+                        "feature_name": "aut385-wo",
+                        "process": "feature",
+                        "criteria": [{"id": "AC-1", "name": "c", "status": "open"}]
+                    }),
+                    narrative_md: "# Narrativa objetivos\n".into(),
+                    producer: producer(),
+                    use_fake_fs: None,
+                },
+                &fs,
+                &fs,
+                &git,
+                &git,
+            )
+            .unwrap();
+            assert_eq!(read_ac1_status(&fs, &persist), CriterionStatusV2::Open);
+        }
+    }
+
     #[test]
     fn std_artifact_fs_uses_atomic_write_in_impl() {
         let src = include_str!("main.rs");

@@ -1,0 +1,72 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-385/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "9443fb5c-ce4e-4d88-9d1f-7f72e8e373da"
+  },
+  "payload": {
+    "feature_name": "aut-385",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Añadir tests `aut385_*` (cápsula + `--lib`) que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño",
+        "name": "Ola 0 oráculo rojo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "Tras Write/PatchState exitoso de `ArtifactSlot::Validacion`, invocar `close_objectives_criteria_from_validacion` fail-closed e idempotente",
+        "name": "Close en Write/Patch Validacion",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Excluir tablas bajo `## Git` y filas ajenas a tareas/fases; no cambiar `parse_table_rows` global ni `extract_plan`",
+        "name": "Acotar extractor execution",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "Cápsula: Write/Patch APTO cierra, NO_APTO deja open, idempotencia; `--lib`: Git primero/después, Oráculos, frontmatter inline",
+        "name": "Tests AC-1..AC-2",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "Suites verdes; P7; recompilar cápsula y dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log`",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
+  "integrity": {
+    "state_sha256": "sha256:187c6cbb6132e67b75ddfabbecf6ea401fb5a918ef8e36a04eed1d5596f9a78c",
+    "narrative_sha256": "sha256:327e4a5018cafa3ac8ac77d491fc0d05577f3c0b6594458346e097ad36744f0e"
+  }
+}
