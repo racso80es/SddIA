@@ -9,6 +9,7 @@ migration_manifest: docs/features/evolution-history-normalization/migration-mani
 
 | id_cambio | fecha | resumen | clase_formato | ruta_relativa |
 |-----------|-------|---------|---------------|---------------|
+| `f74aa736-86fe-495a-a8d3-9a0f7f62b6ba` | 2027-01-02 | fix/aut-385 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/f74aa736-86fe-495a-a8d3-9a0f7f62b6ba.md` |
 | `4c40d032-b9c0-47ee-b925-e15531ebce9c` | 2027-01-02 | fix/aut-384 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/4c40d032-b9c0-47ee-b925-e15531ebce9c.md` |
 | `ac2b19dc-eeec-4822-b96d-d7314474806f` | 2027-01-02 | feat/sddia-qa-llm-runtime-status — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/ac2b19dc-eeec-4822-b96d-d7314474806f.md` |
 | `0ec6a49a-7983-4746-aa1c-6f9c9dbcf827` | 2027-01-02 | feat/aut-378-ai-infra-matriz-multiproveedor-2-0-0 — auto-seal DCC: material SddIA/ sin registro cubierto | CANONICO | `SddIA/evolution/0ec6a49a-7983-4746-aa1c-6f9c9dbcf827.md` |
