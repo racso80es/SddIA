@@ -7,6 +7,7 @@ use crate::execution_telemetry_contracts::{
 use serde_json::Value;
 
 const CODE_KEYS: &[&str] = &[
+    "friction_id",
     "cerbero_di_code",
     "cerbero_envelope_di_code",
     "di_gate_code",
@@ -416,5 +417,31 @@ mod tests {
             "message": P1,
         }));
         assert!(phase.friction_code.is_none());
+    }
+
+    #[test]
+    fn aut386_structured_friction_id_before_blocked_message_prose() {
+        let phase = project_phase_telemetry(&json!({
+            "phase_name": "doc_closure",
+            "status": "blocked",
+            "friction_id": "apto_coherence_v2_narrative_integrity",
+            "message": "Veredicto: **blocked** por ruido narrativo",
+        }));
+        let fc = phase.friction_code.expect("friction");
+        assert_eq!(fc.code, FrictionCodeDto::DocCoherence);
+        assert_eq!(fc.raw_code, "apto_coherence_v2_narrative_integrity");
+    }
+
+    #[test]
+    fn aut386_blocked_message_narrative_integrity_fallback_when_no_friction_id() {
+        let raw = "plan: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256";
+        let phase = project_phase_telemetry(&json!({
+            "phase_name": "doc_closure",
+            "status": "blocked",
+            "message": raw,
+        }));
+        let fc = phase.friction_code.expect("friction");
+        assert_eq!(fc.code, FrictionCodeDto::DocCoherence);
+        assert_eq!(fc.raw_code, raw);
     }
 }

@@ -1,0 +1,71 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-386/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "process:bug-fix",
+    "execution_id": "f633d27f-f692-4363-a834-05055114b963"
+  },
+  "payload": {
+    "feature_name": "aut-386",
+    "items_applied": [
+      {
+        "commit_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
+        "id": "item-L0",
+        "status": "applied",
+        "task_id": "L0"
+      },
+      {
+        "commit_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
+        "id": "item-L1",
+        "status": "applied",
+        "task_id": "L1"
+      },
+      {
+        "commit_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
+        "id": "item-L2",
+        "status": "applied",
+        "task_id": "L2"
+      },
+      {
+        "commit_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
+        "id": "item-L3",
+        "status": "applied",
+        "task_id": "L3"
+      },
+      {
+        "commit_sha": "89dd4df3b26e66675050b44bdaeeb8dc98befe54",
+        "id": "item-L4",
+        "status": "applied",
+        "task_id": "L4"
+      },
+      {
+        "commit_sha": null,
+        "id": "item-L5",
+        "status": "applied",
+        "task_id": "L5"
+      }
+    ],
+    "phases_closed": [
+      "L0",
+      "L1",
+      "L2",
+      "L3",
+      "L4",
+      "L5"
+    ]
+  },
+  "derived": {
+    "applied_count": 6,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:fde5868222b1af20926136000a0aa50fb92963f374a6eaeac537ba5b2b96b999",
+    "narrative_sha256": "sha256:1b645f05fef5df5fa567c1bdbe8aaee4deed0f83302e5186602891542a482445"
+  }
+}

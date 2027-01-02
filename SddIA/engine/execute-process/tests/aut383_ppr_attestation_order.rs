@@ -407,9 +407,6 @@ fn aut383_fail_closed_argos_no_apto_worktree_not_restored_from_head() {
         "f6",
     )
     .expect("argos no_apto clobber");
-    let argos_on_disk = artifact_fs
-        .read_text(&format!("{persist_ref}/validacion.json"))
-        .unwrap();
     let reports = veredicto_clear_reports();
     let mut state = json!({});
     let inputs = json!({

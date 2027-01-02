@@ -1,0 +1,27 @@
+# AUT-386 oracle-green — execution f633d27f-f692-4363-a834-05055114b963
+# Tekton @ 2027-01-02T17:30:00Z (reentrada; producto commit 89dd4df3)
+
+## sddia-qa run-cargo-test -p sddia-io --lib aut386
+exit_code: 0 — 3 passed
+
+## sddia-qa run-cargo-test -p sddia-io --lib
+exit_code: 0 — 70 passed
+
+## sddia-qa run-cargo-test -p execute-process aut383
+exit_code: 0 — 8 passed (aut383_ppr_attestation_order)
+
+## sddia-qa run-cargo-test -p execute-process --lib aut354_ac3_p7_line_budget
+exit_code: 0 — ok
+
+## verify-process-integrity
+exit_code: 0 — OK
+
+## verify-contracts-parity --json
+ok: true checked_schemas: 19
+
+## verify-compiled-capsules --json
+binary_count: 43 crate_count: 43 stale_count: 0 missing_count: 0 success: true
+
+## Notas
+- Ejecutable: SddIA/target/release/sddia-qa (sddia-qa en PATH: no disponible en cwd neutro)
+- L0: sin oracle-red.log (baseline ya verde)

@@ -1,0 +1,81 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-386/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "process:bug-fix",
+    "execution_id": "f633d27f-f692-4363-a834-05055114b963"
+  },
+  "payload": {
+    "feature_name": "aut-386",
+    "phases": [
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L0",
+        "intent": "Si HEAD aún no tiene `aut386_*`, añadir tests que fallen y volcar `oracle-red.log`. Si HEAD ya cumple, registrar baseline live verde; prohibido inventar rojo",
+        "name": "Ola 0 oráculo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L1",
+        "intent": "Primera clave `friction_id` en `execution_telemetry_build.rs`; el id estructurado gana a la prosa `blocked`",
+        "name": "`friction_id` en `CODE_KEYS`",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L2",
+        "intent": "Igualdades exactas `apto_coherence_v2_narrative_integrity` y `plan: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256` → `DocCoherence`; conservar AUT-384 y prefijo `apto_coherence`",
+        "name": "Mapper DocCoherence",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L3",
+        "intent": "`strip_prefix` en `strip_initial_bullet`; eliminar unused en `aut383_ppr_attestation_order.rs`; `0` LOC en `execute-process/src/`",
+        "name": "Clippy + unused aut383",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L4",
+        "intent": "`--lib aut386_*`: prioridad `friction_id`, fallback textual NarrativeIntegrityMismatch, mapper del id v2; regresión `aut384_*` / `aut365_*`",
+        "name": "Tests AC-1..AC-3",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "tekton"
+        ],
+        "id": "L5",
+        "intent": "Suites verdes; aut383 8 passed; P7; recompilar dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log` de este `execution_id`",
+        "name": "Higiene P7 / KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 6
+  },
+  "integrity": {
+    "state_sha256": "sha256:a61a36013cebed39d98c3a4762e9287cc243df722d1978104c5a03d5e0fb0324",
+    "narrative_sha256": "sha256:fc65a651d1b70c511a9abd5d81d913525a8dc27e38de9c4cc7dbdd725100339b"
+  }
+}
