@@ -1,0 +1,43 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-384/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "map_friction_code clasifica los seis literales SSOT sin UNCLASSIFIED reutilizando variantes existentes.",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "tests unitarios --lib en sddia-io cubren los seis literales y affixes rechazados.",
+        "status": "closed"
+      },
+      {
+        "id": "AC-3",
+        "name": "SCHEMA_VERSION 1.1.0 y DTOs sin cambios (retrocompat ABI).",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-384",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 3,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:f696c6a8b24db975acdb45300314a06279207b1b74b227eda28a096eb18a2fc2",
+    "narrative_sha256": "sha256:d5604f0006f7dd5d4827c11c5c9c67e677c7d57ff90be4a3562655550704aece"
+  }
+}

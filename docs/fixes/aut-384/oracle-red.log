@@ -1,0 +1,12 @@
+# Ola 0 — AUT-384 execution_id 095eec21-868f-4aaa-a382-e07e33fb571d
+# Oráculo: SddIA/target/release/sddia-qa run-cargo-test --json -- -p sddia-io --lib aut384
+# exit_code: 101 ok=false (expected before map_friction_code L1)
+
+running 5 tests
+aut384_schema_version_and_dto_abi_unchanged ... ok
+aut384_trimmed_padding_still_classifies ... FAILED (Unclassified vs AptoCoherenceOpenPhases)
+aut384_seal_ssot_semicolon_form_maps_doc_coherence ... FAILED (Unclassified vs DocCoherence)
+aut384_six_persistence_v2_literals_are_classified ... FAILED (Plan v2 con fases abiertas Unclassified)
+aut384_exact_literals_reject_affixes ... ok
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 62 filtered out
