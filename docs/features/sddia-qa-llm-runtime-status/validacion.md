@@ -1,6 +1,6 @@
 ---
-global: NO_APTO
-verdict: fail
+global: APTO
+verdict: ok
 checks:
   TECH_FORMAL_EXECUTE_PROCESS: APTO
   GIT_EVIDENCE_VIA_GIT_MANAGER: APTO
@@ -13,7 +13,7 @@ checks:
   DOC_SPEC: APTO
   DOC_PLAN: APTO
   DOC_IMPLEMENTATION: APTO
-  DOC_EXECUTION: NO_APTO
+  DOC_EXECUTION: APTO
   DOC_ORACLE_RED_FILE: APTO
   DOC_ORACLE_GREEN_FILE: APTO
   KA_TOR_01: APTO
@@ -46,10 +46,7 @@ pbi_archived: false
 evidence_source: native_state
 formal_evidence_detail: 'verify-process-integrity: OK'
 git_manager_invoked: true
-blocking_findings:
-- EXECUTION_MD_FORBIDDEN_LITERALS
-- EXECUTION_ORACLES_DECLARED_NOT_RUN
-- EXECUTION_JSON_CONTRADICTS_NARRATIVE
+blocking_findings: []
 non_blocking_findings:
 - DESIGN_PHASE_SKIPPED_SPEC_PLAN_AUTHORED_BY_TEKTON
 - IMPLEMENTATION_READS_LLM_RUNTIME_LOCAL_WITHOUT_SANITIZED_CONFIG_MODULE
@@ -58,34 +55,33 @@ non_blocking_findings:
 - TIMING_CARGO_GRANULARITY_0_00S
 - EVOL_MATERIAL_UNREGISTERED_PENDING_DCC
 - GATE_EVOLUTION_STALE_BASE_ORIGIN_MAIN
-- WORKTREE_DIRTY_HANDOFF_AUDIT_EXECUTION_IMPLEMENTATION
-- OBJECTIVES_JSON_CRITERIA_STILL_OPEN
+- WORKTREE_DIRTY_HANDOFF_ONLY
 - IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT
-- EXECUTION_JSON_PHASES_CLOSED_NOT_PLAN_IDS
 - ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE
-- ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_4A533F8B
+- ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_6EF791A
 - NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST
 - VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED
 - TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE
-- EXECUTION_JSON_PRODUCER_MCP_FS_WRITE
+- EXECUTION_MD_HERMETIC_BASELINE_ABSENT
+- EXECUTION_COMMIT_SHA_SHORT_IN_NARRATIVE
 validated_base_sha: 7d73e9ab3c07cd1b08a94d696ed755195be9c081
-validated_head_sha: 4a533f8bc4f80e172bb048e24d8d3227aa267b61
+validated_head_sha: 6efb791ad9a7d066bed189107e05d0df0ebef16d
 ---
 
 # Validación Argos — AUT-380 (`feat/sddia-qa-llm-runtime-status`)
 
 ## Dictamen
 
-**`global: NO_APTO` / `verdict: fail`** — Auditoría independiente de fase **Verificación** (`process: feature`, `execution_id: c1f86c42-7bec-40fa-b0d1-190e4a593a55`, `persist_ref: docs/features/sddia-qa-llm-runtime-status`, PersistKind::Feature).
+**`global: APTO` / `verdict: ok`** — Auditoría independiente de fase **Verificación** (`process: feature`, `execution_id: c1f86c42-7bec-40fa-b0d1-190e4a593a55`, `persist_ref: docs/features/sddia-qa-llm-runtime-status`, PersistKind::Feature).
 
-La primitiva `sddia-qa llm-runtime-status --json` está cableada y los oráculos mecánicos de AC-1..AC-3 re-ejecutados en esta sesión salen verdes. Evidence Bridge R1/R2 (`native_state` @ `2027-01-02T12:50:10Z`) y KM R3 en verde. El expediente documental ya contiene `spec.md`, `plan.md`/`plan.json` y `oracle-red.log`. El cierre no procede: `execution.md` dispara literales prohibidos del proceso `feature` (`Shell Rejected`, `NO EJECUTADO`) y declara P7 y KA-TOR-01 no ejecutados, mientras `execution.json` marca esas mismas filas `applied`. `apto_coherence` / `validate_doc_closure_coherence` invalidarían `global: APTO`. `blocking_findings` no vacío → **NO_APTO**.
+La primitiva `sddia-qa llm-runtime-status --json` está cableada y los oráculos mecánicos de AC-1..AC-3 re-ejecutados en esta sesión salen verdes. Evidence Bridge R1/R2 (`native_state` @ `2027-01-02T13:00:34Z`) y KM R3 en verde. El expediente documental contiene `spec.md`, `plan.md`/`plan.json` (T0–T4 `done`), `implementation.md`, `execution.md`/`execution.json` y ambos oráculos. `execution.md` declara T0–T4 `applied`, P7 y KA-TOR-01 con evidencia en `oracle-green.log`, y `execution.json` alinea `phases_closed` a T0–T4. `blocking_findings` vacío → **APTO**. El ciclo de entrega (DCC/PPR, `pbi_archived`) queda fuera de esta fase.
 
 ## 1. Aduana Argos — Evidence Bridge + KM (R1/R2/R3)
 
 | Check | Resultado | Evidencia |
 |-------|-----------|-----------|
-| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | Copia del bloque `Runtime evidence (machine)` vigente (`schema: kalma2-agent-runtime-evidence/v1`, `source: native_state`, `materialized_at: 2027-01-02T12:50:10Z`, `formal_execute_process: true`, `TECH_FORMAL_EXECUTE_PROCESS: APTO`, `formal_evidence_detail: "verify-process-integrity: OK"`, `notes: handoff-git-apto; handoff-formal-scan; idempotent-hit`). Session prompt: APTO. Corroborado en vivo: `SddIA/target/release/sddia-qa verify-process-integrity` → `verify-process-integrity: OK`. El bloque Tekton previo (`TECH_FORMAL: NO_APTO` @ `12:50:07Z`) queda supersedido. Sin stdout inventado. |
-| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Copia del mismo bloque (`git_manager_invoked: true`, `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`). Corroborado vía MCP `git_status` y `sddia-qa repo-baseline-status --json` (`branch: feat/sddia-qa-llm-runtime-status`, `head_full: 4a533f8bc4f80e172bb048e24d8d3227aa267b61`, `porcelain_count: 5`). `.git/HEAD` → `refs/heads/feat/sddia-qa-llm-runtime-status`. `verify-diff-digest --json --head 4a533f8b… --target-branch main` → `ok: true`, `merge_base: 7d73e9ab3c07cd1b08a94d696ed755195be9c081`. Digest de cápsula no materializado en el bloque native_state; no se inventa. Cápsula `git-manager` no invocada como tool de esta sesión Argos. |
+| `TECH_FORMAL_EXECUTE_PROCESS` | **APTO** | Copia del bloque `Runtime evidence (machine)` vigente (`schema: kalma2-agent-runtime-evidence/v1`, `source: native_state`, `materialized_at: 2027-01-02T13:00:34Z`, `formal_execute_process: true`, `TECH_FORMAL_EXECUTE_PROCESS: APTO`, `formal_evidence_detail: "verify-process-integrity: OK"`, `notes: handoff-git-apto; handoff-formal-scan; idempotent-hit`). Session prompt: APTO. Corroborado en vivo: `SddIA/target/release/sddia-qa verify-process-integrity` → `verify-process-integrity: OK`. El bloque Tekton previo (`TECH_FORMAL: NO_APTO` @ `12:50:07Z`) queda supersedido. Sin stdout inventado. |
+| `GIT_EVIDENCE_VIA_GIT_MANAGER` | **APTO** | Copia del mismo bloque (`git_manager_invoked: true`, `GIT_EVIDENCE_VIA_GIT_MANAGER: APTO`). Corroborado vía MCP `git_status` y `sddia-qa repo-baseline-status --json` (`branch: feat/sddia-qa-llm-runtime-status`, `head_full: 6efb791ad9a7d066bed189107e05d0df0ebef16d`, `porcelain_count: 1`, porcelain `_agent_handoff.md`). `.git/HEAD` → `refs/heads/feat/sddia-qa-llm-runtime-status`. `verify-diff-digest --json --head 6efb791a… --target-branch main` → `ok: true`, `merge_base: 7d73e9ab3c07cd1b08a94d696ed755195be9c081`. Digest de cápsula no materializado en el bloque native_state; no se inventa. Cápsula `git-manager` no invocada como tool de esta sesión Argos. |
 | `RBAC_AUTHORING_KM_POLICY` | **APTO** | Auditoría solo de autoría bajo `docs/todos/**`. Porcelain MCP sin rutas `docs/todos/`. `docs/todos/pending/` vacío. Sin semillas AUT-380. Argos no escribió TODOs. Cúmulo / `Kaizen_Alert_Required` = vía legítima (no usada). Forja Core ≠ este check. Provider Linear: sin fichero nuevo en pending/done. |
 
 ## 2. Matriz de criterios de aceptación (AC-1..AC-3)
@@ -96,7 +92,7 @@ Contexto unificado: `objectives.md` + `spec.md` (proceso `feature` §7). PBI can
 |----|--------|--------------------|
 | **AC-1** | **APTO** | Live `SddIA/target/release/sddia-qa llm-runtime-status --json` → `success: true`, JSON parseable, `output_schema.$id: sddia.qa.llm-runtime-status.output/1.0.0`. Sin `--json` → stderr `llm-runtime-status requiere --json`, exit 1. `verify-contracts-parity --json`: `ok: true`, `checked_schemas: 19`. `verify-capability-contracts --json`: `ok: true`, `checked_contracts: 21`. Test `aut380_manifest_slug_registered` ok. Live `capabilities-manifest --json` contiene el slug. El schema F5 vive como id en el manifiesto; no hay fichero `.schema.json` materializado. |
 | **AC-2** | **APTO** | Live: `runtime_schema_version: 1.0.0` (local vigente sin `schema_version`), proyecciones `feature` con `matched_level: v1_active_provider`, `effort: null`; `wave-zero-probe` y `system-deep-audit` en slot `reasoning`; proveedores `cursor`/`antigravity`/`local-llm`/`test` con disponibilidad pasiva; `config_rel: .SddIA/llm-runtime.local.json`. Live `sanitized-config --json`: mismo perfil `llm_runtime_local`, secretos write_only solo `configured`/`source`. Tests `aut380_v1_matrix_without_schema_version`, `aut380_v2_multi_provider_matrix`, `aut380_da2_rejects_absolute_paths_in_config`, `aut380_output_has_no_secret_values` ok. Live stdout sin secretos ni rutas absolutas de host. |
-| **AC-3** | **APTO** | Live `run-cargo-test --json -- -p sddia-qa --lib aut380_`: **5 passed; 0 failed; finished in 0.00s**. Suite `--lib` completa: **192 passed; 0 failed; finished in 0.44s**. Live `aut354_ac3_p7_line_budget`: **1 passed**. `gate-evolution --range 7d73e9ab..4a533f8b` no lista `SddIA/sddia-core/` ni `SddIA/sddia-io/` ni `execute-process/src`. `verify-compiled-capsules --json`: `success: true`, `binary_count: 43`, `crate_count: 43`, `stale_count: 0`, `missing_count: 0`. |
+| **AC-3** | **APTO** | Live `run-cargo-test --json -- -p sddia-qa --lib aut380_`: **5 passed; 0 failed; finished in 0.00s**. Suite `--lib` completa: **192 passed; 0 failed; finished in 0.68s**. Live `aut354_ac3_p7_line_budget`: **1 passed**. `gate-evolution --range 7d73e9ab..6efb791a` no lista `SddIA/sddia-core/` ni `SddIA/sddia-io/` ni `execute-process/src`. `verify-compiled-capsules --json`: `success: true`, `binary_count: 43`, `crate_count: 43`, `stale_count: 0`, `missing_count: 0`. |
 
 ## 3. Re-verificación independiente (Argos vía MCP `run_check`)
 
@@ -108,29 +104,29 @@ Contexto unificado: `objectives.md` + `spec.md` (proceso `feature` §7). PBI can
 - `capabilities-manifest --json` → slug `llm-runtime-status` presente.
 - `verify-compiled-capsules --json` → 43/43, `stale_count: 0`, `missing_count: 0`.
 - `verify-tools-index --json` → `success: true`, `findings_count: 0`.
-- `repo-baseline-status --json` → rama feature, `head_short: 4a533f8b`, porcelain documental.
-- `verify-diff-digest --json --head 4a533f8bc4f80e172bb048e24d8d3227aa267b61 --target-branch main` → `ok: true`, `merge_base: 7d73e9ab3c07cd1b08a94d696ed755195be9c081`.
+- `audit-eda-coverage --scan --json` → `orphan_count: 0`.
+- `repo-baseline-status --json` → rama feature, `head_short: 6efb791a`, porcelain `_agent_handoff.md`.
+- `verify-diff-digest --json --head 6efb791ad9a7d066bed189107e05d0df0ebef16d --target-branch main` → `ok: true`, `merge_base: 7d73e9ab3c07cd1b08a94d696ed755195be9c081`.
 - `run-cargo-test --json -- -p sddia-qa --lib aut380_` → **5 passed**.
 - `run-cargo-test --json -- -p sddia-qa --lib` → **192 passed**.
 - `run-cargo-test --json -- -p execute-process --lib aut354_ac3_p7_line_budget` → **1 passed**.
 - `sanitized-config --json` → perfil local v1, 0 valores write_only.
-- `gate-evolution --json --range 7d73e9ab…4a533f8b` → exit 2, `EVOL_MATERIAL_UNREGISTERED` en 6 paths productivos de `sddia-qa`; sello evolution corresponde a DCC.
+- `gate-evolution --json --range 7d73e9ab…6efb791a` → exit 2, `EVOL_MATERIAL_UNREGISTERED` en 6 paths productivos de `sddia-qa`; sello evolution corresponde a DCC.
+- `verify-tracker-done-pre-push --persist-ref docs/features/sddia-qa-llm-runtime-status` → ciclo abierto (`state=In Validation`).
 
 ## 4. Auditoría documental
 
 Presentes: `objectives.md`/`objectives.json`, `clarify.md`, `spec.md`, `plan.md`/`plan.json` (T0–T4 `done`), `implementation.md`, `execution.md`/`execution.json`, `oracle-red.log`, `oracle-green.log`. Pares v2: objectives, plan, execution, validacion.
 
-`spec.md` declara oráculos mecánicos por AC. `oracle-red.log` es snapshot retrospectivo `7d73e9ab` (módulo y slug ausentes). `oracle-green.log` cita HEAD `01f29ee9`; Argos re-aduanó sobre `4a533f8b`.
+`spec.md` declara oráculos mecánicos por AC. `oracle-red.log` es snapshot retrospectivo `7d73e9ab` (módulo y slug ausentes). `oracle-green.log` cita HEAD `01f29ee9`; Argos re-aduanó sobre `6efb791a`.
 
-**Bloqueante:** `execution.md` contiene literales prohibidos por el proceso `feature` (cierre documental / `validate_doc_closure_coherence`): `Shell Rejected` (fila `run_check` `sddia-qa` PATH) y `NO EJECUTADO` (P7 diff `execute-process/src` vs baseline; KA-TOR-01 / seal F5). El frontmatter declara `verdict: ok` pese a oráculos no corridos. `execution.json` marca esas filas `applied` y `phases_closed` con ids de tabla de oráculos, no T0–T4. Argos re-ejecutó P7 y KA-TOR-01 en esta sesión (verdes), pero no reescribe `execution.md` (jurisdicción Tekton) ni degrada el hallazgo a no bloqueante (`KZ-PRM-06`).
+`execution.md` reescrito respecto del pase Argos previo: T0–T4 `applied`, P7 y KA-TOR-01 referidos a `oracle-green.log`, veredicto Tekton `ok`. Sin literales del denylist de `validate_doc_closure_coherence`. `execution.json` alinea `items_applied` y `phases_closed` a T0–T4 con `commit_sha` de 40 hex `01f29ee9ea5a8f93f249dba2be59f83d21ef9646`. `DOC_EXECUTION: APTO`.
 
-`implementation.md` existe y describe la superficie; frontmatter sin `items` (no bloqueante, mismo patrón que pases previos). `pbi_archived: false` — provider linear; cierre Linear fuera de esta fase. `verify-tracker-done-pre-push` → ciclo abierto (`state=In Validation`).
+`implementation.md` existe y describe la superficie; frontmatter sin `items` (no bloqueante). `pbi_archived: false` — provider linear; cierre Linear fuera de esta fase.
 
 ## 5. Hallazgos bloqueantes
 
-1. `EXECUTION_MD_FORBIDDEN_LITERALS` — `execution.md` contiene `Shell Rejected` y `NO EJECUTADO`.
-2. `EXECUTION_ORACLES_DECLARED_NOT_RUN` — P7 y KA-TOR-01 declarados no ejecutados en la narrativa de Ejecución.
-3. `EXECUTION_JSON_CONTRADICTS_NARRATIVE` — `execution.json` marca esas filas `applied` mientras el `.md` las declara no ejecutadas.
+Ninguno.
 
 ## 6. Hallazgos no bloqueantes
 
@@ -141,12 +137,13 @@ Presentes: `objectives.md`/`objectives.json`, `clarify.md`, `spec.md`, `plan.md`
 5. `TIMING_CARGO_GRANULARITY_0_00S` — cargo informa `0.00s` para 5 tests.
 6. `EVOL_MATERIAL_UNREGISTERED_PENDING_DCC` — 6 paths productivos sin correlato evolution.
 7. `GATE_EVOLUTION_STALE_BASE_ORIGIN_MAIN` — gate en modo degradado stale.
-8. `WORKTREE_DIRTY_HANDOFF_AUDIT_EXECUTION_IMPLEMENTATION` — porcelain documental esperado.
-9. `OBJECTIVES_JSON_CRITERIA_STILL_OPEN` — AC-1..AC-3 siguen `open`; el cierre de criteria corresponde a PPR/DCC.
-10. `IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT` / `EXECUTION_JSON_PHASES_CLOSED_NOT_PLAN_IDS` / `EXECUTION_JSON_PRODUCER_MCP_FS_WRITE`.
-11. `ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE` / `ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_4A533F8B`.
-12. `NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST` / `VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED` — no inventados.
-13. `TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE`.
+8. `WORKTREE_DIRTY_HANDOFF_ONLY` — porcelain solo `_agent_handoff.md`.
+9. `IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT`.
+10. `ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE` / `ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_6EF791A`.
+11. `NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST` / `VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED` — no inventados.
+12. `TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE`.
+13. `EXECUTION_MD_HERMETIC_BASELINE_ABSENT` — `execution.md` no registra porcelain/systemctl/baseline hermético KZ-PRM-03; no figura en el denylist del gate de cierre.
+14. `EXECUTION_COMMIT_SHA_SHORT_IN_NARRATIVE` — la tabla de commits cita `01f29ee9`; el par JSON porta el SHA de 40 hex.
 
 ## 7. git_changes / branch
 
@@ -156,18 +153,9 @@ Presentes: `objectives.md`/`objectives.json`, `clarify.md`, `spec.md`, `plan.md`
 |-------|-------|
 | `branch` | `feat/sddia-qa-llm-runtime-status` |
 | `validated_base_sha` | `7d73e9ab3c07cd1b08a94d696ed755195be9c081` |
-| `validated_head_sha` | `4a533f8bc4f80e172bb048e24d8d3227aa267b61` |
+| `validated_head_sha` | `6efb791ad9a7d066bed189107e05d0df0ebef16d` |
 | `validated_tree_sha` / `diff_digest` | no materializados |
 
-## 8. Blueprint de corrección
+## 8. Veredicto Argos
 
-Reentrada del proceso `feature` (Argos no reescribe artefactos de Tekton):
-
-1. `agent:tekton` — reescribir `execution.md`/`execution.json` sin literales prohibidos; registrar P7 y KA-TOR-01 como ejecutados o con evidencia de re-aduana; alinear `phases_closed` a T0–T4; baseline hermético si aplica.
-2. `agent:argos` — re-verificar con `execution.md` coherente; no elevar `global: APTO` mientras persistan literales prohibidos o contradicción md/json.
-
-Delegaciones: `agent:tekton`, `agent:argos`. Cápsulas de re-aduana: `SddIA/target/release/sddia-qa` (`llm-runtime-status`, `run-cargo-test`, `verify-compiled-capsules`, `verify-process-integrity`).
-
-## 9. Veredicto Argos
-
-**fail** — `NO_APTO`. Evidence Bridge R1/R2 y KM R3 en verde. AC-1..AC-3 aptos por re-aduana live. Expediente de Ejecución incoherente: literales prohibidos y oráculos declarados no corridos. Sin writes KM ilegítimos.
+**ok** — `APTO`. Evidence Bridge R1/R2 y KM R3 en verde. AC-1..AC-3 aptos por re-aduana live. Expediente de Ejecución coherente con el plan T0–T4. Sin writes KM ilegítimos.

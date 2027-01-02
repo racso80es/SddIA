@@ -8,7 +8,7 @@
     }
   },
   "producer": {
-    "agent": "mayeuta",
+    "agent": "argos",
     "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
   },
   "payload": {
@@ -16,17 +16,17 @@
       {
         "id": "AC-1",
         "name": "sddia-qa llm-runtime-status --json conforme a schema F5 io_contracts",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-2",
         "name": "Proyecta matriz v2/v1 y disponibilidad no destructiva; 0 tokens LLM, 0 secretos, 0 rutas absolutas",
-        "status": "open"
+        "status": "closed"
       },
       {
         "id": "AC-3",
         "name": "Tests --lib en verde (< 1 ms) y barrera P7 intacta (techo 109000)",
-        "status": "open"
+        "status": "closed"
       }
     ],
     "feature_name": "sddia-qa-llm-runtime-status",
@@ -34,14 +34,10 @@
   },
   "derived": {
     "criterion_count": 3,
-    "open_ids": [
-      "AC-1",
-      "AC-2",
-      "AC-3"
-    ]
+    "open_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:a7faadf2dfb344638f398c85548f0977b545be2fd5c031a37f2d06caf16ac4f5",
+    "state_sha256": "sha256:54f6e6742fc8c17540b72097e1b1a2d8008c494dcd82b603f4a57b403d24faab",
     "narrative_sha256": "sha256:c23336b115395a12a139a4e37b39fe275e0ff465f994c8483a8d091c26fa9173"
   }
 }

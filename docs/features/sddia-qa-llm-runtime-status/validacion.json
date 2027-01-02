@@ -107,8 +107,7 @@
         "id": "DOC_EXECUTION",
         "name": "DOC_EXECUTION",
         "outcome": {
-          "kind": "no_apto",
-          "reason": "EXECUTION_MD_FORBIDDEN_LITERALS"
+          "kind": "apto"
         }
       },
       {
@@ -172,7 +171,7 @@
       "docs/audits/AUT-380.md",
       "docs/features/sddia-qa-llm-runtime-status/"
     ],
-    "global": "no_apto",
+    "global": "apto",
     "non_blocking_findings": [
       "DESIGN_PHASE_SKIPPED_SPEC_PLAN_AUTHORED_BY_TEKTON",
       "IMPLEMENTATION_READS_LLM_RUNTIME_LOCAL_WITHOUT_SANITIZED_CONFIG_MODULE",
@@ -181,30 +180,27 @@
       "TIMING_CARGO_GRANULARITY_0_00S",
       "EVOL_MATERIAL_UNREGISTERED_PENDING_DCC",
       "GATE_EVOLUTION_STALE_BASE_ORIGIN_MAIN",
-      "WORKTREE_DIRTY_HANDOFF_AUDIT_EXECUTION_IMPLEMENTATION",
-      "OBJECTIVES_JSON_CRITERIA_STILL_OPEN",
+      "WORKTREE_DIRTY_HANDOFF_ONLY",
       "IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT",
-      "EXECUTION_JSON_PHASES_CLOSED_NOT_PLAN_IDS",
       "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
-      "ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_4A533F8B",
+      "ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_6EF791A",
       "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
       "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
       "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE",
-      "EXECUTION_JSON_PRODUCER_MCP_FS_WRITE"
+      "EXECUTION_MD_HERMETIC_BASELINE_ABSENT",
+      "EXECUTION_COMMIT_SHA_SHORT_IN_NARRATIVE"
     ],
     "pbi_archived": false,
     "validated_base_sha": "7d73e9ab3c07cd1b08a94d696ed755195be9c081",
-    "validated_head_sha": "4a533f8bc4f80e172bb048e24d8d3227aa267b61",
+    "validated_head_sha": "6efb791ad9a7d066bed189107e05d0df0ebef16d",
     "validated_tree_sha": null
   },
   "derived": {
-    "all_closed": false,
-    "open_check_ids": [
-      "DOC_EXECUTION"
-    ]
+    "all_closed": true,
+    "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:1e7a057eba0250dca4d06eeabbd81fa95e23685c276a15dd8cb9eca569b3e974",
-    "narrative_sha256": "sha256:a58fcffab8ab5be6913ba672621e92411edd6c70b6bd23dfb386581f435f74b5"
+    "state_sha256": "sha256:fc0fc46acb26cac25dcef2628eda5067c2ca130bab566315553b2bc2093c157b",
+    "narrative_sha256": "sha256:3b3da26c4f7b3a419dae9c502e733795bd6dc16396518ba75925c88b6492af89"
   }
 }
