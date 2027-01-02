@@ -1,0 +1,31 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-386/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "agent:tekton",
+    "execution_id": "f633d27f-f692-4363-a834-05055114b963"
+  },
+  "payload": {
+    "feature_name": "aut-386",
+    "phases_closed": ["L0", "L1", "L2", "L3", "L4", "L5"],
+    "items_applied": [
+      {"id": "item-L0", "task_id": "L0", "status": "verified", "commit_sha": "89dd4df3"},
+      {"id": "item-L1", "task_id": "L1", "status": "verified", "commit_sha": "89dd4df3"},
+      {"id": "item-L2", "task_id": "L2", "status": "verified", "commit_sha": "89dd4df3"},
+      {"id": "item-L3", "task_id": "L3", "status": "verified", "commit_sha": "89dd4df3"},
+      {"id": "item-L4", "task_id": "L4", "status": "verified", "commit_sha": "89dd4df3"},
+      {"id": "item-L5", "task_id": "L5", "status": "applied", "commit_sha": null}
+    ],
+    "verdict": "ok"
+  },
+  "derived": {
+    "applied_count": 6,
+    "blocked_ids": []
+  }
+}

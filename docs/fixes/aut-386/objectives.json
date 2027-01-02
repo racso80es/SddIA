@@ -1,0 +1,48 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/fixes/aut-386/objectives",
+    "kind": {
+      "id": "objectives",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mcp:fs_write",
+    "execution_id": "mcp-workspace-server"
+  },
+  "payload": {
+    "criteria": [
+      {
+        "id": "AC-1",
+        "name": "añadir `\"friction_id\"` a `CODE_KEYS` en `SddIA/sddia-io/src/execution_telemetry_build.rs` (`L9-L16`) priorizando el identificador estructurado emitido por orige",
+        "status": "closed"
+      },
+      {
+        "id": "AC-2",
+        "name": "sustituir `starts_with` + slicing en `strip_initial_bullet` (`SddIA/sddia-io/src/execution_telemetry_contracts.rs:L250-L258`) por `strip_prefix` para eliminar `",
+        "status": "closed"
+      },
+      {
+        "id": "AC-3",
+        "name": "añadir tests `--lib` en `sddia-io` cubriendo prioridad de `friction_id` estructurado en `CODE_KEYS`, respaldo textual de la familia `NarrativeIntegrityMismatch`",
+        "status": "closed"
+      },
+      {
+        "id": "AC-4",
+        "name": "`0` LOC añadidas en `SddIA/engine/execute-process/src/`, alcance acotado a `SddIA/sddia-io/` y `SddIA/engine/execute-process/tests/aut383_ppr_attestation_order.",
+        "status": "closed"
+      }
+    ],
+    "feature_name": "aut-386",
+    "process": "bug-fix"
+  },
+  "derived": {
+    "criterion_count": 4,
+    "open_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:a2ae6c05e1d5a8427f98379fc196f11e238072b18525d77359215f477094e4f3",
+    "narrative_sha256": "sha256:8266446446c356cc6751b921a9fe066dc906f0181d13b0ceff6a787ba25a8cfa"
+  }
+}
