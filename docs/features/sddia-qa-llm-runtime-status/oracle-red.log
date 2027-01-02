@@ -1,0 +1,17 @@
+KIND: RETROSPECTIVE_BASELINE_SNAPSHOT_7d73e9ab
+LIMITATION: no live cargo build at baseline; read-only git show + module absence proof
+BASE_REF: 7d73e9ab3c07cd1b08a94d696ed755195be9c081
+
+git cat-file -e 7d73e9ab:SddIA/tools/sddia-qa/src/llm_runtime_status.rs
+exit_code: 128
+
+grep llm-runtime-status @ 7d73e9ab capabilities_manifest.rs (git show):
+llm-runtime-status present: False
+
+grep llm-runtime-status @ 7d73e9ab main.rs (git show):
+llm-runtime-status present: False
+
+sddia-aduana llm_runtime_resolver @ 7d73e9ab:
+present: True (AUT-378 dependency satisfied at baseline 7d73e9ab)
+
+execute-process/src LOC budget anchor (mission): 107856 / 109000 at main @ 7d73e9ab (P7 techo intacto en implementación 01f29ee9)

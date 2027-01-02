@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/sddia-qa-llm-runtime-status/plan",
+    "kind": {
+      "id": "plan",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
+  },
+  "payload": {
+    "feature_name": "sddia-qa-llm-runtime-status",
+    "phases": [
+      {
+        "delegates_to": [
+          "agent:tekton",
+          "skill:filesystem-manager"
+        ],
+        "id": "T0",
+        "intent": "Snapshot git show 7d73e9ab: ausencia llm_runtime_status.rs y slug",
+        "name": "Ola 0 oraculos en rojo",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "agent:tekton",
+          "skill:filesystem-manager"
+        ],
+        "id": "T1",
+        "intent": "Modulo RO + resolver sddia-aduana + DA-2",
+        "name": "Implementacion llm_runtime_status",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "agent:tekton",
+          "skill:filesystem-manager"
+        ],
+        "id": "T2",
+        "intent": "main lib Cargo capabilities_manifest io_contract",
+        "name": "Wire CLI y F5",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "agent:tekton",
+          "skill:shell-executor"
+        ],
+        "id": "T3",
+        "intent": "v1 v2 DA-2 secretos manifiesto",
+        "name": "Tests aut380_* --lib",
+        "status": "done"
+      },
+      {
+        "delegates_to": [
+          "agent:tekton",
+          "skill:shell-executor",
+          "action:execute-process"
+        ],
+        "id": "T4",
+        "intent": "build sddia-qa seal F5 43/43 verify-compiled-capsules",
+        "name": "Sellado KA-TOR-01",
+        "status": "done"
+      }
+    ]
+  },
+  "derived": {
+    "open_phase_ids": [],
+    "phase_count": 5
+  },
+  "integrity": {
+    "state_sha256": "sha256:9f08c1b0b3caa5030d9085c523f6b429c9535674cbf712176c161b7596206955",
+    "narrative_sha256": "sha256:9f1400f1a1853f75f03f4fc5b73fe67d62c747ee72fb81492d3c1d03c099e269"
+  }
+}

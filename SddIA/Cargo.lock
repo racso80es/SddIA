@@ -5545,6 +5545,7 @@ dependencies = [
  "execute-process",
  "jsonschema",
  "regex",
+ "sddia-aduana",
  "sddia-audit-contracts",
  "sddia-core",
  "sddia-eda-catalog",

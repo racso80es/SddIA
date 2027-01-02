@@ -1,0 +1,211 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/sddia-qa-llm-runtime-status/validacion",
+    "kind": {
+      "id": "validacion",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "argos",
+    "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
+  },
+  "payload": {
+    "branch": "feat/sddia-qa-llm-runtime-status",
+    "checks": [
+      {
+        "evidence": [],
+        "id": "TECH_FORMAL_EXECUTE_PROCESS",
+        "name": "TECH_FORMAL_EXECUTE_PROCESS",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "name": "GIT_EVIDENCE_VIA_GIT_MANAGER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "RBAC_AUTHORING_KM_POLICY",
+        "name": "RBAC_AUTHORING_KM_POLICY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-1",
+        "name": "sddia-qa llm-runtime-status --json conforme a schema F5 io_contracts",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-2",
+        "name": "Proyecta matriz v2/v1 y disponibilidad no destructiva; 0 tokens LLM, 0 secretos, 0 rutas absolutas",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "AC-3",
+        "name": "Tests --lib en verde (< 1 ms) y barrera P7 intacta (techo 109000)",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_OBJECTIVES",
+        "name": "DOC_OBJECTIVES",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_CLARIFY",
+        "name": "DOC_CLARIFY",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_SPEC",
+        "name": "DOC_SPEC",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_PLAN",
+        "name": "DOC_PLAN",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_IMPLEMENTATION",
+        "name": "DOC_IMPLEMENTATION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_EXECUTION",
+        "name": "DOC_EXECUTION",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_RED_FILE",
+        "name": "DOC_ORACLE_RED_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "DOC_ORACLE_GREEN_FILE",
+        "name": "DOC_ORACLE_GREEN_FILE",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "KA_TOR_01",
+        "name": "KA_TOR_01",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "P7_BARRIER",
+        "name": "P7_BARRIER",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "PERSIST_V2_EPOCH",
+        "name": "PERSIST_V2_EPOCH",
+        "outcome": {
+          "kind": "apto"
+        }
+      },
+      {
+        "evidence": [],
+        "id": "BRANCH_WORKTREE_ALIGN",
+        "name": "BRANCH_WORKTREE_ALIGN",
+        "outcome": {
+          "kind": "apto"
+        }
+      }
+    ],
+    "diff_digest": "sha256:ab41349bc50d04f13a8e132dfcb3fc86a4d9f287ca74754d5d9e5a5da58bf36b",
+    "feature_name": "sddia-qa-llm-runtime-status",
+    "git_changes": [
+      "SddIA/Cargo.lock",
+      "SddIA/tools/sddia-qa/Cargo.toml",
+      "SddIA/tools/sddia-qa/src/capabilities_manifest.rs",
+      "SddIA/tools/sddia-qa/src/lib.rs",
+      "SddIA/tools/sddia-qa/src/llm_runtime_status.rs",
+      "SddIA/tools/sddia-qa/src/main.rs",
+      "docs/audits/AUT-380.md",
+      "docs/features/sddia-qa-llm-runtime-status/"
+    ],
+    "global": "apto",
+    "non_blocking_findings": [
+      "DESIGN_PHASE_SKIPPED_SPEC_PLAN_AUTHORED_BY_TEKTON",
+      "IMPLEMENTATION_READS_LLM_RUNTIME_LOCAL_WITHOUT_SANITIZED_CONFIG_MODULE",
+      "F5_SCHEMA_ID_REGISTERED_WITHOUT_JSONSCHEMA_FILE",
+      "AC1_INVOCATION_WITHOUT_SDDIA_ALLOW_STALE_RUNTIME_ENV",
+      "TIMING_CARGO_GRANULARITY_0_00S",
+      "EVOL_MATERIAL_UNREGISTERED_PENDING_DCC",
+      "GATE_EVOLUTION_STALE_BASE_ORIGIN_MAIN",
+      "WORKTREE_DIRTY_HANDOFF_ONLY",
+      "IMPLEMENTATION_FRONTMATTER_ITEMS_ABSENT",
+      "ORACLE_RED_RETROSPECTIVE_NOT_LIVE_CAPTURE",
+      "ORACLE_GREEN_HEAD_01F29EE9_SUPERSEDED_BY_6EF791A",
+      "NATIVE_STATE_BLOCK_LACKS_GIT_EVIDENCE_DIGEST",
+      "VALIDATED_TREE_SHA_AND_DIFF_DIGEST_NOT_MATERIALIZED",
+      "TEKTON_MACHINE_BLOCK_TECH_FORMAL_SUPERSEDED_BY_NATIVE_STATE",
+      "EXECUTION_MD_HERMETIC_BASELINE_ABSENT",
+      "EXECUTION_COMMIT_SHA_SHORT_IN_NARRATIVE"
+    ],
+    "pbi_archived": false,
+    "validated_base_sha": "7d73e9ab3c07cd1b08a94d696ed755195be9c081",
+    "validated_head_sha": "9ad11dc44ce5cabf3a4afe0a3ad4d0be448ad7cd",
+    "validated_tree_sha": "a32508d1031a59a4bdd1606ecdc670351447c3ec"
+  },
+  "derived": {
+    "all_closed": true,
+    "open_check_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:4157aba3a211335d0ee9e37c1bf7ffc20005d91435ceeed757d33c4a9ef44f27",
+    "narrative_sha256": "sha256:3b3da26c4f7b3a419dae9c502e733795bd6dc16396518ba75925c88b6492af89"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:4157aba3a211335d0ee9e37c1bf7ffc20005d91435ceeed757d33c4a9ef44f27",
+    "sealed_at": "2027-01-02T13:04:11Z",
+    "sealer": "delivery-close"
+  }
+}

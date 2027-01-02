@@ -1,0 +1,64 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/sddia-qa-llm-runtime-status/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "tekton",
+    "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
+  },
+  "payload": {
+    "feature_name": "sddia-qa-llm-runtime-status",
+    "items_applied": [
+      {
+        "commit_sha": "01f29ee9ea5a8f93f249dba2be59f83d21ef9646",
+        "id": "item-T0",
+        "status": "applied",
+        "task_id": "T0"
+      },
+      {
+        "commit_sha": "01f29ee9ea5a8f93f249dba2be59f83d21ef9646",
+        "id": "item-T1",
+        "status": "applied",
+        "task_id": "T1"
+      },
+      {
+        "commit_sha": "01f29ee9ea5a8f93f249dba2be59f83d21ef9646",
+        "id": "item-T2",
+        "status": "applied",
+        "task_id": "T2"
+      },
+      {
+        "commit_sha": "01f29ee9ea5a8f93f249dba2be59f83d21ef9646",
+        "id": "item-T3",
+        "status": "applied",
+        "task_id": "T3"
+      },
+      {
+        "commit_sha": "01f29ee9ea5a8f93f249dba2be59f83d21ef9646",
+        "id": "item-T4",
+        "status": "applied",
+        "task_id": "T4"
+      }
+    ],
+    "phases_closed": [
+      "T0",
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ]
+  },
+  "derived": {
+    "applied_count": 5,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:debba1c580cf622630aa486145076e9ba93a0bbff8fd709dfecd70a7d3267897",
+    "narrative_sha256": "sha256:ebe04245e7623d1e9554d40e74f96e202967e5f7952123a4fb54399aea440f5e"
+  }
+}
