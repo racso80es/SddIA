@@ -167,7 +167,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:5c4270abad3f41b6bafbd753b176ed92b8b0be20638ea80c998c08391fe090cc",
     "feature_name": "aut-385",
     "git_changes": [
       "SddIA/tools/sw-cycle-persist/src/capsule_ops.rs",
@@ -193,15 +193,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "aacd9cdb015cd5aa5b79269705eb321a156edb97",
-    "validated_head_sha": "2cd8b8110f9543fa56eccf835bd7d3e8de71cb41",
-    "validated_tree_sha": null
+    "validated_head_sha": "e83e07aeb620566dc79ffbd957ed0d1ff1059c16",
+    "validated_tree_sha": "236e0571cd093a3b6c858b11dd723ee5c732f068"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:dbe7c751194186f75cfcce3a71bcbc78cbe71cea70f9cdd0639ccaa8905458c3",
+    "state_sha256": "sha256:172aa0a7b0487436be34be19aa3b6c737e22d0ab683cf2fd6c54db3a8524574a",
     "narrative_sha256": "sha256:7cdef93a464a0fd8d2f17be21815e20f9b38d1215293cb52d24001d8a18221a6"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:172aa0a7b0487436be34be19aa3b6c737e22d0ab683cf2fd6c54db3a8524574a",
+    "sealed_at": "2027-01-02T16:53:08Z",
+    "sealer": "delivery-close"
   }
 }
