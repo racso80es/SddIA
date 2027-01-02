@@ -62,10 +62,10 @@ Fuera:
 
 | id | nombre | estado |
 |----|--------|--------|
-| AC-1 | Resolver 5 niveles en sddia-aduana, schema 2.0.0, v1, deep_audit, effort y cuota fail_closed/fallback | open |
-| AC-2 | Antigravity headless solo con command; model+effort; test aut362 intacto; usage preservado | open |
-| AC-3 | Purga fallbacks silenciosos cursor en capa generica; L93 y L22 saneados; script cursor intacto | open |
-| AC-4 | example.json 2.0.0 generico; P7 intacta; 0 crates/deps nuevas; 0 slugs comerciales en Rust | open |
+| AC-1 | Resolver 5 niveles en sddia-aduana, schema 2.0.0, v1, deep_audit, effort y cuota fail_closed/fallback | closed |
+| AC-2 | Antigravity headless solo con command; model+effort; test aut362 intacto; usage preservado | closed |
+| AC-3 | Purga fallbacks silenciosos cursor en capa generica; L93 y L22 saneados; script cursor intacto | closed |
+| AC-4 | example.json 2.0.0 generico; P7 intacta; 0 crates/deps nuevas; 0 slugs comerciales en Rust | closed |
 
 ## Criterios de aceptación
 
