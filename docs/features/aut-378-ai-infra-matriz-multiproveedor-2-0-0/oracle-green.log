@@ -1,45 +1,50 @@
-AUT-378 implementacion local — oracle-green
+AUT-378 fix tests --lib + oraculo autorizado — oracle-green
 EXEC: fbc1a690-1f20-4d88-a0e9-3f7168cc7e74
 branch: feat/aut-378-ai-infra-matriz-multiproveedor-2-0-0
-baseline_head: 33425099
+parent_head: e2e22ea5
 
 PASO 0 (sddia-qa sellado)
-  runtime-concurrency-status: safe_to_mutate=true mutating_active=[] stale_guard_ok
-  repo-baseline-status: porcelain_count=2 (pre) stash@{0} ecc8dcdf
-  capabilities-manifest: compiled_capsules count=43
-  verify-compiled-capsules (pre): 43/43 stale_count=0 missing_count=0 success=true
-  verify-tools-index: findings_count=0
-  verify-contracts-parity: ok=true
+  runtime-concurrency-status: safe_to_mutate=true debug_target_active=[] mutating_active=[]
+  repo-baseline-status (pre): head_short=e2e22ea5 porcelain_count=5
+  capabilities-manifest: compiled_capsules slug count=43
+  git-manager commit schema: operation_payload_json.files[] (staging explicito)
 
-PASO 1 — cambios nucleares
-  nuevo: SddIA/engine/sddia-aduana/src/engine/llm_runtime_resolver.rs (+13 vacunas aut378_* en --lib)
-  cableado: SddIA/engine/execute-process/src/engine/agent_runtime.rs (matriz 2.0.0, effort, cuota 1-hop, D-SWITCH)
-  purga cursor silencioso: agent_runtime.rs (factory/lab-reentry/persist-conflict/enrich), llm_interaction_audit.rs
-  saneado: bounded_agent_memory.rs L93, kalma2-interact.md L22, instance.llm_runtime_example 2.0.0
-  integracion: SddIA/engine/execute-process/tests/aut378_llm_runtime.rs (8 vacunas aut378_*)
-  spec.md: 0 literales instance path efimeros (DA-2)
+PASO 1 — saneamiento vacunas aut378_*
+  Mutex entorno: env_lock() -> engine::eda_port::test_lab::ParallelLabGuard (aut362_* / no_auto_failover_*)
+  traslado: tests/aut378_llm_runtime.rs eliminado; 8 tests en agent_runtime.rs #[cfg(test)] --lib
+  aut378_quota_timeout_does_not_fallback: sleep 3 (SDDIA_AGENT_RUNTIME_TIMEOUT_SECS=1 bajo mutex); 0 tail -f
+  alcance: 0 cambios sddia-aduana / aut383 / core / io / handlers / Cargo.toml execute-process
 
-PASO 2 — tests (rc)
-  cargo test -p sddia-aduana --lib aut378_: ADUANA_RC=0 (13 passed)
-  cargo test -p execute-process --test aut378_llm_runtime: EXECPROC_IT_RC=0 (8 passed)
-  cargo test -p execute-process --lib no_auto_failover_on_quota_timeout_or_unavailable_and_mock_injection: ok
-  cargo test -p execute-process --lib aut362_: ok (5 tests)
-  cargo test -p execute-process --lib switch_llm_provider: ok (2 tests)
-  cargo test -p execute-process --lib aut354_ac3_p7_line_budget: ok
+PASO 2 — tests --lib execute-process (sin filtro)
+  cargo test -p execute-process --lib: EXECPROC_LIB_RC=0
+  test result: 1370 passed; 0 failed; 1 ignored
+  aut378_*: 8/8 passed
+  aut354_ac3_p7_line_budget: passed
+  aut362_*: passed (5)
+  no_auto_failover_on_quota_timeout_or_unavailable_and_mock_injection: passed
+  switch_llm_provider_*: passed
 
-PASO 2 — blast radius stale (post-codigo): execute-process, sddia-invoke, sddia-qa
-  cargo build -p sddia-aduana -p execute-process -p sddia-invoke -p sddia-qa (debug+release)
+PASO 2 — blast radius stale (post-codigo)
+  verify-compiled-capsules stale: execute-process, sddia-qa
+  cargo build -p execute-process -p sddia-qa (debug+release): BUILD_RELEASE_RC=0
 
-PASO 2 — resellado F5 (43 nombres manifest, write_genome=false write_witness=true)
+PASO 2 — resellado F5 (43 slugs manifest, write_genome=false write_witness=true)
   execute-process --seal-capsules release: SEAL_RELEASE_RC=0
   execute-process --seal-capsules debug profile=debug: SEAL_DEBUG_RC=0
 
 KA-TOR-01 (post-sellado)
-  binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true
+  binary_count=43 crate_count=43 stale_count=0 missing_count=0 success=true (profiles release+debug)
   verify-tools-index: findings_count=0
   verify-contracts-parity: ok=true
 
+PASO 2 — oraculo autorizado sddia-qa run-cargo-test --json (KZ-PRM-01 AC-1)
+  sddia-aduana --lib aut378_: ORACLE_ADUANA_RC=0 ok=true exit_code=0 — 13 passed; 0 failed; 0 ignored
+  execute-process --lib aut378_: ORACLE_EXECPROC_RC=0 ok=true exit_code=0 — 8 passed; 0 failed; 0 ignored
+  execute-process --lib aut354_ac3_p7_line_budget: ORACLE_P7_RC=0 ok=true exit_code=0 — 1 passed; 0 failed; 0 ignored
+
+sddia-aduana --lib full (sin cambio crate en este fix): 135/0/0 previo estable
+
 P7 execute-process/src+Cargo.toml
-  antes: 107489
-  despues: 107660
-  libres: 1340 (techo 109000)
+  antes: 107660
+  despues: 107918
+  libres: 1082 (techo 109000)

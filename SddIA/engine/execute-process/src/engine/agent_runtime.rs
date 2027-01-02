@@ -2805,6 +2805,264 @@ mod tests {
         script
     }
 
+    fn seed_runtime_config(dir: &Path, cfg: &Value) {
+        fs::create_dir_all(dir.join(".SddIA")).unwrap();
+        fs::write(
+            dir.join(".SddIA/llm-runtime.local.json"),
+            serde_json::to_string_pretty(cfg).unwrap(),
+        )
+        .unwrap();
+    }
+
+    fn mock_script_unique(dir: &Path, body: &str) -> PathBuf {
+        let script = dir.join(format!("mock-{}.sh", uuid::Uuid::new_v4()));
+        fs::write(&script, body).unwrap();
+        let mut perms = fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script, perms).unwrap();
+        script
+    }
+
+    #[test]
+    fn aut378_factory_uses_matrix_not_only_active_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "providers": {
+                "cursor": { "models": { "reasoning": "rc" } },
+                "antigravity": { "models": { "reasoning": "ra" } }
+            },
+            "by_agent": { "dedalo": { "provider": "antigravity" } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        let agents = vec!["dedalo".to_string()];
+        let ctx = AgentRuntimeDiFactory::resolve(
+            dir.path(),
+            &json!({}),
+            ThinkingProfile::Reasoning,
+            "feature",
+            &agents,
+        )
+        .expect("resolve");
+        assert_eq!(ctx.provider_id, "antigravity");
+    }
+
+    #[test]
+    fn aut378_legacy_local_without_schema_keeps_active_provider() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "active_provider": "test",
+            "providers": { "test": { "models": { "execution": "legacy-exec" } } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        let ctx = AgentRuntimeDiFactory::resolve(
+            dir.path(),
+            &json!({}),
+            ThinkingProfile::Execution,
+            "feature",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(ctx.provider_id, "test");
+        assert_eq!(ctx.resolved_model.as_deref(), Some("legacy-exec"));
+    }
+
+    #[test]
+    fn aut378_effort_propagates_to_cli_payload() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cap_name = "stdin-cap.json";
+        let script = mock_script(
+            dir.path(),
+            "#!/bin/sh\ncat > stdin-cap.json\necho '{\"success\":true,\"data\":{\"status\":\"executed\"}}'\n",
+        );
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "providers": {
+                "cursor": {
+                    "command": script.display().to_string(),
+                    "models": { "execution": "exec-model" }
+                }
+            },
+            "by_profile": { "execution": { "provider": "cursor", "effort": "high" } }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "30");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "feature",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert_eq!(res["status"], "executed", "{res}");
+        let stdin_body: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(cap_name)).expect("stdin capture"),
+        )
+        .unwrap();
+        assert_eq!(stdin_body["effort"], json!("high"));
+    }
+
+    #[test]
+    fn aut378_quota_fallback_one_hop() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let quota_script = mock_script_unique(
+            dir.path(),
+            "#!/bin/sh\ncat >/dev/null\necho '{\"success\":false,\"data\":{\"status\":\"failed\",\"error_code\":\"rate_limited\"}}'\n",
+        );
+        let ok_script = mock_script_unique(
+            dir.path(),
+            "#!/bin/sh\ncat >/dev/null\necho '{\"success\":true,\"data\":{\"status\":\"executed\"}}'\n",
+        );
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "on_quota_exceeded": "fallback",
+            "fallback_provider": "antigravity",
+            "providers": {
+                "cursor": {
+                    "command": quota_script.display().to_string(),
+                    "models": { "execution": "c1" }
+                },
+                "antigravity": {
+                    "command": ok_script.display().to_string(),
+                    "models": { "execution": "a1" }
+                }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "30");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "bug-fix",
+            "Ejecución",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert_eq!(res["status"], "executed", "{res}");
+        assert_eq!(res["llm_provider"], "antigravity", "{res}");
+    }
+
+    #[test]
+    fn aut378_quota_timeout_does_not_fallback() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let slow_script = mock_script(dir.path(), "#!/bin/sh\ncat >/dev/null\nsleep 3\n");
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "on_quota_exceeded": "fallback",
+            "fallback_provider": "antigravity",
+            "providers": {
+                "cursor": {
+                    "command": slow_script.display().to_string(),
+                    "models": { "execution": "c1" }
+                },
+                "antigravity": { "models": { "execution": "a1" } }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        std::env::set_var(ENV_TIMEOUT, "1");
+        let res = invoke_agent_phase(
+            dir.path(),
+            "bug-fix",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        std::env::remove_var(ENV_TIMEOUT);
+        assert!(
+            res["status"] == "interrupted" || res["status"] == "failed",
+            "{res}"
+        );
+        assert_eq!(res["error_code"], ERR_PROVIDER_TIMEOUT, "{res}");
+        assert_eq!(res["llm_provider"], "cursor", "{res}");
+    }
+
+    #[test]
+    fn aut378_no_silent_cursor_fallback() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".SddIA")).unwrap();
+        fs::write(dir.path().join(".SddIA/llm-runtime.local.json"), "{}").unwrap();
+        let res = invoke_agent_phase(
+            dir.path(),
+            "feature",
+            "Diseño del fix",
+            &[json!("agent:tekton")],
+            &json!({}),
+            &json!({}),
+            None,
+        );
+        assert_eq!(res["status"], "failed", "{res}");
+        assert_ne!(res["llm_provider"], "cursor", "{res}");
+        assert!(
+            res["llm_provider"] == "unresolved" || res["llm_provider"] == "unconfigured",
+            "{res}"
+        );
+    }
+
+    #[test]
+    fn aut378_switch_preserves_schema_2_0_0() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        let cfg = json!({
+            "schema_version": "2.0.0",
+            "active_provider": "cursor",
+            "by_agent": { "dedalo": { "provider": "antigravity" } },
+            "providers": {
+                "cursor": { "models": { "reasoning": "r" } },
+                "antigravity": { "models": { "reasoning": "r2", "deep_audit": "d2" } }
+            }
+        });
+        seed_runtime_config(dir.path(), &cfg);
+        switch_llm_provider(&dir.path(), &json!({ "provider": "cursor" })).unwrap();
+        let saved: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(".SddIA/llm-runtime.local.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["schema_version"], "2.0.0");
+        assert_eq!(saved["by_agent"]["dedalo"]["provider"], "antigravity");
+        assert_eq!(
+            saved["providers"]["antigravity"]["models"]["deep_audit"],
+            "d2"
+        );
+    }
+
+    #[test]
+    fn aut378_switch_v1_still_stamps_1_0_0() {
+        let _guard = env_lock();
+        clear_agent_env();
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".SddIA")).unwrap();
+        switch_llm_provider(&dir.path(), &json!({ "provider": "cursor" })).unwrap();
+        let saved: Value = serde_json::from_str(
+            &fs::read_to_string(dir.path().join(".SddIA/llm-runtime.local.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["schema_version"], "1.0.0");
+    }
+
     #[test]
     fn aut379_extracts_result_usage_provider() {
         let body = json!({"result": {"usage": {"provider": "antigravity-cli-executor"}}});
