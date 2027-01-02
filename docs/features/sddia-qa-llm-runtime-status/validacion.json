@@ -159,7 +159,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:ab41349bc50d04f13a8e132dfcb3fc86a4d9f287ca74754d5d9e5a5da58bf36b",
     "feature_name": "sddia-qa-llm-runtime-status",
     "git_changes": [
       "SddIA/Cargo.lock",
@@ -192,15 +192,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "7d73e9ab3c07cd1b08a94d696ed755195be9c081",
-    "validated_head_sha": "6efb791ad9a7d066bed189107e05d0df0ebef16d",
-    "validated_tree_sha": null
+    "validated_head_sha": "9ad11dc44ce5cabf3a4afe0a3ad4d0be448ad7cd",
+    "validated_tree_sha": "a32508d1031a59a4bdd1606ecdc670351447c3ec"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:fc0fc46acb26cac25dcef2628eda5067c2ca130bab566315553b2bc2093c157b",
+    "state_sha256": "sha256:4157aba3a211335d0ee9e37c1bf7ffc20005d91435ceeed757d33c4a9ef44f27",
     "narrative_sha256": "sha256:3b3da26c4f7b3a419dae9c502e733795bd6dc16396518ba75925c88b6492af89"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:4157aba3a211335d0ee9e37c1bf7ffc20005d91435ceeed757d33c4a9ef44f27",
+    "sealed_at": "2027-01-02T13:04:11Z",
+    "sealer": "delivery-close"
   }
 }
