@@ -466,6 +466,7 @@ mod tests {
     use super::super::objectives_close::close_objectives_criteria_from_validacion;
     use crate::dto_v2::objectives::CriterionStatusV2;
     use crate::persist_ref::PersistKind;
+    use crate::ports::ArtifactFsError;
     use crate::testing::FakeArtifactFs;
 
     #[test]
@@ -630,5 +631,43 @@ mod tests {
         assert_eq!(n, 1);
         let (obj, _): (ObjectivesPayloadV2, Value) = read_payload(&fs, &persist, "objectives").unwrap();
         assert_eq!(obj.criteria[0].status, CriterionStatusV2::Closed);
+    }
+
+    /// Sincroniza `plan.json` desde `plan.md` en el repo host (solo con `AUT385_SYNC_PLAN=1`).
+    #[test]
+    fn aut385_host_sync_plan_from_md_when_env() {
+        if std::env::var("AUT385_SYNC_PLAN").ok().as_deref() != Some("1") {
+            return;
+        }
+        struct HostFs;
+        impl ArtifactFsPort for HostFs {
+            fn read_text(&self, p: &str) -> Result<String, ArtifactFsError> {
+                std::fs::read_to_string(p).map_err(|e| ArtifactFsError::Io(format!("{p}: {e}")))
+            }
+            fn write_text(&self, p: &str, c: &str) -> Result<(), ArtifactFsError> {
+                use sddia_core::atomic_write::write_bytes_atomic;
+                use std::path::Path;
+                write_bytes_atomic(Path::new(p), c.as_bytes())
+                    .map_err(|e| ArtifactFsError::Io(e.to_string()))
+            }
+            fn exists(&self, p: &str) -> bool {
+                std::path::Path::new(p).is_file()
+            }
+        }
+        let mut repo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        for _ in 0..6 {
+            repo = repo
+                .parent()
+                .expect("repo root")
+                .to_path_buf();
+        }
+        std::env::set_current_dir(&repo).expect("chdir repo root");
+        let fs = HostFs;
+        let persist = PersistRef::parse_existing("docs/fixes/aut-385").expect("persist");
+        let md = fs
+            .read_text("docs/fixes/aut-385/plan.md")
+            .expect("plan.md");
+        materialize_agent_slot_epoch_aware(&fs, &persist, "plan", &md, "tekton", "9443fb5c-ce4e-4d88-9d1f-7f72e8e373da")
+            .expect("materialize plan");
     }
 }

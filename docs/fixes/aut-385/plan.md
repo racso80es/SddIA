@@ -18,8 +18,8 @@ Orden estricto: **L0 → L1 → L2 → L3 → L4**. Ola 0 captura rojo **antes**
 
 | Fase | Nombre | Intent | Delegates | Estado |
 |------|--------|--------|-----------|--------|
-| L0 | Ola 0 oráculo rojo | Añadir tests `aut385_*` (cápsula + `--lib`) que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño | tekton | pending |
-| L1 | Close en Write/Patch Validacion | Tras Write/PatchState exitoso de `ArtifactSlot::Validacion`, invocar `close_objectives_criteria_from_validacion` fail-closed e idempotente | tekton | pending |
-| L2 | Acotar extractor execution | Excluir tablas bajo `## Git` y filas ajenas a tareas/fases; no cambiar `parse_table_rows` global ni `extract_plan` | tekton | pending |
-| L3 | Tests AC-1..AC-2 | Cápsula: Write/Patch APTO cierra, NO_APTO deja open, idempotencia; `--lib`: Git primero/después, Oráculos, frontmatter inline | tekton | pending |
-| L4 | Higiene P7 / KA-TOR-01 | Suites verdes; P7; recompilar cápsula y dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log` | tekton | pending |
+| L0 | Ola 0 oráculo rojo | Añadir tests `aut385_*` (cápsula + `--lib`) que fallen en HEAD; volcar `oracle-red.log`; reejecutar baseline de diseño | tekton | done |
+| L1 | Close en Write/Patch Validacion | Tras Write/PatchState exitoso de `ArtifactSlot::Validacion`, invocar `close_objectives_criteria_from_validacion` fail-closed e idempotente | tekton | done |
+| L2 | Acotar extractor execution | Excluir tablas bajo `## Git` y filas ajenas a tareas/fases; no cambiar `parse_table_rows` global ni `extract_plan` | tekton | done |
+| L3 | Tests AC-1..AC-2 | Cápsula: Write/Patch APTO cierra, NO_APTO deja open, idempotencia; `--lib`: Git primero/después, Oráculos, frontmatter inline | tekton | done |
+| L4 | Higiene P7 / KA-TOR-01 | Suites verdes; P7; recompilar cápsula y dependientes; `verify-compiled-capsules`; persist `implementation.md` + `execution.md` + `oracle-green.log` | tekton | done |
