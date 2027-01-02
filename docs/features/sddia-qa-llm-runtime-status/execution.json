@@ -1,0 +1,27 @@
+{
+  "schema_version": "2.0.0",
+  "identity": {
+    "artifact_id": "docs/features/sddia-qa-llm-runtime-status/execution",
+    "kind": {
+      "id": "execution",
+      "paired": true
+    }
+  },
+  "producer": {
+    "agent": "mayeuta",
+    "execution_id": "c1f86c42-7bec-40fa-b0d1-190e4a593a55"
+  },
+  "payload": {
+    "feature_name": "sddia-qa-llm-runtime-status",
+    "items_applied": [],
+    "phases_closed": []
+  },
+  "derived": {
+    "applied_count": 0,
+    "blocked_ids": []
+  },
+  "integrity": {
+    "state_sha256": "sha256:97bdf92a66482e796b398575fee1868c6da5970a2dfbb830c1c373daaa8b25ea",
+    "narrative_sha256": "sha256:66d9e2742887e2ab939754647d1e049c23f6f17e2bc66235d740abe8ee0e6ef1"
+  }
+}
