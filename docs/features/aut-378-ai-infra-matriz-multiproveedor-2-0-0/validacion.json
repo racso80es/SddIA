@@ -167,7 +167,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:4dabc3e7c70ace7397aca04cba82491e7386505926f569b5b3341b48f1b1ad99",
     "feature_name": "aut-378-ai-infra-matriz-multiproveedor-2-0-0",
     "git_changes": [
       ".SddIA/llm-runtime.example.json",
@@ -196,15 +196,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "33425099d03bbf200f832908cb5462fca5b77271",
-    "validated_head_sha": "47be60a2296c377f1bd6c7ce6fceffd6ecf8938f",
-    "validated_tree_sha": null
+    "validated_head_sha": "6e8c233d432d2c1aa6246e77d6119b6f2c5fccc5",
+    "validated_tree_sha": "e987caf519e39169c88668a8c2f9763f99aa53ad"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:420f9d34b497e44fb40bc68a52e57b0bc531f2b9e4f34569d937f040f43198cf",
+    "state_sha256": "sha256:e8a4cb4600e4cfe0c41f1703b4611f983849439b25a246d50100c77827c7944a",
     "narrative_sha256": "sha256:6551c317159f3d0d7b7c8d9bd0f69c9fa371e203c5c83e43ee94798a29abbf6e"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:e8a4cb4600e4cfe0c41f1703b4611f983849439b25a246d50100c77827c7944a",
+    "sealed_at": "2027-01-02T08:48:31Z",
+    "sealer": "delivery-close"
   }
 }
