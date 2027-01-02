@@ -1,12 +1,10 @@
-# oracle-green — AUT-383
+# oracle-green — AUT-383 Opción A (restore pre-handoff)
 # 2027-01-02 Tekton
 
-cargo test -p execute-process --test aut383_ppr_attestation_order: 6/6 ok
-cargo test -p execute-process -p sddia-qa --lib: 1362+187 passed; 0 failed (execute-process 1 ignored)
-cargo test -p execute-process --lib aut354_ac3_p7_line_budget: ok
-
 cargo build -p execute-process -p sddia-qa: release+debug ok
+cargo test -p execute-process -p sddia-qa --lib (RUSTFLAGS=-Dwarnings): 1362+187 passed; 0 failed
+cargo test -p execute-process --test aut383_ppr_attestation_order: 7/7 ok (incl. aut383_restore_dirty_validacion_json_before_try_write)
 
 seal-capsules: 43 names release+debug (write_witness, write_genome false)
-verify-compiled-capsules --json: binary_count=crate_count=43 stale_count=0 missing_count=0 success=true orphan_profile_hints=[]
+verify-compiled-capsules --json: binary_count=crate_count=43 stale_count=0 missing_count=0 success=true
 verify-contracts-parity --json: ok=true errors=[]

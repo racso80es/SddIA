@@ -210,6 +210,15 @@ pub fn ensure_ppr_attestation_before_handoff(
         None => return Ok(()),
     };
     state["phase_reports"] = json!(phase_reports);
+    let veredicto_status = veredicto_entry
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if veredicto_status != "blocked" && veredicto_status != "failed" {
+        if let Some(persist) = super::qa_attestation::resolve_persist_ref(inputs, state) {
+            restore_persist_ref_worktree(repo, &persist)?;
+        }
+    }
     let promoted = promote_ppr_verdict_after_veredicto(
         repo,
         state,
