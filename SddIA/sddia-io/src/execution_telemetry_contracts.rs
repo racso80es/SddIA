@@ -184,6 +184,18 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
         FrictionCodeDto::HeadlessShellDenied
     } else if trimmed.contains("Sin escritura de `validacion.md`") {
         FrictionCodeDto::ValidacionMdAbsent
+    } else if trimmed == "Plan v2 con fases abiertas"
+        || trimmed == "APTO v2 con criterios o checks abiertos"
+    {
+        FrictionCodeDto::AptoCoherenceOpenPhases
+    } else if trimmed == "global no apto se exige apto"
+        || trimmed == "plan: StateIntegrityMismatch: state integrity mismatch: state_sha256"
+        || trimmed
+            == "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256"
+        || trimmed
+            == "execution: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256"
+    {
+        FrictionCodeDto::DocCoherence
     } else {
         match trimmed {
             "validacion.md ausente" => FrictionCodeDto::ValidacionMdAbsent,
@@ -208,6 +220,19 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             "PROCESS_INTERRUPTED" => FrictionCodeDto::ProcessInterrupted,
             "CAPABILITY_PROVIDER_MISMATCH" => FrictionCodeDto::CapabilityProviderMismatch,
             "gate-entity-no-anemia failed" => FrictionCodeDto::EntityAnemiaViolation,
+            "Plan v2 con fases abiertas" => FrictionCodeDto::AptoCoherenceOpenPhases,
+            "APTO v2 con criterios o checks abiertos" => FrictionCodeDto::AptoCoherenceOpenPhases,
+            "plan: StateIntegrityMismatch: state integrity mismatch: state_sha256" => {
+                FrictionCodeDto::DocCoherence
+            }
+            "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256" => {
+                FrictionCodeDto::DocCoherence
+            }
+            "execution: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256" => {
+                FrictionCodeDto::DocCoherence
+            }
+            "global no apto se exige apto" => FrictionCodeDto::DocCoherence,
+            "global no apto; se exige apto" => FrictionCodeDto::DocCoherence,
             "SNAPSHOT_DIRTY_SKIPPED" => FrictionCodeDto::DirtyWorktreeUnclosed,
             _ => classify_agent_prose(trimmed),
         }
@@ -1127,6 +1152,102 @@ mod tests {
             FrictionCodeDto::ContrabandoSustrato
         );
         assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+    }
+
+
+    const AUT384_ROLLUP_SIX: &[(&str, FrictionCodeDto)] = &[
+        (
+            "Plan v2 con fases abiertas",
+            FrictionCodeDto::AptoCoherenceOpenPhases,
+        ),
+        (
+            "APTO v2 con criterios o checks abiertos",
+            FrictionCodeDto::AptoCoherenceOpenPhases,
+        ),
+        (
+            "plan: StateIntegrityMismatch: state integrity mismatch: state_sha256",
+            FrictionCodeDto::DocCoherence,
+        ),
+        (
+            "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256",
+            FrictionCodeDto::DocCoherence,
+        ),
+        (
+            "execution: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256",
+            FrictionCodeDto::DocCoherence,
+        ),
+        ("global no apto se exige apto", FrictionCodeDto::DocCoherence),
+    ];
+
+    #[test]
+    fn aut384_six_persistence_v2_literals_are_classified() {
+        for (raw, expected) in AUT384_ROLLUP_SIX {
+            let e = map_friction_code(raw);
+            assert_eq!(e.code, *expected, "raw={raw}");
+            assert_ne!(e.code, FrictionCodeDto::Unclassified);
+            assert_eq!(e.raw_code, *raw);
+        }
+    }
+
+    #[test]
+    fn aut384_seal_ssot_semicolon_form_maps_doc_coherence() {
+        let raw = "global no apto; se exige apto";
+        let e = map_friction_code(raw);
+        assert_eq!(e.code, FrictionCodeDto::DocCoherence);
+        assert_eq!(e.raw_code, raw);
+    }
+
+    #[test]
+    fn aut384_trimmed_padding_still_classifies() {
+        let cases: &[(&str, FrictionCodeDto)] = &[
+            ("  Plan v2 con fases abiertas  ", FrictionCodeDto::AptoCoherenceOpenPhases),
+            (
+                "  APTO v2 con criterios o checks abiertos  ",
+                FrictionCodeDto::AptoCoherenceOpenPhases,
+            ),
+            ("  global no apto se exige apto  ", FrictionCodeDto::DocCoherence),
+        ];
+        for (input, expected_code) in cases {
+            let e = map_friction_code(input);
+            assert_eq!(e.code, *expected_code);
+            assert_eq!(e.raw_code, *input);
+        }
+    }
+
+    #[test]
+    fn aut384_exact_literals_reject_affixes() {
+        for (raw, _) in AUT384_ROLLUP_SIX {
+            assert_eq!(
+                map_friction_code(&format!("prefix {raw}")).code,
+                FrictionCodeDto::Unclassified,
+            );
+            assert_eq!(
+                map_friction_code(&format!("{raw} extra")).code,
+                FrictionCodeDto::Unclassified,
+            );
+        }
+        let semicolon = "global no apto; se exige apto";
+        assert_eq!(
+            map_friction_code(&format!("{semicolon} tail")).code,
+            FrictionCodeDto::Unclassified,
+        );
+        assert_eq!(
+            map_friction_code(&format!("x {semicolon}")).code,
+            FrictionCodeDto::Unclassified,
+        );
+    }
+
+    #[test]
+    fn aut384_schema_version_and_dto_abi_unchanged() {
+        assert_eq!(ProcessExecutionTelemetryDto::SCHEMA_VERSION, "1.1.0");
+        let apto = serde_json::to_value(FrictionCodeDto::AptoCoherenceOpenPhases).expect("serde");
+        assert_eq!(apto.as_str(), Some("APTO_COHERENCE_OPEN_PHASES"));
+        let doc = serde_json::to_value(FrictionCodeDto::DocCoherence).expect("serde");
+        assert_eq!(doc.as_str(), Some("DOC_COHERENCE"));
+        let extra = serde_json::from_str::<FrictionCodeEntryDto>(
+            r#"{"code":"QA_ATTESTATION_REQUIRED","raw_code":"x","hack":true}"#,
+        );
+        assert!(extra.is_err());
     }
 
     const AUT365_P1: &str = "Veredicto: **blocked**.";

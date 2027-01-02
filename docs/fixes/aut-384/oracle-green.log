@@ -1,0 +1,15 @@
+# Ola verde — AUT-384 execution_id 095eec21-868f-4aaa-a382-e07e33fb571d
+
+## aut384 (post-L1)
+sddia-qa run-cargo-test --json -- -p sddia-io --lib aut384
+exit_code: 0 ok: true — 5 passed; 0 failed
+
+## sddia-io + sddia-telemetry-rollup --lib
+cargo test -p sddia-io -p sddia-telemetry-rollup --lib (RUSTFLAGS=-Dwarnings)
+exit_code: 0 — 67 + 91 passed; 0 failed
+
+## verify-contracts-parity
+ok: true errors: []
+
+## verify-compiled-capsules (KA-TOR-01 release + debug)
+binary_count: 43 crate_count: 43 stale_count: 0 missing_count: 0 success: true (ambos perfiles)
