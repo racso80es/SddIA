@@ -175,7 +175,7 @@
         }
       }
     ],
-    "diff_digest": null,
+    "diff_digest": "sha256:4ba6707e8aa4778007ee7af207640f00f7b18dec0b7d7e8cdd02cf819d523b9f",
     "feature_name": "aut-383",
     "git_changes": [
       "SddIA/engine/execute-process/src/engine/pull_request_review.rs",
@@ -199,15 +199,20 @@
     ],
     "pbi_archived": false,
     "validated_base_sha": "a0c4ccd378dbcf05642f7e230fbc97d56c075824",
-    "validated_head_sha": "5b49da6c705ea3db39faf0f293eff4a828518018",
-    "validated_tree_sha": null
+    "validated_head_sha": "1eec388d91532b73809db95f8e2930419085431b",
+    "validated_tree_sha": "4033876ddf8cd4dd582d7553be6a1faa7d4c4e85"
   },
   "derived": {
     "all_closed": true,
     "open_check_ids": []
   },
   "integrity": {
-    "state_sha256": "sha256:63b3902b0bc57ce70d3c877e6b831e1bc9b83d9414b6eb54a199f38c04aab5cb",
+    "state_sha256": "sha256:b7d8fcdf549f1219fdaf88ffa7393e0bb216263d00e37b20afcd44915173eb78",
     "narrative_sha256": "sha256:cad1886aae43123019441e92bb600afce7ed49045e9b1e3265b432dd4900cc54"
+  },
+  "sealed": {
+    "payload_sha256": "sha256:b7d8fcdf549f1219fdaf88ffa7393e0bb216263d00e37b20afcd44915173eb78",
+    "sealed_at": "2027-01-02T06:10:42Z",
+    "sealer": "reseal-pre-push"
   }
 }
