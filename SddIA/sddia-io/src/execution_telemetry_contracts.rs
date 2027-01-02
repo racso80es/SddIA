@@ -189,7 +189,10 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
     {
         FrictionCodeDto::AptoCoherenceOpenPhases
     } else if trimmed == "global no apto se exige apto"
+        || trimmed == "apto_coherence_v2_narrative_integrity"
         || trimmed == "plan: StateIntegrityMismatch: state integrity mismatch: state_sha256"
+        || trimmed
+            == "plan: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256"
         || trimmed
             == "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256"
         || trimmed
@@ -222,7 +225,11 @@ pub fn map_friction_code(raw: &str) -> FrictionCodeEntryDto {
             "gate-entity-no-anemia failed" => FrictionCodeDto::EntityAnemiaViolation,
             "Plan v2 con fases abiertas" => FrictionCodeDto::AptoCoherenceOpenPhases,
             "APTO v2 con criterios o checks abiertos" => FrictionCodeDto::AptoCoherenceOpenPhases,
+            "apto_coherence_v2_narrative_integrity" => FrictionCodeDto::DocCoherence,
             "plan: StateIntegrityMismatch: state integrity mismatch: state_sha256" => {
+                FrictionCodeDto::DocCoherence
+            }
+            "plan: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256" => {
                 FrictionCodeDto::DocCoherence
             }
             "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256" => {
@@ -250,8 +257,8 @@ fn strip_inline_markdown(s: &str) -> String {
 fn strip_initial_bullet(s: &str) -> &str {
     let t = s.trim_start();
     for prefix in ["- ", "* ", "> "] {
-        if t.starts_with(prefix) {
-            return t[prefix.len()..].trim_start();
+        if let Some(rest) = t.strip_prefix(prefix) {
+            return rest.trim_start();
         }
     }
     t
@@ -1169,6 +1176,10 @@ mod tests {
             FrictionCodeDto::DocCoherence,
         ),
         (
+            "plan: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256",
+            FrictionCodeDto::DocCoherence,
+        ),
+        (
             "objectives: NarrativeIntegrityMismatch: narrative integrity mismatch: narrative_sha256",
             FrictionCodeDto::DocCoherence,
         ),
@@ -1187,6 +1198,14 @@ mod tests {
             assert_ne!(e.code, FrictionCodeDto::Unclassified);
             assert_eq!(e.raw_code, *raw);
         }
+    }
+
+    #[test]
+    fn aut386_apto_coherence_v2_narrative_integrity_friction_id_maps_doc_coherence() {
+        let raw = "apto_coherence_v2_narrative_integrity";
+        let e = map_friction_code(raw);
+        assert_eq!(e.code, FrictionCodeDto::DocCoherence);
+        assert_eq!(e.raw_code, raw);
     }
 
     #[test]

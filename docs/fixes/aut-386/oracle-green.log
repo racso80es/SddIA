@@ -1,0 +1,29 @@
+# AUT-386 oracle-green (Tekton pre-DCC)
+
+## cargo test --lib (RUSTFLAGS=-Dwarnings)
+packages: sddia-io, sddia-telemetry-rollup, sddia-qa
+exit_code: 0 — sddia-io 70 passed; sddia-telemetry-rollup 192 passed; sddia-qa 91 passed
+
+## cargo test execute-process aut383
+exit_code: 0 — aut383_ppr_attestation_order ok
+
+## seal-capsules F5 (43 names, write_genome=false write_witness=true)
+release: exit 0
+debug profile=debug: exit 0
+
+## verify-compiled-capsules (KA-TOR-01)
+binary_count: 43 crate_count: 43 stale_count: 0 missing_count: 0 success: true
+profiles_checked: release, debug
+
+## verify-contracts-parity --json
+ok: true checked_schemas: 19 errors: []
+
+## verify-tools-index --json
+success: true findings_count: 0
+
+## P7 execute-process/src
+LOC unchanged (0 edits under engine/execute-process/src/)
+
+## Diff funcional (resumen)
+- sddia-io: friction_id en CODE_KEYS; map plan/NarrativeIntegrityMismatch + apto_coherence_v2_narrative_integrity -> DocCoherence; strip_prefix en strip_initial_bullet; tests aut386
+- execute-process/tests: remove unused argos_on_disk (aut383)
